@@ -26,10 +26,13 @@ async def test_create_list_and_paginate_projects(engine: AsyncEngine) -> None:
         first, cursor = await projects.list_page(session, limit=2, cursor=None)
         second, next_cursor = await projects.list_page(session, limit=2, cursor=cursor)
 
-    assert [p.name for p in first] == ["alpha", "beta"]
+    # Empates de created_at (relógio do Windows) são desempatados pelo id: a ordem
+    # entre os três não é fixa, mas as páginas não se repetem e cobrem tudo.
+    assert len(first) == 2
     assert cursor is not None
-    assert [p.name for p in second] == ["gamma"]
+    assert len(second) == 1
     assert next_cursor is None
+    assert sorted(p.name for p in first + second) == ["alpha", "beta", "gamma"]
 
 
 async def test_duplicate_slug_raises_slug_taken(engine: AsyncEngine) -> None:

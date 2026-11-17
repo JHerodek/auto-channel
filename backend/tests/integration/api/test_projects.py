@@ -95,10 +95,13 @@ def test_list_paginates_with_cursor(api_client: TestClient) -> None:
         "/api/v1/projects", params={"limit": 2, "cursor": first["next_cursor"]}
     ).json()
 
-    assert [p["name"] for p in first["items"]] == ["alpha", "beta"]
+    # Empates de created_at são desempatados pelo id; o teste confere cobertura sem repetição.
+    assert len(first["items"]) == 2
     assert first["next_cursor"] is not None
-    assert [p["name"] for p in second["items"]] == ["gamma"]
+    assert len(second["items"]) == 1
     assert second["next_cursor"] is None
+    names = [p["name"] for p in first["items"] + second["items"]]
+    assert sorted(names) == ["alpha", "beta", "gamma"]
 
 
 def test_patch_updates_fields(api_client: TestClient) -> None:
