@@ -7,9 +7,11 @@ class DomainError(Exception):
         title: str,
         status: int = 400,
         detail: str | None = None,
+        errors: list[dict[str, str]] | None = None,
     ) -> None:
         super().__init__(title)
         self.code = code
         self.title = title
         self.status = status
         self.detail = detail
+        self.errors = errors or []

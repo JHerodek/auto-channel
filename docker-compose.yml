@@ -1,0 +1,52 @@
+# Ambiente de desenvolvimento completo: docker compose --profile local up -d
+# Portas só em 127.0.0.1 (ADR-012). Dados ficam em ./data (volume do app).
+name: auto-channel
+
+x-env-file: &env-file
+  - path: .env
+    required: false
+
+services:
+  app:
+    profiles: ["local"]
+    build:
+      context: .
+      dockerfile: infra/docker/backend.Dockerfile
+    env_file: *env-file
+    environment:
+      DATABASE_URL: sqlite+aiosqlite:////app/data/autochannel.db
+      STORAGE_BACKEND: local
+      DEPLOY_PROFILE: dev
+      RENDER_BACKENDS: inline
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3).status == 200 else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  frontend:
+    profiles: ["local"]
+    build:
+      context: .
+      dockerfile: infra/docker/frontend.Dockerfile
+    environment:
+      CHOKIDAR_USEPOLLING: "true"
+      VITE_API_TARGET: http://app:8000
+    ports:
+      - "127.0.0.1:5173:5173"
+    volumes:
+      - ./frontend:/app/frontend
+      - frontend_node_modules:/app/frontend/node_modules
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+
+volumes:
+  frontend_node_modules:

@@ -1,0 +1,15 @@
+.git
+.claude
+**/node_modules
+**/.venv
+**/dist
+**/coverage
+**/__pycache__
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+**/*.tsbuildinfo
+tools
+data
+storage
+.env

@@ -54,6 +54,7 @@ def register_error_handlers(app: FastAPI) -> None:
             title=exc.title,
             code=exc.code,
             detail=exc.detail,
+            errors=exc.errors,
         )
 
     @app.exception_handler(SecretsError)
