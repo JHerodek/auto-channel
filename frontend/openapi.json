@@ -79,6 +79,26 @@
         }
       }
     },
+    "/api/v1/system/onboarding": {
+      "get": {
+        "tags": ["system"],
+        "summary": "Get Onboarding",
+        "description": "Estado do assistente de primeiro uso: chave Gemini global e ao menos um projeto.",
+        "operationId": "system_get_onboarding",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/system/test-job": {
       "post": {
         "tags": ["system"],
@@ -1507,6 +1527,25 @@
         },
         "type": "object",
         "title": "MePatch"
+      },
+      "OnboardingOut": {
+        "properties": {
+          "has_gemini_key": {
+            "type": "boolean",
+            "title": "Has Gemini Key"
+          },
+          "project_count": {
+            "type": "integer",
+            "title": "Project Count"
+          },
+          "completed": {
+            "type": "boolean",
+            "title": "Completed"
+          }
+        },
+        "type": "object",
+        "required": ["has_gemini_key", "project_count", "completed"],
+        "title": "OnboardingOut"
       },
       "Page_ProjectOut_": {
         "properties": {

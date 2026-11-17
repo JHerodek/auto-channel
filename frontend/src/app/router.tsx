@@ -3,6 +3,7 @@ import type { RouteObject } from 'react-router-dom';
 
 import { Layout } from '@/app/Layout';
 import { PlaceholderPage } from '@/features/placeholders/PlaceholderPage';
+import { OnboardingPage } from '@/features/onboarding/OnboardingPage';
 
 // Rotas do sitemap (UI-UX §2) como placeholders; cada tela entra na sua tarefa.
 export const routes: RouteObject[] = [
@@ -10,6 +11,7 @@ export const routes: RouteObject[] = [
     element: <Layout />,
     children: [
       { path: '/', element: <Navigate to="/projects" replace /> },
+      { path: '/onboarding', element: <OnboardingPage /> },
       { path: '/projects', element: <PlaceholderPage /> },
       { path: '/projects/new', element: <PlaceholderPage /> },
       { path: '/p/:slug/dashboard', element: <PlaceholderPage /> },

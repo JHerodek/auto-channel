@@ -2,10 +2,13 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
+from sqlalchemy import func, select
 
 from autochannel import __version__
 from autochannel.api.deps import SessionDep
 from autochannel.db.base import utcnow
+from autochannel.db.models.credential import Credential
+from autochannel.db.models.project import Project
 from autochannel.domain.errors import DomainError
 from autochannel.jobs.queue import enqueue
 from autochannel.jobs.ratelimit import LIMITS, Limits
@@ -31,6 +34,32 @@ class TestJobsOut(BaseModel):
 @router.get("/version", response_model=VersionOut)
 async def get_version() -> VersionOut:
     return VersionOut(version=__version__)
+
+
+class OnboardingOut(BaseModel):
+    has_gemini_key: bool
+    project_count: int
+    completed: bool
+
+
+@router.get("/onboarding", response_model=OnboardingOut)
+async def get_onboarding(session: SessionDep) -> OnboardingOut:
+    """Estado do assistente de primeiro uso: chave Gemini global e ao menos um projeto."""
+    gemini = await session.scalar(
+        select(func.count())
+        .select_from(Credential)
+        .where(
+            Credential.scope_type == "global",
+            Credential.provider == "gemini",
+            Credential.status == "active",
+        )
+    )
+    projects = await session.scalar(select(func.count()).select_from(Project))
+    has_key = bool(gemini)
+    count = int(projects or 0)
+    return OnboardingOut(
+        has_gemini_key=has_key, project_count=count, completed=has_key and count > 0
+    )
 
 
 @router.post("/test-job", status_code=202, response_model=TestJobsOut)
