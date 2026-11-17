@@ -1,5 +1,6 @@
 """Aplicação FastAPI da instalação local (processo único, ADR-011)."""
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -10,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from autochannel import __version__
 from autochannel.api.errors import register_error_handlers
+from autochannel.api.events import EventBus
 from autochannel.api.security import (
     LocalSecurityMiddleware,
     SecuritySettings,
@@ -19,7 +21,9 @@ from autochannel.api.v1.router import api_v1
 from autochannel.config import get_settings
 from autochannel.db.engine import create_engine
 from autochannel.db.session import create_session_factory
+from autochannel.jobs.worker import Worker
 from autochannel.logging import configure_logging
+from autochannel.scheduler.runner import build_scheduler
 from autochannel.secrets.kek import KekProvider, kek_from_env
 
 
@@ -33,6 +37,7 @@ def create_app(
     security: SecuritySettings | None = None,
     engine: AsyncEngine | None = None,
     kek_provider: KekProvider | None = None,
+    run_worker: bool | None = None,
 ) -> FastAPI:
     settings = get_settings()
     cfg = security or build_security_settings(
@@ -43,14 +48,38 @@ def create_app(
     db_engine = engine or create_engine(settings.database_url)
     kek = kek_provider or kek_from_env(settings.app_master_key)
 
+    start_worker = settings.run_worker if run_worker is None else run_worker
+    session_factory = create_session_factory(db_engine)
+
     @asynccontextmanager
-    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    async def lifespan(app_: FastAPI) -> AsyncIterator[None]:
         configure_logging(settings.deploy_profile)
         if settings.deploy_profile == "dev":
             # Só no perfil dev o token aparece no log, e uma vez por início (ADR-012).
             structlog.get_logger().info("instance_token", token=cfg.token)
-        yield
-        await db_engine.dispose()
+        worker: Worker | None = None
+        worker_task: asyncio.Task[None] | None = None
+        scheduler = None
+        if start_worker:
+            if settings.deploy_profile == "dev":
+                import autochannel.jobs.handlers_dev  # noqa: F401  (registra test.*)
+
+            worker = Worker(
+                session_factory, worker_id="inline:main", event_bus=app_.state.event_bus
+            )
+            app_.state.worker = worker
+            worker_task = asyncio.create_task(worker.run())
+            scheduler = build_scheduler(session_factory)
+            scheduler.start()
+        try:
+            yield
+        finally:
+            if scheduler is not None:
+                scheduler.shutdown(wait=False)
+            if worker is not None and worker_task is not None:
+                await worker.stop(grace_seconds=30)
+                await worker_task
+            await db_engine.dispose()
 
     app = FastAPI(
         title="Auto-Channel",
@@ -61,7 +90,9 @@ def create_app(
     app.state.security = cfg
     app.state.engine = db_engine
     app.state.kek = kek
-    app.state.session_factory = create_session_factory(db_engine)
+    app.state.session_factory = session_factory
+    app.state.deploy_profile = settings.deploy_profile
+    app.state.event_bus = EventBus()
 
     @app.get("/healthz", tags=["sistema"])
     async def healthz() -> dict[str, str]:

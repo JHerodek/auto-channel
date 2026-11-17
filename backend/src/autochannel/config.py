@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     port: int = Field(default=8000, validation_alias="AUTOCHANNEL_PORT")
     extra_hosts: str = Field(default="", validation_alias="AUTOCHANNEL_EXTRA_HOSTS")
     dev_origins: str = Field(default="", validation_alias="AUTOCHANNEL_DEV_ORIGINS")
+    run_worker: bool = Field(default=True, validation_alias="AUTOCHANNEL_RUN_WORKER")
 
 
 @lru_cache
