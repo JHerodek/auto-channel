@@ -1,15 +1,19 @@
 ---
-description: Implementa a próxima tarefa do plano de desenvolvimento (ou a tarefa indicada)
-argument-hint: "[ID da tarefa, ex.: F0-T03] (opcional)"
+description: Implementa a próxima tarefa do plano (ou a indicada) seguindo a ficha passo a passo
+argument-hint: "[ID da tarefa, ex.: F0-T07] (opcional)"
 ---
 
 Tarefa: $ARGUMENTS
 
-1. Abra `docs/PLANO-DESENVOLVIMENTO.md`. Se nenhum ID foi passado, escolha a **primeira** tarefa `- [ ]` cujas dependências estejam todas `- [x]`, priorizando P0 > P1 > P2 dentro da fase atual.
-2. Mostre a tarefa escolhida (ID, descrição, dependências, arquivos) e um plano curto de implementação. Se houver ambiguidade real, pergunte antes de codar.
-3. Leia os docs relevantes (`ARQUITETURA`, `MODELO-DADOS`, `UI-UX`) e as regras em `.claude/rules/`. Consulte a documentação atual das bibliotecas via Context7 quando usar APIs externas.
-4. Crie a branch `feat/<id-minúsculo>-<slug>` (ex.: `feat/f0-t03-frontend-skeleton`).
-5. Implemente com testes (nada de APIs reais), mantendo a tarefa pequena: um PR.
-6. Rode lint, typecheck e testes; corrija até passar. Informe a saída real.
-7. Cumpra a DoD (§8 do plano): atualize docs/ADR se necessário e marque a tarefa como `- [x]` no plano.
-8. Proponha a mensagem de commit em Conventional Commits. **Só faça commit se eu pedir.**
+Você executa tarefas por **fichas passo a passo** (`docs/plano/`). Siga na ordem, sem pular.
+
+1. **Escolha a tarefa.** Abra `docs/PLANO-DESENVOLVIMENTO.md`. Sem ID, pegue a **primeira** tarefa `- [ ]` cujas dependências estejam todas `- [x]` (P0 > P1 > P2 na fase atual). Confira `git worktree list` e `git branch`: se outra branch/worktree já trabalha nessa tarefa, **pare e avise**.
+2. **Abra a ficha.** Procure `### <ID>` em `docs/plano/*.md` (comece por `docs/plano/README.md`: regras de ouro, gates e quando parar). Se a tarefa **não tem ficha**, pare e diga: "sem ficha; rode `/detail-phase <fase>`".
+3. **Mostre o plano ao usuário** em 5 linhas: ID, objetivo, nº de passos, arquivos principais, pontos de "Ação do usuário". Só pergunte se houver ambiguidade real ou ponto de parada (README §5).
+4. **Leia** os docs de "Leia antes" da ficha e `.claude/rules/`. Para qualquer API de biblioteca, confirme no Context7 antes de usar o esboço.
+5. **Branch:** crie a da ficha (`feat/<id>-<slug>`) a partir da `main`, se ainda não estiver nela.
+6. **Execute passo a passo.** Para cada passo: (a) faça só o que ele pede, com o teste; (b) rode o `Verifique:`; (c) se passar, avance; se falhar, aplique "Se falhar" e tente de novo; na **2ª falha**, pare e pergunte. Registre a saída real de cada verificação.
+7. **Fechamento da ficha:** gate de qualidade da parte alterada (README §3), docs afetados, `python scripts/check_docs.py`, marcar `- [x]` no plano.
+8. **Relatório** no modelo de `docs/plano/README.md` §6, incluindo a mensagem de commit proposta (Conventional Commits). **Só faça commit/push se o usuário pedir.**
+
+Nunca: afrouxar lint/tipos/cobertura, apagar teste que falha, chamar API real, gravar segredo, ou fazer algo fora do escopo do passo.

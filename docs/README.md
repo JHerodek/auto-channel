@@ -9,13 +9,14 @@ docs/
 ├── UI-UX.md                      ✅ Sitemap, wireframes textuais, fluxos do usuário
 ├── FRONTEND.md                   ✅ Stack, estrutura de pastas, tokens de design (claro/escuro), componentes, dados, acessibilidade
 ├── MODELO-DADOS.md               ✅ Entidades, ER (Mermaid), exemplos JSON, retenção
-├── PLANO-DESENVOLVIMENTO.md      ✅ Fases F0–F6, backlog (F0-T01…), testes, riscos, DoD, cronograma
+├── PLANO-DESENVOLVIMENTO.md      ✅ Fases F0–F6, backlog (F0-T01…), testes, riscos, DoD, cronograma (índice; o "como" está em plano/)
+├── plano/                        ✅ Fichas passo a passo por tarefa (README = regras; F0-* e F1-* = fichas por fase). Para modelos pequenos (Haiku)
 ├── referencia/                   ✅ Documentos de origem (spec YT-Automator, plano do canal)
 ├── manual/                       📝 Manual do usuário (Markdown por capítulo, exibido no app em /help; ADR-018)
 ├── guias/
 │   ├── instalacao-desktop.md     📝 Instalador Electron, primeira execução, perfil de hardware, atualização
 │   ├── ambiente-dev.md           📝 Requisitos, Docker Compose, primeiro acesso, onboarding
-│   ├── implantacao-aws.md        📝 (F6 opcional) OpenTofu, EC2 standard, S3 lifecycle, Lambda, Caddy, custos
+│   ├── implantacao-aws.md        📝 (F6 opcional; criado na F6-T06) OpenTofu, EC2 standard, S3 lifecycle, Lambda, Caddy, custos
 │   ├── render-agent.md           📝 Instalar, registrar, rodar como serviço (Windows/Linux/macOS), GPU
 │   ├── configuracao.md           📝 Camadas de configuração, variáveis de ambiente, chave mestre
 │   └── conectar-plataformas.md   📝 Passo a passo OAuth por rede: Google Cloud/YouTube (incl. auditoria), TikTok, Meta, X

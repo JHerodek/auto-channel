@@ -82,20 +82,20 @@ Exemplo do namespace `video_gen`: `{"enabled": false, "preferred": ["comfyui", "
 
 ### 2.3 Conteúdo e produção
 
-**series**: `project_id`, `name`, `description`, `playlist_refs JSONB` (ID da playlist por plataforma), `position`.
+**series**: `project_id`, `name`, `description`, `playlist_refs JSONB` (ID da playlist por plataforma), `position`, `auto_playlist BOOL` (cria/usa playlist automaticamente; F3-T08).
 
 **ideas**: `project_id`, `series_id NULL`, `title`, `angle`, `rationale`, `keywords TEXT[]`, `source` (`ai`/`trend`/`manual`), `score NUMERIC`, `status` (`new`/`approved`/`rejected`/`used`), `created_by_job_id`.
 
 **productions**: unidade de trabalho que vira um vídeo. Equivale ao `VideoProject` da spec original.
-`project_id`, `idea_id`, `series_id`, `working_title`, `status` (ver máquina de estados em ARQUITETURA §4.2), `failed_step`, `current_script_id`, `selected_thumbnail_id`, `target_duration_s`, `formats TEXT[]` (`long_16x9`, `short_9x16`), `automation_level_override`, `cost_usd NUMERIC` (acumulado), `locked_by`, `archived_at`.
+`project_id`, `idea_id`, `series_id`, `working_title`, `status` (ver máquina de estados em ARQUITETURA §4.2), `failed_step`, `current_script_id`, `selected_thumbnail_id`, `target_duration_s`, `formats TEXT[]` (`long_16x9`, `short_9x16`), `automation_level_override`, `cost_usd NUMERIC` (acumulado), `locked_by`, `archived_at`, `status_before_archive NULL` (estado para o *restore*).
 Arquivar = estado `ARCHIVED` (reversível). Excluir = remoção física, permitida só para produções arquivadas, em cascata sobre scripts, cenas, voiceovers, renders, thumbnails, seo_metadata, approvals e assets exclusivos (UI-UX §6.1). `publications` de vídeos já publicados ficam registradas no `audit_logs`.
 Índices: `(project_id, status)`, `(project_id, updated_at DESC)`.
 
 **scripts** (versionado, imutável): `production_id`, `version`, `kind` (`long`/`short`), `parent_script_id` (o short deriva do long), `content JSONB` (`hook`, `summary`, `cta`, `disclaimer`), `guardrail_report JSONB` (`severity`, `findings[]`), `model`, `prompt_template_id`, `prompt_version`, `tokens_in`, `tokens_out`. `UNIQUE(production_id, kind, version)`.
 
-**scenes**: `script_id`, `position`, `section` (`hook`/`summary`/`body`/`cta`), `narration_text`, `caption_text`, `visual_source` (`stock`/`ai_image`/`ai_video`/`upload`), `visual_query_en`, `visual_prompt`, `video_prompt`, `video_gen_provider NULL` (`comfyui`/`veo`; nulo = padrão do projeto), `target_duration_s`, `asset_override_id NULL`, `locked BOOL`, `content_hash` (hash dos campos que afetam o render).
+**scenes**: `script_id`, `position`, `section` (`hook`/`summary`/`body`/`cta`), `narration_text`, `caption_text`, `visual_source` (`stock`/`ai_image`/`ai_video`/`upload`), `visual_query_en`, `visual_prompt`, `video_prompt`, `video_gen_provider NULL` (`comfyui`/`veo`; nulo = padrão do projeto), `target_duration_s`, `asset_override_id NULL`, `resolved_asset_id NULL` (clipe escolhido pelo `assets.resolve`; FK para `assets`), `locked BOOL`, `content_hash` (hash dos campos que afetam o render).
 
-**voiceovers**: `production_id`, `script_id`, `voice_profile_id`, `provider`, `audio_asset_id`, `word_timings JSONB` (`[{w, start, end, scene}]`), `duration_s`, `characters`, `content_hash`.
+**voiceovers**: `production_id`, `script_id`, `voice_profile_id`, `provider`, `audio_asset_id NULL` (a concatenação é o áudio mestre), `scene_audio JSONB` (`[{scene_id, asset_id, duration_s}]`), `word_timings JSONB` (`[{w, start, end, scene}]`), `duration_s`, `characters`, `content_hash`.
 
 **assets**: `project_id`, `kind` (`video`/`image`/`audio`/`music`/`font`/`subtitle`/`segment`/`render`/`thumbnail`/`logo`), `storage_backend` (`local`/`s3`), `storage_key`, `mime`, `size_bytes`, `sha256`, `duration_s`, `width`, `height`, `source JSONB` (`provider`, `external_id`, `url`, `author`, `license`, `attribution_required`), `retention` (`permanent`/`until_published`/`ephemeral`), `expires_at`.
 `UNIQUE(project_id, sha256)` para deduplicar.
@@ -121,14 +121,14 @@ Arquivar = estado `ARCHIVED` (reversível). Excluir = remoção física, permiti
 
 **social_accounts**: `project_id`, `platform` (`youtube`/`tiktok`/`instagram`/`facebook`/`x`), `external_account_id`, `handle`, `display_name`, `credential_id`, `oauth_client_credential_id NULL` (cliente OAuth próprio do projeto), `capabilities JSONB` (ex.: `{public_post:false, native_schedule:true}`), `status` (`connected`/`expiring`/`error`/`revoked`), `quota JSONB`.
 
-**publications**: `production_id`, `social_account_id`, `platform`, `format` (`long`/`short`/`reel`/`post`), `render_id`, `thumbnail_id`, `seo_metadata_id`, `scheduled_at`, `use_native_schedule BOOL`, `status` (`queued`/`uploading`/`processing`/`scheduled_remote`/`published`/`failed`/`cancelled`), `external_id`, `url`, `published_at`, `attempts`, `last_error`, `quota_units_used`.
+**publications**: `production_id`, `social_account_id`, `platform`, `format` (`long`/`short`/`reel`/`post`), `render_id`, `thumbnail_id`, `seo_metadata_id`, `scheduled_at`, `use_native_schedule BOOL`, `status` (`queued`/`uploading`/`processing`/`scheduled_remote`/`published`/`failed`/`cancelled`), `comments_disabled BOOL` (F3-T07a), `external_id`, `url`, `published_at`, `attempts`, `last_error`, `quota_units_used`, `upload_state JSON NULL` (`session_uri`, `bytes_sent` para retomar o upload).
 `UNIQUE(production_id, social_account_id, format)`.
 
 **comments**: `project_id`, `publication_id`, `platform`, `external_id UNIQUE per platform`, `parent_external_id`, `author_name`, `author_external_id`, `text`, `published_at`, `like_count`, `risk_flags TEXT[]` (`health`, `crisis`, `abuse`, `spam`), `status` (`new`/`drafted`/`approved`/`replied`/`ignored`/`flagged`).
 
 **comment_replies**: `comment_id`, `draft_text`, `final_text`, `model`, `status` (`draft`/`approved`/`sent`/`failed`), `approved_by`, `external_id`, `sent_at`.
 
-**analytics_snapshots**: `publication_id`, `captured_at`, `window` (`d1`/`d7`/`d28`/`daily`), `views`, `watch_time_min`, `avg_view_duration_s`, `avg_view_pct`, `impressions`, `ctr`, `likes`, `comments`, `shares`, `subs_gained`, `retention_curve JSONB`, `est_revenue_usd NULL`.
+**analytics_snapshots**: `publication_id`, `captured_at`, `window` (`d1`/`d7`/`d28`/`daily`), `views`, `watch_time_min`, `avg_view_duration_s`, `avg_view_pct`, `impressions`, `ctr`, `likes`, `comments`, `shares`, `subs_gained`, `retention_curve JSONB`, `est_revenue_usd NULL`. `UNIQUE(publication_id, window)` para as janelas `d1`/`d7`/`d28` (F4-T01).
 
 **strategy_reports**: `project_id`, `kind` (`keywords`/`posting_times`/`hooks_ctas`/`monetization`/`retention_insights`/`compliance`), `period`, `content JSONB`, `model`, `applied BOOL`.
 
@@ -148,7 +148,7 @@ Arquivar = estado `ARCHIVED` (reversível). Excluir = remoção física, permiti
 
 **rate_buckets**: `rate_key` (PK), `limits JSON` (`rpm`, `tpm`, `rpd`, `concurrency`), `tokens_minute NUMERIC`, `refilled_at`, `day_used INT`, `day_resets_at`, `penalty_until NULL` (backoff adaptativo após 429). Persistido para o RPD sobreviver a reinícios (ARQUITETURA §4.3).
 
-**render_agents**: `name`, `token_hash`, `capabilities TEXT[]`, `slots`, `version`, `os`, `gpu`, `last_seen_at`, `status` (`online`/`offline`/`revoked`).
+**render_agents**: `name`, `token_hash`, `capabilities TEXT[]`, `slots`, `version`, `os`, `gpu`, `last_seen_at`, `status` (`online`/`offline`/`revoked`), `signing_key_enc BYTEA`, `signing_key_dek BYTEA` (chave HMAC de assinatura de `complete`/`fail`, cifrada em envelope; F6-T01b).
 
 **usage_records**: `project_id`, `provider`, `metric` (`tokens_in`, `tokens_out`, `tts_chars`, `quota_units`, `lambda_gb_s`, `storage_gb_day`, `api_calls`), `quantity NUMERIC`, `cost_usd NUMERIC`, `job_id`, `occurred_on DATE`. Agregada por dia para os painéis e para o freio de orçamento.
 

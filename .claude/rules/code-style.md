@@ -8,12 +8,12 @@ paths:
 # Estilo de código
 
 ## Geral
-- Identificadores, arquivos e comentários de código em **inglês**. Textos de UI em **pt-BR**, centralizados em `frontend/src/i18n/pt-BR.ts`.
+- Identificadores, arquivos e comentários de código em **inglês**. Textos de UI em **pt-BR**, centralizados em `frontend/src/locales/pt-BR.json` (ver `docs/FRONTEND.md` §11).
 - Funções pequenas e nomes descritivos. Sem abreviações obscuras.
 - Sem código morto, `print`/`console.log` de debug ou TODO sem tarefa do plano associada (`# TODO(F1-T13): …`).
 
 ## Python (backend)
-- Ruff para lint e format (linha de 100), regras `E,F,I,B,UP,SIM,ASYNC,S,PL,RUF`. mypy `strict = true`.
+- Ruff para lint e format (linha de 100), regras `E,W,F,I,B,UP,SIM,RUF,N,ASYNC,S,PT` (as mesmas do `pyproject.toml`). mypy `strict = true`.
 - Type hints em tudo. Pydantic v2 para I/O e SQLAlchemy 2 com `Mapped[...]`.
 - `async` de ponta a ponta na API e nos workers. I/O bloqueante (FFmpeg, Pillow) roda em subprocess ou `asyncio.to_thread`.
 - Arquivos `snake_case.py`, classes `PascalCase`, constantes `UPPER_SNAKE`.
