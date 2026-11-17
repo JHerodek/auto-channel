@@ -12,6 +12,7 @@ from typing import Any
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from autochannel.api.events import EventBus
 from autochannel.db.base import utcnow
 from autochannel.db.models.job import Job
 from autochannel.domain.errors import DomainError
@@ -34,7 +35,9 @@ class Worker:
         poll_seconds: float = 1.0,
         lease_seconds: int = 60,
         job_timeout_seconds: float = 3600,
+        event_bus: EventBus | None = None,
     ) -> None:
+        self._event_bus = event_bus
         self._session_factory = session_factory
         self._worker_id = worker_id
         self._capabilities = set(capabilities)
@@ -89,26 +92,56 @@ class Worker:
                 lease_seconds=self._lease_seconds,
             )
             await session.commit()
-            return job
+        if job is not None:
+            self._announce(job)
+        return job
 
-    async def _finish(self, action: Callable[[AsyncSession], Awaitable[Any]]) -> None:
+    def _announce(self, job: Job) -> None:
+        """Publica `job.updated` a cada transição do job (leased, succeeded, retry, dead...)."""
+        if self._event_bus is None:
+            return
+        self._event_bus.publish(
+            "job.updated",
+            {
+                "job_id": str(job.id),
+                "type": job.type,
+                "status": job.status,
+                "progress": float(job.progress or 0),
+                "project_id": str(job.project_id) if job.project_id else None,
+            },
+            project_id=job.project_id,
+        )
+
+    async def _finish(self, action: Callable[[AsyncSession], Awaitable[Job]]) -> Job:
         async with self._session_factory() as session:
-            await action(session)
+            job = await action(session)
             await session.commit()
+            return job
 
     async def _execute(self, job: Job) -> None:
         job_id: uuid.UUID = job.id
         job_type: str = job.type
+        job_project: uuid.UUID | None = job.project_id
         payload: dict[str, Any] = dict(job.payload or {})
         heartbeat = asyncio.create_task(self._heartbeat(job_id))
         try:
             handler = get_handler(job_type)
             if handler is None:
                 raise PermanentError("jobs.unknown_type", f"sem handler para {job_type!r}")
-            ctx = JobContext(job_id, self._worker_id, self._session_factory)
+            ctx = JobContext(
+                job_id,
+                job_type,
+                self._worker_id,
+                self._session_factory,
+                project_id=job_project,
+                event_bus=self._event_bus,
+            )
             async with asyncio.timeout(self._job_timeout):
                 result = await handler(ctx, payload)
-            await self._finish(lambda s: complete(s, job_id, self._worker_id, result, now=utcnow()))
+            done = await self._finish(
+                lambda s: complete(s, job_id, self._worker_id, result, now=utcnow())
+            )
+            self._announce(done)
         except asyncio.CancelledError:
             await self._release(job_id)
             raise
@@ -118,8 +151,9 @@ class Worker:
         except Exception as exc:
             # Classificação (permanente, retry ou dead) fica em fail_job.
             async with self._session_factory() as session:
-                await fail_job(session, job_id, self._worker_id, exc, now=utcnow())
+                failed = await fail_job(session, job_id, self._worker_id, exc, now=utcnow())
                 await session.commit()
+            self._announce(failed)
         finally:
             heartbeat.cancel()
             with contextlib.suppress(asyncio.CancelledError):

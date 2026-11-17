@@ -153,22 +153,6 @@ def test_preflight_gets_no_cors_headers(local_security: SecuritySettings) -> Non
     assert not any(name.lower().startswith("access-control-") for name in response.headers)
 
 
-def test_hostile_origin_on_sse_is_refused(local_security: SecuritySettings) -> None:
-    app = create_app(local_security)
-
-    async def events() -> dict[str, str]:  # rota de teste até a F0-T16 (EventBus/SSE)
-        return {"ok": "yes"}
-
-    app.add_api_route("/api/v1/events", events, methods=["GET"])
-    client = TestClient(app, base_url=LOCAL_BASE_URL)
-    client.cookies.set("ac_token", local_security.token)
-
-    response = client.get("/api/v1/events", headers={"Origin": "https://evil.example"})
-
-    assert response.status_code == 403
-    assert response.json()["code"] == "security.invalid_origin"
-
-
 def test_origin_is_checked_on_get_and_any_path(local_security: SecuritySettings) -> None:
     client = _anonymous(local_security)
     client.cookies.set("ac_token", local_security.token)

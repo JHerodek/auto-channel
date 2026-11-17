@@ -7,7 +7,7 @@ from typing import Any, Protocol
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from autochannel.db.base import utcnow
+from autochannel.api.events import EventBus
 from autochannel.jobs.queue import update_progress
 
 
@@ -39,14 +39,26 @@ def get_handler(job_type: str) -> JobHandler | None:
 @dataclass
 class JobContext:
     job_id: uuid.UUID
+    job_type: str
     worker_id: str
     session_factory: async_sessionmaker[AsyncSession]
+    project_id: uuid.UUID | None = None
+    event_bus: EventBus | None = None
 
     async def progress(self, value: float, message: str | None = None) -> None:
         """Reporta progresso (0 a 1). Sessão curta por chamada."""
         async with self.session_factory() as session:
-            await update_progress(session, self.job_id, self.worker_id, value, message)
+            job = await update_progress(session, self.job_id, self.worker_id, value, message)
             await session.commit()
-
-
-__all__ = ["HANDLERS", "JobContext", "JobHandler", "get_handler", "job_handler", "utcnow"]
+        if self.event_bus is not None:
+            self.event_bus.publish(
+                "job.updated",
+                {
+                    "job_id": str(self.job_id),
+                    "type": self.job_type,
+                    "status": job.status,
+                    "progress": float(job.progress or 0),
+                    "project_id": str(self.project_id) if self.project_id else None,
+                },
+                project_id=self.project_id,
+            )

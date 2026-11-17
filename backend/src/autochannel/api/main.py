@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from autochannel import __version__
 from autochannel.api.errors import register_error_handlers
+from autochannel.api.events import EventBus
 from autochannel.api.security import (
     LocalSecurityMiddleware,
     SecuritySettings,
@@ -63,7 +64,9 @@ def create_app(
             if settings.deploy_profile == "dev":
                 import autochannel.jobs.handlers_dev  # noqa: F401  (registra test.*)
 
-            worker = Worker(session_factory, worker_id="inline:main")
+            worker = Worker(
+                session_factory, worker_id="inline:main", event_bus=app_.state.event_bus
+            )
             app_.state.worker = worker
             worker_task = asyncio.create_task(worker.run())
             scheduler = build_scheduler(session_factory)
@@ -89,6 +92,7 @@ def create_app(
     app.state.kek = kek
     app.state.session_factory = session_factory
     app.state.deploy_profile = settings.deploy_profile
+    app.state.event_bus = EventBus()
 
     @app.get("/healthz", tags=["sistema"])
     async def healthz() -> dict[str, str]:
