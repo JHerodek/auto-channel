@@ -183,6 +183,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/credentials/{credential_id}/test': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Test Global Credential */
+    post: operations['credentials_test_global_credential'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/credentials': {
     parameters: {
       query?: never;
@@ -363,6 +380,11 @@ export interface components {
        * Format: password
        */
       secret: string;
+    };
+    /** CredentialTestOut */
+    CredentialTestOut: {
+      /** Status */
+      status: string;
     };
     /**
      * CredentialView
@@ -972,6 +994,37 @@ export interface operations {
         };
         content: {
           'application/json': unknown;
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  credentials_test_global_credential: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        credential_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CredentialTestOut'];
         };
       };
       /** @description Validation Error */

@@ -52,5 +52,19 @@
   "onboarding.project.niche": "Nicho",
   "onboarding.project.slug": "Identificador",
   "onboarding.project.submit": "Criar projeto",
-  "onboarding.project.error": "Não foi possível criar o projeto."
+  "onboarding.project.error": "Não foi possível criar o projeto.",
+  "secret.notConfigured": "Não configurado",
+  "secret.replace": "Substituir",
+  "secret.test": "Testar conexão",
+  "secret.save": "Salvar",
+  "secret.saved": "Valor salvo.",
+  "settings.saved": "Salvo",
+  "settings.providers.title": "Provedores e chaves",
+  "settings.providers.unsupported": "Teste disponível quando o provedor for implementado.",
+  "settings.models.title": "Modelos padrão",
+  "settings.voices.title": "Vozes",
+  "settings.render.title": "Render",
+  "settings.storage.title": "Armazenamento",
+  "settings.appearance.title": "Aparência",
+  "settings.invalid": "Valor inválido."
 }

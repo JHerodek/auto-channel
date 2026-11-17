@@ -127,7 +127,7 @@ Fichas passo a passo: [parte 1](plano/F0-1-base.md) (T01–T12), [parte 2](plano
 - [x] **F0-T16** · `EventBus` em memória + SSE (com validação de Origin e token) · P1 · 0,5d · F0-T09, F0-T15 · `autochannel/api/events.py`
 - [x] **F0-T17a** · Shell da UI: layout, sidebar, seletor de projeto, tema claro/escuro/sistema, cliente da API gerado do OpenAPI (`openapi-typescript` + `openapi-fetch` + `openapi-react-query`), `GET/PATCH /api/v1/me` para salvar o tema · P0 · 1d · F0-T04, F0-T07, F0-T08, F0-T09 · `frontend/src/app/`, `frontend/src/api/`
 - [x] **F0-T17b** · Onboarding (sem login): chave do Gemini, TTS padrão, primeiro projeto · P0 · 1d · F0-T17a, F0-T10, F0-T11 · `frontend/src/features/onboarding/`
-- [ ] **F0-T18a** · Configurações globais: telas por namespace e campos secretos (`••••last4`, Substituir, Testar) · P0 · 1d · F0-T11, F0-T12, F0-T17a · `frontend/src/features/settings/`
+- [x] **F0-T18a** · Configurações globais: telas por namespace e campos secretos (`••••last4`, Substituir, Testar) · P0 · 1d · F0-T11, F0-T12, F0-T17a · `frontend/src/features/settings/`
 - [ ] **F0-T18b** · Configurações do projeto: herança/sobrescrita por campo · P0 · 1d · F0-T18a · `frontend/src/features/settings/`
 - [ ] **F0-T19** · Tela da Fila: jobs, retries, falhas, buckets de rate limit, coluna e filtro de **capacidade** (`required_capability`) e **backend** (`inline`/`agent`/`lambda`) · P1 · 1d · F0-T16, F0-T17a · `frontend/src/features/queue/`
 - [ ] **F0-T20** · `usage_records` + `budgets` (teto por projeto e por provedor; gasto calculado de `usage_records`) com freio automático · P1 · 1d · F0-T10, F0-T13a · `autochannel/usage/`

@@ -510,6 +510,47 @@
         }
       }
     },
+    "/api/v1/credentials/{credential_id}/test": {
+      "post": {
+        "tags": ["credentials"],
+        "summary": "Test Global Credential",
+        "operationId": "credentials_test_global_credential",
+        "parameters": [
+          {
+            "name": "credential_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Credential Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CredentialTestOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/credentials": {
       "get": {
         "tags": ["credentials"],
@@ -1344,6 +1385,17 @@
         "type": "object",
         "required": ["secret"],
         "title": "CredentialReplace"
+      },
+      "CredentialTestOut": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": ["status"],
+        "title": "CredentialTestOut"
       },
       "CredentialView": {
         "properties": {
