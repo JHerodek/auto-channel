@@ -121,7 +121,7 @@ Fichas passo a passo: [parte 1](plano/F0-1-base.md) (T01–T12), [parte 2](plano
 - [x] **F0-T11** · Módulo `secrets`: AES-256-GCM em envelope, KEK por provedor (env no dev; `safeStorage` na F2-T05), `credentials`, `last4` · P0 · 1d · F0-T07 · `autochannel/secrets/`
 - [x] **F0-T12** · Settings em camadas: tabela `settings`, schema Pydantic por namespace **com os escopos aceitos declarados**, resolução sistema → global → projeto → produção · P0 · 1d · F0-T10 · `autochannel/settings/`
 - [x] **F0-T13a** · Fila: tabela `jobs`, enfileirar na transação, reserva atômica (`BEGIN IMMEDIATE` + `UPDATE … RETURNING`), lease e ceifador · P0 · 1d · F0-T07 · `autochannel/jobs/`
-- [ ] **F0-T13b** · Retries com backoff e jitter, `dead`, `job_events`, política por tipo · P0 · 0,5d · F0-T13a · `autochannel/jobs/`
+- [x] **F0-T13b** · Retries com backoff e jitter, `dead`, `job_events`, política por tipo · P0 · 0,5d · F0-T13a · `autochannel/jobs/`
 - [ ] **F0-T14** · Rate limiter: token bucket por `rate_key` (rpm, tpm, rpd, concurrency), `rate_buckets` persistido para RPD, job sem ficha recebe `run_after` sem consumir tentativa, backoff adaptativo em 429 · P0 · 1d · F0-T13a · `autochannel/jobs/ratelimit.py`
 - [ ] **F0-T15** · Runtime do worker + agendador no mesmo processo da API (lifespan), capacidades, desligamento gracioso · P0 · 1d · F0-T13b, F0-T14 · `autochannel/jobs/worker.py`, `scheduler/`
 - [ ] **F0-T16** · `EventBus` em memória + SSE (com validação de Origin e token) · P1 · 0,5d · F0-T09, F0-T15 · `autochannel/api/events.py`

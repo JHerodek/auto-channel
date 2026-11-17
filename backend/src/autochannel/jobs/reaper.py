@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from autochannel.db.models.job import Job
+from autochannel.jobs.events import record_event
 from autochannel.jobs.types import JobStatus
 
 
@@ -17,6 +18,7 @@ async def reap_expired(session: AsyncSession, *, now: datetime) -> int:
     )
     expired = (await session.execute(statement)).scalars().all()
     for job in expired:
+        await record_event(session, job.id, "warning", "lease_expired", None, now=now)
         job.lease_owner = None
         job.lease_expires_at = None
         if job.attempts >= job.max_attempts:
