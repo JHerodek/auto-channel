@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 import structlog
 from fastapi import FastAPI
 from fastapi.routing import APIRoute
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from autochannel import __version__
 from autochannel.api.errors import register_error_handlers
@@ -16,6 +17,8 @@ from autochannel.api.security import (
 )
 from autochannel.api.v1.router import api_v1
 from autochannel.config import get_settings
+from autochannel.db.engine import create_engine
+from autochannel.db.session import create_session_factory
 from autochannel.logging import configure_logging
 
 
@@ -25,13 +28,17 @@ def _operation_id(route: APIRoute) -> str:
     return f"{tag}_{route.name}"
 
 
-def create_app(security: SecuritySettings | None = None) -> FastAPI:
+def create_app(
+    security: SecuritySettings | None = None,
+    engine: AsyncEngine | None = None,
+) -> FastAPI:
     settings = get_settings()
     cfg = security or build_security_settings(
         port=settings.port,
         extra_hosts=settings.extra_hosts,
         dev_origins=settings.dev_origins,
     )
+    db_engine = engine or create_engine(settings.database_url)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
@@ -40,6 +47,7 @@ def create_app(security: SecuritySettings | None = None) -> FastAPI:
             # Só no perfil dev o token aparece no log, e uma vez por início (ADR-012).
             structlog.get_logger().info("instance_token", token=cfg.token)
         yield
+        await db_engine.dispose()
 
     app = FastAPI(
         title="Auto-Channel",
@@ -48,6 +56,8 @@ def create_app(security: SecuritySettings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     app.state.security = cfg
+    app.state.engine = db_engine
+    app.state.session_factory = create_session_factory(db_engine)
 
     @app.get("/healthz", tags=["sistema"])
     async def healthz() -> dict[str, str]:
