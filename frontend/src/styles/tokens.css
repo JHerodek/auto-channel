@@ -1,0 +1,45 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Tokens de cor de FRONTEND.md §4. Nenhum componente usa cor literal. */
+:root {
+  --bg: #f6f6f9;
+  --surface: #ffffff;
+  --surface-2: #eef0f5;
+  --text: #363949;
+  --muted: #677483;
+  --border: #e1e4ec;
+  --accent: #6c9bcf;
+  --success: #1b9c85;
+  --warning: #f7d060;
+  --danger: #ff7782;
+  --radius-card: 1.2rem;
+  --radius-control: 0.6rem;
+}
+
+.dark {
+  --bg: #181a1e;
+  --surface: #202528;
+  --surface-2: #2b3035;
+  --text: #edeffd;
+  --muted: #a3bdcc;
+  --border: #353b41;
+  --accent: #7fb0e3;
+  --success: #41f1b6;
+  --warning: #ffbb55;
+  --danger: #ff7782;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-accent: var(--accent);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+}
