@@ -165,7 +165,7 @@ Gates (backend, `node --test`) · revisão do `security-auditor` · marcar `- [x
 ---
 
 ### F5-T04 · Publisher TikTok (`FILE_UPLOAD` em partes)
-**Branch:** `feat/f5-t04-tiktok` · **Tempo:** ~7 h (6 passos) · **Depende de:** F5-T01, F5-T03, F3-T01
+**Branch:** `feat/f5-t04-tiktok` · **Tempo:** ~7 h (6 passos) · **Depende de:** F5-T01, F3-T01 (a validação com conta real fica para a Etapa final)
 **Leia antes:** `docs/ARQUITETURA.md` §5.5 (TikTok), ADR-014. Documentação oficial (verificada em **17/11/2026**): [Media Transfer Guide](https://developers.tiktok.com/doc/content-posting-api-media-transfer-guide), [Direct Post (referência)](https://developers.tiktok.com/doc/content-posting-api-reference-direct-post), [Upload Video (referência)](https://developers.tiktok.com/doc/content-posting-api-reference-upload-video).
 **Resultado observável:** com o TikTok simulado, um MP4 vertical é enviado em partes e a publicação acompanha o processamento.
 
@@ -206,7 +206,7 @@ Se falhar: `400` simulado por `Content-Length` → a parte final tem tamanho mai
 ---
 
 ### F5-T05 · Publisher Instagram Reels (upload resumable)
-**Branch:** `feat/f5-t05-instagram` · **Tempo:** ~7 h (6 passos) · **Depende de:** F5-T01, F5-T03, F3-T01
+**Branch:** `feat/f5-t05-instagram` · **Tempo:** ~7 h (6 passos) · **Depende de:** F5-T01, F3-T01 (a validação com conta real fica para a Etapa final)
 **Leia antes:** `docs/ARQUITETURA.md` §5.5 (Instagram), ADR-013. Documentação oficial (verificada em **17/11/2026**): [Content Publishing](https://developers.facebook.com/docs/instagram-platform/content-publishing/) e [Resumable uploads](https://developers.facebook.com/documentation/instagram-platform/content-publishing/resumable-uploads).
 **Resultado observável:** com a Meta simulada, um Reel é criado (contêiner), recebe os bytes e é publicado.
 
@@ -288,7 +288,7 @@ Gate do backend · revisão do `security-auditor` (obrigatória) · marcar `- [x
 ---
 
 ### F5-T07 · Publisher Facebook (Página: upload resumable, agendamento nativo)
-**Branch:** `feat/f5-t07-facebook` · **Tempo:** ~6 h (5 passos) · **Depende de:** F5-T01, F5-T03
+**Branch:** `feat/f5-t07-facebook` · **Tempo:** ~6 h (5 passos) · **Depende de:** F5-T01 (a validação com conta real fica para a Etapa final)
 **Leia antes:** `docs/ARQUITETURA.md` §5.5 (Facebook), documentação oficial da Meta para vídeo/Reels de **Página** (confirme a página atual: **SPIKE** — o nome dos endpoints de Reels e do upload em fases muda; um blog de terceiros cita limite de 30 publicações e troca de host, a conferir na fonte da Meta).
 **Resultado observável:** com a Meta simulada, um vídeo/Reel é enviado a uma Página, com agendamento nativo quando pedido.
 

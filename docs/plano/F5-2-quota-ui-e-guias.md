@@ -34,7 +34,7 @@ Escreva a seção "Decisão": **Implementar** (com a autenticação escolhida e 
 ---
 
 ### F5-T09 · Publisher X (só se o spike aprovar)
-**Branch:** `feat/f5-t09-x-publisher` · **Tempo:** ~6 h (5 passos) · **Depende de:** F5-T08, F5-T01
+**Branch:** `feat/f5-t09-x-publisher` · **Tempo:** ~6 h (5 passos) · **Depende de:** F5-T01 (o spike F5-T08 roda na Etapa final, então o adaptador nasce desativado)
 **Leia antes:** a seção "Decisão" do T08 (**se for "Não implementar", pule os passos 1 a 4 e execute só o passo 5**), [guia oficial de upload fragmentado do X](https://docs.x.com/x-api/media/quickstart/media-upload-chunked) (reconfirme no dia).
 **Resultado observável:** aprovado: com o X simulado, um post com vídeo é publicado. Não aprovado: o adaptador está desativado, documentado e testado.
 

@@ -20,7 +20,7 @@ Princípios da adaptação:
 2. **Cada passo traz o teste junto** e termina com o resultado real do comando, nunca "deve passar".
 3. **Exemplos concretos** (valores, JSON, tabelas de casos) em vez de descrições abstratas; os blocos de código são esboços que o executor confere no Context7 antes de usar.
 4. **Escopo fechado e pontos de parada** explícitos: o executor não decide arquitetura, não troca dependência, não faz commit/push.
-5. **Tarefas com ação humana** (trilha externa F0-T22 a F0-T24; push e PR da F0-T06) estão marcadas na ficha como "Ação do usuário".
+5. **Tarefas com ação humana** (Etapa final: F0-T22 a F0-T24, F1-T30, F2-T16, F4-T09, F5-T03 e F5-T08; push e PR da F0-T06) estão marcadas na ficha como "Ação do usuário".
 6. O cálculo de tempo das fichas é por passo; some os passos para recalibrar a estimativa da tarefa após a F0.
 
 ## 1. Objetivo e escopo
@@ -92,13 +92,14 @@ Decisões (ARQUITETURA §9): SQLite padrão (ADR-002), fila com token bucket (AD
 
 | Fase | Objetivo | Critérios de aceite | Estimativa |
 |---|---|---|---|
-| **F0, Fundação** | Esqueleto executável, seguro e com CI | `docker compose --profile local up -d` sobe `app` e `frontend`; a API recusa Host e Origin estranhos e requisição sem token; projeto criado; job de teste respeita o rate limit e aparece na UI via SSE; CI verde com o FFmpeg fixado; **formulário de auditoria do YouTube enviado** | ~25d |
-| **F1, MVP YouTube** | Primeiro vídeo produzido pelo sistema | Um vídeo do canal NutriçãoMente vai de ideia a **enviado pela API** com conformidade mínima. Se a auditoria já foi aprovada, fica **agendado com `publishAt`**; senão, fica privado e a produção é **exportada** para publicação manual. A duração de áudio e vídeo bate (±1 quadro) | ~32d |
-| **F2, App desktop** | Instalação completa, custo zero | O instalador `.exe` funciona num Windows limpo sem admin; F1 roda inteira no app; reparar recupera arquivos e banco sem perder dados; desinstalar mantém ou remove os dados com backup; reinstalar sobre dados mantidos dispensa o onboarding | ~18d |
+| **F0, Fundação** | Esqueleto executável, seguro e com CI | `docker compose --profile local up -d` sobe `app` e `frontend`; a API recusa Host e Origin estranhos e requisição sem token; projeto criado; job de teste respeita o rate limit e aparece na UI via SSE; CI verde com o FFmpeg fixado | ~23d |
+| **F1, MVP YouTube** | Primeiro vídeo produzido pelo sistema | Um vídeo do canal NutriçãoMente vai de ideia a **enviado pela API** com conformidade mínima. Se a auditoria já foi aprovada, fica **agendado com `publishAt`**; senão, fica privado e a produção é **exportada** para publicação manual. A duração de áudio e vídeo bate (±1 quadro) | ~31,5d |
+| **F2, App desktop** | Instalação completa, custo zero | O instalador `.exe` funciona num Windows limpo sem admin; F1 roda inteira no app; reparar recupera arquivos e banco sem perder dados; desinstalar mantém ou remove os dados com backup; reinstalar sobre dados mantidos dispensa o onboarding | ~17,5d |
 | **F3, Produção avançada** | Qualidade e controle editorial | Re-render só do segmento e das junções afetadas; um vídeo editado na timeline renderiza igual à prévia; Short publicado; comentário respondido com aprovação; vídeo por IA gerado (ComfyUI ou Veo) dentro do teto | ~30d |
-| **F4, Inteligência** | Decisões guiadas por dados | Insight aplicado ao prompt muda o roteiro; heatmap de horários com dados reais; estágio do YPP calculado; painel de receita mostra entradas por fonte (API do YouTube se o spike confirmar, CSV do Studio e lançamentos manuais) e a margem frente aos custos | ~14d |
-| **F5, Omnichannel** | Distribuição em várias redes | Um vídeo publicado em ≥3 plataformas por upload direto a partir da matriz de distribuição | ~12d |
+| **F4, Inteligência** | Decisões guiadas por dados | Insight aplicado ao prompt muda o roteiro; heatmap de horários com dados reais; estágio do YPP calculado; painel de receita mostra entradas por fonte (API do YouTube se o spike confirmar, CSV do Studio e lançamentos manuais) e a margem frente aos custos | ~13,5d |
+| **F5, Omnichannel** | Distribuição em várias redes | Um vídeo publicado em ≥3 plataformas por upload direto a partir da matriz de distribuição | ~10,5d |
 | **F6, Nuvem (opcional)** | Render reserva e operação 24/7 | Render por Lambda dentro do *always free*; painel 24/7 publica no TikTok com o PC desligado; IaC sem RDS e sem NAT | ~9d |
+| **Etapa final, trilha externa** | Publicar o site e usar contas reais | Site no ar; consentimento e auditoria da YouTube enviados; spikes de OAuth (TikTok, Meta, X) e de receita feitos; assinatura de código pedida | ~5d |
 
 ## 5. Backlog por fase
 
@@ -139,12 +140,6 @@ Fichas passo a passo: [parte 1](plano/F0-1-base.md) (T01–T12), [parte 2](plano
 - [x] **F0-T26** · UI: botão `⏻` Sair (**Encerrar sessão** com login ligado; **Sair do Auto-Channel** chama `POST /api/v1/system/shutdown`, que finaliza jobs com segurança), tela `/login` condicional, Configurações › Segurança (ligar/desligar, senha, bloqueio por inatividade, novo código) · P1 · 1d · F0-T25, F0-T18a · `frontend/src/features/auth/`, `frontend/src/features/settings/security/`
 - [x] **F0-T27** · Infra do manual (ADR-018): `docs/manual/` com front matter por capítulo, rota `/help` (Markdown, sumário, busca offline com índice gerado no build), painel contextual `?`/`F1` por rota; `check_docs.py` passa a verificar se cada rota do sitemap tem capítulo · P1 · 1d · F0-T17a · `docs/manual/`, `frontend/src/features/help/`, `scripts/check_docs.py`
 
-**Trilha externa YouTube (sem código; começar já)**
-
-- [ ] **F0-T22** · Google Cloud: projeto, YouTube Data API v3 + YouTube Analytics API, cliente OAuth "Desktop app", tela de consentimento **"Em produção"** (evita a expiração de refresh token em 7 dias do modo Teste) · P0 · 0,5d · — · `docs/guias/conectar-plataformas.md`
-- [ ] **F0-T23** · Site estático gratuito (GitHub Pages): descrição do app, **política de privacidade**, termos de uso e página de relay OAuth reservada (ADR-013) · P0 · 1d · F0-T01 · `site/`
-- [ ] **F0-T24** · **Enviar o formulário de auditoria da YouTube API** com descrição de uso, escopos, links do site e capturas de tela/mockups · P0 · 0,5d · F0-T22, F0-T23 · `docs/guias/conectar-plataformas.md`
-
 ### F1: MVP YouTube
 
 Fichas passo a passo: [IA e roteiro](plano/F1-1-ia-e-roteiro.md) (T01–T07), [voz e mídia](plano/F1-2-voz-e-midia.md) (T08–T14), [render](plano/F1-3-render.md) (T15–T20), [publicação e UI](plano/F1-4-publicacao-e-ui.md) (T21–T32).
@@ -172,7 +167,7 @@ Fichas passo a passo: [IA e roteiro](plano/F1-1-ia-e-roteiro.md) (T01–T07), [v
 - [ ] **F1-T20** · `brand_kits` + templates de thumbnail (Pillow) + 3 variantes · P1 · 1d · F1-T11 · `render/thumbnails/`
 - [ ] **F1-T21** · `seo_metadata` + `seo.generate` (YouTube) · P0 · 0,5d · F1-T06 · `pipeline/seo.py`
 - [ ] **F1-T22** · **Conformidade mínima** antes do primeiro upload: `containsSyntheticMedia`, disclaimer, atribuições de stock na descrição, `madeForKids`; bloqueia a aprovação se faltar algo · P0 · 1d · F1-T13, F1-T21 · `domain/compliance.py`
-- [ ] **F1-T23** · OAuth YouTube (ADR-013): callback loopback na rota da API, PKCE, **escopos `youtube.upload` + `youtube.force-ssl` + `yt-analytics.readonly` + `yt-analytics-monetary.readonly`** (este último já na 1ª conexão, para o painel de receita da F4 não exigir reconsentimento; inofensivo em canal fora do YPP), cliente por projeto opcional, `social_accounts` · P0 · 1d · F0-T11, F0-T22 · `publishers/youtube/auth.py`
+- [ ] **F1-T23** · OAuth YouTube (ADR-013): callback loopback na rota da API, PKCE, **escopos `youtube.upload` + `youtube.force-ssl` + `yt-analytics.readonly` + `yt-analytics-monetary.readonly`** (este último já na 1ª conexão, para o painel de receita da F4 não exigir reconsentimento; inofensivo em canal fora do YPP), cliente por projeto opcional, `social_accounts`; o cliente OAuth real do Google (F0-T22) só entra na Etapa final, até lá use fake · P0 · 1d · F0-T11 · `publishers/youtube/auth.py`
 - [ ] **F1-T24a** · Publisher YouTube: upload resumable, `publishAt`, `thumbnails.set`, `containsSyntheticMedia` · P0 · 1d · F1-T19, F1-T20, F1-T22, F1-T23 · `publishers/youtube/`
 - [ ] **F1-T24b** · **QuotaMeter genérico** (`publishers/quota.py`) com as regras do YouTube; bloqueio e reagendamento quando a cota acaba · P0 · 0,5d · F1-T24a · `publishers/quota.py`
 - [ ] **F1-T25** · Exportar produção (MP4 + thumbnail + metadados `.txt`) para publicação manual; estado `EXPORTED` · P0 · 0,5d · F1-T19, F1-T20, F1-T21 · `pipeline/export.py`
@@ -183,7 +178,6 @@ Fichas passo a passo: [IA e roteiro](plano/F1-1-ia-e-roteiro.md) (T01–T07), [v
 - [ ] **F1-T29** · E2E do caminho feliz com fakes (ideia → enviado/exportado) · P0 · 1d · F1-T24b, F1-T25, F1-T26b, F1-T27 · `frontend/e2e/`, `backend/tests/e2e/`
 - [ ] **F1-T31** · Manual, capítulos do MVP: Primeiros passos, Projetos e configurações, Produção (roteiro, voz, storyboard), Publicação no YouTube (incl. auditoria e exportação manual), Solução de problemas, Glossário; com capturas · P1 · 1d · F0-T27, F1-T29 · `docs/manual/`
 - [ ] **F1-T32** · Tour de primeiro uso + checklist "Primeiro vídeo" na Visão Geral · P2 · 1d · F0-T27, F1-T27 · `frontend/src/features/help/tour/`
-- [ ] **F1-T30** · Auditoria YouTube: gravar screencast do fluxo real e responder ao Google · P1 · 0,5d · F1-T24a, F0-T24 · `docs/guias/conectar-plataformas.md`
 
 ### F2: App desktop (Electron)
 
@@ -206,7 +200,6 @@ Fichas passo a passo: [Electron e backend](plano/F2-1-electron-e-backend.md) (T0
 - [ ] **F2-T13b** · "Remover tudo": backup antes (F2-T08), aviso sobre credenciais, limpeza de registro, atalhos e `%APPDATA%` · P0 · 1d · F2-T13a, F2-T08 · `desktop/build/installer.nsh`
 - [ ] **F2-T14** · Reinstalar sobre dados mantidos: detectar `%APPDATA%/Auto-Channel`, migrar e reconectar sem onboarding · P1 · 0,5d · F2-T13a · `desktop/src/main/`
 - [ ] **F2-T15** · Componentes no app: atalho, auto-início e vozes Piper (**só com licença compatível com uso comercial**, licença exibida antes do download) · P1 · 1d · F2-T06, F1-T08 · `frontend/src/features/settings/system/`
-- [ ] **F2-T16** · Assinatura de código: pedir assinatura gratuita para open source (ex.: SignPath Foundation, verificar elegibilidade); publicar SHA-256 de cada instalador · P2 · 0,5d · F2-T09 · `.github/workflows/release.yml`
 - [ ] **F2-T17** · Teste de fumaça em VM limpa: instalar, atualizar, reparar (arquivo apagado, banco travado), desinstalar mantendo e removendo, reinstalar sobre dados · P0 · 1d · F2-T10b, F2-T11, F2-T13b, F2-T14, F2-T15 · `docs/guias/instalacao-desktop.md`
 - [ ] **F2-T18** · Manual: instalação, atualização, reparo, desinstalação, backup e segurança (login opcional, `--reset-login`) · P1 · 0,5d · F2-T17, F0-T27 · `docs/manual/`
 
@@ -269,8 +262,7 @@ Fichas passo a passo: [analytics e insights](plano/F4-1-analytics-e-insights.md)
 
 **Painel de receita (monetização)**
 
-- [ ] **F4-T09** · **Spike de receita do YouTube**: com um canal do YPP, verificar se `reports.query` com `yt-analytics-monetary.readonly` devolve `estimatedRevenue`, `estimatedAdRevenue`, `estimatedRedPartnerRevenue`, `grossRevenue`, `cpm`, `playbackBasedCpm`, `monetizedPlaybacks` e `adImpressions` em relatório de **canal** (a doc do Google é contraditória); registrar a decisão em ADR. Sem canal no YPP, a tarefa fica bloqueada e o painel usa só CSV/manual · P1 · 0,5d · F1-T23, F4-T01 · `docs/adr/0017-receita-youtube.md`
-- [ ] **F4-T10** · Tabela `revenue_entries` + coletor diário da API (por dia e por vídeo, D-3 a D-0 regravados porque a receita é estimada e revisada), via rate limiter; 403/fora do YPP vira estado "não monetizado", sem erro · P1 · 1d · F4-T09 · `publishers/youtube/revenue.py`, migração
+- [ ] **F4-T10** · Tabela `revenue_entries` + coletor diário da API (por dia e por vídeo, D-3 a D-0 regravados porque a receita é estimada e revisada), via rate limiter; 403/fora do YPP vira estado "não monetizado", sem erro; a hipótese da API é validada pelo spike F4-T09 na Etapa final (até lá, fake; o painel já funciona com CSV e lançamentos manuais) · P1 · 1d · F1-T23, F4-T01 · `publishers/youtube/revenue.py`, migração
 - [ ] **F4-T11** · Importação do CSV exportado do YouTube Studio (Analytics › Receita) como fonte alternativa ou complementar, com deduplicação por dia/vídeo · P1 · 1d · F4-T10 · `pipeline/revenue_import.py`
 - [ ] **F4-T12** · Lançamentos manuais e de afiliados/patrocínios/produtos (valor, data, fonte, link de `monetization_links`, vídeo opcional) + conversão de moeda com taxa informada pelo usuário · P1 · 1d · F4-T10, F4-T07 · `api/revenue.py`
 - [ ] **F4-T13** · **Painel de Receita** do projeto: cards (receita do mês, RPM, CPM, receita/vídeo), série temporal por fonte, receita × custo (`usage_records`) = margem, tabela por vídeo; visão consolidada na Visão Geral · P1 · 1d · F4-T10, F4-T12, F4-T08 · `frontend/src/features/revenue/`
@@ -282,13 +274,11 @@ Fichas passo a passo: [publishers](plano/F5-1-publishers.md) (T01–T07), [cota,
 
 - [ ] **F5-T01** · Porta `Publisher` generalizada + matriz de distribuição + `publications` por plataforma · P0 · 1d · F1-T24b · `publishers/base.py`
 - [ ] **F5-T02** · SEO por plataforma · P0 · 1d · F5-T01 · `pipeline/seo.py`
-- [ ] **F5-T03** · Spike OAuth (ADR-013): relay HTTPS estático (F0-T23) para o loopback, `state` com porta, PKCE; validar as regras de redirect de TikTok, Meta e X · P0 · 1d · F0-T23, F1-T23 · `site/oauth/`, `docs/adr/0013-*.md`
-- [ ] **F5-T04** · Publisher TikTok: **`FILE_UPLOAD` em partes**; aviso de `SELF_ONLY` sem auditoria · P1 · 1d · F5-T01, F5-T03, F3-T01 · `publishers/tiktok/`
-- [ ] **F5-T05** · Publisher Instagram Reels: **upload resumable** (`rupload`); validar o tipo de login exigido · P1 · 1d · F5-T01, F5-T03, F3-T01 · `publishers/instagram/`
+- [ ] **F5-T04** · Publisher TikTok: **`FILE_UPLOAD` em partes**; aviso de `SELF_ONLY` sem auditoria; as regras de redirect são validadas no spike F5-T03 (Etapa final), até lá com fake · P1 · 1d · F5-T01, F3-T01 · `publishers/tiktok/`
+- [ ] **F5-T05** · Publisher Instagram Reels: **upload resumable** (`rupload`); validar o tipo de login exigido; as regras de redirect são validadas no spike F5-T03 (Etapa final), até lá com fake · P1 · 1d · F5-T01, F3-T01 · `publishers/instagram/`
 - [ ] **F5-T06** · Fallback de URL pública temporária: túnel efêmero de um único arquivo, token aleatório, encerra após o download ou em 15 min · P2 · 1d · F5-T05 · `publishers/temp_url.py`
-- [ ] **F5-T07** · Publisher Facebook (Página: upload resumable, agendamento nativo) · P2 · 1d · F5-T01, F5-T03 · `publishers/facebook/`
-- [ ] **F5-T08** · **Spike X**: verificar o tier gratuito atual e a permissão de upload de mídia; registrar a decisão · P1 · 0,5d · F5-T03 · `docs/guias/conectar-plataformas.md`
-- [ ] **F5-T09** · Publisher X (**só se a F5-T08 aprovar**; senão, adaptador desativado e documentado) · P2 · 1d · F5-T08, F5-T01 · `publishers/x/`
+- [ ] **F5-T07** · Publisher Facebook (Página: upload resumable, agendamento nativo); as regras de redirect são validadas no spike F5-T03 (Etapa final), até lá com fake · P2 · 1d · F5-T01 · `publishers/facebook/`
+- [ ] **F5-T09** · Publisher X (**só se a F5-T08 aprovar**; senão, adaptador desativado e documentado); o spike F5-T08 roda na Etapa final, então o adaptador nasce desativado · P2 · 1d · F5-T01 · `publishers/x/`
 - [ ] **F5-T10** · QuotaMeter: regras por plataforma + reagendamento automático (**generaliza a F1-T24b**, sem duplicar) · P0 · 1d · F5-T01, F1-T24b · `publishers/quota.py`
 - [ ] **F5-T11** · Tela Publicações · P1 · 1d · F5-T01 · `frontend/src/features/distribution/`
 - [ ] **F5-T12** · Guia de conexão por plataforma · P1 · 1d · F5-T04, F5-T05 · `docs/guias/conectar-plataformas.md`
@@ -307,6 +297,24 @@ Fichas passo a passo: [agente, storage e Lambda](plano/F6-1-agente-storage-lambd
 - [ ] **F6-T04b** · OpenTofu: Lambda **sem `vpc_config`** + ECR + Litestream para backup do SQLite no S3 · P2 · 1d · F6-T04a, F6-T03a · `infra/aws/`
 - [ ] **F6-T05** · Perfil `hybrid`: Caddy/HTTPS, **login com senha** (argon2id) no painel online, app desktop como agente · P2 · 1d · F6-T04a, F6-T01b · `infra/`, `autochannel/api/auth/`
 - [ ] **F6-T06** · Documentar custos após o Free Tier e o desligamento seguro da F6 · P2 · 0,5d · F6-T04b · `docs/guias/implantacao-aws.md`
+
+### Etapa final: trilha externa (contas reais)
+
+Tudo aqui exige conta, console ou serviço real do usuário (Google Cloud, GitHub Pages, formulários, redes sociais, canal no YPP, assinatura de código). Por isso fica **por último**: o primeiro uso é local e o código de todas as fases anteriores é testado com fakes. Os IDs não mudaram e a ficha de cada tarefa continua na fase de origem.
+
+- As tarefas de código que dependiam destas passam a depender só do código. Elas usam fakes (nunca chamar API real em teste) e a confirmação real acontece nesta etapa.
+- Ordem sugerida: F0-T23, F0-T22, F0-T24, F1-T30, F5-T03, F5-T08, F4-T09, F2-T16.
+- Sem esta etapa o sistema roda inteiro no computador local. No YouTube, a produção fica privada ou é exportada para publicação manual (F1-T25) até a auditoria ser aprovada.
+- Estimativa da etapa: ~5d, mais o tempo de espera de terceiros (aprovação da auditoria, elegibilidade de assinatura).
+
+- [ ] **F0-T23** · Site estático gratuito (GitHub Pages): descrição do app, **política de privacidade**, termos de uso e página de relay OAuth reservada (ADR-013) · P0 · 1d · F0-T01 · `site/`
+- [ ] **F0-T22** · Google Cloud: projeto, YouTube Data API v3 + YouTube Analytics API, cliente OAuth "Desktop app", tela de consentimento **"Em produção"** (evita a expiração de refresh token em 7 dias do modo Teste) · P0 · 0,5d · — · `docs/guias/conectar-plataformas.md`
+- [ ] **F0-T24** · **Enviar o formulário de auditoria da YouTube API** com descrição de uso, escopos, links do site e capturas de tela/mockups · P0 · 0,5d · F0-T22, F0-T23 · `docs/guias/conectar-plataformas.md`
+- [ ] **F1-T30** · Auditoria YouTube: gravar screencast do fluxo real e responder ao Google · P1 · 0,5d · F1-T24a, F0-T24 · `docs/guias/conectar-plataformas.md`
+- [ ] **F5-T03** · Spike OAuth (ADR-013): relay HTTPS estático (F0-T23) para o loopback, `state` com porta, PKCE; validar as regras de redirect de TikTok, Meta e X · P0 · 1d · F0-T23, F1-T23 · `site/oauth/`, `docs/adr/0013-*.md`
+- [ ] **F5-T08** · **Spike X**: verificar o tier gratuito atual e a permissão de upload de mídia; registrar a decisão · P1 · 0,5d · F5-T03 · `docs/guias/conectar-plataformas.md`
+- [ ] **F4-T09** · **Spike de receita do YouTube**: com um canal do YPP, verificar se `reports.query` com `yt-analytics-monetary.readonly` devolve `estimatedRevenue`, `estimatedAdRevenue`, `estimatedRedPartnerRevenue`, `grossRevenue`, `cpm`, `playbackBasedCpm`, `monetizedPlaybacks` e `adImpressions` em relatório de **canal** (a doc do Google é contraditória); registrar a decisão em ADR. Sem canal no YPP, a tarefa fica bloqueada e o painel usa só CSV/manual · P1 · 0,5d · F0-T22, F1-T23, F4-T01 · `docs/adr/0017-receita-youtube.md`
+- [ ] **F2-T16** · Assinatura de código: pedir assinatura gratuita para open source (ex.: SignPath Foundation, verificar elegibilidade); publicar SHA-256 de cada instalador · P2 · 0,5d · F2-T09 · `.github/workflows/release.yml`
 
 ## 6. Estratégia de testes
 
@@ -328,8 +336,8 @@ Fichas passo a passo: [agente, storage e Lambda](plano/F6-1-agente-storage-lambd
 
 | Risco | Impacto | Prob. | Plano de ação |
 |---|---|---|---|
-| Auditoria da YouTube API demorar ou ser negada | Alto | Média | Pedido na F0 (F0-T22 a F0-T24); exportação para publicação manual (F1-T25) |
-| Refresh token expirando (consentimento em modo Teste) | Alto | Média | Consentimento "Em produção" (F0-T22) |
+| Auditoria da YouTube API demorar ou ser negada | Alto | Média | Pedido na Etapa final (F0-T22 a F0-T24, F1-T30), depois do uso local; até lá, exportação para publicação manual (F1-T25) |
+| Refresh token expirando (consentimento em modo Teste) | Alto | Média | Consentimento "Em produção" (F0-T22, Etapa final) |
 | Hardware local insuficiente | Alto | Média | Perfil 720p, 1 slot, encoder de HW, storyboard antes do render; Lambda na F6 |
 | Edge-TTS parar de funcionar | Médio | Média | Piper + faster-whisper como caminho completo (F1-T08, F1-T09) |
 | Limites do Gemini free tier | Médio | Alta | Token bucket antes da chamada (F0-T14), fallback, cache |
@@ -367,20 +375,19 @@ As estimativas somam dias de trabalho focado. As datas dependem da sua dedicaç�
 
 | Fase | Esforço estimado | Início | Fim |
 |---|---|---|---|
-| F0, Fundação | ~25d | [PREENCHER] | [PREENCHER] |
-| F1, MVP YouTube | ~32d | [PREENCHER] | [PREENCHER] |
-| F2, App desktop | ~18d | [PREENCHER] | [PREENCHER] |
+| F0, Fundação | ~23d | [PREENCHER] | [PREENCHER] |
+| F1, MVP YouTube | ~31,5d | [PREENCHER] | [PREENCHER] |
+| F2, App desktop | ~17,5d | [PREENCHER] | [PREENCHER] |
 | F3, Produção avançada | ~30d | [PREENCHER] | [PREENCHER] |
-| F4, Inteligência | ~14d | [PREENCHER] | [PREENCHER] |
-| F5, Omnichannel | ~12d | [PREENCHER] | [PREENCHER] |
+| F4, Inteligência | ~13,5d | [PREENCHER] | [PREENCHER] |
+| F5, Omnichannel | ~10,5d | [PREENCHER] | [PREENCHER] |
 | F6, Nuvem (opcional) | ~9d | [PREENCHER] | [PREENCHER] |
+| Etapa final, trilha externa | ~5d | [PREENCHER] | [PREENCHER] |
 
 ## 10. Próximos passos imediatos
 
-F0-T01 a F0-T03 estão prontas. Em ordem:
+A F0 está concluída no código (T01 a T21 e T25 a T27). As tarefas que dependem de contas externas (F0-T22 a F0-T24) foram para a **Etapa final**, junto com as demais de ação externa (F1-T30, F2-T16, F4-T09, F5-T03 e F5-T08). O primeiro uso é local. Em ordem:
 
-1. **F0-T22** (hoje, sem código, ação do usuário): projeto no Google Cloud, APIs ativadas, consentimento "Em produção".
-2. **F0-T04** (frontend) e **F0-T05** (Docker Compose): ver as fichas em [docs/plano/F0-1-base.md](plano/F0-1-base.md). Podem andar em paralelo, em worktrees separados.
-3. **F0-T07** (banco) e **F0-T08** (convenções da API), depois **F0-T09** (segurança) e **F0-T10** (projetos).
-4. **F0-T23** e **F0-T24:** site com política de privacidade e envio do formulário de auditoria (ação do usuário).
-5. Ao fechar a F0, comece a F1 pelas fichas em `docs/plano/F1-*.md` (conferindo os nomes reais da F0, ver o aviso no topo de F1-1). Ao fechar cada fase, rode `/detail-phase <próxima fase> revisar` antes de começá-la.
+1. Comece a F1 pelas fichas em `docs/plano/F1-*.md`, conferindo os nomes reais da F0 (ver o aviso no topo de F1-1).
+2. Ao fechar cada fase, rode `/detail-phase <próxima fase> revisar` antes de começá-la.
+3. Deixe a **Etapa final** (§5) para depois do uso local validado. Ela só exige o código das fases anteriores pronto.
