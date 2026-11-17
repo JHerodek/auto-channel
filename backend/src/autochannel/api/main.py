@@ -20,6 +20,7 @@ from autochannel.config import get_settings
 from autochannel.db.engine import create_engine
 from autochannel.db.session import create_session_factory
 from autochannel.logging import configure_logging
+from autochannel.secrets.kek import KekProvider, kek_from_env
 
 
 def _operation_id(route: APIRoute) -> str:
@@ -31,6 +32,7 @@ def _operation_id(route: APIRoute) -> str:
 def create_app(
     security: SecuritySettings | None = None,
     engine: AsyncEngine | None = None,
+    kek_provider: KekProvider | None = None,
 ) -> FastAPI:
     settings = get_settings()
     cfg = security or build_security_settings(
@@ -39,6 +41,7 @@ def create_app(
         dev_origins=settings.dev_origins,
     )
     db_engine = engine or create_engine(settings.database_url)
+    kek = kek_provider or kek_from_env(settings.app_master_key)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
@@ -57,6 +60,7 @@ def create_app(
     )
     app.state.security = cfg
     app.state.engine = db_engine
+    app.state.kek = kek
     app.state.session_factory = create_session_factory(db_engine)
 
     @app.get("/healthz", tags=["sistema"])
