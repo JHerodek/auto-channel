@@ -54,6 +54,8 @@ pnpm dist            # instalador (electron-builder)
 # Consistência da documentação (tabelas, ADRs, tarefas, links)
 python scripts/check_docs.py
 
+# CI: .github/workflows/ci.yml (jobs docs, backend, frontend) roda em PR e em push na main
+
 # FFmpeg fixado (dev local, fora do Docker)
 ./scripts/fetch-ffmpeg
 ```

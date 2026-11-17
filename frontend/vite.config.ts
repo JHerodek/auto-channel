@@ -17,9 +17,12 @@ export default defineConfig({
     host: '127.0.0.1',
     port: 5173,
     strictPort: true,
-    // Em dev, /api vai para o backend local (127.0.0.1:8000); a origem continua a da página.
+    // /api vai para o backend (127.0.0.1 local; http://app:8000 no Docker Compose).
     proxy: {
-      '/api': { target: 'http://127.0.0.1:8000', changeOrigin: true },
+      '/api': {
+        target: process.env.VITE_API_TARGET ?? 'http://127.0.0.1:8000',
+        changeOrigin: false,
+      },
     },
   },
   test: {
