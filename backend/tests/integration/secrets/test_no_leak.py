@@ -1,4 +1,6 @@
 import logging
+import sqlite3
+import uuid
 from pathlib import Path
 
 import pytest
@@ -9,6 +11,7 @@ from autochannel.api.main import create_app
 from autochannel.api.security import SecuritySettings
 from autochannel.db.base import Base
 from autochannel.db.engine import create_engine
+from autochannel.secrets.errors import SecretsError
 from autochannel.secrets.kek import StaticKekProvider
 from tests.conftest import LOCAL_BASE_URL
 
@@ -75,3 +78,44 @@ def test_output_schemas_have_no_secret_fields(local_security: SecuritySettings) 
         if name.endswith("Out") or name == "CredentialView":
             properties = set(definition.get("properties", {}))
             assert not (properties & FORBIDDEN_OUTPUT_FIELDS), name
+
+
+def test_deleting_a_project_deletes_its_credentials(client: TestClient, tmp_path: Path) -> None:
+    project = client.post("/api/v1/projects", json={"name": "Canal Chaves"}).json()
+    client.post(
+        f"/api/v1/projects/{project['id']}/credentials",
+        json={
+            "provider": "gemini",
+            "kind": "api_key",
+            "label": "P",
+            "secret": "AIzaSy-test-key-abcdef-0000",
+        },
+    )
+
+    response = client.delete(
+        f"/api/v1/projects/{project['id']}", params={"confirm": project["slug"]}
+    )
+
+    assert response.status_code == 204
+    with sqlite3.connect(tmp_path / "leak.db") as conn:
+        remaining = conn.execute(
+            "SELECT COUNT(*) FROM credentials WHERE scope_type = 'project' AND scope_id = ?",
+            (uuid.UUID(project["id"]).hex,),
+        ).fetchone()
+    assert remaining == (0,)
+
+
+def test_envelope_cannot_be_moved_between_rows(local_security: SecuritySettings) -> None:
+    """AAD liga o envelope à linha: copiar o payload de outra credencial do mesmo escopo falha."""
+    from autochannel.secrets.crypto import Envelope, decrypt, encrypt
+    from autochannel.secrets.service import ScopeRef, _aad
+
+    scope = ScopeRef("global", None)
+    first = uuid.uuid4()
+    second = uuid.uuid4()
+    kek = b"k" * 32
+    env = encrypt(b"segredo-1", kek, _aad(scope, "gemini", "api_key", first))
+    moved = Envelope(env.encrypted_payload, env.encrypted_dek, env.key_version)
+
+    with pytest.raises(SecretsError):
+        decrypt(moved, kek, _aad(scope, "gemini", "api_key", second))

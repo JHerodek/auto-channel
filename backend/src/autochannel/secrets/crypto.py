@@ -35,7 +35,10 @@ def decrypt(envelope: Envelope, kek: bytes, aad: bytes) -> bytes:
         pay_nonce = envelope.encrypted_payload[:NONCE_SIZE]
         pay_ct = envelope.encrypted_payload[NONCE_SIZE:]
         return AESGCM(dek).decrypt(pay_nonce, pay_ct, aad)
-    except InvalidTag as exc:
+    except (
+        InvalidTag,
+        ValueError,
+    ) as exc:  # ValueError: envelope truncado ou KEK de tamanho errado
         raise SecretsError(
             "secrets.decrypt_failed", "Não foi possível decifrar a credencial."
         ) from exc

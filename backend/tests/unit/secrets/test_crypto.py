@@ -52,3 +52,13 @@ def test_two_encryptions_of_same_text_differ() -> None:
 
     assert first.encrypted_payload != second.encrypted_payload
     assert first.encrypted_dek != second.encrypted_dek
+
+
+def test_truncated_envelope_is_a_secrets_error_not_a_crash() -> None:
+    kek = _kek()
+    env = encrypt(b"test-key-0000", kek, aad=b"x")
+    truncated = type(env)(env.encrypted_payload[:5], env.encrypted_dek, env.key_version)
+
+    with pytest.raises(SecretsError) as info:
+        decrypt(truncated, kek, aad=b"x")
+    assert info.value.code == "secrets.decrypt_failed"

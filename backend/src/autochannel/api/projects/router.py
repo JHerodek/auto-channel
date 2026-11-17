@@ -5,11 +5,13 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Response
 from fastapi.responses import JSONResponse
+from sqlalchemy import delete
 
 from autochannel.api.deps import ProjectContextDep, SessionDep
 from autochannel.api.pagination import Page, PageParams, get_page_params
 from autochannel.api.projects.schemas import ProjectCreate, ProjectOut, ProjectUpdate
 from autochannel.db.base import utcnow
+from autochannel.db.models.credential import Credential
 from autochannel.db.models.project import Project
 from autochannel.db.repositories import projects
 from autochannel.domain.errors import DomainError
@@ -94,6 +96,12 @@ async def delete_project(
             detail="Envie ?confirm=<slug do projeto> para excluir.",
         )
     project = await _require_project(session, project_id)
+    # Credenciais do projeto não têm FK: apagam-se junto com ele (ver TODO em settings, F0-T12).
+    await session.execute(
+        delete(Credential).where(
+            Credential.scope_type == "project", Credential.scope_id == project.id
+        )
+    )
     # TODO(F0-T21): gravar audit_logs da exclusão física (UI-UX §6.1).
     await projects.delete(session, project)
 
