@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from autochannel.domain.errors import DomainError
+from autochannel.secrets.errors import SecretsError
 
 PROBLEM_MEDIA_TYPE = "application/problem+json"
 
@@ -53,6 +54,19 @@ def register_error_handlers(app: FastAPI) -> None:
             title=exc.title,
             code=exc.code,
             detail=exc.detail,
+            errors=exc.errors,
+        )
+
+    @app.exception_handler(SecretsError)
+    async def _handle_secrets_error(request: Request, exc: SecretsError) -> JSONResponse:
+        # Mensagens de SecretsError nunca contêm o segredo (ver secrets/errors.py).
+        is_config = exc.code in {"secrets.missing_master_key", "secrets.invalid_master_key"}
+        return problem_response(
+            request,
+            status=503 if is_config else 500,
+            title="Cofre de credenciais indisponível" if is_config else "Falha ao decifrar",
+            code=exc.code,
+            detail=exc.message,
         )
 
     @app.exception_handler(StarletteHTTPException)
