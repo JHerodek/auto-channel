@@ -1,6 +1,6 @@
 # UI/UX: sitemap, wireframes e fluxos
 
-> Status: proposta v0.1. Complementa `docs/ARQUITETURA.md`.
+> Status: proposta v0.1. Complementa `docs/ARQUITETURA.md`. Estrutura do código, tokens de design e componentes: `docs/FRONTEND.md`.
 
 ## 1. Princípios de design
 

@@ -1,7 +1,7 @@
 # Plano de desenvolvimento: Auto-Channel
 
 > Versão 2.0, 17/11/2026. Revisado após duas revisões técnicas; os IDs foram renumerados nesta versão.
-> Referências: `docs/ARQUITETURA.md` (decisões em §9, ADR-001 a ADR-016), `docs/UI-UX.md`, `docs/MODELO-DADOS.md`.
+> Referências: `docs/ARQUITETURA.md` (decisões em §9, ADR-001 a ADR-016), `docs/UI-UX.md`, `docs/FRONTEND.md`, `docs/MODELO-DADOS.md`.
 > **Como usar:** pegue a primeira tarefa `- [ ]` cujas dependências estejam todas `- [x]`, priorizando P0 > P1 > P2 e, no empate, a menor estimativa. Ao concluir (DoD na §8), marque `- [x]`. Comando: `/next-task`.
 > **Dependências** sempre com o ID completo (ex.: `F0-T17a`). **Estimativas** em dias de trabalho focado (`0,5d`, `1d`); nenhuma tarefa passa de 1 dia. Recalibre após a F0. As datas ficam `[PREENCHER]`, já que não há prazo fixo.
 

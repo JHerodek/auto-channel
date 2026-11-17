@@ -148,6 +148,7 @@ auto-channel/
 |---|---|
 | [Arquitetura](docs/ARQUITETURA.md) | Stack, hospedagem, componentes, filas, render, segurança, ADRs |
 | [UI/UX](docs/UI-UX.md) | Sitemap, wireframes, fluxos |
+| [Frontend](docs/FRONTEND.md) | Stack, estrutura, tokens de design, componentes, acessibilidade |
 | [Modelo de dados](docs/MODELO-DADOS.md) | Entidades, ER, JSON de exemplo |
 | [Índice completo](docs/README.md) | Toda a documentação planejada |
 

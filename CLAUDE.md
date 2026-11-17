@@ -2,7 +2,7 @@
 
 Esteira automatizada para criar e gerenciar canais *faceless* no YouTube e em redes sociais, com IA (Google Gemini) e revisão humana. Vários canais isolados ("Projetos") com nicho, identidade, voz, prompts e credenciais próprios.
 
-- Arquitetura: `docs/ARQUITETURA.md` · Telas: `docs/UI-UX.md` · Dados: `docs/MODELO-DADOS.md`
+- Arquitetura: `docs/ARQUITETURA.md` · Telas: `docs/UI-UX.md` · Frontend (design e estrutura): `docs/FRONTEND.md` · Dados: `docs/MODELO-DADOS.md`
 - Plano de desenvolvimento: docs/PLANO-DESENVOLVIMENTO.md
 - Specs de origem: `docs/referencia/`
 - Licença Apache 2.0, autor jherodek (jmarcuss@gmail.com). Novos arquivos-fonte não precisam de cabeçalho de licença.

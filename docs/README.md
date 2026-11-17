@@ -7,6 +7,7 @@ docs/
 ├── README.md                     ✅ Este índice
 ├── ARQUITETURA.md                ✅ Stack, hospedagem (local x AWS Free Tier), componentes, filas, render, segurança, ADRs
 ├── UI-UX.md                      ✅ Sitemap, wireframes textuais, fluxos do usuário
+├── FRONTEND.md                   ✅ Stack, estrutura de pastas, tokens de design (claro/escuro), componentes, dados, acessibilidade
 ├── MODELO-DADOS.md               ✅ Entidades, ER (Mermaid), exemplos JSON, retenção
 ├── PLANO-DESENVOLVIMENTO.md      ✅ Fases F0–F6, backlog (F0-T01…), testes, riscos, DoD, cronograma
 ├── referencia/                   ✅ Documentos de origem (spec YT-Automator, plano do canal)
