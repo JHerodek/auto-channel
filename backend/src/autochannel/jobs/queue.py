@@ -4,6 +4,7 @@ Todas recebem a sessão de quem chama e não fazem commit: a transação é de q
 (a máquina de estados enfileira na mesma transação que muda o estado, ARQUITETURA §4.3).
 """
 
+import random
 import uuid
 from datetime import datetime, timedelta
 from typing import Any
@@ -14,6 +15,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from autochannel.db.models.job import Job
 from autochannel.domain.errors import DomainError
+from autochannel.jobs.errors import PermanentError
+from autochannel.jobs.events import record_event
+from autochannel.jobs.policies import get_policy
+from autochannel.jobs.retry import compute_delay
 from autochannel.jobs.types import Capability, JobStatus
 
 
@@ -59,6 +64,7 @@ async def enqueue(
         async with session.begin_nested():
             session.add(job)
             await session.flush()
+            await record_event(session, job.id, "info", "enqueued", {"type": type_}, now=now)
     except IntegrityError:
         # Outra requisição gravou a mesma chave entre a consulta e o insert.
         if idempotency_key is None:
@@ -110,7 +116,17 @@ async def reserve(
         .execution_options(synchronize_session=False)
     )
     result = await session.execute(statement)
-    return result.scalars().first()
+    job = result.scalars().first()
+    if job is not None:
+        await record_event(
+            session,
+            job.id,
+            "info",
+            "reserved",
+            {"worker": worker_id, "attempt": job.attempts},
+            now=now,
+        )
+    return job
 
 
 async def _owned_lease(session: AsyncSession, job_id: uuid.UUID, worker_id: str) -> Job:
@@ -139,6 +155,49 @@ async def complete(
     job.finished_at = now
     job.lease_owner = None
     job.lease_expires_at = None
+    await session.flush()
+    await record_event(session, job.id, "info", "succeeded", None, now=now)
+    return job
+
+
+async def fail_job(
+    session: AsyncSession,
+    job_id: uuid.UUID,
+    worker_id: str,
+    exc: Exception,
+    *,
+    now: datetime,
+    rng: random.Random | None = None,
+) -> Job:
+    """Falha do worker: permanente vai para `failed`; transitória volta com atraso ou morre."""
+    job = await _owned_lease(session, job_id, worker_id)
+    code = getattr(exc, "code", type(exc).__name__)
+    job.lease_owner = None
+    job.lease_expires_at = None
+    job.error = {"code": code, "message": str(exc)}
+
+    if isinstance(exc, PermanentError):
+        job.status = JobStatus.FAILED.value
+        job.finished_at = now
+        await record_event(session, job.id, "error", "failed", {"code": code}, now=now)
+    elif job.attempts < job.max_attempts:  # retryable e exceções desconhecidas
+        policy = get_policy(job.type)
+        # Jitter de backoff não é segredo: PRNG comum basta.
+        delay = compute_delay(job.attempts, policy, rng or random.Random())  # noqa: S311
+        job.status = JobStatus.QUEUED.value
+        job.run_after = now + timedelta(seconds=delay)
+        await record_event(
+            session,
+            job.id,
+            "warning",
+            "retry_scheduled",
+            {"code": code, "delay_seconds": round(delay, 3)},
+            now=now,
+        )
+    else:
+        job.status = JobStatus.DEAD.value
+        job.finished_at = now
+        await record_event(session, job.id, "error", "dead", {"code": code}, now=now)
     await session.flush()
     return job
 
