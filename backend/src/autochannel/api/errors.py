@@ -12,6 +12,27 @@ from autochannel.domain.errors import DomainError
 PROBLEM_MEDIA_TYPE = "application/problem+json"
 
 
+def problem_json(
+    instance: str,
+    status: int,
+    title: str,
+    code: str,
+    detail: str | None = None,
+    errors: list[dict[str, str]] | None = None,
+) -> JSONResponse:
+    """Problem Details a partir do caminho (usável fora de uma rota, p.ex. no middleware)."""
+    body: dict[str, Any] = {
+        "type": "about:blank",
+        "title": title,
+        "status": status,
+        "detail": detail,
+        "instance": instance,
+        "code": code,
+        "errors": errors or [],
+    }
+    return JSONResponse(content=body, status_code=status, media_type=PROBLEM_MEDIA_TYPE)
+
+
 def problem_response(
     request: Request,
     status: int,
@@ -20,16 +41,7 @@ def problem_response(
     detail: str | None = None,
     errors: list[dict[str, str]] | None = None,
 ) -> JSONResponse:
-    body: dict[str, Any] = {
-        "type": "about:blank",
-        "title": title,
-        "status": status,
-        "detail": detail,
-        "instance": request.url.path,
-        "code": code,
-        "errors": errors or [],
-    }
-    return JSONResponse(content=body, status_code=status, media_type=PROBLEM_MEDIA_TYPE)
+    return problem_json(request.url.path, status, title, code, detail, errors)
 
 
 def register_error_handlers(app: FastAPI) -> None:

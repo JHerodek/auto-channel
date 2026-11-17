@@ -1,11 +1,22 @@
 """Aplicação FastAPI da instalação local (processo único, ADR-011)."""
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+import structlog
 from fastapi import FastAPI
 from fastapi.routing import APIRoute
 
 from autochannel import __version__
 from autochannel.api.errors import register_error_handlers
+from autochannel.api.security import (
+    LocalSecurityMiddleware,
+    SecuritySettings,
+    build_security_settings,
+)
 from autochannel.api.v1.router import api_v1
+from autochannel.config import get_settings
+from autochannel.logging import configure_logging
 
 
 def _operation_id(route: APIRoute) -> str:
@@ -14,12 +25,29 @@ def _operation_id(route: APIRoute) -> str:
     return f"{tag}_{route.name}"
 
 
-def create_app() -> FastAPI:
+def create_app(security: SecuritySettings | None = None) -> FastAPI:
+    settings = get_settings()
+    cfg = security or build_security_settings(
+        port=settings.port,
+        extra_hosts=settings.extra_hosts,
+        dev_origins=settings.dev_origins,
+    )
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        configure_logging(settings.deploy_profile)
+        if settings.deploy_profile == "dev":
+            # Só no perfil dev o token aparece no log, e uma vez por início (ADR-012).
+            structlog.get_logger().info("instance_token", token=cfg.token)
+        yield
+
     app = FastAPI(
         title="Auto-Channel",
         version=__version__,
         generate_unique_id_function=_operation_id,
+        lifespan=lifespan,
     )
+    app.state.security = cfg
 
     @app.get("/healthz", tags=["sistema"])
     async def healthz() -> dict[str, str]:
@@ -27,6 +55,7 @@ def create_app() -> FastAPI:
 
     register_error_handlers(app)
     app.include_router(api_v1)
+    app.add_middleware(LocalSecurityMiddleware, cfg=cfg)
 
     return app
 
