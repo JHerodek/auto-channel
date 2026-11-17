@@ -7,9 +7,7 @@
   "paths": {
     "/healthz": {
       "get": {
-        "tags": [
-          "sistema"
-        ],
+        "tags": ["sistema"],
         "summary": "Healthz",
         "operationId": "sistema_healthz",
         "responses": {
@@ -32,9 +30,7 @@
     },
     "/api/v1/system/version": {
       "get": {
-        "tags": [
-          "system"
-        ],
+        "tags": ["system"],
         "summary": "Get Version",
         "operationId": "system_get_version",
         "responses": {
@@ -62,9 +58,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "version"
-        ],
+        "required": ["version"],
         "title": "VersionOut"
       }
     }
