@@ -4,7 +4,7 @@ from autochannel import __version__
 from autochannel.api.main import create_app
 
 
-def test_healthz_responde_ok() -> None:
+def test_healthz_returns_ok() -> None:
     client = TestClient(create_app())
 
     response = client.get("/healthz")
