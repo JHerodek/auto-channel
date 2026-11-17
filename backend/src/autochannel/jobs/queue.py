@@ -6,6 +6,7 @@ Todas recebem a sessão de quem chama e não fazem commit: a transação é de q
 
 import random
 import uuid
+from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -18,6 +19,7 @@ from autochannel.domain.errors import DomainError
 from autochannel.jobs.errors import PermanentError
 from autochannel.jobs.events import record_event
 from autochannel.jobs.policies import get_policy
+from autochannel.jobs.ratelimit import Limits, RateLimiter, get_limits
 from autochannel.jobs.retry import compute_delay
 from autochannel.jobs.types import Capability, JobStatus
 
@@ -76,35 +78,24 @@ async def enqueue(
     return job
 
 
-async def reserve(
-    session: AsyncSession,
-    worker_id: str,
-    capabilities: set[Capability],
-    *,
-    now: datetime,
-    lease_seconds: int = 60,
-) -> Job | None:
-    """Reserva um job `queued` de forma atômica: um único UPDATE ... RETURNING.
+CANDIDATES_PER_RESERVE = 20
 
-    Com `BEGIN IMMEDIATE` (ver db/engine.py), só uma transação de escrita roda por vez,
-    então dois workers nunca reservam o mesmo job.
-    """
-    if not capabilities:
-        return None
-    candidate = (
-        select(Job.id)
-        .where(
-            Job.status == JobStatus.QUEUED.value,
-            Job.run_after <= now,
-            Job.required_capability.in_([c.value for c in capabilities]),
-        )
-        .order_by(Job.priority, Job.created_at)
-        .limit(1)
-        .scalar_subquery()
+
+async def _leased_count(session: AsyncSession, rate_key: str) -> int:
+    result = await session.execute(
+        select(func.count())
+        .select_from(Job)
+        .where(Job.status == JobStatus.LEASED.value, Job.rate_key == rate_key)
     )
+    return int(result.scalar_one())
+
+
+async def _claim(
+    session: AsyncSession, job_id: uuid.UUID, worker_id: str, *, now: datetime, lease_seconds: int
+) -> Job | None:
     statement = (
         update(Job)
-        .where(Job.id == candidate)
+        .where(Job.id == job_id, Job.status == JobStatus.QUEUED.value)
         .values(
             status=JobStatus.LEASED.value,
             lease_owner=worker_id,
@@ -115,18 +106,77 @@ async def reserve(
         .returning(Job)
         .execution_options(synchronize_session=False)
     )
-    result = await session.execute(statement)
-    job = result.scalars().first()
-    if job is not None:
-        await record_event(
-            session,
-            job.id,
-            "info",
-            "reserved",
-            {"worker": worker_id, "attempt": job.attempts},
-            now=now,
+    return (await session.execute(statement)).scalars().first()
+
+
+async def _defer(
+    session: AsyncSession, job_id: uuid.UUID, *, now: datetime, wait_seconds: float
+) -> None:
+    """Adia o job sem gastar tentativa: continua `queued`, com `run_after` no futuro."""
+    await session.execute(
+        update(Job)
+        .where(Job.id == job_id, Job.status == JobStatus.QUEUED.value)
+        .values(run_after=now + timedelta(seconds=wait_seconds))
+        .execution_options(synchronize_session=False)
+    )
+
+
+async def reserve(
+    session: AsyncSession,
+    worker_id: str,
+    capabilities: set[Capability],
+    *,
+    now: datetime,
+    lease_seconds: int = 60,
+    limits_for: Callable[[str], Limits] = get_limits,
+    limiter: RateLimiter | None = None,
+) -> Job | None:
+    """Reserva o próximo job elegível, respeitando o rate limit do `rate_key`.
+
+    Olha até CANDIDATES_PER_RESERVE candidatos na ordem da fila. Sem `rate_key`, reserva direto.
+    Com `rate_key`: respeita `concurrency` (conta leases ativos) e o token bucket; quando nega,
+    adia o job (`run_after`) sem gastar tentativa. A reserva é um UPDATE condicional
+    (`status = 'queued'`), e `BEGIN IMMEDIATE` (db/engine.py) serializa as escritas.
+    """
+    if not capabilities:
+        return None
+    limiter = limiter or RateLimiter()
+    candidates = (
+        await session.execute(
+            select(Job.id, Job.rate_key)
+            .where(
+                Job.status == JobStatus.QUEUED.value,
+                Job.run_after <= now,
+                Job.required_capability.in_([c.value for c in capabilities]),
+            )
+            .order_by(Job.priority, Job.created_at)
+            .limit(CANDIDATES_PER_RESERVE)
         )
-    return job
+    ).all()
+
+    for job_id, rate_key in candidates:
+        if rate_key is not None:
+            limits = limits_for(rate_key)
+            if limits.concurrency is not None and (
+                await _leased_count(session, rate_key) >= limits.concurrency
+            ):
+                continue
+            decision = await limiter.acquire(session, rate_key, limits, now=now)
+            if not decision.allowed:
+                await _defer(session, job_id, now=now, wait_seconds=decision.wait_seconds)
+                continue
+        job = await _claim(session, job_id, worker_id, now=now, lease_seconds=lease_seconds)
+        if job is not None:
+            await record_event(
+                session,
+                job.id,
+                "info",
+                "reserved",
+                {"worker": worker_id, "attempt": job.attempts},
+                now=now,
+            )
+            return job
+    return None
 
 
 async def _owned_lease(session: AsyncSession, job_id: uuid.UUID, worker_id: str) -> Job:
