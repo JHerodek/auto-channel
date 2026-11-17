@@ -22,7 +22,10 @@
     "build:manual": "node scripts/build-manual.mjs",
     "predev": "pnpm build:manual",
     "prebuild": "pnpm build:manual",
-    "pretest": "pnpm build:manual"
+    "pretest": "pnpm build:manual",
+    "prelint": "pnpm build:manual",
+    "pretypecheck": "pnpm build:manual",
+    "pretest:coverage": "pnpm build:manual"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.6",

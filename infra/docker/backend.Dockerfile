@@ -35,4 +35,5 @@ ENV PATH=/app/backend/.venv/bin:$PATH \
     DEPLOY_PROFILE=dev
 
 EXPOSE 8000
-CMD ["uvicorn", "autochannel.api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# Aplica as migrações antes de subir a API: um banco novo nasce com o schema.
+CMD ["sh", "-c", "python -m autochannel.db.migrate && exec uvicorn autochannel.api.main:app --host 0.0.0.0 --port 8000"]

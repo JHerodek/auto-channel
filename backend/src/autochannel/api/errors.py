@@ -50,6 +50,13 @@ def problem_response(
     return problem_json(request.url.path, status, title, code, detail, errors, retry_after)
 
 
+def _secrets_title(code: str) -> str:
+    """Título que diz a causa e a ação, já que a UI mostra só o título (nunca o detalhe cru)."""
+    if code == "secrets.missing_master_key":
+        return "Chave mestra não configurada. Defina APP_MASTER_KEY no arquivo .env."
+    return "Chave mestra inválida. Confira APP_MASTER_KEY no arquivo .env."
+
+
 def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(DomainError)
     async def _handle_domain_error(request: Request, exc: DomainError) -> JSONResponse:
@@ -70,7 +77,7 @@ def register_error_handlers(app: FastAPI) -> None:
         return problem_response(
             request,
             status=503 if is_config else 500,
-            title="Cofre de credenciais indisponível" if is_config else "Falha ao decifrar",
+            title=_secrets_title(exc.code) if is_config else "Falha ao decifrar",
             code=exc.code,
             detail=exc.message,
         )

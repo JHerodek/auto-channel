@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 
 import { t } from '@/lib/i18n';
+import { problemMessage } from '@/lib/problem';
 
 interface SecretFieldProps {
   label: string;
@@ -35,8 +36,8 @@ export function SecretField({ label, last4, onReplace, onTest }: SecretFieldProp
       setValue('');
       setEditingChoice(null);
       setStatus(t('secret.saved'));
-    } catch {
-      setError(t('secret.saveError'));
+    } catch (failure) {
+      setError(problemMessage(failure) ?? t('secret.saveError'));
     }
   }
 

@@ -39,7 +39,9 @@ export default function OnboardingPage() {
           </li>
         ))}
       </ol>
-      {step === 'gemini' && <StepGemini onDone={advance} />}
+      {step === 'gemini' && (
+        <StepGemini onDone={advance} vaultReady={status.data?.vault_ready !== false} />
+      )}
       {step === 'voice' && <StepVoice onDone={advance} />}
       {step === 'project' && <StepProject />}
     </main>

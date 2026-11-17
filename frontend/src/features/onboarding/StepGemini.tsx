@@ -6,7 +6,13 @@ import { SecretField } from '@/components/SecretField';
 import { t } from '@/lib/i18n';
 
 /** Passo 1: chave do Gemini, guardada cifrada (F0-T11). O teste de conexão chega na F1. */
-export function StepGemini({ onDone }: { onDone: () => void }) {
+export function StepGemini({
+  onDone,
+  vaultReady = true,
+}: {
+  onDone: () => void;
+  vaultReady?: boolean;
+}) {
   const create = api.useMutation('post', '/api/v1/credentials');
   const [saved, setSaved] = useState<string | null>(null);
 
@@ -28,6 +34,14 @@ export function StepGemini({ onDone }: { onDone: () => void }) {
         {t('onboarding.gemini.title')}
       </h2>
       <p className="text-sm text-muted">{t('onboarding.gemini.help')}</p>
+      {!vaultReady && (
+        <p
+          role="alert"
+          className="rounded-[var(--radius-control)] border border-danger p-3 text-sm"
+        >
+          {t('onboarding.vaultMissing')}
+        </p>
+      )}
       <a
         href="https://aistudio.google.com/app/apikey"
         target="_blank"

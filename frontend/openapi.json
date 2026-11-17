@@ -2679,6 +2679,10 @@
       },
       "OnboardingOut": {
         "properties": {
+          "vault_ready": {
+            "type": "boolean",
+            "title": "Vault Ready"
+          },
           "has_gemini_key": {
             "type": "boolean",
             "title": "Has Gemini Key"
@@ -2693,7 +2697,7 @@
           }
         },
         "type": "object",
-        "required": ["has_gemini_key", "project_count", "completed"],
+        "required": ["vault_ready", "has_gemini_key", "project_count", "completed"],
         "title": "OnboardingOut"
       },
       "Page_AuditLogOut_": {

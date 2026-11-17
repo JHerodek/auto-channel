@@ -10,6 +10,16 @@ export class ProblemError extends Error {
   }
 }
 
+/**
+ * Título legível de um erro de API: `ProblemError` ou o corpo `problem+json` cru (como o
+ * `openapi-react-query` entrega). Devolve null quando não há título (erro de rede, por exemplo).
+ */
+export function problemMessage(error: unknown): string | null {
+  if (error instanceof ProblemError) return error.message;
+  const title = (error as { title?: unknown } | null)?.title;
+  return typeof title === 'string' && title ? title : null;
+}
+
 /** Lança `ProblemError` se a resposta do cliente OpenAPI trouxe erro. */
 export function throwIfProblem(error: unknown): void {
   if (error) throw new ProblemError(error);

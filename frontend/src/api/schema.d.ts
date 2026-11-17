@@ -862,6 +862,8 @@ export interface components {
     };
     /** OnboardingOut */
     OnboardingOut: {
+      /** Vault Ready */
+      vault_ready: boolean;
       /** Has Gemini Key */
       has_gemini_key: boolean;
       /** Project Count */

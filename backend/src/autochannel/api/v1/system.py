@@ -12,6 +12,7 @@ from autochannel.db.models.project import Project
 from autochannel.domain.errors import DomainError
 from autochannel.jobs.queue import enqueue
 from autochannel.jobs.ratelimit import LIMITS, Limits
+from autochannel.secrets.errors import SecretsError
 
 router = APIRouter(prefix="/system", tags=["system"])
 
@@ -32,6 +33,7 @@ class TestJobsOut(BaseModel):
 
 
 class OnboardingOut(BaseModel):
+    vault_ready: bool  # falso: APP_MASTER_KEY ausente ou inválida, o cofre não grava chaves
     has_gemini_key: bool
     project_count: int
     completed: bool
@@ -42,8 +44,16 @@ async def get_version() -> VersionOut:
     return VersionOut(version=__version__)
 
 
+def _vault_ready(request: Request) -> bool:
+    try:
+        request.app.state.kek.get(1)
+    except SecretsError:
+        return False
+    return True
+
+
 @router.get("/onboarding", response_model=OnboardingOut)
-async def get_onboarding(session: SessionDep) -> OnboardingOut:
+async def get_onboarding(session: SessionDep, request: Request) -> OnboardingOut:
     """Assistente de primeiro uso: concluído com chave do Gemini e ao menos um projeto."""
     has_key = (
         await session.execute(
@@ -59,6 +69,7 @@ async def get_onboarding(session: SessionDep) -> OnboardingOut:
         (await session.execute(select(func.count()).select_from(Project))).scalar_one()
     )
     return OnboardingOut(
+        vault_ready=_vault_ready(request),
         has_gemini_key=has_key,
         project_count=project_count,
         completed=has_key and project_count > 0,
