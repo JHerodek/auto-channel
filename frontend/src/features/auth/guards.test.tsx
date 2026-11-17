@@ -145,8 +145,8 @@ describe('login e menu de energia', () => {
       'GET /api/v1/auth/status': () => json({ login_enabled: true, authenticated: true }),
       'POST /api/v1/auth/logout': () => json(null, 204),
     });
-    fireEvent.click(await screen.findByRole('button', { name: 'Sair' }));
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Encerrar sessão' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Sessão e saída' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Encerrar sessão' }));
 
     expect(await screen.findByText('tela de login')).toBeInTheDocument();
     expect(container).toBeTruthy();
@@ -161,8 +161,8 @@ describe('login e menu de energia', () => {
         return json({ status: 'shutting_down' }, 202);
       },
     });
-    fireEvent.click(await screen.findByRole('button', { name: 'Sair' }));
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Sair do Auto-Channel' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Sessão e saída' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Sair do Auto-Channel' }));
     expect(calls).toHaveLength(0);
 
     fireEvent.click(screen.getByRole('button', { name: 'Sair do Auto-Channel' }));

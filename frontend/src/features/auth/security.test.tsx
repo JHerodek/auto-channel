@@ -50,11 +50,11 @@ describe('Segurança: desligar e inatividade', () => {
       target: { value: 'errada-xxxx' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Desligar login' }));
-    expect(await screen.findByText('Não foi possível concluir.')).toBeInTheDocument();
+    expect(await screen.findByText('Senha incorreta')).toBeInTheDocument();
 
     const lock = screen.getByLabelText('Bloquear após (minutos sem uso)');
     fireEvent.change(lock, { target: { value: '15' } });
-    fireEvent.blur(lock);
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar tempo de bloqueio' }));
     await waitFor(() => {
       expect(patches).toEqual([{ auto_lock_minutes: 15 }]);
     });

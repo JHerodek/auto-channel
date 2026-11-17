@@ -48,7 +48,7 @@ export function Topbar() {
           }}
           className="rounded-[var(--radius-control)] border border-border px-2 py-1 text-text"
         >
-          ?
+          <span aria-hidden="true">?</span>
         </button>
         <PowerMenu />
       </div>

@@ -45,7 +45,7 @@ O Auto-Channel nasce do YT-Automator (um canal, só YouTube) e passa a ser uma *
 
 - Tipos lógicos no `MODELO-DADOS.md` → SQLAlchemy: `JSONB`/`TEXT[]` → `JSON`, `UUID` → `Uuid`, `BYTEA` → `LargeBinary`, `TIMESTAMPTZ` → `DateTime(timezone=True)` sempre gravado em UTC.
 - Proibido no código: `SKIP LOCKED`, `LISTEN/NOTIFY`, advisory locks, operadores JSON específicos de um banco. Recursos específicos ficam atrás de interfaces (`JobQueue`, `EventBus`).
-- Migrações Alembic com `render_as_batch=True`, testadas em upgrade e downgrade.
+- Migrações Alembic com `render_as_batch=True`, testadas em upgrade e downgrade. Elas **rodam na subida** (`autochannel serve`, `autochannel migrate` e o `CMD` do container), então um banco novo já nasce com o schema; o CI roda `alembic upgrade head` e `alembic check` para garantir que as migrações batem com os modelos.
 
 ---
 
@@ -385,6 +385,7 @@ O storyboard e o roteiro são portões opcionais em qualquer nível.
 
 ## 6. Segurança e governança (ADR-007, ADR-012)
 
+- **Visões globais da API** (decisão): `/api/v1/jobs`, `/rate-buckets`, `/audit-logs` e `/events` não exigem projeto. A fila e a auditoria são do sistema (a tela `/queue` é global) e a instalação tem um único usuário, então `project_id` é só filtro opcional. Todo dado de domínio de um projeto continua exclusivamente em `/api/v1/projects/{id}/…`.
 - **Usuário local único, com login opcional** (ADR-012):
   - **padrão: login desligado**, e o app abre direto. Não há contas múltiplas nem papéis; quem usa o Windows é o dono;
   - em Configurações › Segurança dá para **ligar o login**: senha local (argon2id), sessão por cookie `HttpOnly; SameSite=Strict` amarrada ao token da instância, bloqueio após N minutos de inatividade (padrão 30) e limite de tentativas com espera progressiva;

@@ -68,3 +68,73 @@ describe('ProjectSettingsPage', () => {
     expect(await screen.findByText('Herdado do global')).toBeInTheDocument();
   });
 });
+
+describe('ProjectSettingsPage, estados de erro', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function renderPage(slug: string, section: string) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={[`/p/${slug}/settings/${section}`]}>
+          <Routes>
+            <Route
+              path="/p/:slug/settings/:section"
+              element={<ProjectSettingsPage section={section} />}
+            />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+  }
+
+  it('projeto inexistente mostra a causa, não "Carregando" para sempre', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(json({ items: [project], next_cursor: null }))),
+    );
+    renderPage('nao-existe', 'general');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Projeto não encontrado');
+    expect(screen.queryByText('Carregando…')).toBeNull();
+  });
+
+  it('falha ao listar projetos mostra o erro e oferece tentar de novo', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() =>
+        Promise.resolve(
+          new Response(JSON.stringify({ title: 'Banco ocupado' }), {
+            status: 503,
+            headers: { 'content-type': 'application/json' },
+          }),
+        ),
+      ),
+    );
+    renderPage('canal-um', 'general');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Banco ocupado');
+    expect(screen.getByRole('button', { name: 'Tentar de novo' })).toBeInTheDocument();
+  });
+
+  it('salvar os dados gerais confirma com "Salvo"', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        const request = input instanceof Request ? input : new Request(String(input));
+        return Promise.resolve(
+          request.method === 'PATCH'
+            ? json(project)
+            : json({ items: [project], next_cursor: null }),
+        );
+      }),
+    );
+    renderPage('canal-um', 'general');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Salvar' }));
+
+    expect(await screen.findByText('Salvo')).toBeInTheDocument();
+  });
+});

@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 
 import { api } from '@/api/client';
+import { readableTextOn } from '@/lib/color';
 import { t } from '@/lib/i18n';
 
 /** Seletor de projeto: o slug vem da URL (/p/:slug/…); trocar mantém a seção atual. */
@@ -17,9 +18,13 @@ export function ProjectSwitcher() {
   useEffect(() => {
     const color = current?.accent_color;
     if (!color) return undefined;
-    document.documentElement.style.setProperty('--accent', color);
+    const root = document.documentElement.style;
+    root.setProperty('--accent', color);
+    // O texto dos botões acompanha o acento do projeto: escuro ou branco, o que contrastar mais.
+    root.setProperty('--on-accent', readableTextOn(color));
     return () => {
-      document.documentElement.style.removeProperty('--accent');
+      root.removeProperty('--accent');
+      root.removeProperty('--on-accent');
     };
   }, [current?.accent_color]);
 

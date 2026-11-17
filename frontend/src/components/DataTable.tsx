@@ -18,6 +18,8 @@ interface DataTableProps<Row> {
   sort?: SortState;
   onSortChange?: (next: SortState) => void;
   emptyState: ReactNode;
+  /** Nome acessível da tabela (e da lista de cartões, no celular). */
+  label?: string;
 }
 
 /** Tabela com cabeçalhos ordenáveis (`aria-sort`); em telas estreitas vira lista de cartões. */
@@ -28,6 +30,7 @@ export function DataTable<Row>({
   sort = null,
   onSortChange,
   emptyState,
+  label,
 }: DataTableProps<Row>) {
   if (rows.length === 0) return <>{emptyState}</>;
 
@@ -40,7 +43,7 @@ export function DataTable<Row>({
   return (
     <>
       <div className="hidden overflow-x-auto md:block">
-        <table className="w-full border-collapse text-left text-sm">
+        <table aria-label={label} className="w-full border-collapse text-left text-sm">
           <thead>
             <tr className="border-b border-border">
               {columns.map((column) => {
@@ -84,7 +87,7 @@ export function DataTable<Row>({
           </tbody>
         </table>
       </div>
-      <ul className="space-y-2 md:hidden" aria-label={t('table.cards')}>
+      <ul className="space-y-2 md:hidden" aria-label={label ?? t('table.cards')}>
         {rows.map((row) => (
           <li key={rowKey(row)} className="rounded-[var(--radius-card)] border border-border p-3">
             {columns.map((column) => (

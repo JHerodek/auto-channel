@@ -8,12 +8,19 @@
   --surface: #ffffff;
   --surface-2: #eef0f5;
   --text: #363949;
-  --muted: #677483;
+  --muted: #5b6877;
   --border: #e1e4ec;
   --accent: #6c9bcf;
+  /* Texto: contraste AA (4,5:1) em --bg, --surface e --surface-2. O acento puro só serve de fundo. */
+  --accent-fg: #2f5f94;
+  --on-accent: #101319;
   --success: #1b9c85;
+  --success-fg: #0f6b5a;
   --warning: #f7d060;
   --danger: #ff7782;
+  --danger-fg: #b4232f;
+  --on-danger: #101319;
+  --scrim: rgb(0 0 0 / 0.5);
   --radius-card: 1.2rem;
   --radius-control: 0.6rem;
 }
@@ -26,9 +33,14 @@
   --muted: #a3bdcc;
   --border: #353b41;
   --accent: #7fb0e3;
+  --accent-fg: #7fb0e3;
+  --on-accent: #101319;
   --success: #41f1b6;
+  --success-fg: #41f1b6;
   --warning: #ffbb55;
   --danger: #ff7782;
+  --danger-fg: #ff7782;
+  --on-danger: #101319;
 }
 
 @theme inline {
@@ -39,6 +51,12 @@
   --color-muted: var(--muted);
   --color-border: var(--border);
   --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+  --color-on-accent: var(--on-accent);
+  --color-success-fg: var(--success-fg);
+  --color-danger-fg: var(--danger-fg);
+  --color-on-danger: var(--on-danger);
+  --color-scrim: var(--scrim);
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-danger: var(--danger);

@@ -10,6 +10,8 @@
 
 ### F1-T01 · Porta `LLMProvider` + adaptador Gemini + `FakeLLMProvider`
 **Branch:** `feat/f1-t01-llm-gemini` · **Tempo:** ~6 h (6 passos) · **Depende de:** F0-T12, F0-T14
+> **Pré-requisito herdado da F0:** o limitador de taxa existe, mas `LIMITS` (em `jobs/ratelimit.py`) só é preenchido pela rota de demonstração do perfil dev. Fora dele, nenhum `rate_key` tem rpm, rpd nem concorrência. **Antes de qualquer chamada real ao Gemini**, popule `LIMITS` a partir das Configurações (por provedor, prefixo antes de `:`; o bucket é por chave completa, então `gemini:flash` e `gemini:pro` têm contadores separados com os mesmos limites) e teste que o RPD bloqueia. Não invente números: use os da documentação atual do provedor.
+
 **Leia antes:** `docs/ARQUITETURA.md` §5.1, `.claude/rules/code-style.md` (adaptadores). Context7: SDK `google-genai` (saída estruturada, `response_schema`, tratamento de erros).
 **Resultado observável:** `FakeLLMProvider` e o adaptador Gemini (com SDK simulado) devolvem um objeto Pydantic validado; um 429 vira `RateLimited`.
 

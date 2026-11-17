@@ -46,7 +46,7 @@ export function StepGemini({
         href="https://aistudio.google.com/app/apikey"
         target="_blank"
         rel="noopener noreferrer"
-        className="text-sm text-accent underline"
+        className="text-sm text-accent-fg underline"
       >
         {t('onboarding.gemini.howTo')}
       </a>
@@ -55,7 +55,7 @@ export function StepGemini({
         <button
           type="submit"
           disabled={!saved}
-          className="rounded-[var(--radius-control)] bg-accent px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+          className="rounded-[var(--radius-control)] bg-accent px-4 py-2 text-sm font-semibold text-on-accent disabled:opacity-50"
         >
           {t('onboarding.next')}
         </button>

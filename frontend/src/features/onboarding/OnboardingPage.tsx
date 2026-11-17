@@ -33,7 +33,7 @@ export default function OnboardingPage() {
           <li
             key={key}
             aria-current={key === step ? 'step' : undefined}
-            className={position <= index ? 'font-semibold text-accent' : 'text-muted'}
+            className={position <= index ? 'font-semibold text-accent-fg' : 'text-muted'}
           >
             {String(position + 1)}. {t(`onboarding.step.${key}`)}
           </li>

@@ -33,7 +33,7 @@ export default function HelpPage() {
             {hits.length === 0 && <li className="text-muted">{t('help.noResults')}</li>}
             {hits.map((hit) => (
               <li key={hit.id}>
-                <Link to={`/help/${hit.id}`} className="text-accent underline">
+                <Link to={`/help/${hit.id}`} className="text-accent-fg underline">
                   {hit.title}
                 </Link>
               </li>
@@ -49,7 +49,7 @@ export default function HelpPage() {
                     aria-current={item.id === chapter?.id ? 'page' : undefined}
                     className={
                       item.id === chapter?.id
-                        ? 'font-semibold text-accent'
+                        ? 'font-semibold text-accent-fg'
                         : 'text-muted hover:text-text'
                     }
                   >

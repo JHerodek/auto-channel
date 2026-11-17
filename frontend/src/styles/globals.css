@@ -1,5 +1,11 @@
 @import './tokens.css';
 
+/* Foco sempre visível no teclado, com contraste AA nos dois temas. */
+:focus-visible {
+  outline: 2px solid var(--accent-fg);
+  outline-offset: 2px;
+}
+
 body {
   margin: 0;
   background: var(--bg);
