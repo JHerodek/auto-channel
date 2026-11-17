@@ -9,7 +9,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from autochannel.db.models.budget import Budget
-from autochannel.usage.service import spent_usd
+from autochannel.usage.service import normalize_provider, spent_usd
 
 BLOCK_PAID = "block_paid"
 NOTIFY_ONLY = "notify_only"
@@ -32,7 +32,12 @@ async def check_budget(
     *,
     today: date,
 ) -> BudgetDecision:
-    """Aplica todos os tetos ativos que valem para o provedor (o mais restritivo decide)."""
+    """Aplica todos os tetos ativos que valem para o provedor (o mais restritivo decide).
+
+    A checagem não reserva o gasto: dois jobs concorrentes podem passar juntos e ultrapassar o
+    teto por uma operação. O freio é um limite prático, não uma garantia contábil.
+    """
+    provider = normalize_provider(provider) or provider
     budgets = (
         await session.execute(
             select(Budget).where(

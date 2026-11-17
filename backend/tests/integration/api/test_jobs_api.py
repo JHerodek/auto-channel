@@ -135,3 +135,23 @@ async def _use_a_bucket(url: str) -> None:
             await session.commit()
     finally:
         await engine.dispose()
+
+
+def test_backend_filter_still_finds_jobs_that_already_finished(
+    jobs_client: tuple[TestClient, str],
+) -> None:
+    """`lease_owner` é zerado ao concluir; `worker_id` guarda quem executou."""
+    client, url = jobs_client
+    asyncio.run(_enqueue_three(url))
+    db_file = url.removeprefix("sqlite+aiosqlite:///")
+    with sqlite3.connect(db_file) as conn:
+        conn.execute(
+            "UPDATE jobs SET status = 'succeeded', lease_owner = NULL, worker_id = 'agent:m1' "
+            "WHERE id = (SELECT id FROM jobs LIMIT 1)"
+        )
+
+    done = client.get("/api/v1/jobs", params={"backend": "agent"}).json()["items"]
+
+    assert len(done) == 1
+    assert done[0]["status"] == "succeeded"
+    assert done[0]["backend"] == "agent"

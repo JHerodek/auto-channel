@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from autochannel.api.auth import service
 from autochannel.api.auth.guard import SESSION_COOKIE
 from autochannel.api.deps import SessionDep
+from autochannel.audit.service import audit_request
 from autochannel.db.base import utcnow
 from autochannel.db.models.user import User
 from autochannel.domain.errors import DomainError
@@ -57,6 +58,11 @@ async def _singleton(session: SessionDep) -> User | None:
     return result
 
 
+async def _audit(session: SessionDep, request: Request, action: str) -> None:
+    """Linha de auditoria da ação (nunca a senha, o código nem o token)."""
+    await audit_request(session, request, action=action, entity="user", entity_id="local")
+
+
 def _set_session_cookie(response: Response, token: str) -> None:
     response.set_cookie(
         key=SESSION_COOKIE,
@@ -99,39 +105,52 @@ async def logout(request: Request, session: SessionDep, response: Response) -> N
 
 
 @router.post("/enable", response_model=RecoveryCodeOut)
-async def enable(body: PasswordIn, session: SessionDep, response: Response) -> RecoveryCodeOut:
+async def enable(
+    body: PasswordIn, session: SessionDep, request: Request, response: Response
+) -> RecoveryCodeOut:
     """Liga o login e já abre a sessão de quem acabou de digitar a senha."""
     code = await service.enable_login(session, body.password)
     token = await service.login(session, body.password, utcnow())
     _set_session_cookie(response, token)
+    await _audit(session, request, "auth.enable")
     return RecoveryCodeOut(recovery_code=code)
 
 
 @router.post("/disable", status_code=204)
-async def disable(body: PasswordIn, session: SessionDep, response: Response) -> None:
+async def disable(
+    body: PasswordIn, session: SessionDep, request: Request, response: Response
+) -> None:
     async with _committing_failures(session):
         await service.disable_login(session, body.password, utcnow())
+    await _audit(session, request, "auth.disable")
     response.delete_cookie(SESSION_COOKIE, path="/")
 
 
 @router.post("/change-password", status_code=204)
-async def change_password(body: ChangePasswordIn, session: SessionDep, response: Response) -> None:
+async def change_password(
+    body: ChangePasswordIn, session: SessionDep, request: Request, response: Response
+) -> None:
     """Troca a senha, derruba as outras sessões e abre uma nova para quem trocou."""
     now = utcnow()
     async with _committing_failures(session):
         await service.change_password(session, body.old_password, body.new_password, now)
     token = await service.login(session, body.new_password, now)
     _set_session_cookie(response, token)
+    await _audit(session, request, "auth.change_password")
 
 
 @router.post("/recovery-code", response_model=RecoveryCodeOut)
-async def regenerate_recovery_code(body: PasswordIn, session: SessionDep) -> RecoveryCodeOut:
+async def regenerate_recovery_code(
+    body: PasswordIn, session: SessionDep, request: Request
+) -> RecoveryCodeOut:
     async with _committing_failures(session):
         code = await service.regenerate_recovery_code(session, body.password, utcnow())
+    await _audit(session, request, "auth.recovery_code_regenerated")
     return RecoveryCodeOut(recovery_code=code)
 
 
 @router.post("/recover", status_code=204)
-async def recover(body: RecoverIn, session: SessionDep) -> None:
+async def recover(body: RecoverIn, session: SessionDep, request: Request) -> None:
     async with _committing_failures(session):
         await service.recover(session, body.code, utcnow())
+    await _audit(session, request, "auth.recover")

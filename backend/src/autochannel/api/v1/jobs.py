@@ -58,7 +58,7 @@ class RateBucketOut(BaseModel):
 
 def _backend_of(job: Job) -> str | None:
     """Derivado de `lease_owner` (`inline:…`, `agent:…`, `lambda:…`); sem coluna nova."""
-    owner = job.lease_owner or ""
+    owner = job.worker_id or job.lease_owner or ""
     for name, prefix in BACKEND_PREFIX.items():
         if owner.startswith(prefix):
             return name
@@ -102,7 +102,10 @@ async def list_jobs(
     if capability is not None:
         statement = statement.where(Job.required_capability == capability)
     if backend is not None:
-        statement = statement.where(Job.lease_owner.startswith(BACKEND_PREFIX[backend]))
+        prefix = BACKEND_PREFIX[backend]
+        statement = statement.where(
+            or_(Job.worker_id.startswith(prefix), Job.lease_owner.startswith(prefix))
+        )
     if project_id is not None:
         statement = statement.where(Job.project_id == project_id)
     if page.cursor is not None:

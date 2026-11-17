@@ -3,17 +3,19 @@
 import uuid
 from datetime import date
 from decimal import Decimal
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Query
-from pydantic import BaseModel, ConfigDict, Field
+from fastapi import APIRouter, Query, Request
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
 
 from autochannel.api.deps import ProjectContextDep, SessionDep
+from autochannel.audit.service import audit_request
 from autochannel.db.base import utcnow
 from autochannel.db.models.budget import Budget
 from autochannel.db.models.usage_record import UsageRecord
-from autochannel.usage.service import month_bounds, spent_usd
+from autochannel.domain.errors import DomainError
+from autochannel.usage.service import month_bounds, normalize_provider, spent_usd
 
 router = APIRouter(prefix="/projects/{project_id}", tags=["usage"])
 
@@ -27,6 +29,11 @@ class BudgetIn(BaseModel):
     alert_pct: Annotated[int, Field(ge=1, le=100)] = 80
     on_exceed: Literal["block_paid", "notify_only"] = "block_paid"
     is_active: bool = True
+
+    @field_validator("provider")
+    @classmethod
+    def _normalize(cls, value: str | None) -> str | None:
+        return normalize_provider(value)
 
 
 class BudgetOut(BaseModel):
@@ -52,6 +59,9 @@ class UsageSummaryOut(BaseModel):
     month: str
     by_provider: list[ProviderSummary]
     total_spent_usd: float
+    # Teto do projeto inteiro (`provider` nulo), quando existe.
+    project_limit_usd: float | None
+    project_pct_used: float | None
 
 
 def _budget_out(budget: Budget) -> BudgetOut:
@@ -64,6 +74,16 @@ def _budget_out(budget: Budget) -> BudgetOut:
         on_exceed=budget.on_exceed,
         is_active=budget.is_active,
     )
+
+
+def _audit_view(budget: Budget) -> dict[str, Any]:
+    return {
+        "provider": budget.provider,
+        "limit_usd": float(budget.limit_usd),
+        "alert_pct": budget.alert_pct,
+        "on_exceed": budget.on_exceed,
+        "is_active": budget.is_active,
+    }
 
 
 async def _list_budgets(session: SessionDep, project_id: uuid.UUID) -> list[Budget]:
@@ -82,7 +102,7 @@ async def list_budgets(context: ProjectContextDep, session: SessionDep) -> list[
 
 @router.put("/budgets", response_model=list[BudgetOut])
 async def upsert_budgets(
-    context: ProjectContextDep, body: list[BudgetIn], session: SessionDep
+    context: ProjectContextDep, body: list[BudgetIn], session: SessionDep, request: Request
 ) -> list[BudgetOut]:
     """Upsert por provedor (nulo = teto do projeto inteiro) no período mensal."""
     for item in body:
@@ -94,6 +114,7 @@ async def upsert_budgets(
             else Budget.provider == item.provider,
         )
         budget = (await session.execute(statement)).scalar_one_or_none()
+        before = _audit_view(budget) if budget is not None else None
         if budget is None:
             budget = Budget(project_id=context.project_id, provider=item.provider, period=PERIOD)
             session.add(budget)
@@ -101,8 +122,37 @@ async def upsert_budgets(
         budget.alert_pct = item.alert_pct
         budget.on_exceed = item.on_exceed
         budget.is_active = item.is_active
-    await session.flush()
+        await session.flush()
+        await audit_request(
+            session,
+            request,
+            action="budget.put",
+            entity="budget",
+            entity_id=str(budget.id),
+            project_id=context.project_id,
+            before=before,
+            after=_audit_view(budget),
+        )
     return [_budget_out(b) for b in await _list_budgets(session, context.project_id)]
+
+
+@router.delete("/budgets/{budget_id}", status_code=204)
+async def delete_budget(
+    budget_id: uuid.UUID, context: ProjectContextDep, session: SessionDep, request: Request
+) -> None:
+    budget = await session.get(Budget, budget_id)
+    if budget is None or budget.project_id != context.project_id:
+        raise DomainError(code="budget.not_found", title="Orçamento não encontrado", status=404)
+    await audit_request(
+        session,
+        request,
+        action="budget.delete",
+        entity="budget",
+        entity_id=str(budget.id),
+        project_id=context.project_id,
+        before=_audit_view(budget),
+    )
+    await session.delete(budget)
 
 
 @router.get("/usage/summary", response_model=UsageSummaryOut)
@@ -114,11 +164,13 @@ async def usage_summary(
     start, end = month_bounds(reference)
     used = (
         await session.execute(
-            select(UsageRecord.provider).where(
+            select(UsageRecord.provider)
+            .where(
                 UsageRecord.project_id == context.project_id,
                 UsageRecord.occurred_on >= start,
                 UsageRecord.occurred_on < end,
             )
+            .distinct()
         )
     ).scalars()
     budgets = {b.provider: b for b in await _list_budgets(session, context.project_id)}
@@ -132,15 +184,16 @@ async def usage_summary(
         pct = round(float(spent) / limit * 100, 2) if limit else None
         rows.append(
             ProviderSummary(
-                provider=provider,
-                spent_usd=float(spent),
-                limit_usd=limit,
-                pct_used=pct,
+                provider=provider, spent_usd=float(spent), limit_usd=limit, pct_used=pct
             )
         )
     total = await spent_usd(session, context.project_id, None, reference)
+    project_budget = budgets.get(None)
+    project_limit = float(project_budget.limit_usd) if project_budget is not None else None
     return UsageSummaryOut(
         month=reference.strftime("%Y-%m"),
         by_provider=rows,
         total_spent_usd=float(total),
+        project_limit_usd=project_limit,
+        project_pct_used=round(float(total) / project_limit * 100, 2) if project_limit else None,
     )

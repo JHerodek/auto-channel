@@ -48,6 +48,9 @@ class Job(IdMixin, TimestampMixin, Base):
     rate_key: Mapped[str | None] = mapped_column(String(128), default=None)
     required_capability: Mapped[str] = mapped_column(String(16), default="io", server_default="io")
     lease_owner: Mapped[str | None] = mapped_column(String(64), default=None)
+    # Quem executou por último (`inline:…`, `agent:…`, `lambda:…`). Ao contrário de `lease_owner`,
+    # não é zerado ao concluir, então a tela da Fila filtra por backend também os jobs terminados.
+    worker_id: Mapped[str | None] = mapped_column(String(64), default=None)
     lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
     progress: Mapped[float | None] = mapped_column(Numeric(5, 4), default=None)
     progress_message: Mapped[str | None] = mapped_column(String(255), default=None)

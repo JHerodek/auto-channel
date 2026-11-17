@@ -12,6 +12,14 @@ from autochannel.db.models.usage_record import UsageRecord
 CENT = Decimal("0.0001")
 
 
+def normalize_provider(value: str | None) -> str | None:
+    """`" Gemini "` e `"gemini"` são o mesmo provedor; vazio vira nulo (teto do projeto inteiro)."""
+    if value is None:
+        return None
+    cleaned = value.strip().lower()
+    return cleaned or None
+
+
 def month_bounds(month: date) -> tuple[date, date]:
     start = month.replace(day=1)
     end = date(start.year + 1, 1, 1) if start.month == 12 else date(start.year, start.month + 1, 1)
@@ -31,7 +39,7 @@ async def record_usage(
 ) -> UsageRecord:
     record = UsageRecord(
         project_id=project_id,
-        provider=provider,
+        provider=normalize_provider(provider) or provider,
         metric=metric,
         quantity=quantity,
         cost_usd=cost_usd,
@@ -53,6 +61,7 @@ async def spent_usd(
         UsageRecord.occurred_on >= start,
         UsageRecord.occurred_on < end,
     )
+    provider = normalize_provider(provider)
     if provider is not None:
         statement = statement.where(UsageRecord.provider == provider)
     total = (await session.execute(statement)).scalar_one()

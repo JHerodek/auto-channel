@@ -134,6 +134,7 @@ async def _claim(
         .values(
             status=JobStatus.LEASED.value,
             lease_owner=worker_id,
+            worker_id=worker_id,
             lease_expires_at=now + timedelta(seconds=lease_seconds),
             attempts=Job.attempts + 1,
             started_at=func.coalesce(Job.started_at, now),

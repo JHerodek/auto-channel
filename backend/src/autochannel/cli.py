@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from autochannel.api.auth.service import reset_login
+from autochannel.audit.service import record
 from autochannel.config import get_settings
 from autochannel.db.engine import create_engine
 from autochannel.db.migrate import upgrade_to_head
@@ -20,6 +21,16 @@ async def _reset_login_async(database_url: str) -> None:
         factory = async_sessionmaker(engine, expire_on_commit=False)
         async with factory() as session:
             await reset_login(session)
+            await record(
+                session,
+                actor_type="system",
+                actor_id="cli",
+                project_id=None,
+                action="auth.reset_login",
+                entity="user",
+                entity_id="local",
+                now=datetime.now(UTC),
+            )
             await session.commit()
     finally:
         await engine.dispose()

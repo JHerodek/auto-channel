@@ -7,15 +7,14 @@ o dicionário sem ele (é o que a tela da F0-T18b faz).
 import uuid
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Body
+from fastapi import APIRouter, Body, Request
 from pydantic import BaseModel
 
 from autochannel.api.deps import ProjectContextDep, SessionDep
-from autochannel.audit.service import record
-from autochannel.db.base import utcnow
+from autochannel.audit.service import audit_request
 from autochannel.settings.registry import Scope
 from autochannel.settings.resolver import ResolvedSettings
-from autochannel.settings.service import SettingsService, get_spec
+from autochannel.settings.service import SettingsService, ensure_scope, get_spec
 
 global_router = APIRouter(prefix="/settings", tags=["settings"])
 project_router = APIRouter(prefix="/projects/{project_id}/settings", tags=["settings"])
@@ -69,21 +68,20 @@ async def get_global_settings(
 
 async def _audit_layer(
     session: SessionDep,
+    request: Request,
     action: str,
     project_id: uuid.UUID | None,
     namespace: str,
     before: dict[str, Any] | None,
     after: dict[str, Any] | None,
 ) -> None:
-    await record(
+    await audit_request(
         session,
-        actor_type="user",
-        actor_id=None,
-        project_id=project_id,
+        request,
         action=action,
         entity="settings",
         entity_id=namespace,
-        now=utcnow(),
+        project_id=project_id,
         before=before,
         after=after,
     )
@@ -91,21 +89,24 @@ async def _audit_layer(
 
 @global_router.put("/{namespace}", response_model=LayerOut)
 async def put_global_settings(
-    namespace: str, session: SessionDep, value: Annotated[dict[str, Any], Body()]
+    namespace: str,
+    session: SessionDep,
+    request: Request,
+    value: Annotated[dict[str, Any], Body()],
 ) -> LayerOut:
     service = SettingsService(session)
     before = await _layer_value(service, Scope.GLOBAL, None, namespace)
     row = await service.put_layer(Scope.GLOBAL, None, namespace, value)
-    await _audit_layer(session, "settings.put", None, namespace, before, dict(row.value))
+    await _audit_layer(session, request, "settings.put", None, namespace, before, dict(row.value))
     return LayerOut(namespace=namespace, value=dict(row.value), version=row.version)
 
 
 @global_router.delete("/{namespace}", status_code=204)
-async def delete_global_settings(namespace: str, session: SessionDep) -> None:
+async def delete_global_settings(namespace: str, session: SessionDep, request: Request) -> None:
     service = SettingsService(session)
     before = await _layer_value(service, Scope.GLOBAL, None, namespace)
     await service.delete_layer(Scope.GLOBAL, None, namespace)
-    await _audit_layer(session, "settings.delete", None, namespace, before, None)
+    await _audit_layer(session, request, "settings.delete", None, namespace, before, None)
 
 
 # --- Escopo de projeto ---------------------------------------------------------------------
@@ -124,6 +125,7 @@ async def get_project_settings(
         return _resolved_out(
             namespace, await service.resolve_for(namespace, project_id=context.project_id)
         )
+    ensure_scope(namespace, Scope.PROJECT)  # a camada crua só existe nos escopos aceitos
     return await _layer_out(service, Scope.PROJECT, context.project_id, namespace)
 
 
@@ -132,22 +134,25 @@ async def put_project_settings(
     context: ProjectContextDep,
     namespace: str,
     session: SessionDep,
+    request: Request,
     value: Annotated[dict[str, Any], Body()],
 ) -> LayerOut:
     service = SettingsService(session)
     before = await _layer_value(service, Scope.PROJECT, context.project_id, namespace)
     row = await service.put_layer(Scope.PROJECT, context.project_id, namespace, value)
     await _audit_layer(
-        session, "settings.put", context.project_id, namespace, before, dict(row.value)
+        session, request, "settings.put", context.project_id, namespace, before, dict(row.value)
     )
     return LayerOut(namespace=namespace, value=dict(row.value), version=row.version)
 
 
 @project_router.delete("/{namespace}", status_code=204)
 async def delete_project_settings(
-    context: ProjectContextDep, namespace: str, session: SessionDep
+    context: ProjectContextDep, namespace: str, session: SessionDep, request: Request
 ) -> None:
     service = SettingsService(session)
     before = await _layer_value(service, Scope.PROJECT, context.project_id, namespace)
     await service.delete_layer(Scope.PROJECT, context.project_id, namespace)
-    await _audit_layer(session, "settings.delete", context.project_id, namespace, before, None)
+    await _audit_layer(
+        session, request, "settings.delete", context.project_id, namespace, before, None
+    )

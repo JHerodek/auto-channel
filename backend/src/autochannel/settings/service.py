@@ -25,6 +25,11 @@ def get_spec(namespace: str) -> NamespaceSpec:
     return spec
 
 
+def ensure_scope(namespace: str, scope: Scope) -> None:
+    """422 se o namespace não aceita camada neste escopo (usado também na leitura)."""
+    _check_scope(get_spec(namespace), scope)
+
+
 def _check_scope(spec: NamespaceSpec, scope: Scope) -> None:
     if scope not in spec.scopes:
         raise DomainError(

@@ -1,5 +1,9 @@
-"""Regras do login opcional (ADR-012). Todas as funções recebem `now` para o teste fixar a data."""
+"""Regras do login opcional (ADR-012). Todas as funções recebem `now` para o teste fixar a data.
 
+O argon2 é caro de propósito: roda em thread (`asyncio.to_thread`) para não parar o event loop.
+"""
+
+import asyncio
 import hashlib
 import secrets
 from datetime import UTC, datetime, timedelta
@@ -74,11 +78,13 @@ def _require_enabled(user: User) -> None:
         raise DomainError(code="auth.not_enabled", title="O login não está ligado", status=409)
 
 
-def _require_password(user: User, password: str, now: datetime) -> None:
+async def _require_password(user: User, password: str, now: datetime) -> None:
     """Confere a senha com a mesma espera progressiva do login. A falha fica gravada: quem
     chama precisa dar commit antes de propagar o erro (ver api/v1/auth.py)."""
     _ensure_not_locked(user, now)
-    if user.password_hash is None or not verify_password(user.password_hash, password):
+    if user.password_hash is None or not await asyncio.to_thread(
+        verify_password, user.password_hash, password
+    ):
         _register_failure(user, now)
         raise DomainError(code="auth.invalid_password", title="Senha incorreta", status=401)
     user.failed_attempts = 0
@@ -92,8 +98,8 @@ async def enable_login(session: AsyncSession, password: str) -> str:
         raise DomainError(code="auth.already_enabled", title="O login já está ligado", status=409)
     validate_password(password)
     code = generate_recovery_code()
-    user.password_hash = hash_password(password)
-    user.recovery_code_hash = hash_recovery_code(code)
+    user.password_hash = await asyncio.to_thread(hash_password, password)
+    user.recovery_code_hash = await asyncio.to_thread(hash_recovery_code, code)
     user.login_enabled = True
     user.failed_attempts = 0
     user.locked_until = None
@@ -104,7 +110,7 @@ async def enable_login(session: AsyncSession, password: str) -> str:
 async def disable_login(session: AsyncSession, password: str, now: datetime) -> None:
     user = await _user(session)
     _require_enabled(user)
-    _require_password(user, password, now)
+    await _require_password(user, password, now)
     user.login_enabled = False
     user.password_hash = None
     user.recovery_code_hash = None
@@ -116,9 +122,9 @@ async def disable_login(session: AsyncSession, password: str, now: datetime) -> 
 async def change_password(session: AsyncSession, old: str, new: str, now: datetime) -> None:
     user = await _user(session)
     _require_enabled(user)
-    _require_password(user, old, now)
+    await _require_password(user, old, now)
     validate_password(new)
-    user.password_hash = hash_password(new)
+    user.password_hash = await asyncio.to_thread(hash_password, new)
     user.password_changed_at = now
     # Troca de senha derruba todas as sessões; quem trocou abre uma nova (ver router).
     await _revoke_all(session)
@@ -127,9 +133,9 @@ async def change_password(session: AsyncSession, old: str, new: str, now: dateti
 async def regenerate_recovery_code(session: AsyncSession, password: str, now: datetime) -> str:
     user = await _user(session)
     _require_enabled(user)
-    _require_password(user, password, now)
+    await _require_password(user, password, now)
     code = generate_recovery_code()
-    user.recovery_code_hash = hash_recovery_code(code)
+    user.recovery_code_hash = await asyncio.to_thread(hash_recovery_code, code)
     await session.flush()
     return code
 
@@ -138,7 +144,7 @@ async def login(session: AsyncSession, password: str, now: datetime) -> str:
     """Devolve o token de sessão (guarda-se só o hash). Aplica a espera progressiva."""
     user = await _user(session)
     _require_enabled(user)
-    _require_password(user, password, now)
+    await _require_password(user, password, now)
     token = secrets.token_urlsafe(32)
     session.add(
         AuthSession(
@@ -158,7 +164,9 @@ async def recover(session: AsyncSession, code: str, now: datetime) -> None:
     user = await _user(session)
     _require_enabled(user)
     _ensure_not_locked(user, now)
-    if user.recovery_code_hash is None or not verify_recovery_code(user.recovery_code_hash, code):
+    if user.recovery_code_hash is None or not await asyncio.to_thread(
+        verify_recovery_code, user.recovery_code_hash, code
+    ):
         _register_failure(user, now)
         raise DomainError(
             code="auth.invalid_recovery_code",
