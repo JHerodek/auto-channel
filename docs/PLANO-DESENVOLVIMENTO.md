@@ -112,7 +112,7 @@ Fichas passo a passo: [parte 1](plano/F0-1-base.md) (T01–T12), [parte 2](plano
 - [x] **F0-T02** · `ffmpeg.lock` (versão, URL e SHA-256 por SO de um build GPL fixo) + script `scripts/fetch-ffmpeg` usado por Docker, CI e desktop + `THIRD_PARTY_NOTICES.md` com a licença GPL do FFmpeg e a oferta de fonte (ADR-015) · P0 · 0,5d · F0-T01 · `ffmpeg.lock`, `scripts/`, `THIRD_PARTY_NOTICES.md`
 - [x] **F0-T03** · Backend: `pyproject.toml` com uv, Ruff, mypy estrito, pytest-cov (80%), app FastAPI com `/healthz` · P0 · 0,5d · F0-T01 · `backend/`
 - [x] **F0-T04** · Frontend: Vite + React + TS strict, Tailwind, shadcn/ui, ESLint + Prettier, Vitest · P0 · 0,5d · F0-T01 · `frontend/`
-- [ ] **F0-T05** · Docker Compose de dev, perfil `local`: `app` (processo único, FFmpeg via `fetch-ffmpeg`) + `frontend`; volume `./data` · P0 · 0,5d · F0-T02, F0-T03, F0-T04 · `docker-compose.yml`, `infra/docker/`
+- [x] **F0-T05** · Docker Compose de dev, perfil `local`: `app` (processo único, FFmpeg via `fetch-ffmpeg`) + `frontend`; volume `./data` · P0 · 0,5d · F0-T02, F0-T03, F0-T04 · `docker-compose.yml`, `infra/docker/`
 - [x] **F0-T06** · CI (GitHub Actions): lint, typecheck e testes de backend e frontend; `scripts/check_docs.py`; instala o FFmpeg do `ffmpeg.lock` (com cache); SQLite em arquivo temporário; job `desktop` adicionado na F2-T01 · P0 · 1d · F0-T02, F0-T03, F0-T04 · `.github/workflows/ci.yml`
 - [x] **F0-T07** · SQLAlchemy async + aiosqlite (WAL, `busy_timeout`, `foreign_keys`), tipos portáveis, Alembic em modo batch, migração inicial (`users` com linha única, `projects`) · P0 · 1d · F0-T03 · `autochannel/db/`, `migrations/`
 - [x] **F0-T08** · Convenções da API: `/api/v1`, RFC 9457, paginação por cursor, OpenAPI · P0 · 1d · F0-T03 · `autochannel/api/`
