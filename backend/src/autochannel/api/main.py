@@ -46,7 +46,7 @@ def create_app(
         dev_origins=settings.dev_origins,
     )
     db_engine = engine or create_engine(settings.database_url)
-    kek = kek_provider or kek_from_env(settings.app_master_key)
+    kek = kek_provider or kek_from_env(settings.app_master_key.get_secret_value())
 
     start_worker = settings.run_worker if run_worker is None else run_worker
     session_factory = create_session_factory(db_engine)

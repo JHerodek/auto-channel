@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -8,7 +8,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     database_url: str = "sqlite+aiosqlite:///./data/autochannel.db"
-    app_master_key: str = ""
+    app_master_key: SecretStr = SecretStr("")
     deploy_profile: str = "desktop"  # dev | desktop | hybrid (padrão seguro: sem token no log)
     port: int = Field(default=8000, validation_alias="AUTOCHANNEL_PORT")
     extra_hosts: str = Field(default="", validation_alias="AUTOCHANNEL_EXTRA_HOSTS")

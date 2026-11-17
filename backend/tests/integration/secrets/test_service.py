@@ -27,7 +27,7 @@ async def test_store_reveal_and_database_holds_no_plaintext(
     kek = StaticKekProvider(os.urandom(32))
     async with factory() as session:
         view = await CredentialService(session, kek).store(
-            GLOBAL, "gemini", "api_key", "Principal", "test-key-0000"
+            GLOBAL, "gemini", "api_key", "Principal", "AIzaSy-test-key-abcdef-0000"
         )
         await session.commit()
 
@@ -38,7 +38,7 @@ async def test_store_reveal_and_database_holds_no_plaintext(
             await conn.execute(text("SELECT encrypted_payload, encrypted_dek FROM credentials"))
         ).all()
 
-    assert revealed == "test-key-0000"
+    assert revealed == "AIzaSy-test-key-abcdef-0000"
     assert view.last4 == "0000"
     assert all(b"test-key" not in bytes(payload) + bytes(dek) for payload, dek in rows)
 
@@ -47,15 +47,15 @@ async def test_replace_updates_last4_and_secret(factory: async_sessionmaker[Asyn
     kek = StaticKekProvider(os.urandom(32))
     async with factory() as session:
         service = CredentialService(session, kek)
-        view = await service.store(GLOBAL, "gemini", "api_key", "A", "old-secret-1111")
-        replaced = await service.replace(view.id, "new-secret-2222")
+        view = await service.store(GLOBAL, "gemini", "api_key", "A", "old-secret-value-1111111")
+        replaced = await service.replace(view.id, "new-secret-value-2222222")
         await session.commit()
 
     async with factory() as session:
         revealed = await CredentialService(session, kek).reveal(view.id)
 
     assert replaced.last4 == "2222"
-    assert revealed == "new-secret-2222"
+    assert revealed == "new-secret-value-2222222"
 
 
 async def test_short_secret_gets_masked_last4(factory: async_sessionmaker[AsyncSession]) -> None:

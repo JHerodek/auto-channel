@@ -40,8 +40,11 @@ class CredentialView(BaseModel):
     scopes: list[str]
 
 
+MIN_LENGTH_TO_SHOW_LAST4 = 16  # abaixo disso, mostrar 4 caracteres revela parte grande do segredo
+
+
 def compute_last4(secret: str) -> str:
-    return secret[-4:] if len(secret) >= 8 else "****"
+    return secret[-4:] if len(secret) >= MIN_LENGTH_TO_SHOW_LAST4 else "****"
 
 
 def _scope_of(credential: Credential) -> ScopeRef:
@@ -56,9 +59,20 @@ def _envelope_of(credential: Credential) -> Envelope:
     )
 
 
-def _aad(scope: ScopeRef, provider: str) -> bytes:
-    """Liga o segredo ao escopo e ao provedor: trocar um dos dois invalida a decifra."""
-    return f"{scope.scope_type}:{scope.scope_id or ''}:{provider}".encode()
+def _aad(scope: ScopeRef, provider: str, kind: str, credential_id: uuid.UUID) -> bytes:
+    """Liga o envelope à própria linha (id, escopo, provedor e tipo).
+
+    Cada campo vai com prefixo de tamanho, para não haver ambiguidade entre valores.
+    Trocar o envelope de uma credencial para outra linha invalida a decifra.
+    """
+    parts = [
+        scope.scope_type,
+        str(scope.scope_id or ""),
+        provider,
+        kind,
+        str(credential_id),
+    ]
+    return "".join(f"{len(part)}:{part}|" for part in parts).encode()
 
 
 class CredentialService:
@@ -75,13 +89,15 @@ class CredentialService:
         secret: str,
         scopes: list[str] | None = None,
     ) -> CredentialView:
+        credential_id = uuid.uuid4()
         envelope = encrypt(
             secret.encode("utf-8"),
             self._kek.get(1),
-            _aad(scope, provider),
+            _aad(scope, provider, kind, credential_id),
             key_version=1,
         )
         credential = Credential(
+            id=credential_id,
             scope_type=scope.scope_type,
             scope_id=scope.scope_id,
             provider=provider,
@@ -112,7 +128,7 @@ class CredentialService:
         envelope = encrypt(
             secret.encode("utf-8"),
             self._kek.get(1),
-            _aad(scope, credential.provider),
+            _aad(scope, credential.provider, credential.kind, credential.id),
             key_version=1,
         )
         credential.encrypted_payload = envelope.encrypted_payload
@@ -129,7 +145,7 @@ class CredentialService:
         plaintext = decrypt(
             _envelope_of(credential),
             self._kek.get(credential.key_version),
-            _aad(scope, credential.provider),
+            _aad(scope, credential.provider, credential.kind, credential.id),
         )
         return plaintext.decode("utf-8")
 
