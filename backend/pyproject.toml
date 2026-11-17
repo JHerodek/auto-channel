@@ -15,6 +15,9 @@ dependencies = [
     "uvicorn[standard]>=0.30",
 ]
 
+[project.scripts]
+autochannel = "autochannel.cli:main"
+
 [dependency-groups]
 dev = [
     "pytest>=8.3",

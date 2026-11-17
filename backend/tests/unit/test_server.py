@@ -1,3 +1,5 @@
+import os
+
 import pytest
 import uvicorn
 
@@ -35,3 +37,21 @@ def test_serve_binds_localhost_by_default(monkeypatch: pytest.MonkeyPatch) -> No
     server.serve(port=8123)
 
     assert calls == [{"host": "127.0.0.1", "port": 8123}]
+
+
+def test_serve_reload_uses_import_string_and_port_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("AUTOCHANNEL_IN_CONTAINER", raising=False)
+    monkeypatch.delenv("AUTOCHANNEL_PORT", raising=False)
+    calls: list[tuple[tuple[object, ...], dict[str, object]]] = []
+    monkeypatch.setattr(uvicorn, "run", lambda *a, **k: calls.append((a, k)))
+
+    server.serve(port=8123, reload=True)
+
+    assert calls == [
+        (
+            ("autochannel.api.main:app",),
+            {"host": "127.0.0.1", "port": 8123, "reload": True},
+        )
+    ]
+    assert os.environ["AUTOCHANNEL_PORT"] == "8123"
+    monkeypatch.delenv("AUTOCHANNEL_PORT", raising=False)
