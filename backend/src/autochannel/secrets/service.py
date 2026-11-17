@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from autochannel.audit.service import record
+from autochannel.audit.service import LOCAL_ACTOR_ID, record
 from autochannel.db.base import utcnow
 from autochannel.db.models.credential import Credential
 from autochannel.domain.errors import DomainError
@@ -70,12 +70,14 @@ async def _audit(
     credential: Credential,
     before: dict[str, object] | None = None,
     after: dict[str, object] | None = None,
+    ip: str | None = None,
 ) -> None:
     project_id = credential.scope_id if credential.scope_type == "project" else None
     await record(
         session,
         actor_type="user",
-        actor_id=None,
+        actor_id=LOCAL_ACTOR_ID,
+        ip=ip,
         project_id=project_id,
         action=action,
         entity="credential",
@@ -111,9 +113,10 @@ def _aad(scope: ScopeRef, provider: str, kind: str, credential_id: uuid.UUID) ->
 
 
 class CredentialService:
-    def __init__(self, session: AsyncSession, kek: KekProvider) -> None:
+    def __init__(self, session: AsyncSession, kek: KekProvider, ip: str | None = None) -> None:
         self._session = session
         self._kek = kek
+        self._ip = ip  # IP de quem pediu, só para a auditoria
 
     async def store(
         self,
@@ -146,7 +149,13 @@ class CredentialService:
         )
         self._session.add(credential)
         await self._session.flush()
-        await _audit(self._session, "credential.store", credential, after=_audit_view(credential))
+        await _audit(
+            self._session,
+            "credential.store",
+            credential,
+            after=_audit_view(credential),
+            ip=self._ip,
+        )
         return CredentialView.model_validate(credential)
 
     async def get(self, credential_id: uuid.UUID) -> Credential:
@@ -178,6 +187,7 @@ class CredentialService:
             credential,
             before=before,
             after=_audit_view(credential),
+            ip=self._ip,
         )
         return CredentialView.model_validate(credential)
 
@@ -194,7 +204,13 @@ class CredentialService:
 
     async def delete(self, credential_id: uuid.UUID) -> None:
         credential = await self.get(credential_id)
-        await _audit(self._session, "credential.delete", credential, before=_audit_view(credential))
+        await _audit(
+            self._session,
+            "credential.delete",
+            credential,
+            before=_audit_view(credential),
+            ip=self._ip,
+        )
         await self._session.delete(credential)
         await self._session.flush()
 

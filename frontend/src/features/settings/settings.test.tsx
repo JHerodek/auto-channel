@@ -53,7 +53,11 @@ describe('telas de configurações', () => {
         const url = new URL(urlOf(input), 'http://x');
         const method = (request ? request.method : 'GET').toUpperCase();
         if (url.pathname === '/api/v1/settings/ai' && method === 'GET') {
-          return json({ namespace: 'ai', values: { temperature: 0.2, model: 'm' }, origins: {} });
+          return json({
+            namespace: 'ai',
+            values: { temperature: 0.2, model: 'm', fps: 30 },
+            origins: { temperature: 'global', model: 'system', fps: 'system' },
+          });
         }
         if (url.pathname === '/api/v1/settings/ai' && method === 'PUT' && request) {
           puts.push(JSON.parse(await request.clone().text()) as unknown);
@@ -71,6 +75,7 @@ describe('telas de configurações', () => {
     await waitFor(() => {
       expect(puts).toHaveLength(1);
     });
-    expect(puts[0]).toMatchObject({ temperature: 0.5, model: 'm' });
+    // Só o que já era global e o que mudou: `model` e `fps` continuam sendo do sistema.
+    expect(puts[0]).toEqual({ temperature: 0.5 });
   });
 });

@@ -75,13 +75,11 @@ describe('autenticação (F0-T26)', () => {
     });
     wrap(<PowerMenu />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Sair' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Sessão e saída' }));
 
-    expect(
-      await screen.findByRole('menuitem', { name: 'Sair do Auto-Channel' }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Sair do Auto-Channel' })).toBeInTheDocument();
     await waitFor(() => {
-      expect(screen.queryByRole('menuitem', { name: 'Encerrar sessão' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Encerrar sessão' })).toBeNull();
     });
   });
 

@@ -55,15 +55,19 @@ def build_security_settings(
     )
 
 
-def _presented_token(scope: Scope) -> str | None:
-    """Token do cookie `ac_token` ou, na falta dele, do cabeçalho `Authorization: Bearer`."""
+def _presented_tokens(scope: Scope) -> list[str]:
+    """Tokens apresentados: o do cookie `ac_token` e o do cabeçalho `Authorization: Bearer`.
+
+    Valem de forma independente: um cookie velho não pode anular um Bearer correto.
+    """
+    tokens: list[str] = []
     cookie = HTTPConnection(scope).cookies.get(COOKIE_NAME)
     if cookie is not None:
-        return cookie
+        tokens.append(cookie)
     authorization = Headers(scope=scope).get("authorization", "")
     if authorization.startswith("Bearer "):
-        return authorization[len("Bearer ") :]
-    return None
+        tokens.append(authorization[len("Bearer ") :])
+    return tokens
 
 
 class LocalSecurityMiddleware:
@@ -120,9 +124,10 @@ class LocalSecurityMiddleware:
 
         # 3) Token da instância, exceto nas rotas isentas.
         if path not in TOKEN_EXEMPT_PATHS:
-            presented = _presented_token(scope)
-            if presented is None:
+            presented = _presented_tokens(scope)
+            if not presented:
                 return problem_json(path, 401, "Token ausente", "security.missing_token")
-            if not hmac.compare_digest(presented.encode(), self.cfg.token.encode()):
+            expected = self.cfg.token.encode()
+            if not any(hmac.compare_digest(token.encode(), expected) for token in presented):
                 return problem_json(path, 401, "Token inválido", "security.invalid_token")
         return None

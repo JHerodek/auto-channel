@@ -99,21 +99,35 @@ A análise de prós e contras e o orçamento do Free Tier estão em [`docs/ARQUI
 
 ## Início rápido
 
-🚧 *A ser implementado.* Fluxo planejado:
+Primeiro uso, no seu computador (a API só escuta em `127.0.0.1`):
 
 ```bash
 git clone <repo> auto-channel && cd auto-channel
-```
-
-```bash
 cp .env.example .env
 ```
+
+Gere a chave mestra do cofre (ela cifra as chaves de API que você salva) e cole em `APP_MASTER_KEY` no `.env`. Sem ela, o app abre, mas não consegue guardar chaves:
+
+```bash
+python -c "import secrets,base64; print(base64.b64encode(secrets.token_bytes(32)).decode())"
+```
+
+Com Docker:
 
 ```bash
 docker compose --profile local up -d
 ```
 
-Abra <http://localhost:8080> e siga o assistente de onboarding.
+Sem Docker (backend e frontend em dois terminais):
+
+```bash
+cd backend && uv sync && uv run autochannel serve   # aplica as migrações sozinho
+cd frontend && pnpm install && pnpm dev
+```
+
+Abra <http://127.0.0.1:5173>. Com `DEPLOY_PROFILE=dev`, o token da instância aparece no log do backend e a tela pede para colá-lo. Depois, siga o assistente de primeiros passos.
+
+Para ver a tela de uso e o freio de orçamento com dados de teste: `uv run autochannel seed-dev` (só no perfil `dev`; tudo fica rotulado como FAKE).
 
 ## Configuração
 

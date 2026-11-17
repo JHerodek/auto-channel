@@ -7,7 +7,7 @@ import { api } from '@/api/client';
 import { t } from '@/lib/i18n';
 
 const schema = z.object({
-  name: z.string().trim().min(1, 'Informe um nome para o canal.').max(120),
+  name: z.string().trim().min(1, t('onboarding.project.nameRequired')).max(120),
   niche: z.string().trim().max(120).optional(),
 });
 type FormValues = z.infer<typeof schema>;
@@ -61,7 +61,7 @@ export function StepProject({ onDone }: { onDone?: () => void }) {
           />
         </label>
         {form.formState.errors.name && (
-          <p role="alert" className="text-sm text-danger">
+          <p role="alert" className="text-sm text-danger-fg">
             {form.formState.errors.name.message}
           </p>
         )}
@@ -77,14 +77,14 @@ export function StepProject({ onDone }: { onDone?: () => void }) {
           <span className="font-mono">{deriveSlug(name) || '—'}</span>
         </p>
         {serverError?.title && (
-          <p role="alert" className="text-sm text-danger">
+          <p role="alert" className="text-sm text-danger-fg">
             {serverError.title}
           </p>
         )}
         <button
           type="submit"
           disabled={create.isPending}
-          className="rounded-[var(--radius-control)] bg-accent px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+          className="rounded-[var(--radius-control)] bg-accent px-4 py-2 text-sm font-semibold text-on-accent disabled:opacity-50"
         >
           {t('onboarding.finish')}
         </button>

@@ -63,13 +63,91 @@ def test_create_project_returns_201_with_location_and_derived_slug(
     assert response.headers["location"] == f"/api/v1/projects/{body['id']}"
 
 
-def test_duplicate_name_is_a_conflict(api_client: TestClient) -> None:
+def test_same_name_without_slug_gets_a_numbered_slug(api_client: TestClient) -> None:
+    first = _create(api_client, "Canal Um")
+
+    second = api_client.post("/api/v1/projects", json={"name": "Canal Um"})
+    third = api_client.post("/api/v1/projects", json={"name": "Canal Um"})
+
+    assert first["slug"] == "canal-um"
+    assert second.status_code == 201
+    assert second.json()["slug"] == "canal-um-2"
+    assert third.json()["slug"] == "canal-um-3"
+
+
+def test_explicit_slug_already_taken_is_a_conflict(api_client: TestClient) -> None:
     _create(api_client, "Canal Um")
 
-    response = api_client.post("/api/v1/projects", json={"name": "Canal Um"})
+    response = api_client.post("/api/v1/projects", json={"name": "Outro", "slug": "canal-um"})
 
     assert response.status_code == 409
     assert response.json()["code"] == "project.slug_taken"
+
+
+def test_long_name_gets_a_valid_truncated_slug(api_client: TestClient) -> None:
+    response = api_client.post("/api/v1/projects", json={"name": "Nome muito longo " * 7})
+
+    assert response.status_code == 201
+    slug = response.json()["slug"]
+    assert len(slug) <= 40
+    assert not slug.endswith("-")
+
+
+def test_very_short_name_still_gets_a_valid_slug(api_client: TestClient) -> None:
+    response = api_client.post("/api/v1/projects", json={"name": "Ab"})
+
+    assert response.status_code == 201
+    assert response.json()["slug"] == "ab-canal"
+
+
+def test_patch_can_clear_a_nullable_field_but_not_a_required_one(api_client: TestClient) -> None:
+    project = api_client.post(
+        "/api/v1/projects", json={"name": "Canal Um", "niche": "tecnologia"}
+    ).json()
+
+    cleared = api_client.patch(f"/api/v1/projects/{project['id']}", json={"niche": None})
+    kept = api_client.patch(f"/api/v1/projects/{project['id']}", json={"name": None})
+
+    assert cleared.json()["niche"] is None
+    assert kept.json()["name"] == "Canal Um"
+
+
+def test_invalid_timezone_is_rejected_on_create_and_update(api_client: TestClient) -> None:
+    created = api_client.post(
+        "/api/v1/projects", json={"name": "Canal Um", "timezone": "Marte/Olympus"}
+    )
+    project = _create(api_client, "Canal Dois")
+    updated = api_client.patch(f"/api/v1/projects/{project['id']}", json={"timezone": "nao/existe"})
+
+    assert created.status_code == 422
+    assert updated.status_code == 422
+
+
+def test_delete_also_removes_the_project_settings_layers(api_client: TestClient) -> None:
+    project = _create(api_client, "Canal Um")
+    api_client.put(f"/api/v1/projects/{project['id']}/settings/ai", json={"model": "x"})
+
+    deleted = api_client.delete(
+        f"/api/v1/projects/{project['id']}", params={"confirm": project["slug"]}
+    )
+    (row,) = api_client.get("/api/v1/audit-logs", params={"action": "project.delete"}).json()[
+        "items"
+    ]
+
+    assert deleted.status_code == 204
+    assert row["after"] == {"removed_credentials": 0, "removed_settings": 1}
+    assert row["actor_id"] == "local"
+    assert row["ip"] is not None
+
+
+def test_project_layer_of_a_global_only_namespace_is_refused_on_read(
+    api_client: TestClient,
+) -> None:
+    project = _create(api_client, "Canal Um")
+
+    response = api_client.get(f"/api/v1/projects/{project['id']}/settings/render")
+
+    assert response.status_code == 422
 
 
 def test_invalid_slug_is_rejected(api_client: TestClient) -> None:

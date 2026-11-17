@@ -3,13 +3,16 @@
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Protocol
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from autochannel.api.events import EventBus
 from autochannel.db.base import utcnow
+from autochannel.db.models.project import Project
 from autochannel.jobs.errors import PermanentError
 from autochannel.jobs.queue import update_progress
 from autochannel.usage.budget import EXCEEDED, check_budget
@@ -40,6 +43,15 @@ def get_handler(job_type: str) -> JobHandler | None:
     return HANDLERS.get(job_type)
 
 
+def today_in(timezone: str, now: datetime | None = None) -> date:
+    """Dia de hoje no fuso do projeto: o mês do orçamento vira à meia-noite do canal."""
+    moment = now or utcnow()
+    try:
+        return moment.astimezone(ZoneInfo(timezone)).date()
+    except (ZoneInfoNotFoundError, ValueError):
+        return moment.date()
+
+
 @dataclass
 class JobContext:
     job_id: uuid.UUID
@@ -54,12 +66,13 @@ class JobContext:
         if self.project_id is None:
             return
         async with self.session_factory() as session:
+            project = await session.get(Project, self.project_id)
             decision = await check_budget(
                 session,
                 self.project_id,
                 provider,
                 estimated_cost_usd,
-                today=utcnow().date(),
+                today=today_in(project.timezone if project is not None else "UTC"),
             )
         if not decision.allowed:
             raise PermanentError(EXCEEDED, f"teto de {provider} estourado")

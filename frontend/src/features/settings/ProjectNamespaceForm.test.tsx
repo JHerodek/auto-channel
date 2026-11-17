@@ -42,14 +42,14 @@ describe('ProjectNamespaceForm', () => {
     );
 
     expect(await screen.findAllByText('Herdado do global')).toHaveLength(2);
-    fireEvent.click(screen.getAllByRole('button', { name: 'Sobrescrever' })[1] as HTMLElement);
-    fireEvent.change(screen.getByLabelText('model'), { target: { value: 'x' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Sobrescrever Modelo' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Modelo' }), { target: { value: 'x' } });
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
 
     await waitFor(() => {
       expect(puts).toHaveLength(1);
     });
     expect(puts[0]).toEqual({ model: 'x' });
-    expect(screen.getByLabelText('temperature')).toBeDisabled();
+    expect(screen.getByRole('spinbutton', { name: 'Temperatura' })).toBeDisabled();
   });
 });

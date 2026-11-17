@@ -6,7 +6,13 @@ import { SecretField } from '@/components/SecretField';
 import { t } from '@/lib/i18n';
 
 /** Passo 1: chave do Gemini, guardada cifrada (F0-T11). O teste de conexão chega na F1. */
-export function StepGemini({ onDone }: { onDone: () => void }) {
+export function StepGemini({
+  onDone,
+  vaultReady = true,
+}: {
+  onDone: () => void;
+  vaultReady?: boolean;
+}) {
   const create = api.useMutation('post', '/api/v1/credentials');
   const [saved, setSaved] = useState<string | null>(null);
 
@@ -28,11 +34,19 @@ export function StepGemini({ onDone }: { onDone: () => void }) {
         {t('onboarding.gemini.title')}
       </h2>
       <p className="text-sm text-muted">{t('onboarding.gemini.help')}</p>
+      {!vaultReady && (
+        <p
+          role="alert"
+          className="rounded-[var(--radius-control)] border border-danger p-3 text-sm"
+        >
+          {t('onboarding.vaultMissing')}
+        </p>
+      )}
       <a
         href="https://aistudio.google.com/app/apikey"
         target="_blank"
         rel="noopener noreferrer"
-        className="text-sm text-accent underline"
+        className="text-sm text-accent-fg underline"
       >
         {t('onboarding.gemini.howTo')}
       </a>
@@ -41,7 +55,7 @@ export function StepGemini({ onDone }: { onDone: () => void }) {
         <button
           type="submit"
           disabled={!saved}
-          className="rounded-[var(--radius-control)] bg-accent px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+          className="rounded-[var(--radius-control)] bg-accent px-4 py-2 text-sm font-semibold text-on-accent disabled:opacity-50"
         >
           {t('onboarding.next')}
         </button>

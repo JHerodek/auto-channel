@@ -17,7 +17,8 @@ config = context.config
 
 # Interpret the config file for Python logging.
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    # Sem desativar os loggers existentes: a migração roda dentro do processo da API.
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 # A URL vem das Settings (variável DATABASE_URL), não do alembic.ini.
 database_url = get_settings().database_url

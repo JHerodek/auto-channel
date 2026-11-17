@@ -565,6 +565,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/projects/{project_id}/budgets/{budget_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Delete Budget */
+    delete: operations['usage_delete_budget'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/projects/{project_id}/usage/summary': {
     parameters: {
       query?: never;
@@ -862,6 +879,8 @@ export interface components {
     };
     /** OnboardingOut */
     OnboardingOut: {
+      /** Vault Ready */
+      vault_ready: boolean;
       /** Has Gemini Key */
       has_gemini_key: boolean;
       /** Project Count */
@@ -1071,6 +1090,10 @@ export interface components {
       by_provider: components['schemas']['ProviderSummary'][];
       /** Total Spent Usd */
       total_spent_usd: number;
+      /** Project Limit Usd */
+      project_limit_usd: number | null;
+      /** Project Pct Used */
+      project_pct_used: number | null;
     };
     /** ValidationError */
     ValidationError: {
@@ -2420,6 +2443,36 @@ export interface operations {
         content: {
           'application/json': components['schemas']['BudgetOut'][];
         };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  usage_delete_budget: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        budget_id: string;
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       /** @description Validation Error */
       422: {

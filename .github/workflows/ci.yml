@@ -40,6 +40,13 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run mypy
       - run: uv run pytest --cov=autochannel --cov-fail-under=80
+      # O schema do banco vem só das migrações: elas precisam aplicar e bater com os modelos.
+      - run: uv run alembic upgrade head
+      - run: uv run alembic check
+      # O cliente da API do frontend é gerado do OpenAPI do backend.
+      - run: uv run python -m autochannel.api.export_openapi "${{ runner.temp }}/openapi.json"
+      - run: python scripts/check_openapi.py "${{ runner.temp }}/openapi.json" frontend/openapi.json
+        working-directory: .
 
   frontend:
     runs-on: ubuntu-latest
@@ -52,4 +59,5 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm typecheck
-      - run: pnpm test
+      - run: pnpm test:coverage
+      - run: pnpm build

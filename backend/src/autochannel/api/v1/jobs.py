@@ -2,7 +2,6 @@
 
 import uuid
 from datetime import datetime
-from decimal import Decimal
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Query
@@ -14,12 +13,14 @@ from autochannel.api.pagination import (
     CursorValue,
     Page,
     PageParams,
-    decode_cursor,
+    decode_time_id_cursor,
     encode_cursor,
     get_page_params,
 )
+from autochannel.db.base import utcnow
 from autochannel.db.models.job import Job
 from autochannel.db.models.rate_bucket import RateBucket
+from autochannel.jobs.ratelimit import current_day_used, current_tokens
 
 router = APIRouter(tags=["fila"])
 
@@ -57,7 +58,7 @@ class RateBucketOut(BaseModel):
 
 def _backend_of(job: Job) -> str | None:
     """Derivado de `lease_owner` (`inline:…`, `agent:…`, `lambda:…`); sem coluna nova."""
-    owner = job.lease_owner or ""
+    owner = job.worker_id or job.lease_owner or ""
     for name, prefix in BACKEND_PREFIX.items():
         if owner.startswith(prefix):
             return name
@@ -101,13 +102,14 @@ async def list_jobs(
     if capability is not None:
         statement = statement.where(Job.required_capability == capability)
     if backend is not None:
-        statement = statement.where(Job.lease_owner.startswith(BACKEND_PREFIX[backend]))
+        prefix = BACKEND_PREFIX[backend]
+        statement = statement.where(
+            or_(Job.worker_id.startswith(prefix), Job.lease_owner.startswith(prefix))
+        )
     if project_id is not None:
         statement = statement.where(Job.project_id == project_id)
     if page.cursor is not None:
-        created_raw, id_raw = decode_cursor(page.cursor)
-        last_created = datetime.fromisoformat(str(created_raw))
-        last_id = uuid.UUID(str(id_raw))
+        last_created, last_id = decode_time_id_cursor(page.cursor)
         statement = statement.where(
             or_(
                 Job.created_at < last_created,
@@ -131,6 +133,7 @@ async def list_jobs(
 async def list_rate_buckets(session: SessionDep) -> list[RateBucketOut]:
     rows = (await session.execute(select(RateBucket).order_by(RateBucket.rate_key))).scalars()
     result: list[RateBucketOut] = []
+    now = utcnow()
     for bucket in rows:
         limits = dict(bucket.limits or {})
         day_limit = limits.get("rpd")
@@ -138,8 +141,8 @@ async def list_rate_buckets(session: SessionDep) -> list[RateBucketOut]:
             RateBucketOut(
                 rate_key=bucket.rate_key,
                 limits=limits,
-                tokens_available=float(Decimal(str(bucket.tokens_minute))),
-                day_used=bucket.day_used,
+                tokens_available=round(current_tokens(bucket, now), 4),
+                day_used=current_day_used(bucket, now),
                 day_limit=int(day_limit) if day_limit is not None else None,
                 penalty_until=bucket.penalty_until,
             )

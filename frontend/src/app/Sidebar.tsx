@@ -30,7 +30,9 @@ export function Sidebar() {
             to={linkFor(item, slug)}
             className={({ isActive }) =>
               `flex items-center gap-3 rounded-[var(--radius-control)] px-3 py-2 text-sm focus-visible:outline focus-visible:outline-2 ${
-                isActive ? 'bg-surface-2 font-semibold text-accent' : 'text-muted hover:text-text'
+                isActive
+                  ? 'bg-surface-2 font-semibold text-accent-fg'
+                  : 'text-muted hover:text-text'
               }`
             }
           >
@@ -48,7 +50,11 @@ export function Sidebar() {
           <NavLink
             key={item.key}
             to={linkFor(item, slug)}
-            className="flex flex-col items-center text-xs text-muted focus-visible:outline focus-visible:outline-2"
+            className={({ isActive }) =>
+              `flex flex-col items-center text-xs focus-visible:outline focus-visible:outline-2 ${
+                isActive ? 'font-semibold text-accent-fg' : 'text-muted'
+              }`
+            }
           >
             <span aria-hidden="true">{item.icon}</span>
             <span>{t(item.key)}</span>

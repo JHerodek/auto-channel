@@ -10,13 +10,13 @@ from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from autochannel.db.models.job import Job
 from autochannel.domain.errors import DomainError
-from autochannel.jobs.errors import PermanentError
+from autochannel.jobs.errors import PermanentError, sanitize_error_message
 from autochannel.jobs.events import record_event
 from autochannel.jobs.policies import get_policy
 from autochannel.jobs.ratelimit import Limits, RateLimiter, get_limits
@@ -43,11 +43,18 @@ async def enqueue(
     idempotency_key: str | None = None,
     max_attempts: int = 3,
 ) -> Job:
-    """Cria o job. Com `idempotency_key` repetida, devolve o job que já existe."""
+    """Cria o job. Com `idempotency_key` repetida, devolve o job que já existe.
+
+    A chave é global, então precisa incluir o projeto: reusar a chave em outro projeto é erro,
+    em vez de devolver em silêncio o job de outro canal. Job terminal sem sucesso (failed, dead,
+    cancelled) libera a chave, para a mesma produção poder ser refeita.
+    """
     if idempotency_key is not None:
         existing = await _by_idempotency_key(session, idempotency_key)
         if existing is not None:
-            return existing
+            reused = await _reuse_or_release(session, existing, project_id)
+            if reused is not None:
+                return reused
 
     job = Job(
         project_id=project_id,
@@ -74,11 +81,39 @@ async def enqueue(
         existing = await _by_idempotency_key(session, idempotency_key)
         if existing is None:
             raise
-        return existing
+        reused = await _reuse_or_release(session, existing, project_id)
+        if reused is None:
+            raise
+        return reused
     return job
 
 
+_RETRYABLE_TERMINAL = {
+    JobStatus.FAILED.value,
+    JobStatus.DEAD.value,
+    JobStatus.CANCELLED.value,
+}
+
+
+async def _reuse_or_release(
+    session: AsyncSession, existing: Job, project_id: uuid.UUID | None
+) -> Job | None:
+    """Devolve o job existente, ou None se a chave foi liberada (terminal sem sucesso)."""
+    if existing.project_id != project_id:
+        raise DomainError(
+            code="jobs.idempotency_conflict",
+            title="A chave de idempotência já pertence a outro projeto",
+            status=409,
+        )
+    if existing.status in _RETRYABLE_TERMINAL:
+        existing.idempotency_key = None
+        await session.flush()
+        return None
+    return existing
+
+
 CANDIDATES_PER_RESERVE = 20
+MAX_RESERVE_ROUNDS = 5
 
 
 async def _leased_count(session: AsyncSession, rate_key: str) -> int:
@@ -99,6 +134,7 @@ async def _claim(
         .values(
             status=JobStatus.LEASED.value,
             lease_owner=worker_id,
+            worker_id=worker_id,
             lease_expires_at=now + timedelta(seconds=lease_seconds),
             attempts=Job.attempts + 1,
             started_at=func.coalesce(Job.started_at, now),
@@ -141,8 +177,11 @@ async def reserve(
     if not capabilities:
         return None
     limiter = limiter or RateLimiter()
-    candidates = (
-        await session.execute(
+    # Chaves com concorrência saturada saem da consulta nas rodadas seguintes: sem isso, 20+ jobs
+    # de um provedor saturado ocupariam todos os candidatos e travariam os jobs de outras chaves.
+    saturated: set[str] = set()
+    for _round in range(MAX_RESERVE_ROUNDS):
+        statement = (
             select(Job.id, Job.rate_key)
             .where(
                 Job.status == JobStatus.QUEUED.value,
@@ -152,30 +191,38 @@ async def reserve(
             .order_by(Job.priority, Job.created_at)
             .limit(CANDIDATES_PER_RESERVE)
         )
-    ).all()
-
-    for job_id, rate_key in candidates:
-        if rate_key is not None:
-            limits = limits_for(rate_key)
-            if limits.concurrency is not None and (
-                await _leased_count(session, rate_key) >= limits.concurrency
-            ):
-                continue
-            decision = await limiter.acquire(session, rate_key, limits, now=now)
-            if not decision.allowed:
-                await _defer(session, job_id, now=now, wait_seconds=decision.wait_seconds)
-                continue
-        job = await _claim(session, job_id, worker_id, now=now, lease_seconds=lease_seconds)
-        if job is not None:
-            await record_event(
-                session,
-                job.id,
-                "info",
-                "reserved",
-                {"worker": worker_id, "attempt": job.attempts},
-                now=now,
-            )
-            return job
+        if saturated:
+            statement = statement.where(or_(Job.rate_key.is_(None), Job.rate_key.not_in(saturated)))
+        candidates = (await session.execute(statement)).all()
+        learned = False
+        for job_id, rate_key in candidates:
+            if rate_key is not None:
+                limits = limits_for(rate_key)
+                if limits.concurrency is not None and (
+                    await _leased_count(session, rate_key) >= limits.concurrency
+                ):
+                    saturated.add(rate_key)
+                    learned = True
+                    continue
+                decision = await limiter.acquire(session, rate_key, limits, now=now)
+                if not decision.allowed:
+                    await _defer(session, job_id, now=now, wait_seconds=decision.wait_seconds)
+                    learned = True
+                    continue
+            job = await _claim(session, job_id, worker_id, now=now, lease_seconds=lease_seconds)
+            if job is not None:
+                await record_event(
+                    session,
+                    job.id,
+                    "info",
+                    "reserved",
+                    {"worker": worker_id, "attempt": job.attempts},
+                    now=now,
+                )
+                return job
+        # Nova rodada só se este lote estava cheio (pode haver mais) e algo foi descartado.
+        if len(candidates) < CANDIDATES_PER_RESERVE or not learned:
+            return None
     return None
 
 
@@ -224,7 +271,7 @@ async def fail_job(
     code = getattr(exc, "code", type(exc).__name__)
     job.lease_owner = None
     job.lease_expires_at = None
-    job.error = {"code": code, "message": str(exc)}
+    job.error = {"code": code, "message": sanitize_error_message(str(exc))}
 
     if isinstance(exc, PermanentError):
         job.status = JobStatus.FAILED.value

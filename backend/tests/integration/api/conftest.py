@@ -28,3 +28,20 @@ def api_client(tmp_path: Path, local_security: SecuritySettings) -> Iterator[Tes
     with TestClient(app, base_url=LOCAL_BASE_URL) as client:
         client.cookies.set("ac_token", local_security.token)
         yield client
+
+
+@pytest.fixture
+def full_client(tmp_path: Path, local_security: SecuritySettings) -> Iterator[TestClient]:
+    """App completo: schema com a linha de `users` e KEK estática (cofre pronto para gravar)."""
+    from autochannel.secrets.kek import StaticKekProvider
+    from tests.conftest import migrated_db_url
+
+    app = create_app(
+        local_security,
+        engine=create_engine(migrated_db_url(tmp_path, "full.db")),
+        kek_provider=StaticKekProvider(b"k" * 32),
+        run_worker=False,
+    )
+    with TestClient(app, base_url=LOCAL_BASE_URL) as client:
+        client.cookies.set("ac_token", local_security.token)
+        yield client

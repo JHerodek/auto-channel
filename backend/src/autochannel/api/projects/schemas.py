@@ -3,12 +3,26 @@
 import uuid
 from datetime import datetime
 from typing import Annotated
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from autochannel.domain.project import ProjectStatus
 
 Name = Annotated[str, Field(min_length=1, max_length=120)]
+
+
+def _check_timezone(value: str | None) -> str | None:
+    """Fuso inválido quebraria o agendador e o limitador depois; recusa já na entrada."""
+    if value is None:
+        return value
+    try:
+        ZoneInfo(value)
+    except (ZoneInfoNotFoundError, ValueError, OSError) as exc:
+        raise ValueError(
+            "Fuso horário inválido (use um nome IANA, ex.: America/Sao_Paulo)"
+        ) from exc
+    return value
 
 
 class ProjectCreate(BaseModel):
@@ -23,6 +37,8 @@ class ProjectCreate(BaseModel):
     accent_color: str | None = Field(default=None, max_length=16)
     automation_level: int = Field(default=1, ge=0, le=3)
 
+    _timezone = field_validator("timezone")(_check_timezone)
+
 
 class ProjectUpdate(BaseModel):
     name: Name | None = None
@@ -35,6 +51,8 @@ class ProjectUpdate(BaseModel):
     tone_of_voice: str | None = None
     accent_color: str | None = Field(default=None, max_length=16)
     automation_level: int | None = Field(default=None, ge=0, le=3)
+
+    _timezone = field_validator("timezone")(_check_timezone)
 
 
 class ProjectOut(BaseModel):

@@ -7,6 +7,28 @@ import uvicorn
 from autochannel import server
 
 
+@pytest.fixture(autouse=True)
+def migrate_calls(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Troca a migração real por um registro: os testes não tocam em banco nenhum."""
+    calls: list[str] = []
+    monkeypatch.setattr(server, "upgrade_to_head", lambda: calls.append("migrate"))
+    return calls
+
+
+def test_serve_applies_migrations_before_starting_the_server(
+    monkeypatch: pytest.MonkeyPatch, migrate_calls: list[str]
+) -> None:
+    monkeypatch.delenv("AUTOCHANNEL_IN_CONTAINER", raising=False)
+    order: list[str] = []
+    monkeypatch.setattr(server, "upgrade_to_head", lambda: order.append("migrate"))
+    monkeypatch.setattr(uvicorn.Server, "run", lambda self: order.append("serve"))
+
+    server.serve(host="127.0.0.1", port=8000)
+
+    assert order == ["migrate", "serve"]
+    assert migrate_calls == []
+
+
 def test_serve_refuses_public_bind_outside_container(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

@@ -34,10 +34,11 @@ describe('InheritedField', () => {
   it('Sobrescrever habilita o campo e Restaurar herança o desabilita de novo', () => {
     render(<Harness />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Sobrescrever' }));
+    fireEvent.click(screen.getByRole('button', { name: /Sobrescrever/ }));
     expect(screen.getByLabelText('temperatura')).toBeEnabled();
+    expect(screen.getByText('Sobrescrito neste projeto')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Restaurar herança' }));
+    fireEvent.click(screen.getByRole('button', { name: /Restaurar herança/ }));
     expect(screen.getByLabelText('temperatura')).toBeDisabled();
   });
 });

@@ -49,3 +49,6 @@ def test_reset_login_turns_login_off_and_clears_sessions(
         sessions: Any = conn.execute("SELECT COUNT(*) FROM sessions").fetchone()[0]
     assert bool(enabled) is False
     assert sessions == 0
+    with sqlite3.connect(tmp_path / "app.db") as conn:
+        audited = conn.execute("SELECT action, actor_type, actor_id FROM audit_logs").fetchall()
+    assert audited == [("auth.reset_login", "system", "cli")]

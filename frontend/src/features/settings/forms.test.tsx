@@ -140,7 +140,7 @@ describe('caminhos restantes das configurações', () => {
     );
 
     // Campo que já é sobrescrito pelo projeto: aparece com "Restaurar herança".
-    fireEvent.click(await screen.findByRole('button', { name: 'Restaurar herança' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Restaurar herança/ }));
 
     expect(await screen.findByText('Herdado do projeto')).toBeInTheDocument();
   });

@@ -58,7 +58,7 @@ export function DevTokenGate() {
         />
       </label>
       {error ? (
-        <p role="alert" className="mt-2 text-sm text-danger">
+        <p role="alert" className="mt-2 text-sm text-danger-fg">
           {t('devToken.error')}
         </p>
       ) : null}

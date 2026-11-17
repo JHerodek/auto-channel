@@ -2,11 +2,12 @@
 
 from typing import Annotated, Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
 from autochannel.api.deps import SessionDep
+from autochannel.audit.service import audit_request
 from autochannel.db.models.user import User
 from autochannel.domain.errors import DomainError
 
@@ -44,9 +45,20 @@ async def get_me(session: SessionDep) -> User:
 
 
 @router.patch("", response_model=MeOut)
-async def patch_me(body: MePatch, session: SessionDep) -> User:
+async def patch_me(body: MePatch, session: SessionDep, request: Request) -> User:
     user = await _singleton(session)
-    for field, value in body.model_dump(exclude_unset=True, exclude_none=True).items():
+    changes = body.model_dump(exclude_unset=True, exclude_none=True)
+    before = {field: getattr(user, field) for field in changes}
+    for field, value in changes.items():
         setattr(user, field, value)
     await session.flush()
+    await audit_request(
+        session,
+        request,
+        action="me.patch",
+        entity="user",
+        entity_id="local",
+        before=before,
+        after=changes,
+    )
     return user

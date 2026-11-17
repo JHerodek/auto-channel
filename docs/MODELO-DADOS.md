@@ -61,7 +61,7 @@ Exclusão de projeto é física e em cascata (UI-UX §6.1); não há estado `del
 ### 2.2 Configuração e segredos
 
 **settings**: configuração em camadas.
-`scope_type` (`global`/`project`/`production`), `scope_id UUID NULL`, `namespace` (`ai`, `voice`, `video`, `schedule`, `render`, `storage`…), `value JSONB`, `version INT`, `updated_by`.
+`scope_type` (`global`/`project`/`production`), `scope_id UUID NULL`, `namespace` (`ai`, `voice`, `video`, `schedule`, `render`, `storage`…), `value JSONB`, `version INT`, `updated_by`. Em SQLite os NULLs são distintos, então a unicidade do escopo global (`scope_id` nulo) vem de um **índice único parcial** (`ux_settings_global_namespace`, `WHERE scope_id IS NULL`), além do `UNIQUE(scope_type, scope_id, namespace)`.
 Cada namespace declara os **escopos aceitos** no seu schema. Exemplos: `ai`, `voice` e `video` aceitam global, projeto e produção; `video_gen` aceita **só global e projeto**, porque a escolha por produção é feita por cena (`scenes.visual_source` e `scenes.video_gen_provider`); `render` e `storage` aceitam só global. Um override fora do escopo é rejeitado na API.
 Exemplo do namespace `video_gen`: `{"enabled": false, "preferred": ["comfyui", "veo"], "auto_scenes": ["hook"], "comfyui": {"url": "http://127.0.0.1:8188", "workflow": "wan22_5b_t2v@v1", "resolution": "720p"}, "veo": {"model": "<nome do modelo>", "resolution": "720p", "aspect": "16:9", "clip_seconds": 5, "audio": false, "price_per_second_usd": 0.05, "max_seconds_per_production": 10, "monthly_cap_usd": 5}}`. O preço é editável porque muda com frequência; confira na página oficial.
 `UNIQUE(scope_type, scope_id, namespace)`. O valor efetivo é o *deep merge* sistema → global → projeto → produção, calculado na aplicação e validado por um schema Pydantic por namespace.
@@ -143,7 +143,7 @@ Arquivar = estado `ARCHIVED` (reversível). Excluir = remoção física, permiti
 ### 2.5 Execução e operação
 
 **jobs**: ver ARQUITETURA §4.3.
-`project_id NULL`, `production_id NULL`, `type`, `payload JSONB`, `status`, `priority SMALLINT`, `run_after`, `attempts`, `max_attempts`, `rate_key NULL` (ex.: `gemini:<credential_id>`), `required_capability`, `lease_owner`, `lease_expires_at`, `progress NUMERIC`, `progress_message`, `idempotency_key UNIQUE`, `parent_job_id`, `result JSONB`, `error JSONB`, `started_at`, `finished_at`.
+`project_id NULL`, `production_id NULL`, `type`, `payload JSONB`, `status`, `priority SMALLINT`, `run_after`, `attempts`, `max_attempts`, `rate_key NULL` (ex.: `gemini:<credential_id>`), `required_capability`, `lease_owner`, `worker_id NULL` (quem executou por último: `inline:…`, `agent:…` ou `lambda:…`; ao contrário de `lease_owner`, não é zerado ao concluir, e é dele que a tela da Fila deriva o *backend* e filtra), `lease_expires_at`, `progress NUMERIC`, `progress_message`, `idempotency_key UNIQUE`, `parent_job_id`, `result JSONB`, `error JSONB`, `started_at`, `finished_at`.
 Índice parcial: `(required_capability, priority, created_at) WHERE status='queued'`.
 
 **job_events**: `job_id`, `at`, `level`, `message`, `data JSONB`. Expurgo de 30 dias.
@@ -156,7 +156,7 @@ Arquivar = estado `ARCHIVED` (reversível). Excluir = remoção física, permiti
 
 **budgets**: tetos de gasto (freio automático; tarefa F0-T20).
 `project_id`, `provider NULL` (nulo = teto do projeto inteiro; ex.: `veo` = teto só daquele provedor), `period` (`monthly`), `limit_usd NUMERIC`, `alert_pct SMALLINT` (padrão 80), `on_exceed` (`block_paid` padrão / `notify_only`), `is_active`.
-`UNIQUE(project_id, provider, period)`. O **gasto não é armazenado aqui**: `spent_usd` é calculado a partir de `usage_records` do período (fonte única), evitando dois números divergentes. O teto mensal do Veo em `settings.video_gen.veo.monthly_cap_usd` é espelhado numa linha `provider = 'veo'`.
+`UNIQUE(project_id, provider, period)`, mais um **índice único parcial** (`ux_budgets_project_period_no_provider`, `WHERE provider IS NULL`) para haver um único teto do projeto inteiro por período (NULLs são distintos). O `provider` é normalizado (minúsculo, sem espaços): `Gemini` e `gemini` são o mesmo teto. O **gasto não é armazenado aqui**: `spent_usd` é calculado a partir de `usage_records` do período (fonte única), evitando dois números divergentes. O teto mensal do Veo em `settings.video_gen.veo.monthly_cap_usd` é espelhado numa linha `provider = 'veo'`.
 
 **audit_logs**: `actor_type` (`user`/`system`/`agent`), `actor_id`, `project_id`, `action`, `entity`, `entity_id`, `before JSONB`, `after JSONB` (sem segredos), `ip`, `at`.
 

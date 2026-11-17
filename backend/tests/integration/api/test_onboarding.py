@@ -32,6 +32,7 @@ def _onboarding(client: TestClient) -> dict[str, object]:
 
 def test_empty_database_is_not_onboarded(keyed_client: TestClient) -> None:
     assert _onboarding(keyed_client) == {
+        "vault_ready": True,
         "has_gemini_key": False,
         "project_count": 0,
         "completed": False,
@@ -42,6 +43,7 @@ def test_project_without_key_is_incomplete(keyed_client: TestClient) -> None:
     keyed_client.post("/api/v1/projects", json={"name": "Canal"})
 
     assert _onboarding(keyed_client) == {
+        "vault_ready": True,
         "has_gemini_key": False,
         "project_count": 1,
         "completed": False,
@@ -55,6 +57,7 @@ def test_key_without_project_is_incomplete(keyed_client: TestClient) -> None:
     )
 
     assert _onboarding(keyed_client) == {
+        "vault_ready": True,
         "has_gemini_key": True,
         "project_count": 0,
         "completed": False,
@@ -69,7 +72,21 @@ def test_key_and_project_complete_onboarding(keyed_client: TestClient) -> None:
     keyed_client.post("/api/v1/projects", json={"name": "Canal"})
 
     assert _onboarding(keyed_client) == {
+        "vault_ready": True,
         "has_gemini_key": True,
         "project_count": 1,
         "completed": True,
     }
+
+
+def test_missing_master_key_is_reported_and_explained(api_client: TestClient) -> None:
+    """Sem APP_MASTER_KEY o cofre não grava: a UI precisa saber disso e dizer o que fazer."""
+    status = api_client.get("/api/v1/system/onboarding").json()
+    saved = api_client.post(
+        "/api/v1/credentials",
+        json={"provider": "gemini", "kind": "api_key", "label": "Principal", "secret": "k-0000"},
+    )
+
+    assert status["vault_ready"] is False
+    assert saved.status_code == 503
+    assert "APP_MASTER_KEY" in saved.json()["title"]

@@ -11,6 +11,13 @@ import { t } from '@/lib/i18n';
 import { BucketsPanel } from './BucketsPanel';
 import { JobProgress } from './JobProgress';
 
+/** Texto do catálogo para um valor técnico; sem tradução, mostra o valor como veio. */
+function label(prefix: string, value: string): string {
+  const key = `${prefix}.${value}`;
+  const text = t(key);
+  return text === key ? value : text;
+}
+
 const STATUSES: JobStatusName[] = ['queued', 'leased', 'succeeded', 'failed', 'dead'];
 const CAPABILITIES = ['io', 'ffmpeg', 'gpu'] as const;
 const BACKENDS = ['inline', 'agent', 'lambda'] as const;
@@ -70,8 +77,16 @@ export default function QueuePage() {
         return known ? <StatusBadge status={known} /> : <span>{row.status}</span>;
       },
     },
-    { key: 'capability', header: t('queue.capability'), render: (row) => row.required_capability },
-    { key: 'backend', header: t('queue.backend'), render: (row) => row.backend ?? '—' },
+    {
+      key: 'capability',
+      header: t('queue.capability'),
+      render: (row) => label('queue.capabilityValue', row.required_capability),
+    },
+    {
+      key: 'backend',
+      header: t('queue.backend'),
+      render: (row) => (row.backend ? label('queue.backendValue', row.backend) : '—'),
+    },
     {
       key: 'attempts',
       header: t('queue.attempts'),
@@ -119,7 +134,7 @@ export default function QueuePage() {
             <option value="">{t('queue.all')}</option>
             {STATUSES.map((value) => (
               <option key={value} value={value}>
-                {value}
+                {t(`status.${value}`)}
               </option>
             ))}
           </select>
@@ -136,7 +151,7 @@ export default function QueuePage() {
             <option value="">{t('queue.all')}</option>
             {CAPABILITIES.map((value) => (
               <option key={value} value={value}>
-                {value}
+                {label('queue.capabilityValue', value)}
               </option>
             ))}
           </select>
@@ -153,7 +168,7 @@ export default function QueuePage() {
             <option value="">{t('queue.all')}</option>
             {BACKENDS.map((value) => (
               <option key={value} value={value}>
-                {value}
+                {label('queue.backendValue', value)}
               </option>
             ))}
           </select>
@@ -165,6 +180,7 @@ export default function QueuePage() {
           columns={columns}
           rows={rows}
           rowKey={(row) => row.id}
+          label={t('table.caption.jobs')}
           emptyState={<p className="text-sm text-muted">{t('queue.empty')}</p>}
         />
         <BucketsPanel />

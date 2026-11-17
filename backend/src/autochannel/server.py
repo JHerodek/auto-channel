@@ -7,6 +7,7 @@ import uvicorn
 from autochannel.api.main import create_app
 from autochannel.api.security import build_security_settings
 from autochannel.config import get_settings
+from autochannel.db.migrate import upgrade_to_head
 
 LOCAL_HOST = "127.0.0.1"
 CONTAINER_ENV = "AUTOCHANNEL_IN_CONTAINER"
@@ -27,6 +28,7 @@ def serve(host: str = LOCAL_HOST, port: int = 8000, reload: bool = False) -> Non
             f"Endereço pedido: {host}. Só o container de desenvolvimento pode usar outro "
             f"endereço, com {CONTAINER_ENV}=1."
         )
+    upgrade_to_head()  # banco novo nasce com o schema; banco existente só avança
     if reload:
         os.environ["AUTOCHANNEL_PORT"] = str(port)
         uvicorn.run("autochannel.api.main:app", host=host, port=port, reload=True)

@@ -7,8 +7,10 @@ from datetime import UTC, datetime
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from autochannel.api.auth.service import reset_login
+from autochannel.audit.service import record
 from autochannel.config import get_settings
 from autochannel.db.engine import create_engine
+from autochannel.db.migrate import upgrade_to_head
 from autochannel.dev_seed import seed_dev
 from autochannel.server import LOCAL_HOST, serve
 
@@ -19,6 +21,16 @@ async def _reset_login_async(database_url: str) -> None:
         factory = async_sessionmaker(engine, expire_on_commit=False)
         async with factory() as session:
             await reset_login(session)
+            await record(
+                session,
+                actor_type="system",
+                actor_id="cli",
+                project_id=None,
+                action="auth.reset_login",
+                entity="user",
+                entity_id="local",
+                now=datetime.now(UTC),
+            )
             await session.commit()
     finally:
         await engine.dispose()
@@ -38,10 +50,15 @@ def main(argv: list[str] | None = None) -> int:
     serve_parser.add_argument("--port", type=int, default=8000)
     serve_parser.add_argument("--reload", action="store_true", help="recarrega ao salvar (dev)")
     subparsers.add_parser("reset-login", help="desliga o login local (sem senha)")
+    subparsers.add_parser("migrate", help="aplica as migrações do banco (alembic upgrade head)")
     subparsers.add_parser("seed-dev", help="cria dados FAKE de gasto (só perfil dev)")
     args = parser.parse_args(argv)
     if args.command == "reset-login":
         return reset_login_command(get_settings().database_url)
+    if args.command == "migrate":
+        upgrade_to_head()
+        print("Banco atualizado.")
+        return 0
     if args.command == "seed-dev":
         settings = get_settings()
         project_id = asyncio.run(

@@ -184,3 +184,30 @@ def test_cross_site_fetch_metadata_is_refused(
 
     assert response.status_code == 403
     assert response.json()["code"] == "security.invalid_origin"
+
+
+def test_a_stale_cookie_does_not_cancel_a_correct_bearer_token(
+    local_security: SecuritySettings, tmp_path: Path
+) -> None:
+    client = _client(local_security, tmp_path)
+    client.cookies.set("ac_token", "cookie-velho-invalido")
+
+    response = client.get(
+        "/api/v1/system/version",
+        headers={"Authorization": f"Bearer {local_security.token}"},
+    )
+
+    assert response.status_code == 200
+
+
+def test_wrong_cookie_and_wrong_bearer_is_still_refused(
+    local_security: SecuritySettings, tmp_path: Path
+) -> None:
+    client = _client(local_security, tmp_path)
+    client.cookies.set("ac_token", "cookie-velho-invalido")
+
+    response = client.get(
+        "/api/v1/system/version", headers={"Authorization": "Bearer tambem-invalido"}
+    )
+
+    assert response.status_code == 401

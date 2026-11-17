@@ -15,9 +15,18 @@ interface ConfirmDialogProps {
   onCancel: () => void;
 }
 
-/** Diálogo de confirmação: foco preso, Esc cancela e devolve o foco ao gatilho. */
-export function ConfirmDialog({
-  open,
+const FOCUSABLE = 'button, input, select, textarea, a[href], [tabindex]:not([tabindex="-1"])';
+
+/**
+ * Diálogo de confirmação: foco preso, Esc cancela e devolve o foco ao gatilho.
+ * O corpo só existe enquanto aberto, então o texto digitado e o foco nascem e morrem com ele.
+ */
+export function ConfirmDialog(props: ConfirmDialogProps) {
+  if (!props.open) return null;
+  return <ConfirmDialogBody {...props} />;
+}
+
+function ConfirmDialogBody({
   title,
   description,
   confirmLabel,
@@ -29,18 +38,28 @@ export function ConfirmDialog({
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const [typed, setTyped] = useState('');
+  // O pai costuma passar uma função nova a cada render: guardá-la em ref evita refazer o efeito
+  // (e com isso devolver e roubar o foco) toda vez que o pai renderiza com o diálogo aberto.
+  const cancelRef = useRef(onCancel);
+  useEffect(() => {
+    cancelRef.current = onCancel;
+  });
 
   useEffect(() => {
-    if (!open) return undefined;
     const previous = document.activeElement as HTMLElement | null;
+    // Com texto de confirmação, o foco vai para o campo; senão, para o botão seguro (Cancelar).
     dialogRef.current?.querySelector<HTMLElement>('[data-autofocus]')?.focus();
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onCancel();
+      if (event.key === 'Escape') {
+        // Captura: este Esc é do diálogo e não deve fechar também o painel de ajuda por baixo.
+        event.stopPropagation();
+        cancelRef.current();
+        return;
+      }
       if (event.key === 'Tab' && dialogRef.current) {
         const focusable = Array.from(
-          dialogRef.current.querySelectorAll<HTMLElement>('button, input, [tabindex="0"]'),
-        ).filter((el) => !el.hasAttribute('disabled'));
-        if (focusable.length === 0) return;
+          dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE),
+        ).filter((element) => !element.hasAttribute('disabled'));
         const first = focusable[0];
         const last = focusable[focusable.length - 1];
         if (!first || !last) return;
@@ -53,18 +72,17 @@ export function ConfirmDialog({
         }
       }
     };
-    document.addEventListener('keydown', onKey);
+    document.addEventListener('keydown', onKey, true);
     return () => {
-      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('keydown', onKey, true);
       previous?.focus();
     };
-  }, [open, onCancel]);
+  }, []);
 
-  if (!open) return null;
   const blocked = requireText !== undefined && typed !== requireText;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4">
       <div
         ref={dialogRef}
         role="dialog"
@@ -80,6 +98,7 @@ export function ConfirmDialog({
           <label className="mt-4 block text-sm">
             <span>{t('confirm.typeToConfirm').replace('{text}', requireText)}</span>
             <input
+              data-autofocus
               className="mt-1 w-full rounded-[var(--radius-control)] border border-border bg-bg px-2 py-1"
               value={typed}
               onChange={(event) => {
@@ -92,7 +111,7 @@ export function ConfirmDialog({
         <div className="mt-5 flex justify-end gap-2">
           <button
             type="button"
-            data-autofocus
+            data-autofocus={requireText === undefined ? true : undefined}
             onClick={onCancel}
             className="rounded-[var(--radius-control)] border border-border px-3 py-1.5 text-sm"
           >
@@ -105,8 +124,8 @@ export function ConfirmDialog({
               setTyped('');
               onConfirm();
             }}
-            className={`rounded-[var(--radius-control)] px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50 ${
-              danger ? 'bg-danger' : 'bg-accent'
+            className={`rounded-[var(--radius-control)] px-3 py-1.5 text-sm font-semibold disabled:opacity-50 ${
+              danger ? 'bg-danger text-on-danger' : 'bg-accent text-on-accent'
             }`}
           >
             {confirmLabel}

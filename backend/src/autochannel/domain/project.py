@@ -24,6 +24,23 @@ def slugify(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", ascii_only).strip("-")
 
 
+def slug_from_name(name: str) -> str:
+    """Slug de um nome: cortado em 40 caracteres (sem hífen sobrando) e com ao menos 3.
+
+    `"Nutrição Mente"` → `"nutricao-mente"`. Nomes muito curtos ganham um sufixo.
+    """
+    slug = slugify(name)[:SLUG_MAX_LENGTH].strip("-")
+    if len(slug) < SLUG_MIN_LENGTH:
+        slug = f"{slug}-canal".strip("-")
+    return slug
+
+
+def numbered_slug(base: str, number: int) -> str:
+    """`base` com sufixo `-2`, `-3`… sem passar do limite de tamanho."""
+    suffix = f"-{number}"
+    return f"{base[: SLUG_MAX_LENGTH - len(suffix)].rstrip('-')}{suffix}"
+
+
 def validate_slug(slug: str) -> str:
     """Confere o formato do slug (3 a 40 caracteres, minúsculas, números e hífens)."""
     if not (SLUG_MIN_LENGTH <= len(slug) <= SLUG_MAX_LENGTH) or not SLUG_PATTERN.match(slug):

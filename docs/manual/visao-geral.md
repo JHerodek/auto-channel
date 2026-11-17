@@ -11,7 +11,8 @@ A tela inicial leva você ao seu projeto. No topo ficam três controles:
 
 - **Projeto.** Seletor com todos os canais. Trocar de projeto mantém a seção em que você está.
 - **Tema.** Claro, escuro ou sistema. A escolha é salva no seu perfil.
-- **⏻.** Menu de sessão. Com o login opcional ligado, aparece **Encerrar sessão**. **Sair do Auto-Channel** fecha o app com segurança, depois de confirmação.
+- **⏻.** Sessão e saída. Com o login opcional ligado, aparece **Encerrar sessão**. **Sair do Auto-Channel** fecha o app com segurança, depois de confirmação. Se o servidor não confirmar, a tela avisa e nada é encerrado de mentira. **Esc** fecha a lista.
+- **?** Ajuda da tela atual (atalho **?** ou **F1**).
 
 A barra lateral (ou a barra inferior, no celular) reúne as seções principais: Esteira, Ideias, Calendário, Fila e Configurações. Algumas seções ainda estão em construção e mostram uma mensagem de "Em breve".
 

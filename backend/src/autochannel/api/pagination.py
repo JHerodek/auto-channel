@@ -3,7 +3,9 @@
 import base64
 import binascii
 import json
+import uuid
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Annotated
 
 from fastapi import Query
@@ -39,6 +41,17 @@ def decode_cursor(cursor: str) -> list[CursorValue]:
     ):
         raise _invalid_cursor()
     return decoded
+
+
+def decode_time_id_cursor(cursor: str) -> tuple[datetime, uuid.UUID]:
+    """Cursor `[instante ISO, uuid]` já validado: valor malformado vira 400, nunca 500."""
+    values = decode_cursor(cursor)
+    if len(values) != 2:
+        raise _invalid_cursor()
+    try:
+        return datetime.fromisoformat(str(values[0])), uuid.UUID(str(values[1]))
+    except (ValueError, TypeError) as exc:
+        raise _invalid_cursor() from exc
 
 
 def _invalid_cursor() -> DomainError:

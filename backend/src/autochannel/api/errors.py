@@ -2,15 +2,19 @@
 
 from typing import Any
 
+import structlog
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import IntegrityError, OperationalError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from autochannel.domain.errors import DomainError
 from autochannel.secrets.errors import SecretsError
 
 PROBLEM_MEDIA_TYPE = "application/problem+json"
+
+log = structlog.get_logger()
 
 
 def problem_json(
@@ -50,6 +54,22 @@ def problem_response(
     return problem_json(request.url.path, status, title, code, detail, errors, retry_after)
 
 
+def _secrets_title(code: str) -> str:
+    """Título que diz a causa e a ação, já que a UI mostra só o título (nunca o detalhe cru)."""
+    if code == "secrets.missing_master_key":
+        return "Chave mestra não configurada. Defina APP_MASTER_KEY no arquivo .env."
+    return "Chave mestra inválida. Confira APP_MASTER_KEY no arquivo .env."
+
+
+def _with_security_headers(response: JSONResponse) -> JSONResponse:
+    """O handler de `Exception` roda fora do middleware de segurança: repõe os cabeçalhos."""
+    from autochannel.api.security import SECURITY_HEADERS  # evita import circular
+
+    for name, value in SECURITY_HEADERS:
+        response.headers.setdefault(name, value)
+    return response
+
+
 def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(DomainError)
     async def _handle_domain_error(request: Request, exc: DomainError) -> JSONResponse:
@@ -70,9 +90,38 @@ def register_error_handlers(app: FastAPI) -> None:
         return problem_response(
             request,
             status=503 if is_config else 500,
-            title="Cofre de credenciais indisponível" if is_config else "Falha ao decifrar",
+            title=_secrets_title(exc.code) if is_config else "Falha ao decifrar",
             code=exc.code,
             detail=exc.message,
+        )
+
+    @app.exception_handler(IntegrityError)
+    async def _handle_integrity_error(request: Request, exc: IntegrityError) -> JSONResponse:
+        log.warning("integrity_error", path=request.url.path)
+        return problem_response(
+            request, status=409, title="Conflito com dados existentes", code="db.conflict"
+        )
+
+    @app.exception_handler(OperationalError)
+    async def _handle_operational_error(request: Request, exc: OperationalError) -> JSONResponse:
+        # "database is locked" e afins: o cliente pode tentar de novo logo em seguida.
+        log.error("database_unavailable", path=request.url.path, error=type(exc).__name__)
+        return problem_response(
+            request,
+            status=503,
+            title="Banco de dados ocupado. Tente de novo em instantes.",
+            code="db.unavailable",
+            retry_after=1,
+        )
+
+    @app.exception_handler(Exception)
+    async def _handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
+        # Sem detalhe interno na resposta: o rastro completo fica só no log.
+        log.error("unhandled_error", path=request.url.path, exc_info=exc)
+        return _with_security_headers(
+            problem_response(
+                request, status=500, title="Erro interno inesperado", code="internal.error"
+            )
         )
 
     @app.exception_handler(StarletteHTTPException)

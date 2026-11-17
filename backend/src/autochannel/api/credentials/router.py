@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from autochannel.api.credentials.schemas import CredentialCreate, CredentialReplace
 from autochannel.api.credentials.testers import TESTERS
 from autochannel.api.deps import ProjectContextDep, SessionDep
+from autochannel.audit.service import audit_request, client_ip
 from autochannel.domain.errors import DomainError
 from autochannel.secrets.kek import KekProvider
 from autochannel.secrets.service import CredentialService, CredentialView, ScopeRef
@@ -25,18 +26,46 @@ class CredentialTestOut(BaseModel):
     status: str  # "ok" ou "unsupported" (o provedor ainda não tem testador)
 
 
-async def _test(service: CredentialService, credential_id: uuid.UUID) -> CredentialTestOut:
+async def _test(
+    session: SessionDep,
+    request: Request,
+    service: CredentialService,
+    credential_id: uuid.UUID,
+) -> CredentialTestOut:
+    """Testa a conexão. O teste decifra o segredo, então vira linha de auditoria (sem o valor)."""
     credential = await service.get(credential_id)
+    project_id = credential.scope_id if credential.scope_type == "project" else None
     tester = TESTERS.get(credential.provider)
-    if tester is None:
-        return CredentialTestOut(status="unsupported")
-    await tester(await service.reveal(credential_id))
-    return CredentialTestOut(status="ok")
+    status = "unsupported"
+    failure: Exception | None = None
+    if tester is not None:
+        try:
+            await tester(await service.reveal(credential_id))
+            status = "ok"
+        except Exception as exc:  # o testador é código de provedor: qualquer falha vira 502
+            status, failure = "failed", exc
+    await audit_request(
+        session,
+        request,
+        action="credential.test",
+        entity="credential",
+        entity_id=str(credential.id),
+        project_id=project_id,
+        after={"provider": credential.provider, "status": status},
+    )
+    if failure is not None:
+        await session.commit()  # a tentativa fica registrada mesmo com a resposta de erro
+        raise DomainError(
+            code="credential.test_failed",
+            title="Falha ao testar a conexão com o provedor",
+            status=502,
+        ) from failure
+    return CredentialTestOut(status=status)
 
 
 def _service(session: SessionDep, request: Request) -> CredentialService:
     kek: KekProvider = request.app.state.kek
-    return CredentialService(session, kek)
+    return CredentialService(session, kek, ip=client_ip(request))
 
 
 async def _owned(service: CredentialService, credential_id: uuid.UUID, scope: ScopeRef) -> None:
@@ -93,7 +122,7 @@ async def test_global_credential(
 ) -> CredentialTestOut:
     service = _service(session, request)
     await _owned(service, credential_id, GLOBAL_SCOPE)
-    return await _test(service, credential_id)
+    return await _test(session, request, service, credential_id)
 
 
 @global_router.delete("/{credential_id}", status_code=204)
@@ -150,7 +179,7 @@ async def test_project_credential(
 ) -> CredentialTestOut:
     service = _service(session, request)
     await _owned(service, credential_id, ScopeRef("project", context.project_id))
-    return await _test(service, credential_id)
+    return await _test(session, request, service, credential_id)
 
 
 @project_router.delete("/{credential_id}", status_code=204)

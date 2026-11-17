@@ -5,7 +5,7 @@ O algoritmo (`try_acquire`) é puro e recebe o relógio. `RateLimiter` persiste 
 Todos os datetimes são UTC-aware na entrada; o SQLite devolve naive, lidos como UTC.
 """
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -83,6 +83,23 @@ def _aware(value: datetime) -> datetime:
     return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
 
 
+def current_tokens(row: RateBucket, now: datetime) -> float:
+    """Fichas disponíveis agora (o saldo gravado mais o reabastecimento desde `refilled_at`)."""
+    stored = float(row.tokens_minute or 0)
+    rpm = (row.limits or {}).get("rpm")
+    if rpm is None:
+        return stored
+    slow = row.slow_until is not None and now < _aware(row.slow_until)
+    effective = float(rpm) / 2 if slow else float(rpm)
+    elapsed = max(0.0, (now - _aware(row.refilled_at)).total_seconds())
+    return min(effective, stored + elapsed * effective / 60)
+
+
+def current_day_used(row: RateBucket, now: datetime) -> int:
+    """Uso do dia, zerado se a virada do dia da cota já passou."""
+    return 0 if now >= _aware(row.day_resets_at) else row.day_used
+
+
 class RateLimiter:
     async def _get_or_create(
         self, session: AsyncSession, rate_key: str, now: datetime, limits: Limits
@@ -114,6 +131,8 @@ class RateLimiter:
             slow_until=_aware(row.slow_until) if row.slow_until else None,
         )
         decision = try_acquire(state, limits, now)
+        # Guarda os limites usados, para a tela da Fila mostrar rpm/rpd sem consultar a config.
+        row.limits = {k: v for k, v in asdict(limits).items() if v is not None}
         row.tokens_minute = state.tokens
         row.refilled_at = state.refilled_at
         row.day_used = state.day_used

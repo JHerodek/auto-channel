@@ -1,5 +1,7 @@
 """Erros que o worker pode levantar ao executar um job. A classe decide se há retry."""
 
+import re
+
 
 class RetryableError(Exception):
     """Falha transitória (rede, provedor indisponível): o job volta a `queued` com atraso."""
@@ -15,3 +17,23 @@ class PermanentError(Exception):
     def __init__(self, code: str, message: str = "") -> None:
         super().__init__(message or code)
         self.code = code
+
+
+_SECRET_PARAM = re.compile(
+    r"(?i)\b(api_?key|key|token|access_token|secret|password|auth)=([^&\s\"']+)"
+)
+_BEARER = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]+")
+MAX_ERROR_MESSAGE = 500
+
+
+def sanitize_error_message(message: str, limit: int = MAX_ERROR_MESSAGE) -> str:
+    """Mensagem de exceção segura para guardar e exibir: sem segredos em URL/cabeçalho e curta.
+
+    Exceções de bibliotecas HTTP costumam repetir a URL pedida (com `?key=...`); o detalhe cru
+    fica só no log estruturado, nunca em `jobs.error`, que a API devolve.
+    """
+    cleaned = _SECRET_PARAM.sub(r"\1=***", message)
+    cleaned = _BEARER.sub("Bearer ***", cleaned)
+    if len(cleaned) > limit:
+        cleaned = cleaned[: limit - 1] + "…"
+    return cleaned

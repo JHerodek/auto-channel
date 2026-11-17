@@ -13,7 +13,7 @@ from autochannel.api.pagination import (
     CursorValue,
     Page,
     PageParams,
-    decode_cursor,
+    decode_time_id_cursor,
     encode_cursor,
     get_page_params,
 )
@@ -49,9 +49,7 @@ async def list_audit_logs(
     if action is not None:
         statement = statement.where(AuditLog.action == action)
     if page.cursor is not None:
-        at_raw, id_raw = decode_cursor(page.cursor)
-        last_at = datetime.fromisoformat(str(at_raw))
-        last_id = uuid.UUID(str(id_raw))
+        last_at, last_id = decode_time_id_cursor(page.cursor)
         statement = statement.where(
             or_(
                 AuditLog.at > last_at,

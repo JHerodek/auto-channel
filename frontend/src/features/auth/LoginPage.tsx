@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 
 import { fetchClient } from '@/api/client';
 import { t } from '@/lib/i18n';
+import { problemMessage } from '@/lib/problem';
 
 /** Tela `/login` (login ligado). Em 429 mostra a contagem regressiva do Retry-After. */
 export default function LoginPage() {
@@ -25,24 +26,35 @@ export default function LoginPage() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (wait > 0) return;
+    if (wait > 0 || busy) return;
     setBusy(true);
     setError(null);
-    const { error: problem, response } = await fetchClient.POST('/api/v1/auth/login', {
-      body: { password },
-    });
-    setBusy(false);
-    setPassword('');
-    if (!problem) {
-      void navigate('/', { replace: true });
-      return;
+    try {
+      const { error: problem, response } = await fetchClient.POST('/api/v1/auth/login', {
+        body: { password },
+      });
+      if (!problem) {
+        setPassword('');
+        void navigate('/', { replace: true });
+        return;
+      }
+      if (response.status === 429) {
+        setPassword('');
+        setWait(Number(response.headers.get('Retry-After') ?? '5'));
+        setError(t('login.locked'));
+      } else if (response.status === 401) {
+        setPassword('');
+        setError(t('login.invalid'));
+      } else {
+        // 5xx ou outro erro: não é "senha incorreta", e a senha digitada é mantida.
+        setError(problemMessage(problem) ?? t('login.error'));
+      }
+    } catch {
+      // Sem resposta (rede caiu, backend parado): a senha digitada é mantida para tentar de novo.
+      setError(t('login.network'));
+    } finally {
+      setBusy(false);
     }
-    if (response.status === 429) {
-      setWait(Number(response.headers.get('Retry-After') ?? '5'));
-      setError(t('login.locked'));
-      return;
-    }
-    setError(t('login.invalid'));
   }
 
   return (
@@ -61,14 +73,14 @@ export default function LoginPage() {
             className="mt-1 w-full rounded-[var(--radius-control)] border border-border bg-bg px-2 py-1"
           />
         </label>
-        <p role="alert" className="min-h-5 text-sm text-danger">
+        <p role="alert" className="min-h-5 text-sm text-danger-fg">
           {error}
-          {wait > 0 ? ` ${t('login.retryIn')} ${String(wait)} s.` : ''}
+          {wait > 0 ? ` ${t('login.retryIn')} ${String(wait)} ${t('login.seconds')}` : ''}
         </p>
         <button
           type="submit"
           disabled={busy || wait > 0}
-          className="w-full rounded-[var(--radius-control)] bg-accent px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+          className="w-full rounded-[var(--radius-control)] bg-accent px-4 py-2 text-sm font-semibold text-on-accent disabled:opacity-50"
         >
           {t('login.submit')}
         </button>

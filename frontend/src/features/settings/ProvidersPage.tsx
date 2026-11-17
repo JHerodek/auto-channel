@@ -5,11 +5,7 @@ import { SecretField } from '@/components/SecretField';
 import { t } from '@/lib/i18n';
 import { throwIfProblem } from '@/lib/problem';
 
-const PROVIDERS = [
-  { id: 'gemini', label: 'Gemini (Google)' },
-  { id: 'openai_compat', label: 'OpenAI compatível' },
-  { id: 'pexels', label: 'Pexels (imagens)' },
-] as const;
+const PROVIDERS = ['gemini', 'openai_compat', 'pexels'] as const;
 
 /** Provedores e chaves globais: uma `SecretField` por provedor, sem nunca mostrar o segredo. */
 export default function ProvidersPage() {
@@ -47,14 +43,14 @@ export default function ProvidersPage() {
     <section className="max-w-xl space-y-6">
       <h2 className="text-lg font-semibold">{t('settings.providers.title')}</h2>
       {PROVIDERS.map((provider) => {
-        const existing = list.find((item) => item.provider === provider.id);
+        const existing = list.find((item) => item.provider === provider);
         return (
           <SecretField
-            key={provider.id}
-            label={provider.label}
+            key={provider}
+            label={t(`settings.provider.${provider}`)}
             last4={existing?.last4 ?? null}
             onReplace={async (secret) => {
-              await save.mutateAsync({ provider: provider.id, existingId: existing?.id, secret });
+              await save.mutateAsync({ provider, existingId: existing?.id, secret });
             }}
             onTest={async () => {
               if (!existing) throw new Error('sem credencial');

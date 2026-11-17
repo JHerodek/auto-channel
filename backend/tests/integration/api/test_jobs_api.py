@@ -106,3 +106,52 @@ def test_rate_buckets_list_is_empty_before_any_limit_is_used(
     client, _ = jobs_client
 
     assert client.get("/api/v1/rate-buckets").json() == []
+
+
+def test_rate_buckets_show_limits_and_current_usage(jobs_client: tuple[TestClient, str]) -> None:
+    client, url = jobs_client
+    asyncio.run(_use_a_bucket(url))
+
+    (bucket,) = client.get("/api/v1/rate-buckets").json()
+
+    assert bucket["rate_key"] == "gemini:flash"
+    assert bucket["limits"]["rpm"] == 15
+    assert bucket["day_limit"] == 1500
+    assert bucket["day_used"] == 1
+    assert 13.9 < bucket["tokens_available"] <= 15
+
+
+async def _use_a_bucket(url: str) -> None:
+    from autochannel.jobs.ratelimit import Limits, RateLimiter
+
+    engine = create_engine(url)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    try:
+        async with factory() as session:
+            decision = await RateLimiter().acquire(
+                session, "gemini:flash", Limits(rpm=15, rpd=1500), now=datetime.now(UTC)
+            )
+            assert decision.allowed
+            await session.commit()
+    finally:
+        await engine.dispose()
+
+
+def test_backend_filter_still_finds_jobs_that_already_finished(
+    jobs_client: tuple[TestClient, str],
+) -> None:
+    """`lease_owner` é zerado ao concluir; `worker_id` guarda quem executou."""
+    client, url = jobs_client
+    asyncio.run(_enqueue_three(url))
+    db_file = url.removeprefix("sqlite+aiosqlite:///")
+    with sqlite3.connect(db_file) as conn:
+        conn.execute(
+            "UPDATE jobs SET status = 'succeeded', lease_owner = NULL, worker_id = 'agent:m1' "
+            "WHERE id = (SELECT id FROM jobs LIMIT 1)"
+        )
+
+    done = client.get("/api/v1/jobs", params={"backend": "agent"}).json()["items"]
+
+    assert len(done) == 1
+    assert done[0]["status"] == "succeeded"
+    assert done[0]["backend"] == "agent"

@@ -9,6 +9,7 @@ import uuid
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+import structlog
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -22,6 +23,9 @@ from autochannel.jobs.registry import JobContext, get_handler
 from autochannel.jobs.types import Capability, JobStatus
 
 DEFAULT_CAPABILITIES = frozenset({Capability.IO, Capability.FFMPEG})
+MAX_BACKOFF_SECONDS = 5.0
+LEASE_LOST = "jobs.lease_lost"
+log = structlog.get_logger()
 
 
 class Worker:
@@ -50,16 +54,30 @@ class Worker:
 
     async def run(self) -> None:
         """Laço principal: enquanto não houver pedido de parada, reserva e executa jobs."""
+        failures = 0
         while not self._stopping.is_set():
             if len(self._tasks) >= self._concurrency:
                 await asyncio.wait(
                     self._tasks, timeout=self._poll_seconds, return_when=asyncio.FIRST_COMPLETED
                 )
                 continue
-            job = await self._reserve_one()
+            try:
+                job = await self._reserve_one()
+            except Exception:
+                # Erro transitório de banco (ex.: "database is locked") não pode matar o worker:
+                # registra, espera com backoff e tenta de novo.
+                failures += 1
+                log.error("worker_reserve_failed", failures=failures, exc_info=True)
+                await self._sleep(min(self._poll_seconds * failures, MAX_BACKOFF_SECONDS))
+                continue
+            failures = 0
             if job is None:
                 await self._sleep(self._poll_seconds)
                 continue
+            if self._stopping.is_set():
+                # Parada pedida enquanto reservava: devolve o job e a tentativa, sem executá-lo.
+                await self._release(job.id)
+                break
             task = asyncio.create_task(self._execute(job))
             self._tasks.add(task)
             task.add_done_callback(self._tasks.discard)
@@ -145,19 +163,26 @@ class Worker:
         except asyncio.CancelledError:
             await self._release(job_id)
             raise
-        except DomainError:
-            # Perdeu o lease (ex.: outro processo assumiu): nada a fazer aqui.
-            pass
+        except DomainError as exc:
+            if exc.code == LEASE_LOST:
+                # Perdeu o lease (ex.: outro processo assumiu): nada a fazer aqui.
+                return
+            # Outro DomainError vem do handler (regra de negócio violada): é determinístico, então
+            # falha de vez com o código real, em vez de ficar preso até o lease expirar.
+            await self._fail(job_id, PermanentError(exc.code, exc.title))
         except Exception as exc:
             # Classificação (permanente, retry ou dead) fica em fail_job.
-            async with self._session_factory() as session:
-                failed = await fail_job(session, job_id, self._worker_id, exc, now=utcnow())
-                await session.commit()
-            self._announce(failed)
+            await self._fail(job_id, exc)
         finally:
             heartbeat.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
+            with contextlib.suppress(asyncio.CancelledError, Exception):
                 await heartbeat
+
+    async def _fail(self, job_id: uuid.UUID, exc: Exception) -> None:
+        async with self._session_factory() as session:
+            failed = await fail_job(session, job_id, self._worker_id, exc, now=utcnow())
+            await session.commit()
+        self._announce(failed)
 
     async def _heartbeat(self, job_id: uuid.UUID) -> None:
         interval = max(0.05, self._lease_seconds / 3)
@@ -171,6 +196,10 @@ class Worker:
                 )
             except DomainError:
                 return  # lease perdido: o handler continua, mas não renova mais
+            except Exception:
+                # Falha transitória ao renovar: tenta de novo no próximo ciclo. Se o heartbeat
+                # morresse aqui, o lease expiraria e o job rodaria duas vezes.
+                log.warning("worker_heartbeat_failed", job_id=str(job_id), exc_info=True)
 
     async def _release(self, job_id: uuid.UUID) -> None:
         """Parada graciosa: devolve o job à fila e desfaz a tentativa reservada."""
