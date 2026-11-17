@@ -17,6 +17,10 @@ export default defineConfig({
     host: '127.0.0.1',
     port: 5173,
     strictPort: true,
+    // Em dev, /api vai para o backend local (127.0.0.1:8000); a origem continua a da página.
+    proxy: {
+      '/api': { target: 'http://127.0.0.1:8000', changeOrigin: true },
+    },
   },
   test: {
     environment: 'jsdom',
