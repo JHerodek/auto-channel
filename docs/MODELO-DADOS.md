@@ -1,0 +1,216 @@
+# Modelo de dados (inicial)
+
+> Status: v0.2. Banco: **SQLite em modo WAL** (ADR-002). Os tipos abaixo são **lógicos** e seguem as regras de portabilidade de ARQUITETURA §1.3: `JSONB`/`TEXT[]` → `JSON`, `UUID` → `Uuid`, `BYTEA` → `LargeBinary`, datas sempre em UTC. Todas as tabelas têm `id UUID` (v7, ordenável), `created_at` e `updated_at`, exceto onde indicado.
+> Convenção: nomes em inglês, `snake_case`, plural. Toda tabela de domínio tem `project_id`, e as consultas da API são sempre filtradas por projeto.
+
+## 1. Diagrama entidade-relacionamento
+
+```mermaid
+erDiagram
+  PROJECTS ||--o{ SOCIAL_ACCOUNTS : conecta
+  PROJECTS ||--|| BRAND_KITS : usa
+  PROJECTS ||--o{ VOICE_PROFILES : define
+  PROJECTS ||--o{ SERIES : organiza
+  PROJECTS ||--o{ IDEAS : gera
+  SERIES ||--o{ IDEAS : agrupa
+  IDEAS ||--o| PRODUCTIONS : vira
+  PRODUCTIONS ||--o{ SCRIPTS : versiona
+  SCRIPTS ||--o{ SCENES : contem
+  PRODUCTIONS ||--o{ VOICEOVERS : narra
+  PRODUCTIONS ||--o{ TIMELINE_DRAFTS : edita
+  TIMELINE_DRAFTS ||--o{ RENDERS : origina
+  PRODUCTIONS ||--o{ AUDIO_MASTERS : mixa
+  AUDIO_MASTERS ||--o{ RENDERS : sincroniza
+  PRODUCTIONS ||--o{ RENDERS : renderiza
+  RENDERS ||--o{ RENDER_SEGMENTS : compoe
+  SCENES ||--o{ RENDER_SEGMENTS : origina
+  PRODUCTIONS ||--o{ THUMBNAILS : tem
+  PRODUCTIONS ||--o{ SEO_METADATA : tem
+  PRODUCTIONS ||--o{ APPROVALS : recebe
+  PRODUCTIONS ||--o{ PUBLICATIONS : distribui
+  SOCIAL_ACCOUNTS ||--o{ PUBLICATIONS : publica_em
+  PUBLICATIONS ||--o{ COMMENTS : recebe
+  COMMENTS ||--o{ COMMENT_REPLIES : responde
+  PUBLICATIONS ||--o{ ANALYTICS_SNAPSHOTS : mede
+  PROJECTS ||--o{ ASSETS : armazena
+  PROJECTS ||--o{ STRATEGY_REPORTS : analisa
+  PROJECTS ||--o{ MONETIZATION_LINKS : cadastra
+  PROJECTS ||--o{ REVENUE_ENTRIES : fatura
+  PUBLICATIONS ||--o{ REVENUE_ENTRIES : rende
+  MONETIZATION_LINKS ||--o{ REVENUE_ENTRIES : origina
+  PROJECTS ||--o{ JOBS : enfileira
+  RENDER_AGENTS ||--o{ JOBS : executa
+  PROJECTS ||--o{ USAGE_RECORDS : consome
+  PROJECTS ||--o{ BUDGETS : limita
+  CREDENTIALS ||--o{ SOCIAL_ACCOUNTS : autentica
+```
+
+## 2. Entidades
+
+### 2.1 Identidade e escopo
+
+**users**: **linha única** (usuário local; ADR-012). Campos: `name`, `theme` (`light`/`dark`/`system`), `locale`, `login_enabled BOOL` (**padrão `false`**), `password_hash NULL` (argon2id), `recovery_code_hash NULL`, `auto_lock_minutes SMALLINT` (padrão 30), `failed_attempts SMALLINT`, `locked_until NULL`, `password_changed_at NULL`, `tour_completed_at NULL`, `help_seen JSON` (capítulos da ajuda já vistos). Sem e-mail nem papéis.
+
+**sessions**: só usadas com `login_enabled = true` (e sempre no painel F6). `token_hash`, `created_at`, `last_seen_at`, `expires_at`, `revoked_at NULL`. "Encerrar sessão" revoga a linha; desligar o login apaga todas.
+
+**projects** (= canal): `name`, `slug UNIQUE`, `niche`, `description`, `language` (ex.: `pt-BR`), `timezone`, `audience`, `tone_of_voice`, `accent_color`, `automation_level SMALLINT` (0–3), `status` (`active`/`paused`/`archived`). O orçamento fica em `budgets` (§2.5).
+Exclusão de projeto é física e em cascata (UI-UX §6.1); não há estado `deleted`.
+
+> `project_members` e papéis (owner/editor/viewer) foram **removidos** do escopo atual. Só voltam se a F6 expuser um painel online com mais de um usuário.
+
+### 2.2 Configuração e segredos
+
+**settings**: configuração em camadas.
+`scope_type` (`global`/`project`/`production`), `scope_id UUID NULL`, `namespace` (`ai`, `voice`, `video`, `schedule`, `render`, `storage`…), `value JSONB`, `version INT`, `updated_by`.
+Cada namespace declara os **escopos aceitos** no seu schema. Exemplos: `ai`, `voice` e `video` aceitam global, projeto e produção; `video_gen` aceita **só global e projeto**, porque a escolha por produção é feita por cena (`scenes.visual_source` e `scenes.video_gen_provider`); `render` e `storage` aceitam só global. Um override fora do escopo é rejeitado na API.
+Exemplo do namespace `video_gen`: `{"enabled": false, "preferred": ["comfyui", "veo"], "auto_scenes": ["hook"], "comfyui": {"url": "http://127.0.0.1:8188", "workflow": "wan22_5b_t2v@v1", "resolution": "720p"}, "veo": {"model": "<nome do modelo>", "resolution": "720p", "aspect": "16:9", "clip_seconds": 5, "audio": false, "price_per_second_usd": 0.05, "max_seconds_per_production": 10, "monthly_cap_usd": 5}}`. O preço é editável porque muda com frequência; confira na página oficial.
+`UNIQUE(scope_type, scope_id, namespace)`. O valor efetivo é o *deep merge* sistema → global → projeto → produção, calculado na aplicação e validado por um schema Pydantic por namespace.
+
+**credentials**: `scope_type` (`global`/`project`), `scope_id`, `provider` (`gemini`, `openai_compat`, `elevenlabs`, `pexels`, `google_oauth_client`, `youtube`, `tiktok`, `meta`, `x`…), `kind` (`api_key`/`oauth_token`/`oauth_client`), `label`, `encrypted_payload BYTEA`, `encrypted_dek BYTEA`, `key_version INT`, `last4`, `scopes TEXT[]`, `expires_at`, `last_validated_at`, `status`.
+
+**prompt_templates**: `scope_type`, `scope_id`, `kind` (`ideation`, `series`, `script_long`, `script_short`, `image_prompt`, `seo_youtube`, `seo_tiktok`, …, `thumbnail_text`, `retention_analysis`, `comment_reply`, `guardrail_check`), `name`, `version`, `system_prompt TEXT`, `user_template TEXT`, `output_schema JSONB`, `variables JSONB`, `is_active`. `UNIQUE(scope_type, scope_id, kind, name, version)`.
+
+**video_templates**: `scope_type`, `scope_id`, `name`, `aspect` (`16:9`/`9:16`/`1:1`), `spec JSONB` (resolução, fps, estilo de legenda, transições, Ken Burns, intro/outro, política de trilha e ducking, marca d'água).
+
+**thumbnail_templates**: `scope_type`, `scope_id`, `name`, `layers JSONB` (fundo, overlay, textos, logo; fontes e cores via tokens do brand kit).
+
+**brand_kits**: `project_id UNIQUE`, `colors JSONB`, `fonts JSONB` (refs a assets), `logo_asset_id`, `watermark_asset_id`, `intro_asset_id`, `outro_asset_id`, `guidelines TEXT` (injetado nos prompts).
+
+**voice_profiles**: `project_id`, `name`, `provider`, `voice_id`, `language`, `rate`, `pitch`, `style`, `is_default`.
+
+**webhooks**: `scope_type`, `scope_id`, `url`, `events TEXT[]`, `encrypted_secret`, `is_active`, `last_status`.
+
+### 2.3 Conteúdo e produção
+
+**series**: `project_id`, `name`, `description`, `playlist_refs JSONB` (ID da playlist por plataforma), `position`.
+
+**ideas**: `project_id`, `series_id NULL`, `title`, `angle`, `rationale`, `keywords TEXT[]`, `source` (`ai`/`trend`/`manual`), `score NUMERIC`, `status` (`new`/`approved`/`rejected`/`used`), `created_by_job_id`.
+
+**productions**: unidade de trabalho que vira um vídeo. Equivale ao `VideoProject` da spec original.
+`project_id`, `idea_id`, `series_id`, `working_title`, `status` (ver máquina de estados em ARQUITETURA §4.2), `failed_step`, `current_script_id`, `selected_thumbnail_id`, `target_duration_s`, `formats TEXT[]` (`long_16x9`, `short_9x16`), `automation_level_override`, `cost_usd NUMERIC` (acumulado), `locked_by`, `archived_at`.
+Arquivar = estado `ARCHIVED` (reversível). Excluir = remoção física, permitida só para produções arquivadas, em cascata sobre scripts, cenas, voiceovers, renders, thumbnails, seo_metadata, approvals e assets exclusivos (UI-UX §6.1). `publications` de vídeos já publicados ficam registradas no `audit_logs`.
+Índices: `(project_id, status)`, `(project_id, updated_at DESC)`.
+
+**scripts** (versionado, imutável): `production_id`, `version`, `kind` (`long`/`short`), `parent_script_id` (o short deriva do long), `content JSONB` (`hook`, `summary`, `cta`, `disclaimer`), `guardrail_report JSONB` (`severity`, `findings[]`), `model`, `prompt_template_id`, `prompt_version`, `tokens_in`, `tokens_out`. `UNIQUE(production_id, kind, version)`.
+
+**scenes**: `script_id`, `position`, `section` (`hook`/`summary`/`body`/`cta`), `narration_text`, `caption_text`, `visual_source` (`stock`/`ai_image`/`ai_video`/`upload`), `visual_query_en`, `visual_prompt`, `video_prompt`, `video_gen_provider NULL` (`comfyui`/`veo`; nulo = padrão do projeto), `target_duration_s`, `asset_override_id NULL`, `locked BOOL`, `content_hash` (hash dos campos que afetam o render).
+
+**voiceovers**: `production_id`, `script_id`, `voice_profile_id`, `provider`, `audio_asset_id`, `word_timings JSONB` (`[{w, start, end, scene}]`), `duration_s`, `characters`, `content_hash`.
+
+**assets**: `project_id`, `kind` (`video`/`image`/`audio`/`music`/`font`/`subtitle`/`segment`/`render`/`thumbnail`/`logo`), `storage_backend` (`local`/`s3`), `storage_key`, `mime`, `size_bytes`, `sha256`, `duration_s`, `width`, `height`, `source JSONB` (`provider`, `external_id`, `url`, `author`, `license`, `attribution_required`), `retention` (`permanent`/`until_published`/`ephemeral`), `expires_at`.
+`UNIQUE(project_id, sha256)` para deduplicar.
+
+**timeline_drafts**: documento editável do editor de timeline (versionado; o render congela uma cópia).
+`production_id`, `variant`, `version`, `document JSONB` (mesmo formato da Timeline, mais as trilhas `texts[]` e `transitions[]` e o volume por clipe), `based_on_script_id`, `based_on_voiceover_id`, `manual_edits JSONB` (operações aplicadas, para o *rebase* ao regenerar roteiro), `edited_by`, `is_current BOOL`.
+`UNIQUE(production_id, variant, version)`. O desfazer/refazer usa as operações; o autosave cria uma nova versão a cada N operações ou a cada 30 s.
+
+**renders**: `production_id`, `timeline_draft_id`, `variant` (`long_16x9`/`short_9x16`), `version`, `timeline JSONB` (EDL congelada), `timeline_hash`, `status` (`pending`/`rendering`/`done`/`failed`), `output_asset_id`, `duration_s`, `backend` (`agent`/`lambda`/`inline`), `agent_id`, `render_seconds`.
+
+**render_segments**: `render_id`, `kind` (`scene`/`junction`), `scene_id NULL`, `from_scene_id NULL`, `to_scene_id NULL` (junção), `position`, `frame_count`, `segment_hash`, `asset_id`, `status`. Índice em `segment_hash` para reaproveitar segmentos entre versões.
+> **Regra do `segment_hash` (ADR-004, ARQUITETURA §4.4):** `H(insumos visuais da cena, cues de legenda locais, frame_count, transição de entrada e de saída, perfil de render, versão do FFmpeg do ffmpeg.lock)`. É **independente de posição**: o início absoluto e a `position` **não** entram no hash, então mover, aparar outra cena ou inserir cena antes não invalida o segmento. Para `kind = junction`, os insumos são os trechos finais de `from_scene_id` e iniciais de `to_scene_id` mais a transição.
+
+**audio_masters**: `production_id`, `variant`, `voiceover_id`, `music_asset_id`, `mix_params JSON` (ducking, loudnorm), `asset_id`, `duration_s`, `scene_boundaries JSON` (`[{scene_id, start_s, end_s, start_frame, frame_count}]`), `content_hash`.
+
+**thumbnails**: `production_id`, `variant_index`, `template_id`, `text`, `base_asset_id`, `asset_id`, `is_selected`.
+
+**seo_metadata**: `production_id`, `platform`, `version`, `title`, `description`, `tags TEXT[]`, `hashtags TEXT[]`, `category`, `language`, `made_for_kids BOOL`, `synthetic_content BOOL` (divulgação de conteúdo alterado/sintético), `affiliate_block BOOL`, `extra JSONB`.
+
+**approvals**: `production_id`, `stage` (`idea`/`script`/`final`/`publication`/`comment_reply`), `decision` (`approved`/`rejected`/`changes_requested`), `user_id`, `comment`, `snapshot JSONB` (o que foi aprovado: versões de roteiro, render e thumbnail).
+
+### 2.4 Distribuição e engajamento
+
+**social_accounts**: `project_id`, `platform` (`youtube`/`tiktok`/`instagram`/`facebook`/`x`), `external_account_id`, `handle`, `display_name`, `credential_id`, `oauth_client_credential_id NULL` (cliente OAuth próprio do projeto), `capabilities JSONB` (ex.: `{public_post:false, native_schedule:true}`), `status` (`connected`/`expiring`/`error`/`revoked`), `quota JSONB`.
+
+**publications**: `production_id`, `social_account_id`, `platform`, `format` (`long`/`short`/`reel`/`post`), `render_id`, `thumbnail_id`, `seo_metadata_id`, `scheduled_at`, `use_native_schedule BOOL`, `status` (`queued`/`uploading`/`processing`/`scheduled_remote`/`published`/`failed`/`cancelled`), `external_id`, `url`, `published_at`, `attempts`, `last_error`, `quota_units_used`.
+`UNIQUE(production_id, social_account_id, format)`.
+
+**comments**: `project_id`, `publication_id`, `platform`, `external_id UNIQUE per platform`, `parent_external_id`, `author_name`, `author_external_id`, `text`, `published_at`, `like_count`, `risk_flags TEXT[]` (`health`, `crisis`, `abuse`, `spam`), `status` (`new`/`drafted`/`approved`/`replied`/`ignored`/`flagged`).
+
+**comment_replies**: `comment_id`, `draft_text`, `final_text`, `model`, `status` (`draft`/`approved`/`sent`/`failed`), `approved_by`, `external_id`, `sent_at`.
+
+**analytics_snapshots**: `publication_id`, `captured_at`, `window` (`d1`/`d7`/`d28`/`daily`), `views`, `watch_time_min`, `avg_view_duration_s`, `avg_view_pct`, `impressions`, `ctr`, `likes`, `comments`, `shares`, `subs_gained`, `retention_curve JSONB`, `est_revenue_usd NULL`.
+
+**strategy_reports**: `project_id`, `kind` (`keywords`/`posting_times`/`hooks_ctas`/`monetization`/`retention_insights`/`compliance`), `period`, `content JSONB`, `model`, `applied BOOL`.
+
+**monetization_links**: `project_id`, `name`, `url`, `network` (`amazon`/`hotmart`/…), `tags TEXT[]`, `disclosure_text`, `is_active`, `clicks NULL`.
+
+**revenue_entries**: entradas de receita para o painel de monetização (tarefas F4-T10 a F4-T13).
+`project_id`, `source` (`youtube_api`/`studio_csv`/`manual`), `stream` (`ads`/`youtube_premium`/`memberships`/`super_chat`/`affiliate`/`sponsorship`/`digital_product`/`other`), `platform NULL`, `publication_id NULL` (receita por vídeo), `monetization_link_id NULL`, `occurred_on DATE`, `amount NUMERIC`, `currency`, `amount_usd NUMERIC` (convertido com `fx_rate` informado), `fx_rate NUMERIC NULL`, `is_estimated BOOL` (dados do YouTube são estimativas revisadas por alguns dias), `metrics JSON NULL` (`cpm`, `playback_based_cpm`, `monetized_playbacks`, `ad_impressions`, `gross_revenue`), `note`, `imported_at`.
+`UNIQUE(project_id, source, stream, occurred_on, publication_id)` para reimportar sem duplicar. RPM e margem não são armazenados: são calculados com `analytics_snapshots` (views) e `usage_records` (custos).
+
+### 2.5 Execução e operação
+
+**jobs**: ver ARQUITETURA §4.3.
+`project_id NULL`, `production_id NULL`, `type`, `payload JSONB`, `status`, `priority SMALLINT`, `run_after`, `attempts`, `max_attempts`, `rate_key NULL` (ex.: `gemini:<credential_id>`), `required_capability`, `lease_owner`, `lease_expires_at`, `progress NUMERIC`, `progress_message`, `idempotency_key UNIQUE`, `parent_job_id`, `result JSONB`, `error JSONB`, `started_at`, `finished_at`.
+Índice parcial: `(required_capability, priority, created_at) WHERE status='queued'`.
+
+**job_events**: `job_id`, `at`, `level`, `message`, `data JSONB`. Expurgo de 30 dias.
+
+**rate_buckets**: `rate_key` (PK), `limits JSON` (`rpm`, `tpm`, `rpd`, `concurrency`), `tokens_minute NUMERIC`, `refilled_at`, `day_used INT`, `day_resets_at`, `penalty_until NULL` (backoff adaptativo após 429). Persistido para o RPD sobreviver a reinícios (ARQUITETURA §4.3).
+
+**render_agents**: `name`, `token_hash`, `capabilities TEXT[]`, `slots`, `version`, `os`, `gpu`, `last_seen_at`, `status` (`online`/`offline`/`revoked`).
+
+**usage_records**: `project_id`, `provider`, `metric` (`tokens_in`, `tokens_out`, `tts_chars`, `quota_units`, `lambda_gb_s`, `storage_gb_day`, `api_calls`), `quantity NUMERIC`, `cost_usd NUMERIC`, `job_id`, `occurred_on DATE`. Agregada por dia para os painéis e para o freio de orçamento.
+
+**budgets**: tetos de gasto (freio automático; tarefa F0-T20).
+`project_id`, `provider NULL` (nulo = teto do projeto inteiro; ex.: `veo` = teto só daquele provedor), `period` (`monthly`), `limit_usd NUMERIC`, `alert_pct SMALLINT` (padrão 80), `on_exceed` (`block_paid` padrão / `notify_only`), `is_active`.
+`UNIQUE(project_id, provider, period)`. O **gasto não é armazenado aqui**: `spent_usd` é calculado a partir de `usage_records` do período (fonte única), evitando dois números divergentes. O teto mensal do Veo em `settings.video_gen.veo.monthly_cap_usd` é espelhado numa linha `provider = 'veo'`.
+
+**audit_logs**: `actor_type` (`user`/`system`/`agent`), `actor_id`, `project_id`, `action`, `entity`, `entity_id`, `before JSONB`, `after JSONB` (sem segredos), `ip`, `at`.
+
+**notifications**: `user_id`, `project_id`, `kind`, `title`, `body`, `link`, `read_at`.
+
+## 3. Exemplos de JSON
+
+### 3.1 `scripts.content` (roteiro longo)
+
+```json
+{
+  "hook": {"text": "Você sabia que seu intestino conversa com seu cérebro?", "target_s": 5},
+  "summary": {"text": "Hoje você vai entender…", "target_s": 25},
+  "body": [
+    {"scene": 1, "narration": "…", "caption": "…", "visual_query_en": "gut microbiome animation", "target_s": 7}
+  ],
+  "cta": {"text": "Inscreva-se e comente qual receita quer ver.", "target_s": 15},
+  "disclaimer": "Este conteúdo é educativo e não substitui acompanhamento médico ou nutricional.",
+  "seo_seed": {"title": "…", "keywords": ["eixo intestino cérebro", "ansiedade alimentação"]}
+}
+```
+
+### 3.2 `renders.timeline` (EDL resumida)
+
+```json
+{
+  "format": {"w": 1920, "h": 1080, "fps": 30},
+  "audio": {"narration_asset": "a1", "music_asset": "m3", "duck_db": -18},
+  "captions": {"style": "brand_bold", "words": "voiceover:v2"},
+  "scenes": [
+    {"scene_id": "s1", "start": 0.0, "end": 5.2,
+     "visual": {"asset": "v9", "in": 3.0, "fit": "cover", "kenburns": {"from": 1.0, "to": 1.08}},
+     "overlays": [{"type": "logo", "pos": "tr", "opacity": 0.8}],
+     "volume": 0.0}
+  ],
+  "texts": [
+    {"id": "t1", "start": 1.0, "end": 4.5, "preset": "highlight", "content": "3 ALIMENTOS",
+     "pos": {"x": 0.5, "y": 0.2}, "anim_in": "pop", "anim_out": "fade"}
+  ],
+  "transitions": [
+    {"between": ["s2", "s3"], "type": "dissolve", "duration": 0.5}
+  ]
+}
+```
+
+## 4. Retenção de dados
+
+Regras completas, cota de disco e o botão "Limpar cache de mídia" estão em ARQUITETURA §4.7. Resumo:
+
+| Dado | Retenção padrão |
+|---|---|
+| Original de stock baixado | Apagado depois que o segmento renderiza (fica o *mezzanine* recortado) |
+| Segmentos, proxies e intermediários | Enquanto a produção estiver ativa; apagados na publicação ou exportação |
+| Produção abandonada (14 dias sem atividade) ou `FAILED` há 7 dias | Mídia e intermediários apagados; roteiro, narração e metadados mantidos |
+| Renders finais | Até 7 dias após a publicação (configurável), depois só os metadados |
+| Assets de marca, trilhas e fontes | Permanentes |
+| `job_events` | 30 dias |
+| `audit_logs` | 365 dias |
+| Analytics | Permanente (agregado) |

@@ -1,0 +1,50 @@
+# Claude Code (local)
+CLAUDE.local.md
+.claude/settings.local.json
+
+# Segredos
+.env
+.env.*
+!.env.example
+client_secrets*.json
+*.pem
+*.key
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+
+# Node / frontend / desktop
+node_modules/
+frontend/dist/
+desktop/out/
+desktop/release/
+*.tsbuildinfo
+playwright-report/
+test-results/
+
+# Dados locais e mídia gerada
+# FFmpeg baixado por scripts/fetch-ffmpeg (ffmpeg.lock)
+tools/
+data/
+storage/
+*.mp4
+*.mov
+*.wav
+!backend/assets/**
+!**/fixtures/**
+
+# SO / editores
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
