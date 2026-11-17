@@ -4,8 +4,10 @@ A resposta nunca contém o segredo: só `last4`, `status` e metadados.
 """
 
 import uuid
+from typing import Protocol
 
 from fastapi import APIRouter, Request, Response
+from pydantic import BaseModel
 
 from autochannel.api.credentials.schemas import CredentialCreate, CredentialReplace
 from autochannel.api.deps import ProjectContextDep, SessionDep
@@ -17,6 +19,34 @@ global_router = APIRouter(prefix="/credentials", tags=["credentials"])
 project_router = APIRouter(prefix="/projects/{project_id}/credentials", tags=["credentials"])
 
 GLOBAL_SCOPE = ScopeRef("global", None)
+
+
+class CredentialTester(Protocol):
+    """Testa uma credencial contra o provedor. Os adaptadores (F1) registram o deles aqui."""
+
+    async def __call__(self, secret: str) -> bool: ...
+
+
+# Vazio por enquanto: sem testador, o teste responde "unsupported" (F1 registra os adaptadores).
+TESTERS: dict[str, CredentialTester] = {}
+
+
+class CredentialTestOut(BaseModel):
+    status: str  # "ok" | "failed" | "unsupported"
+
+
+@global_router.post("/{credential_id}/test", response_model=CredentialTestOut)
+async def test_global_credential(
+    credential_id: uuid.UUID, session: SessionDep, request: Request
+) -> CredentialTestOut:
+    service = _service(session, request)
+    await _owned(service, credential_id, GLOBAL_SCOPE)
+    credential = await service.get(credential_id)
+    tester = TESTERS.get(credential.provider)
+    if tester is None:
+        return CredentialTestOut(status="unsupported")
+    secret = await service.reveal(credential_id)
+    return CredentialTestOut(status="ok" if await tester(secret) else "failed")
 
 
 def _service(session: SessionDep, request: Request) -> CredentialService:
