@@ -11,8 +11,12 @@ dependencies = [
     "fastapi>=0.115",
     "pydantic-settings>=2.16.3",
     "sqlalchemy[asyncio]>=2.0",
+    "structlog>=26.1.0",
     "uvicorn[standard]>=0.30",
 ]
+
+[project.scripts]
+autochannel = "autochannel.cli:main"
 
 [dependency-groups]
 dev = [
