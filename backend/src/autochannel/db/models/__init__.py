@@ -1,5 +1,6 @@
 """Modelos registrados aqui para o Alembic enxergar as tabelas."""
 
+from autochannel.db.models.audit_log import AuditLog
 from autochannel.db.models.credential import Credential
 from autochannel.db.models.job import Job
 from autochannel.db.models.job_event import JobEvent
@@ -8,4 +9,4 @@ from autochannel.db.models.rate_bucket import RateBucket
 from autochannel.db.models.setting import Setting
 from autochannel.db.models.user import User
 
-__all__ = ["Credential", "Job", "JobEvent", "Project", "RateBucket", "Setting", "User"]
+__all__ = ["AuditLog", "Credential", "Job", "JobEvent", "Project", "RateBucket", "Setting", "User"]

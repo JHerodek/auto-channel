@@ -9,6 +9,8 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from autochannel.audit.service import record
+from autochannel.db.base import utcnow
 from autochannel.db.models.credential import Credential
 from autochannel.domain.errors import DomainError
 from autochannel.secrets.crypto import Envelope, decrypt, encrypt
@@ -49,6 +51,39 @@ def compute_last4(secret: str) -> str:
 
 def _scope_of(credential: Credential) -> ScopeRef:
     return ScopeRef(cast(ScopeType, credential.scope_type), credential.scope_id)
+
+
+def _audit_view(credential: Credential) -> dict[str, object]:
+    """Só metadados para a auditoria: nunca o segredo nem o envelope."""
+    return {
+        "scope_type": credential.scope_type,
+        "provider": credential.provider,
+        "kind": credential.kind,
+        "label": credential.label,
+        "last4": credential.last4,
+    }
+
+
+async def _audit(
+    session: AsyncSession,
+    action: str,
+    credential: Credential,
+    before: dict[str, object] | None = None,
+    after: dict[str, object] | None = None,
+) -> None:
+    project_id = credential.scope_id if credential.scope_type == "project" else None
+    await record(
+        session,
+        actor_type="user",
+        actor_id=None,
+        project_id=project_id,
+        action=action,
+        entity="credential",
+        entity_id=str(credential.id),
+        now=utcnow(),
+        before=before,
+        after=after,
+    )
 
 
 def _envelope_of(credential: Credential) -> Envelope:
@@ -109,9 +144,9 @@ class CredentialService:
             last4=compute_last4(secret),
             scopes=list(scopes or []),
         )
-        # TODO(F0-T21): auditar a criação (só metadados, nunca o segredo) em audit_logs.
         self._session.add(credential)
         await self._session.flush()
+        await _audit(self._session, "credential.store", credential, after=_audit_view(credential))
         return CredentialView.model_validate(credential)
 
     async def get(self, credential_id: uuid.UUID) -> Credential:
@@ -134,8 +169,16 @@ class CredentialService:
         credential.encrypted_payload = envelope.encrypted_payload
         credential.encrypted_dek = envelope.encrypted_dek
         credential.key_version = envelope.key_version
+        before = _audit_view(credential)
         credential.last4 = compute_last4(secret)
         await self._session.flush()
+        await _audit(
+            self._session,
+            "credential.replace",
+            credential,
+            before=before,
+            after=_audit_view(credential),
+        )
         return CredentialView.model_validate(credential)
 
     async def reveal(self, credential_id: uuid.UUID) -> str:
@@ -151,6 +194,7 @@ class CredentialService:
 
     async def delete(self, credential_id: uuid.UUID) -> None:
         credential = await self.get(credential_id)
+        await _audit(self._session, "credential.delete", credential, before=_audit_view(credential))
         await self._session.delete(credential)
         await self._session.flush()
 
