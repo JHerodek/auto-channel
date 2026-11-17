@@ -3,12 +3,16 @@
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any, Protocol
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from autochannel.api.events import EventBus
+from autochannel.db.base import utcnow
+from autochannel.jobs.errors import PermanentError
 from autochannel.jobs.queue import update_progress
+from autochannel.usage.budget import EXCEEDED, check_budget
 
 
 class JobHandler(Protocol):
@@ -44,6 +48,21 @@ class JobContext:
     session_factory: async_sessionmaker[AsyncSession]
     project_id: uuid.UUID | None = None
     event_bus: EventBus | None = None
+
+    async def require_budget(self, provider: str, estimated_cost_usd: Decimal) -> None:
+        """Freio antes de chamada paga (F0-T20): teto estourado levanta `PermanentError`."""
+        if self.project_id is None:
+            return
+        async with self.session_factory() as session:
+            decision = await check_budget(
+                session,
+                self.project_id,
+                provider,
+                estimated_cost_usd,
+                today=utcnow().date(),
+            )
+        if not decision.allowed:
+            raise PermanentError(EXCEEDED, f"teto de {provider} estourado")
 
     async def progress(self, value: float, message: str | None = None) -> None:
         """Reporta progresso (0 a 1). Sessão curta por chamada."""
