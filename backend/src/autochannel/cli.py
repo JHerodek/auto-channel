@@ -2,12 +2,14 @@
 
 import argparse
 import asyncio
+from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from autochannel.api.auth.service import reset_login
 from autochannel.config import get_settings
 from autochannel.db.engine import create_engine
+from autochannel.dev_seed import seed_dev
 from autochannel.server import LOCAL_HOST, serve
 
 
@@ -36,9 +38,17 @@ def main(argv: list[str] | None = None) -> int:
     serve_parser.add_argument("--port", type=int, default=8000)
     serve_parser.add_argument("--reload", action="store_true", help="recarrega ao salvar (dev)")
     subparsers.add_parser("reset-login", help="desliga o login local (sem senha)")
+    subparsers.add_parser("seed-dev", help="cria dados FAKE de gasto (só perfil dev)")
     args = parser.parse_args(argv)
     if args.command == "reset-login":
         return reset_login_command(get_settings().database_url)
+    if args.command == "seed-dev":
+        settings = get_settings()
+        project_id = asyncio.run(
+            seed_dev(settings.database_url, settings.deploy_profile, datetime.now(UTC))
+        )
+        print(f"Dados FAKE criados no projeto {project_id}.")
+        return 0
     serve(host=args.host, port=args.port, reload=args.reload)
     return 0
 
