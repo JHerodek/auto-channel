@@ -2,10 +2,13 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
+from sqlalchemy import func, select
 
 from autochannel import __version__
 from autochannel.api.deps import SessionDep
 from autochannel.db.base import utcnow
+from autochannel.db.models.credential import Credential
+from autochannel.db.models.project import Project
 from autochannel.domain.errors import DomainError
 from autochannel.jobs.queue import enqueue
 from autochannel.jobs.ratelimit import LIMITS, Limits
@@ -28,9 +31,45 @@ class TestJobsOut(BaseModel):
     job_ids: list[str]
 
 
+class OnboardingOut(BaseModel):
+    has_gemini_key: bool
+    project_count: int
+    completed: bool
+
+
 @router.get("/version", response_model=VersionOut)
 async def get_version() -> VersionOut:
     return VersionOut(version=__version__)
+
+
+@router.get("/onboarding", response_model=OnboardingOut)
+async def get_onboarding(session: SessionDep) -> OnboardingOut:
+    """Assistente de primeiro uso: concluído com chave do Gemini e ao menos um projeto."""
+    has_key = (
+        await session.execute(
+            select(func.count())
+            .select_from(Credential)
+            .where(
+                Credential.scope_type == "global",
+                Credential.provider == "gemini",
+            )
+        )
+    ).scalar_one() > 0
+    project_count = int(
+        (await session.execute(select(func.count()).select_from(Project))).scalar_one()
+    )
+    return OnboardingOut(
+        has_gemini_key=has_key,
+        project_count=project_count,
+        completed=has_key and project_count > 0,
+    )
+
+
+@router.post("/shutdown", status_code=202)
+async def shutdown(request: Request) -> dict[str, str]:
+    """Encerra a instância com segurança: o lifespan para o worker antes de sair."""
+    request.app.state.shutdown.request_shutdown()
+    return {"status": "shutting_down"}
 
 
 @router.post("/test-job", status_code=202, response_model=TestJobsOut)

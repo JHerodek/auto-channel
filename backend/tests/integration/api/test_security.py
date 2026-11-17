@@ -1,18 +1,23 @@
+from pathlib import Path
+
 from fastapi.testclient import TestClient
 
 from autochannel.api.main import create_app
 from autochannel.api.security import SecuritySettings
-from tests.conftest import LOCAL_BASE_URL
+from autochannel.db.engine import create_engine
+from tests.conftest import LOCAL_BASE_URL, migrated_db_url
 
 
-def _client(cfg: SecuritySettings) -> TestClient:
-    return TestClient(create_app(cfg), base_url=LOCAL_BASE_URL)
+def _client(cfg: SecuritySettings, tmp_path: Path) -> TestClient:
+    app = create_app(cfg, engine=create_engine(migrated_db_url(tmp_path)), run_worker=False)
+    return TestClient(app, base_url=LOCAL_BASE_URL)
 
 
 def test_bootstrap_with_right_token_sets_strict_httponly_cookie(
     local_security: SecuritySettings,
+    tmp_path: Path,
 ) -> None:
-    client = _client(local_security)
+    client = _client(local_security, tmp_path)
 
     response = client.post("/api/v1/session/bootstrap", json={"token": local_security.token})
 
@@ -24,8 +29,10 @@ def test_bootstrap_with_right_token_sets_strict_httponly_cookie(
     assert "path=/" in set_cookie
 
 
-def test_bootstrap_with_wrong_token_is_refused(local_security: SecuritySettings) -> None:
-    client = _client(local_security)
+def test_bootstrap_with_wrong_token_is_refused(
+    local_security: SecuritySettings, tmp_path: Path
+) -> None:
+    client = _client(local_security, tmp_path)
 
     response = client.post("/api/v1/session/bootstrap", json={"token": "errado"})
 
@@ -34,8 +41,10 @@ def test_bootstrap_with_wrong_token_is_refused(local_security: SecuritySettings)
     assert "set-cookie" not in response.headers
 
 
-def test_healthz_has_security_headers_and_no_cors(local_security: SecuritySettings) -> None:
-    client = _client(local_security)
+def test_healthz_has_security_headers_and_no_cors(
+    local_security: SecuritySettings, tmp_path: Path
+) -> None:
+    client = _client(local_security, tmp_path)
 
     response = client.get("/healthz")
 
@@ -47,14 +56,14 @@ def test_healthz_has_security_headers_and_no_cors(local_security: SecuritySettin
     assert "access-control-allow-origin" not in response.headers
 
 
-def _anonymous(cfg: SecuritySettings) -> TestClient:
-    client = _client(cfg)
+def _anonymous(cfg: SecuritySettings, tmp_path: Path) -> TestClient:
+    client = _client(cfg, tmp_path)
     client.cookies.clear()
     return client
 
 
-def test_forged_host_is_refused(local_security: SecuritySettings) -> None:
-    client = _anonymous(local_security)
+def test_forged_host_is_refused(local_security: SecuritySettings, tmp_path: Path) -> None:
+    client = _anonymous(local_security, tmp_path)
 
     response = client.get("/healthz", headers={"Host": "evil.example"})
 
@@ -62,8 +71,8 @@ def test_forged_host_is_refused(local_security: SecuritySettings) -> None:
     assert response.json()["code"] == "security.invalid_host"
 
 
-def test_dns_rebinding_host_is_refused(local_security: SecuritySettings) -> None:
-    client = _anonymous(local_security)
+def test_dns_rebinding_host_is_refused(local_security: SecuritySettings, tmp_path: Path) -> None:
+    client = _anonymous(local_security, tmp_path)
 
     response = client.get("/healthz", headers={"Host": "127.0.0.1.evil.example:8000"})
 
@@ -71,8 +80,8 @@ def test_dns_rebinding_host_is_refused(local_security: SecuritySettings) -> None
     assert response.json()["code"] == "security.invalid_host"
 
 
-def test_request_without_token_is_refused(local_security: SecuritySettings) -> None:
-    client = _anonymous(local_security)
+def test_request_without_token_is_refused(local_security: SecuritySettings, tmp_path: Path) -> None:
+    client = _anonymous(local_security, tmp_path)
 
     response = client.get("/api/v1/system/version")
 
@@ -80,8 +89,8 @@ def test_request_without_token_is_refused(local_security: SecuritySettings) -> N
     assert response.json()["code"] == "security.missing_token"
 
 
-def test_wrong_token_cookie_is_refused(local_security: SecuritySettings) -> None:
-    client = _anonymous(local_security)
+def test_wrong_token_cookie_is_refused(local_security: SecuritySettings, tmp_path: Path) -> None:
+    client = _anonymous(local_security, tmp_path)
     client.cookies.set("ac_token", "abc")
 
     response = client.get("/api/v1/system/version")
@@ -90,8 +99,8 @@ def test_wrong_token_cookie_is_refused(local_security: SecuritySettings) -> None
     assert response.json()["code"] == "security.invalid_token"
 
 
-def test_right_token_cookie_is_accepted(local_security: SecuritySettings) -> None:
-    client = _anonymous(local_security)
+def test_right_token_cookie_is_accepted(local_security: SecuritySettings, tmp_path: Path) -> None:
+    client = _anonymous(local_security, tmp_path)
     client.cookies.set("ac_token", local_security.token)
 
     response = client.get("/api/v1/system/version")
@@ -99,8 +108,8 @@ def test_right_token_cookie_is_accepted(local_security: SecuritySettings) -> Non
     assert response.status_code == 200
 
 
-def test_bearer_token_is_accepted(local_security: SecuritySettings) -> None:
-    client = _anonymous(local_security)
+def test_bearer_token_is_accepted(local_security: SecuritySettings, tmp_path: Path) -> None:
+    client = _anonymous(local_security, tmp_path)
 
     response = client.get(
         "/api/v1/system/version",
@@ -111,9 +120,9 @@ def test_bearer_token_is_accepted(local_security: SecuritySettings) -> None:
 
 
 def test_hostile_origin_on_mutating_request_is_refused(
-    local_security: SecuritySettings,
+    local_security: SecuritySettings, tmp_path: Path
 ) -> None:
-    client = _anonymous(local_security)
+    client = _anonymous(local_security, tmp_path)
 
     response = client.post(
         "/api/v1/session/bootstrap",
@@ -126,9 +135,9 @@ def test_hostile_origin_on_mutating_request_is_refused(
 
 
 def test_local_origin_on_mutating_request_passes_security(
-    local_security: SecuritySettings,
+    local_security: SecuritySettings, tmp_path: Path
 ) -> None:
-    client = _anonymous(local_security)
+    client = _anonymous(local_security, tmp_path)
 
     response = client.post(
         "/api/v1/session/bootstrap",
@@ -139,8 +148,8 @@ def test_local_origin_on_mutating_request_passes_security(
     assert response.status_code == 204
 
 
-def test_preflight_gets_no_cors_headers(local_security: SecuritySettings) -> None:
-    client = _anonymous(local_security)
+def test_preflight_gets_no_cors_headers(local_security: SecuritySettings, tmp_path: Path) -> None:
+    client = _anonymous(local_security, tmp_path)
 
     response = client.options(
         "/api/v1/system/version",
@@ -153,8 +162,10 @@ def test_preflight_gets_no_cors_headers(local_security: SecuritySettings) -> Non
     assert not any(name.lower().startswith("access-control-") for name in response.headers)
 
 
-def test_origin_is_checked_on_get_and_any_path(local_security: SecuritySettings) -> None:
-    client = _anonymous(local_security)
+def test_origin_is_checked_on_get_and_any_path(
+    local_security: SecuritySettings, tmp_path: Path
+) -> None:
+    client = _anonymous(local_security, tmp_path)
     client.cookies.set("ac_token", local_security.token)
 
     response = client.get("/api/v1/system/version", headers={"Origin": "https://evil.example"})
@@ -163,8 +174,10 @@ def test_origin_is_checked_on_get_and_any_path(local_security: SecuritySettings)
     assert response.json()["code"] == "security.invalid_origin"
 
 
-def test_cross_site_fetch_metadata_is_refused(local_security: SecuritySettings) -> None:
-    client = _anonymous(local_security)
+def test_cross_site_fetch_metadata_is_refused(
+    local_security: SecuritySettings, tmp_path: Path
+) -> None:
+    client = _anonymous(local_security, tmp_path)
     client.cookies.set("ac_token", local_security.token)
 
     response = client.get("/api/v1/system/version", headers={"Sec-Fetch-Site": "cross-site"})

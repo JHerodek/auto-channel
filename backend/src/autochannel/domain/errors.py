@@ -8,6 +8,7 @@ class DomainError(Exception):
         status: int = 400,
         detail: str | None = None,
         errors: list[dict[str, str]] | None = None,
+        retry_after: int | None = None,
     ) -> None:
         super().__init__(title)
         self.code = code
@@ -15,3 +16,4 @@ class DomainError(Exception):
         self.status = status
         self.detail = detail
         self.errors = errors or []
+        self.retry_after = retry_after  # segundos, vai no cabeçalho Retry-After

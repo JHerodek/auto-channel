@@ -3,3 +3,4 @@ dist
 coverage
 pnpm-lock.yaml.bak
 pnpm-lock.yaml
+src/generated

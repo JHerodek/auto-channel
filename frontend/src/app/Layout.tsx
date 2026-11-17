@@ -3,6 +3,7 @@ import { Outlet } from 'react-router-dom';
 import { DevTokenGate } from '@/app/DevTokenGate';
 import { Sidebar } from '@/app/Sidebar';
 import { Topbar } from '@/app/Topbar';
+import { HelpPanel } from '@/features/help/HelpPanel';
 
 export function Layout() {
   return (
@@ -14,6 +15,7 @@ export function Layout() {
           <Outlet />
         </main>
       </div>
+      <HelpPanel />
       <DevTokenGate />
     </div>
   );

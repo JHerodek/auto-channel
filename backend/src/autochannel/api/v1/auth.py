@@ -1,0 +1,137 @@
+"""Endpoints do login opcional (`/api/v1/auth/*`, ADR-012)."""
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import APIRouter, Request, Response
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from autochannel.api.auth import service
+from autochannel.api.auth.guard import SESSION_COOKIE
+from autochannel.api.deps import SessionDep
+from autochannel.db.base import utcnow
+from autochannel.db.models.user import User
+from autochannel.domain.errors import DomainError
+
+router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+class PasswordIn(BaseModel):
+    password: str = Field(min_length=1, max_length=256)
+
+
+class ChangePasswordIn(BaseModel):
+    old_password: str = Field(min_length=1, max_length=256)
+    new_password: str = Field(min_length=1, max_length=256)
+
+
+class RecoverIn(BaseModel):
+    code: str = Field(min_length=1, max_length=64)
+
+
+class RecoveryCodeOut(BaseModel):
+    recovery_code: str
+
+
+class AuthStatusOut(BaseModel):
+    login_enabled: bool
+    authenticated: bool
+
+
+@asynccontextmanager
+async def _committing_failures(session: AsyncSession) -> AsyncIterator[None]:
+    """A rota de erro não dá commit sozinha; a contagem de falhas precisa ser gravada."""
+    try:
+        yield
+    except DomainError:
+        await session.commit()
+        raise
+
+
+async def _singleton(session: SessionDep) -> User | None:
+    result: User | None = (
+        await session.execute(select(User).where(User.singleton.is_(True)))
+    ).scalar_one_or_none()
+    return result
+
+
+def _set_session_cookie(response: Response, token: str) -> None:
+    response.set_cookie(
+        key=SESSION_COOKIE,
+        value=token,
+        httponly=True,
+        samesite="strict",
+        path="/",
+    )
+
+
+@router.get("/status", response_model=AuthStatusOut)
+async def auth_status(request: Request, session: SessionDep) -> AuthStatusOut:
+    """Só consulta: não renova a inatividade da sessão."""
+    user = await _singleton(session)
+    if user is None or not user.login_enabled:
+        return AuthStatusOut(login_enabled=False, authenticated=True)
+    authenticated = await service.is_authenticated(
+        session,
+        request.cookies.get(SESSION_COOKIE),
+        utcnow(),
+        user.auto_lock_minutes,
+        touch=False,
+    )
+    return AuthStatusOut(login_enabled=True, authenticated=authenticated)
+
+
+@router.post("/login", status_code=204)
+async def login(body: PasswordIn, session: SessionDep, response: Response) -> None:
+    async with _committing_failures(session):
+        token = await service.login(session, body.password, utcnow())
+    _set_session_cookie(response, token)
+
+
+@router.post("/logout", status_code=204)
+async def logout(request: Request, session: SessionDep, response: Response) -> None:
+    token = request.cookies.get(SESSION_COOKIE)
+    if token:
+        await service.logout(session, token, utcnow())
+    response.delete_cookie(SESSION_COOKIE, path="/")
+
+
+@router.post("/enable", response_model=RecoveryCodeOut)
+async def enable(body: PasswordIn, session: SessionDep, response: Response) -> RecoveryCodeOut:
+    """Liga o login e já abre a sessão de quem acabou de digitar a senha."""
+    code = await service.enable_login(session, body.password)
+    token = await service.login(session, body.password, utcnow())
+    _set_session_cookie(response, token)
+    return RecoveryCodeOut(recovery_code=code)
+
+
+@router.post("/disable", status_code=204)
+async def disable(body: PasswordIn, session: SessionDep, response: Response) -> None:
+    async with _committing_failures(session):
+        await service.disable_login(session, body.password, utcnow())
+    response.delete_cookie(SESSION_COOKIE, path="/")
+
+
+@router.post("/change-password", status_code=204)
+async def change_password(body: ChangePasswordIn, session: SessionDep, response: Response) -> None:
+    """Troca a senha, derruba as outras sessões e abre uma nova para quem trocou."""
+    now = utcnow()
+    async with _committing_failures(session):
+        await service.change_password(session, body.old_password, body.new_password, now)
+    token = await service.login(session, body.new_password, now)
+    _set_session_cookie(response, token)
+
+
+@router.post("/recovery-code", response_model=RecoveryCodeOut)
+async def regenerate_recovery_code(body: PasswordIn, session: SessionDep) -> RecoveryCodeOut:
+    async with _committing_failures(session):
+        code = await service.regenerate_recovery_code(session, body.password, utcnow())
+    return RecoveryCodeOut(recovery_code=code)
+
+
+@router.post("/recover", status_code=204)
+async def recover(body: RecoverIn, session: SessionDep) -> None:
+    async with _committing_failures(session):
+        await service.recover(session, body.code, utcnow())

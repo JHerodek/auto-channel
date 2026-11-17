@@ -1,0 +1,47 @@
+import { useState } from 'react';
+import { Navigate } from 'react-router-dom';
+
+import { api } from '@/api/client';
+import { t } from '@/lib/i18n';
+
+import { StepGemini } from './StepGemini';
+import { StepProject } from './StepProject';
+import { StepVoice } from './StepVoice';
+
+const STEPS = ['gemini', 'voice', 'project'] as const;
+type Step = (typeof STEPS)[number];
+
+/** Assistente de primeiro uso (UI-UX onboarding): 3 passos, pulando os já concluídos. */
+export default function OnboardingPage() {
+  const status = api.useQuery('get', '/api/v1/system/onboarding');
+  const [step, setStep] = useState<Step>('gemini');
+
+  if (status.isPending) return <p className="p-4 text-sm text-muted">{t('app.loading')}</p>;
+  if (status.data?.completed) return <Navigate to="/" replace />;
+
+  const index = STEPS.indexOf(step);
+  const advance = () => {
+    const next = STEPS[index + 1];
+    if (next) setStep(next);
+  };
+
+  return (
+    <main className="mx-auto max-w-xl space-y-6 p-4">
+      <h1 className="text-xl font-semibold">{t('onboarding.title')}</h1>
+      <ol aria-label={t('onboarding.stepper')} className="flex gap-3 text-sm">
+        {STEPS.map((key, position) => (
+          <li
+            key={key}
+            aria-current={key === step ? 'step' : undefined}
+            className={position <= index ? 'font-semibold text-accent' : 'text-muted'}
+          >
+            {String(position + 1)}. {t(`onboarding.step.${key}`)}
+          </li>
+        ))}
+      </ol>
+      {step === 'gemini' && <StepGemini onDone={advance} />}
+      {step === 'voice' && <StepVoice onDone={advance} />}
+      {step === 'project' && <StepProject />}
+    </main>
+  );
+}

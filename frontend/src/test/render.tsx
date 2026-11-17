@@ -1,3 +1,4 @@
+import { urlOf } from '@/lib/text';
 import { QueryClient } from '@tanstack/react-query';
 import { RouterProvider } from 'react-router-dom';
 import { render } from '@testing-library/react';
@@ -24,7 +25,7 @@ export function fakeFetch(
 ) {
   return async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     // URLs relativas (como as do cliente) precisam de base no jsdom.
-    const raw = input instanceof Request ? input.url : String(input);
+    const raw = urlOf(input);
     const url = new URL(raw, 'http://localhost').pathname;
     const method = (
       input instanceof Request ? input.method : (init?.method ?? 'GET')
@@ -43,6 +44,12 @@ export function fakeFetch(
     }
     if (url === '/api/v1/me') {
       return json({ name: 'Dono', theme: state.theme, locale: 'pt-BR' });
+    }
+    if (url === '/api/v1/auth/status') {
+      return json({ login_enabled: false, authenticated: true });
+    }
+    if (url === '/api/v1/system/onboarding') {
+      return json({ has_gemini_key: true, project_count: 1, completed: true });
     }
     if (url.startsWith('/api/v1/projects')) {
       return json({ items: projects, next_cursor: null });

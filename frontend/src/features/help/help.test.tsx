@@ -1,0 +1,64 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { afterEach, describe, expect, it } from 'vitest';
+
+import HelpPage from '@/features/help/HelpPage';
+import { HelpPanel } from '@/features/help/HelpPanel';
+import { chapterForPath, searchChapters } from '@/features/help/useManual';
+
+describe('manual', () => {
+  it('a busca offline encontra o capítulo da fila', () => {
+    expect(searchChapters('fila').map((hit) => hit.id)).toContain('fila');
+  });
+
+  it('sem capítulo próprio, cai no capítulo da raiz (rota "/")', () => {
+    expect(chapterForPath('/p/canal/pipeline')?.id).toBe('visao-geral');
+  });
+
+  it('o capítulo da fila é escolhido para /queue', () => {
+    expect(chapterForPath('/queue')?.id).toBe('fila');
+  });
+
+  it('um Markdown com <script> não executa nem vira HTML', () => {
+    const { container } = render(
+      <MemoryRouter initialEntries={['/help/fila']}>
+        <Routes>
+          <Route path="/help/:capitulo" element={<HelpPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(container.querySelector('script')).toBeNull();
+  });
+});
+
+describe('painel de ajuda (? e F1)', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('? abre o capítulo da tela atual e Esc fecha', () => {
+    render(
+      <MemoryRouter initialEntries={['/queue']}>
+        <HelpPanel />
+      </MemoryRouter>,
+    );
+    fireEvent.keyDown(window, { key: '?' });
+
+    expect(screen.getByRole('complementary', { name: 'Ajuda desta tela' })).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('complementary')).toBeNull();
+  });
+
+  it('digitar ? dentro de um campo de texto não abre a ajuda', () => {
+    render(
+      <MemoryRouter initialEntries={['/queue']}>
+        <input aria-label="campo" />
+        <HelpPanel />
+      </MemoryRouter>,
+    );
+    const input = screen.getByLabelText('campo');
+    fireEvent.keyDown(input, { key: '?' });
+
+    expect(screen.queryByRole('complementary')).toBeNull();
+  });
+});

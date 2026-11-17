@@ -18,15 +18,26 @@
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "typecheck": "tsc -b --noEmit",
-    "gen:api": "cd ../backend && uv run python -m autochannel.api.export_openapi ../frontend/openapi.json && cd ../frontend && openapi-typescript openapi.json -o src/api/schema.d.ts && prettier --write openapi.json src/api/schema.d.ts"
+    "gen:api": "cd ../backend && uv run python -m autochannel.api.export_openapi ../frontend/openapi.json && cd ../frontend && openapi-typescript openapi.json -o src/api/schema.d.ts && prettier --write openapi.json src/api/schema.d.ts",
+    "build:manual": "node scripts/build-manual.mjs",
+    "predev": "pnpm build:manual",
+    "prebuild": "pnpm build:manual",
+    "pretest": "pnpm build:manual"
   },
   "dependencies": {
+    "@hookform/resolvers": "^7.0.6",
     "@tanstack/react-query": "^5.107.1",
+    "minisearch": "^7.2.0",
     "openapi-fetch": "^0.17.0",
     "openapi-react-query": "^0.5.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "react-router-dom": "^7.18.5"
+    "react-hook-form": "^7.92.0",
+    "react-markdown": "^10.1.0",
+    "react-router-dom": "^7.18.5",
+    "rehype-sanitize": "^6.0.0",
+    "remark-gfm": "^4.0.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -43,6 +54,7 @@
     "eslint": "^10.15.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.14.0",
+    "gray-matter": "^4.0.3",
     "jest-axe": "^11.0.0",
     "jsdom": "^31.0.1",
     "openapi-typescript": "^7.13.0",

@@ -58,6 +58,112 @@ def markdown_files() -> list[Path]:
     ]
 
 
+# Rotas do sitemap (UI-UX §2) que ainda não têm capítulo no manual (ADR-018). A lista só pode
+# encolher: cada tela que ganhar capítulo sai daqui. Gerada pela própria checagem.
+MANUAL_EXEMPT: frozenset[str] = frozenset(
+    {
+    "/notifications",
+    "/p/:slug/analytics",
+    "/p/:slug/calendar",
+    "/p/:slug/dashboard",
+    "/p/:slug/distribution",
+    "/p/:slug/engagement",
+    "/p/:slug/ideas",
+    "/p/:slug/library",
+    "/p/:slug/pipeline",
+    "/p/:slug/productions/:id",
+    "/p/:slug/revenue",
+    "/p/:slug/series",
+    "/p/:slug/strategy",
+    }
+)
+
+MANUAL_REQUIRED = ("id", "title", "route", "order")
+MANUAL_DIR = ROOT / "docs/manual"
+SITEMAP_BLOCK = re.compile(r"^## 2\. Sitemap\s*\n+```\n(.*?)\n```", re.MULTILINE | re.DOTALL)
+TREE_LINE = re.compile(r"^(\s*)(?:├──|└──)\s+(\S+)")
+
+
+def manual_chapters() -> tuple[list[dict[str, str]], list[str]]:
+    """Lê o front matter de cada capítulo de docs/manual; devolve (capítulos, problemas)."""
+    chapters: list[dict[str, str]] = []
+    problems: list[str] = []
+    for path in sorted(MANUAL_DIR.glob("*.md")):
+        text = path.read_text(encoding="utf-8")
+        parts = text.split("---", 2)
+        if len(parts) < 3 or parts[0].strip():
+            problems.append(f"{path.relative_to(ROOT)}: falta o front matter (--- no topo)")
+            continue
+        fields: dict[str, str] = {}
+        for line in parts[1].splitlines():
+            if ":" in line:
+                key, _, value = line.partition(":")
+                fields[key.strip()] = value.strip()
+        for key in MANUAL_REQUIRED:
+            if not fields.get(key):
+                problems.append(f"{path.relative_to(ROOT)}: campo '{key}' ausente no front matter")
+        chapters.append(fields)
+    ids = [c.get("id", "") for c in chapters]
+    for chapter_id in sorted({i for i in ids if i and ids.count(i) > 1}):
+        problems.append(f"docs/manual: id de capítulo duplicado '{chapter_id}'")
+    return chapters, problems
+
+
+def sitemap_leaves() -> list[str]:
+    """Caminhos-folha do sitemap (UI-UX §2), montados a partir da árvore por indentação."""
+    text = (ROOT / "docs/UI-UX.md").read_text(encoding="utf-8")
+    match = SITEMAP_BLOCK.search(text)
+    if match is None:
+        raise SystemExit("docs/UI-UX.md: bloco do sitemap não encontrado (## 2. Sitemap)")
+    stack: list[dict[str, object]] = []
+    nodes: list[dict[str, object]] = []
+    for line in match.group(1).splitlines():
+        top = re.match(r"^(/\S*)", line)
+        if top:
+            stack = []
+            node: dict[str, object] = {"depth": -1, "path": top.group(1).rstrip("/") or "/", "kids": False}
+            nodes.append(node)
+            stack.append(node)
+            continue
+        tree = TREE_LINE.match(line)
+        if tree is None or tree.group(2).startswith("?"):
+            continue  # abas (?tab=...) são parâmetros de URL, não rotas
+        depth = len(tree.group(1))
+        while stack and int(str(stack[-1]["depth"])) >= depth:
+            stack.pop()
+        if not stack:
+            continue
+        parent = stack[-1]
+        parent["kids"] = True
+        path = f"{str(parent['path']).rstrip('/')}/{tree.group(2)}"
+        node = {"depth": depth, "path": path, "kids": False}
+        nodes.append(node)
+        stack.append(node)
+    return sorted(str(n["path"]) for n in nodes if not n["kids"])
+
+
+def covers(chapter_route: str, route: str) -> bool:
+    if chapter_route == "/":
+        return route == "/"
+    return route == chapter_route or route.startswith(chapter_route + "/")
+
+
+def check_manual() -> list[str]:
+    """Todo capítulo tem front matter; toda rota-folha do sitemap tem capítulo (ou está em MANUAL_EXEMPT)."""
+    chapters, problems = manual_chapters()
+    routes = [c.get("route", "") for c in chapters if c.get("route")]
+    for leaf in sitemap_leaves():
+        covered = any(covers(route, leaf) for route in routes)
+        if covered and leaf in MANUAL_EXEMPT:
+            problems.append(f"docs/manual: '{leaf}' já tem capítulo; remova de MANUAL_EXEMPT")
+        elif not covered and leaf not in MANUAL_EXEMPT:
+            problems.append(f"docs/manual: rota '{leaf}' do sitemap sem capítulo")
+    leaves = set(sitemap_leaves())
+    for stale in sorted(MANUAL_EXEMPT - leaves):
+        problems.append(f"docs/manual: '{stale}' em MANUAL_EXEMPT não existe no sitemap")
+    return problems
+
+
 def main() -> int:
     problems: list[str] = []
     model = (ROOT / "docs/MODELO-DADOS.md").read_text(encoding="utf-8")
@@ -135,6 +241,7 @@ def main() -> int:
         for tid in sorted(found - expected):
             problems.append(f"docs/plano: ficha {tid} não existe no plano")
 
+    problems.extend(check_manual())
     print(f"tabelas definidas: {len(tables)} | ADRs: {len(adrs)} | tarefas: {len(tasks)}")
     if problems:
         print("\n".join(sorted(set(problems))))

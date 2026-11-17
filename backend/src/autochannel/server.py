@@ -37,4 +37,7 @@ def serve(host: str = LOCAL_HOST, port: int = 8000, reload: bool = False) -> Non
         extra_hosts=settings.extra_hosts,
         dev_origins=settings.dev_origins,
     )
-    uvicorn.run(create_app(cfg), host=host, port=port)
+    app = create_app(cfg)
+    server = uvicorn.Server(uvicorn.Config(app, host=host, port=port))
+    app.state.shutdown.bind(server)  # o botão "Sair do Auto-Channel" usa este servidor
+    server.run()

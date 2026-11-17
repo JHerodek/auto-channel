@@ -1,0 +1,43 @@
+"""Exige sessão de login só quando o login está ligado (ADR-012). Desligado: nada muda.
+
+A checagem usa uma sessão curta própria, fechada antes da rota rodar. Usar a sessão da
+requisição mantinha uma transação de escrita aberta durante todo o stream SSE e travava o banco.
+"""
+
+from typing import Final
+
+from fastapi import Request
+from sqlalchemy import select
+
+from autochannel.api.auth.service import is_authenticated
+from autochannel.db.base import utcnow
+from autochannel.db.models.user import User
+from autochannel.domain.errors import DomainError
+
+SESSION_COOKIE: Final = "ac_session"
+EXEMPT_PATHS: Final = frozenset(
+    {
+        "/api/v1/session/bootstrap",
+        "/api/v1/auth/status",
+        "/api/v1/auth/login",
+        "/api/v1/auth/recover",
+    }
+)
+
+
+async def require_session(request: Request) -> None:
+    if request.url.path in EXEMPT_PATHS:
+        return
+    factory = request.app.state.session_factory
+    async with factory() as session:
+        user = (
+            await session.execute(select(User).where(User.singleton.is_(True)))
+        ).scalar_one_or_none()
+        if user is None or not user.login_enabled:
+            await session.commit()
+            return  # sem linha de usuário (banco sem migração) ou login desligado
+        token = request.cookies.get(SESSION_COOKIE)
+        authenticated = await is_authenticated(session, token, utcnow(), user.auto_lock_minutes)
+        await session.commit()  # fecha a transação antes da rota (inclusive SSE)
+    if not authenticated:
+        raise DomainError(code="auth.session_required", title="Entre para continuar", status=401)

@@ -6,8 +6,10 @@ A resposta nunca contém o segredo: só `last4`, `status` e metadados.
 import uuid
 
 from fastapi import APIRouter, Request, Response
+from pydantic import BaseModel
 
 from autochannel.api.credentials.schemas import CredentialCreate, CredentialReplace
+from autochannel.api.credentials.testers import TESTERS
 from autochannel.api.deps import ProjectContextDep, SessionDep
 from autochannel.domain.errors import DomainError
 from autochannel.secrets.kek import KekProvider
@@ -17,6 +19,19 @@ global_router = APIRouter(prefix="/credentials", tags=["credentials"])
 project_router = APIRouter(prefix="/projects/{project_id}/credentials", tags=["credentials"])
 
 GLOBAL_SCOPE = ScopeRef("global", None)
+
+
+class CredentialTestOut(BaseModel):
+    status: str  # "ok" ou "unsupported" (o provedor ainda não tem testador)
+
+
+async def _test(service: CredentialService, credential_id: uuid.UUID) -> CredentialTestOut:
+    credential = await service.get(credential_id)
+    tester = TESTERS.get(credential.provider)
+    if tester is None:
+        return CredentialTestOut(status="unsupported")
+    await tester(await service.reveal(credential_id))
+    return CredentialTestOut(status="ok")
 
 
 def _service(session: SessionDep, request: Request) -> CredentialService:
@@ -72,6 +87,15 @@ async def replace_global_credential(
     return await service.replace(credential_id, body.secret.get_secret_value())
 
 
+@global_router.post("/{credential_id}/test", response_model=CredentialTestOut)
+async def test_global_credential(
+    credential_id: uuid.UUID, session: SessionDep, request: Request
+) -> CredentialTestOut:
+    service = _service(session, request)
+    await _owned(service, credential_id, GLOBAL_SCOPE)
+    return await _test(service, credential_id)
+
+
 @global_router.delete("/{credential_id}", status_code=204)
 async def delete_global_credential(
     credential_id: uuid.UUID, session: SessionDep, request: Request
@@ -115,6 +139,18 @@ async def replace_project_credential(
     service = _service(session, request)
     await _owned(service, credential_id, ScopeRef("project", context.project_id))
     return await service.replace(credential_id, body.secret.get_secret_value())
+
+
+@project_router.post("/{credential_id}/test", response_model=CredentialTestOut)
+async def test_project_credential(
+    context: ProjectContextDep,
+    credential_id: uuid.UUID,
+    session: SessionDep,
+    request: Request,
+) -> CredentialTestOut:
+    service = _service(session, request)
+    await _owned(service, credential_id, ScopeRef("project", context.project_id))
+    return await _test(service, credential_id)
 
 
 @project_router.delete("/{credential_id}", status_code=204)

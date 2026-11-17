@@ -1,0 +1,147 @@
+"""Fila de jobs (leitura para a tela da Fila) e buckets de rate limit (F0-T19)."""
+
+import uuid
+from datetime import datetime
+from decimal import Decimal
+from typing import Annotated, Any, Literal
+
+from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel, ConfigDict
+from sqlalchemy import and_, or_, select
+
+from autochannel.api.deps import SessionDep
+from autochannel.api.pagination import (
+    CursorValue,
+    Page,
+    PageParams,
+    decode_cursor,
+    encode_cursor,
+    get_page_params,
+)
+from autochannel.db.models.job import Job
+from autochannel.db.models.rate_bucket import RateBucket
+
+router = APIRouter(tags=["fila"])
+
+BACKEND_PREFIX: dict[str, str] = {"inline": "inline:", "agent": "agent:", "lambda": "lambda:"}
+BackendName = Literal["inline", "agent", "lambda"]
+
+
+class JobOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    type: str
+    status: str
+    priority: int
+    attempts: int
+    max_attempts: int
+    rate_key: str | None
+    required_capability: str
+    backend: str | None
+    progress: float | None
+    progress_message: str | None
+    run_after: datetime
+    error: dict[str, Any] | None
+    created_at: datetime
+
+
+class RateBucketOut(BaseModel):
+    rate_key: str
+    limits: dict[str, Any]
+    tokens_available: float
+    day_used: int
+    day_limit: int | None
+    penalty_until: datetime | None
+
+
+def _backend_of(job: Job) -> str | None:
+    """Derivado de `lease_owner` (`inline:…`, `agent:…`, `lambda:…`); sem coluna nova."""
+    owner = job.lease_owner or ""
+    for name, prefix in BACKEND_PREFIX.items():
+        if owner.startswith(prefix):
+            return name
+    return None
+
+
+def _job_out(job: Job) -> JobOut:
+    return JobOut(
+        id=job.id,
+        type=job.type,
+        status=job.status,
+        priority=job.priority,
+        attempts=job.attempts,
+        max_attempts=job.max_attempts,
+        rate_key=job.rate_key,
+        required_capability=job.required_capability,
+        backend=_backend_of(job),
+        progress=float(job.progress) if job.progress is not None else None,
+        progress_message=job.progress_message,
+        run_after=job.run_after,
+        error=job.error,
+        created_at=job.created_at,
+    )
+
+
+@router.get("/jobs", response_model=Page[JobOut])
+async def list_jobs(
+    session: SessionDep,
+    page: Annotated[PageParams, Depends(get_page_params)],
+    status: Annotated[str | None, Query(max_length=16)] = None,
+    type: Annotated[str | None, Query(max_length=64)] = None,
+    capability: Annotated[str | None, Query(max_length=16)] = None,
+    backend: BackendName | None = None,
+    project_id: uuid.UUID | None = None,
+) -> Page[JobOut]:
+    statement = select(Job)
+    if status is not None:
+        statement = statement.where(Job.status == status)
+    if type is not None:
+        statement = statement.where(Job.type == type)
+    if capability is not None:
+        statement = statement.where(Job.required_capability == capability)
+    if backend is not None:
+        statement = statement.where(Job.lease_owner.startswith(BACKEND_PREFIX[backend]))
+    if project_id is not None:
+        statement = statement.where(Job.project_id == project_id)
+    if page.cursor is not None:
+        created_raw, id_raw = decode_cursor(page.cursor)
+        last_created = datetime.fromisoformat(str(created_raw))
+        last_id = uuid.UUID(str(id_raw))
+        statement = statement.where(
+            or_(
+                Job.created_at < last_created,
+                and_(Job.created_at == last_created, Job.id < last_id),
+            )
+        )
+    statement = statement.order_by(Job.created_at.desc(), Job.id.desc()).limit(page.limit + 1)
+    rows = list((await session.execute(statement)).scalars().all())
+
+    has_more = len(rows) > page.limit
+    items = rows[: page.limit]
+    next_cursor = None
+    if has_more and items:
+        last = items[-1]
+        values: list[CursorValue] = [last.created_at.isoformat(), str(last.id)]
+        next_cursor = encode_cursor(values)
+    return Page[JobOut](items=[_job_out(job) for job in items], next_cursor=next_cursor)
+
+
+@router.get("/rate-buckets", response_model=list[RateBucketOut])
+async def list_rate_buckets(session: SessionDep) -> list[RateBucketOut]:
+    rows = (await session.execute(select(RateBucket).order_by(RateBucket.rate_key))).scalars()
+    result: list[RateBucketOut] = []
+    for bucket in rows:
+        limits = dict(bucket.limits or {})
+        day_limit = limits.get("rpd")
+        result.append(
+            RateBucketOut(
+                rate_key=bucket.rate_key,
+                limits=limits,
+                tokens_available=float(Decimal(str(bucket.tokens_minute))),
+                day_used=bucket.day_used,
+                day_limit=int(day_limit) if day_limit is not None else None,
+                penalty_until=bucket.penalty_until,
+            )
+        )
+    return result

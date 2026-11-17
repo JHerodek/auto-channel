@@ -55,6 +55,46 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/system/onboarding': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Onboarding
+     * @description Assistente de primeiro uso: concluído com chave do Gemini e ao menos um projeto.
+     */
+    get: operations['system_get_onboarding'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/system/shutdown': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Shutdown
+     * @description Encerra a instância com segurança: o lifespan para o worker antes de sair.
+     */
+    post: operations['system_shutdown'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/system/test-job': {
     parameters: {
       query?: never;
@@ -199,6 +239,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/credentials/{credential_id}/test': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Test Global Credential */
+    post: operations['credentials_test_global_credential'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/projects/{project_id}/credentials': {
     parameters: {
       query?: never;
@@ -230,6 +287,23 @@ export interface paths {
     post?: never;
     /** Delete Project Credential */
     delete: operations['credentials_delete_project_credential'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/credentials/{credential_id}/test': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Test Project Credential */
+    post: operations['credentials_test_project_credential'];
+    delete?: never;
     options?: never;
     head?: never;
     patch?: never;
@@ -308,14 +382,339 @@ export interface paths {
     patch: operations['me_patch_me'];
     trace?: never;
   };
+  '/api/v1/audit-logs': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Audit Logs */
+    get: operations['audit_list_audit_logs'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/auth/status': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Auth Status
+     * @description Só consulta: não renova a inatividade da sessão.
+     */
+    get: operations['auth_auth_status'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/auth/login': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Login */
+    post: operations['auth_login'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/auth/logout': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Logout */
+    post: operations['auth_logout'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/auth/enable': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Enable
+     * @description Liga o login e já abre a sessão de quem acabou de digitar a senha.
+     */
+    post: operations['auth_enable'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/auth/disable': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Disable */
+    post: operations['auth_disable'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/auth/change-password': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Change Password
+     * @description Troca a senha, derruba as outras sessões e abre uma nova para quem trocou.
+     */
+    post: operations['auth_change_password'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/auth/recovery-code': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Regenerate Recovery Code */
+    post: operations['auth_regenerate_recovery_code'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/auth/recover': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Recover */
+    post: operations['auth_recover'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/budgets': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Budgets */
+    get: operations['usage_list_budgets'];
+    /**
+     * Upsert Budgets
+     * @description Upsert por provedor (nulo = teto do projeto inteiro) no período mensal.
+     */
+    put: operations['usage_upsert_budgets'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/usage/summary': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Usage Summary
+     * @description Gasto do mês por provedor, com o teto mensal quando houver.
+     */
+    get: operations['usage_usage_summary'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/jobs': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Jobs */
+    get: operations['fila_list_jobs'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/rate-buckets': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Rate Buckets */
+    get: operations['fila_list_rate_buckets'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    /** AuditLogOut */
+    AuditLogOut: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Actor Type */
+      actor_type: string;
+      /** Actor Id */
+      actor_id: string | null;
+      /** Project Id */
+      project_id: string | null;
+      /** Action */
+      action: string;
+      /** Entity */
+      entity: string;
+      /** Entity Id */
+      entity_id: string | null;
+      /** Before */
+      before: unknown;
+      /** After */
+      after: unknown;
+      /** Ip */
+      ip: string | null;
+      /**
+       * At
+       * Format: date-time
+       */
+      at: string;
+    };
+    /** AuthStatusOut */
+    AuthStatusOut: {
+      /** Login Enabled */
+      login_enabled: boolean;
+      /** Authenticated */
+      authenticated: boolean;
+    };
     /** BootstrapIn */
     BootstrapIn: {
       /** Token */
       token: string;
+    };
+    /** BudgetIn */
+    BudgetIn: {
+      /** Provider */
+      provider?: string | null;
+      /** Limit Usd */
+      limit_usd: number | string;
+      /**
+       * Alert Pct
+       * @default 80
+       */
+      alert_pct: number;
+      /**
+       * On Exceed
+       * @default block_paid
+       * @enum {string}
+       */
+      on_exceed: 'block_paid' | 'notify_only';
+      /**
+       * Is Active
+       * @default true
+       */
+      is_active: boolean;
+    };
+    /** BudgetOut */
+    BudgetOut: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Provider */
+      provider: string | null;
+      /** Period */
+      period: string;
+      /** Limit Usd */
+      limit_usd: number;
+      /** Alert Pct */
+      alert_pct: number;
+      /** On Exceed */
+      on_exceed: string;
+      /** Is Active */
+      is_active: boolean;
+    };
+    /** ChangePasswordIn */
+    ChangePasswordIn: {
+      /** Old Password */
+      old_password: string;
+      /** New Password */
+      new_password: string;
     };
     /** CredentialCreate */
     CredentialCreate: {
@@ -343,6 +742,11 @@ export interface components {
        * Format: password
        */
       secret: string;
+    };
+    /** CredentialTestOut */
+    CredentialTestOut: {
+      /** Status */
+      status: string;
     };
     /**
      * CredentialView
@@ -378,6 +782,48 @@ export interface components {
       /** Detail */
       detail?: components['schemas']['ValidationError'][];
     };
+    /** JobOut */
+    JobOut: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Type */
+      type: string;
+      /** Status */
+      status: string;
+      /** Priority */
+      priority: number;
+      /** Attempts */
+      attempts: number;
+      /** Max Attempts */
+      max_attempts: number;
+      /** Rate Key */
+      rate_key: string | null;
+      /** Required Capability */
+      required_capability: string;
+      /** Backend */
+      backend: string | null;
+      /** Progress */
+      progress: number | null;
+      /** Progress Message */
+      progress_message: string | null;
+      /**
+       * Run After
+       * Format: date-time
+       */
+      run_after: string;
+      /** Error */
+      error: {
+        [key: string]: unknown;
+      } | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+    };
     /** LayerOut */
     LayerOut: {
       /** Namespace */
@@ -400,6 +846,8 @@ export interface components {
       theme: 'light' | 'dark' | 'system';
       /** Locale */
       locale: string;
+      /** Auto Lock Minutes */
+      auto_lock_minutes: number;
     };
     /** MePatch */
     MePatch: {
@@ -409,6 +857,31 @@ export interface components {
       theme?: ('light' | 'dark' | 'system') | null;
       /** Locale */
       locale?: string | null;
+      /** Auto Lock Minutes */
+      auto_lock_minutes?: number | null;
+    };
+    /** OnboardingOut */
+    OnboardingOut: {
+      /** Has Gemini Key */
+      has_gemini_key: boolean;
+      /** Project Count */
+      project_count: number;
+      /** Completed */
+      completed: boolean;
+    };
+    /** Page[AuditLogOut] */
+    Page_AuditLogOut_: {
+      /** Items */
+      items: components['schemas']['AuditLogOut'][];
+      /** Next Cursor */
+      next_cursor: string | null;
+    };
+    /** Page[JobOut] */
+    Page_JobOut_: {
+      /** Items */
+      items: components['schemas']['JobOut'][];
+      /** Next Cursor */
+      next_cursor: string | null;
     };
     /** Page[ProjectOut] */
     Page_ProjectOut_: {
@@ -416,6 +889,11 @@ export interface components {
       items: components['schemas']['ProjectOut'][];
       /** Next Cursor */
       next_cursor: string | null;
+    };
+    /** PasswordIn */
+    PasswordIn: {
+      /** Password */
+      password: string;
     };
     /** ProjectCreate */
     ProjectCreate: {
@@ -516,6 +994,44 @@ export interface components {
       /** Automation Level */
       automation_level?: number | null;
     };
+    /** ProviderSummary */
+    ProviderSummary: {
+      /** Provider */
+      provider: string;
+      /** Spent Usd */
+      spent_usd: number;
+      /** Limit Usd */
+      limit_usd: number | null;
+      /** Pct Used */
+      pct_used: number | null;
+    };
+    /** RateBucketOut */
+    RateBucketOut: {
+      /** Rate Key */
+      rate_key: string;
+      /** Limits */
+      limits: {
+        [key: string]: unknown;
+      };
+      /** Tokens Available */
+      tokens_available: number;
+      /** Day Used */
+      day_used: number;
+      /** Day Limit */
+      day_limit: number | null;
+      /** Penalty Until */
+      penalty_until: string | null;
+    };
+    /** RecoverIn */
+    RecoverIn: {
+      /** Code */
+      code: string;
+    };
+    /** RecoveryCodeOut */
+    RecoveryCodeOut: {
+      /** Recovery Code */
+      recovery_code: string;
+    };
     /** ResolvedOut */
     ResolvedOut: {
       /** Namespace */
@@ -546,6 +1062,15 @@ export interface components {
     TestJobsOut: {
       /** Job Ids */
       job_ids: string[];
+    };
+    /** UsageSummaryOut */
+    UsageSummaryOut: {
+      /** Month */
+      month: string;
+      /** By Provider */
+      by_provider: components['schemas']['ProviderSummary'][];
+      /** Total Spent Usd */
+      total_spent_usd: number;
     };
     /** ValidationError */
     ValidationError: {
@@ -643,6 +1168,48 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['VersionOut'];
+        };
+      };
+    };
+  };
+  system_get_onboarding: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['OnboardingOut'];
+        };
+      };
+    };
+  };
+  system_shutdown: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            [key: string]: string;
+          };
         };
       };
     };
@@ -1053,6 +1620,37 @@ export interface operations {
       };
     };
   };
+  credentials_test_global_credential: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        credential_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CredentialTestOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
   credentials_list_project_credentials: {
     parameters: {
       query?: never;
@@ -1173,6 +1771,38 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  credentials_test_project_credential: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        credential_id: string;
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CredentialTestOut'];
+        };
       };
       /** @description Validation Error */
       422: {
@@ -1470,6 +2100,424 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  audit_list_audit_logs: {
+    parameters: {
+      query?: {
+        project_id?: string | null;
+        action?: string | null;
+        limit?: number;
+        cursor?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Page_AuditLogOut_'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  auth_auth_status: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AuthStatusOut'];
+        };
+      };
+    };
+  };
+  auth_login: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PasswordIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  auth_logout: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  auth_enable: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PasswordIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RecoveryCodeOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  auth_disable: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PasswordIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  auth_change_password: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ChangePasswordIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  auth_regenerate_recovery_code: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PasswordIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RecoveryCodeOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  auth_recover: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RecoverIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  usage_list_budgets: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BudgetOut'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  usage_upsert_budgets: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['BudgetIn'][];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BudgetOut'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  usage_usage_summary: {
+    parameters: {
+      query?: {
+        month?: string | null;
+      };
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['UsageSummaryOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  fila_list_jobs: {
+    parameters: {
+      query?: {
+        status?: string | null;
+        type?: string | null;
+        capability?: string | null;
+        backend?: ('inline' | 'agent' | 'lambda') | null;
+        project_id?: string | null;
+        limit?: number;
+        cursor?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Page_JobOut_'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  fila_list_rate_buckets: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RateBucketOut'][];
         };
       };
     };

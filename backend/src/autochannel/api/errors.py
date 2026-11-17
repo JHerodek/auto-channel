@@ -20,6 +20,7 @@ def problem_json(
     code: str,
     detail: str | None = None,
     errors: list[dict[str, str]] | None = None,
+    retry_after: int | None = None,
 ) -> JSONResponse:
     """Problem Details a partir do caminho (usável fora de uma rota, p.ex. no middleware)."""
     body: dict[str, Any] = {
@@ -31,7 +32,10 @@ def problem_json(
         "code": code,
         "errors": errors or [],
     }
-    return JSONResponse(content=body, status_code=status, media_type=PROBLEM_MEDIA_TYPE)
+    headers = {"Retry-After": str(retry_after)} if retry_after is not None else None
+    return JSONResponse(
+        content=body, status_code=status, media_type=PROBLEM_MEDIA_TYPE, headers=headers
+    )
 
 
 def problem_response(
@@ -41,8 +45,9 @@ def problem_response(
     code: str,
     detail: str | None = None,
     errors: list[dict[str, str]] | None = None,
+    retry_after: int | None = None,
 ) -> JSONResponse:
-    return problem_json(request.url.path, status, title, code, detail, errors)
+    return problem_json(request.url.path, status, title, code, detail, errors, retry_after)
 
 
 def register_error_handlers(app: FastAPI) -> None:
@@ -55,6 +60,7 @@ def register_error_handlers(app: FastAPI) -> None:
             code=exc.code,
             detail=exc.detail,
             errors=exc.errors,
+            retry_after=exc.retry_after,
         )
 
     @app.exception_handler(SecretsError)

@@ -12,7 +12,7 @@ docs/
 ├── PLANO-DESENVOLVIMENTO.md      ✅ Fases F0–F6, backlog (F0-T01…), testes, riscos, DoD, cronograma (índice; o "como" está em plano/)
 ├── plano/                        ✅ Fichas passo a passo por tarefa (README = regras; F0-* e F1-* = fichas por fase). Para modelos pequenos (Haiku)
 ├── referencia/                   ✅ Documentos de origem (spec YT-Automator, plano do canal)
-├── manual/                       📝 Manual do usuário (Markdown por capítulo, exibido no app em /help; ADR-018)
+├── manual/                       ✅ parcial: capítulos da F0 (primeiros passos, visão geral, projetos, fila, login, configurações, ajuda); exibido no app em /help (ADR-018)
 ├── guias/
 │   ├── instalacao-desktop.md     📝 Instalador Electron, primeira execução, perfil de hardware, atualização
 │   ├── ambiente-dev.md           ✅ Requisitos, Docker Compose, primeiro acesso, onboarding

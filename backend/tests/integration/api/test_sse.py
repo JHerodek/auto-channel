@@ -1,5 +1,6 @@
 import asyncio
 from collections.abc import AsyncGenerator, MutableMapping
+from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI
@@ -9,7 +10,8 @@ from autochannel.api.events import EventBus
 from autochannel.api.main import create_app
 from autochannel.api.security import SecuritySettings
 from autochannel.api.v1.events import stream_events
-from tests.conftest import LOCAL_BASE_URL
+from autochannel.db.engine import create_engine
+from tests.conftest import LOCAL_BASE_URL, migrated_db_url
 
 
 class _FakeRequest:
@@ -77,8 +79,14 @@ async def _raw_sse(
     return status, content_type, body
 
 
-async def test_sse_streams_a_published_event(local_security: SecuritySettings) -> None:
-    app = create_app(local_security, run_worker=False)
+async def test_sse_streams_a_published_event(
+    local_security: SecuritySettings, tmp_path: Path
+) -> None:
+    app = create_app(
+        local_security,
+        engine=create_engine(migrated_db_url(tmp_path)),
+        run_worker=False,
+    )
     bus: EventBus = app.state.event_bus
 
     status, content_type, body = await _raw_sse(
