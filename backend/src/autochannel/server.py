@@ -1,0 +1,32 @@
+"""Servidor local: escuta só em 127.0.0.1 (ADR-012)."""
+
+import os
+
+import uvicorn
+
+from autochannel.api.main import create_app
+from autochannel.api.security import build_security_settings
+from autochannel.config import get_settings
+
+LOCAL_HOST = "127.0.0.1"
+CONTAINER_ENV = "AUTOCHANNEL_IN_CONTAINER"
+
+
+def serve(host: str = LOCAL_HOST, port: int = 8000) -> None:
+    """Inicia a API. Fora do container de dev, recusa qualquer endereço que não seja 127.0.0.1."""
+    in_container = os.environ.get(CONTAINER_ENV) == "1"
+    # 0.0.0.0 só dentro do container de dev (porta publicada apenas no host, ADR-012).
+    allowed = {LOCAL_HOST, "0.0.0.0"} if in_container else {LOCAL_HOST}  # noqa: S104
+    if host not in allowed:
+        raise SystemExit(
+            f"Recusado: o Auto-Channel só escuta em {LOCAL_HOST} (ADR-012). "
+            f"Endereço pedido: {host}. Só o container de desenvolvimento pode usar outro "
+            f"endereço, com {CONTAINER_ENV}=1."
+        )
+    settings = get_settings()
+    cfg = build_security_settings(
+        port=port,
+        extra_hosts=settings.extra_hosts,
+        dev_origins=settings.dev_origins,
+    )
+    uvicorn.run(create_app(cfg), host=host, port=port)
