@@ -1,8 +1,14 @@
+import { useMemo } from 'react';
+import { RouterProvider } from 'react-router-dom';
+
+import { Providers } from '@/app/providers';
+import { createAppRouter } from '@/app/router';
+
 export function App() {
+  const router = useMemo(() => createAppRouter(), []);
   return (
-    <main className="min-h-screen bg-bg p-6 text-text">
-      <h1 className="text-xl font-semibold">Auto-Channel</h1>
-      <p className="text-muted">Esqueleto da interface. A shell chega na tarefa F0-T17a.</p>
-    </main>
+    <Providers>
+      <RouterProvider router={router} />
+    </Providers>
   );
 }
