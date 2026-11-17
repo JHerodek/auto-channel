@@ -1,8 +1,9 @@
 """Modelos registrados aqui para o Alembic enxergar as tabelas."""
 
 from autochannel.db.models.credential import Credential
+from autochannel.db.models.job import Job
 from autochannel.db.models.project import Project
 from autochannel.db.models.setting import Setting
 from autochannel.db.models.user import User
 
-__all__ = ["Credential", "Project", "Setting", "User"]
+__all__ = ["Credential", "Job", "Project", "Setting", "User"]

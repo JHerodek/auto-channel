@@ -16,4 +16,15 @@ def create_engine(url: str) -> AsyncEngine:
         cursor.execute("PRAGMA synchronous=NORMAL")
         cursor.close()
 
+    # Receita do SQLAlchemy para aiosqlite: o driver não emite BEGIN; emitimos nós mesmos.
+    # BEGIN IMMEDIATE adquire o bloqueio de escrita logo no início, então a reserva da fila
+    # (UPDATE ... RETURNING) nunca corre com outra escrita (ARQUITETURA §4.3).
+    @event.listens_for(engine.sync_engine, "connect")
+    def _disable_driver_begin(dbapi_connection: Any, _record: Any) -> None:
+        dbapi_connection.isolation_level = None
+
+    @event.listens_for(engine.sync_engine, "begin")
+    def _begin_immediate(conn: Any) -> None:
+        conn.exec_driver_sql("BEGIN IMMEDIATE")
+
     return engine
