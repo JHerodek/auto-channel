@@ -1,0 +1,151 @@
+"""Persistência das camadas de configuração e resolução para um projeto ou produção."""
+
+import uuid
+from typing import Any
+
+from pydantic import ValidationError
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql.elements import ColumnElement
+
+from autochannel.db.models.setting import Setting
+from autochannel.domain.errors import DomainError
+from autochannel.settings.registry import REGISTRY, NamespaceSpec, Scope
+from autochannel.settings.resolver import ResolvedSettings, resolve
+
+
+def get_spec(namespace: str) -> NamespaceSpec:
+    spec = REGISTRY.get(namespace)
+    if spec is None:
+        raise DomainError(
+            code="setting.unknown_namespace",
+            title="Namespace de configuração desconhecido",
+            status=404,
+        )
+    return spec
+
+
+def _check_scope(spec: NamespaceSpec, scope: Scope) -> None:
+    if scope not in spec.scopes:
+        raise DomainError(
+            code="setting.scope_not_allowed",
+            title="Escopo não aceito para este namespace",
+            status=422,
+            detail=f"{spec.name} não aceita o escopo {scope.value}.",
+        )
+
+
+def _scope_filter(scope: Scope, scope_id: uuid.UUID | None) -> ColumnElement[bool]:
+    """No global o escopo_id é nulo: a consulta usa IS NULL, nunca `= NULL`."""
+    if scope is Scope.GLOBAL or scope_id is None:
+        return Setting.scope_id.is_(None)
+    return Setting.scope_id == scope_id
+
+
+def _validate_partial(spec: NamespaceSpec, value: dict[str, Any]) -> None:
+    known = set(spec.model.model_fields)
+    unknown = set(value) - known
+    if unknown:
+        raise DomainError(
+            code="setting.unknown_field",
+            title="Campo desconhecido",
+            status=422,
+            detail=f"{spec.name}: {', '.join(sorted(unknown))} não existe.",
+            errors=[{"field": name, "message": "campo não existe"} for name in sorted(unknown)],
+        )
+    try:
+        spec.model.model_validate({**spec.model().model_dump(), **value})
+    except ValidationError as exc:
+        raise DomainError(
+            code="setting.invalid_value",
+            title="Valor inválido",
+            status=422,
+            detail=str(exc.errors()[0].get("msg", "valor inválido")),
+            errors=[
+                {
+                    "field": ".".join(str(part) for part in err.get("loc", ())),
+                    "message": str(err.get("msg", "valor inválido")),
+                }
+                for err in exc.errors()
+            ],
+        ) from exc
+
+
+class SettingsService:
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def row(self, scope: Scope, scope_id: uuid.UUID | None, namespace: str) -> Setting | None:
+        statement = select(Setting).where(
+            Setting.scope_type == scope.value,
+            _scope_filter(scope, scope_id),
+            Setting.namespace == namespace,
+        )
+        return (await self._session.execute(statement)).scalar_one_or_none()
+
+    async def get_layer(
+        self, scope: Scope, scope_id: uuid.UUID | None, namespace: str
+    ) -> dict[str, Any] | None:
+        spec = get_spec(namespace)
+        _check_scope(spec, scope)
+        row = await self.row(scope, scope_id, namespace)
+        return None if row is None else dict(row.value)
+
+    async def put_layer(
+        self,
+        scope: Scope,
+        scope_id: uuid.UUID | None,
+        namespace: str,
+        value: dict[str, Any],
+        updated_by: str | None = None,
+    ) -> Setting:
+        """Substitui a camada inteira. Campos ausentes voltam a herdar da camada de cima."""
+        spec = get_spec(namespace)
+        _check_scope(spec, scope)
+        _validate_partial(spec, value)
+        row = await self.row(scope, scope_id, namespace)
+        if row is None:
+            row = Setting(
+                scope_type=scope.value,
+                scope_id=None if scope is Scope.GLOBAL else scope_id,
+                namespace=namespace,
+                value=dict(value),
+                version=1,
+                updated_by=updated_by,
+            )
+            self._session.add(row)
+        else:
+            row.value = dict(value)
+            row.version = row.version + 1
+            row.updated_by = updated_by
+        await self._session.flush()
+        return row
+
+    async def delete_layer(self, scope: Scope, scope_id: uuid.UUID | None, namespace: str) -> None:
+        spec = get_spec(namespace)
+        _check_scope(spec, scope)
+        row = await self.row(scope, scope_id, namespace)
+        if row is not None:
+            await self._session.delete(row)
+            await self._session.flush()
+
+    async def resolve_for(
+        self,
+        namespace: str,
+        project_id: uuid.UUID | None = None,
+        production_id: uuid.UUID | None = None,
+    ) -> ResolvedSettings:
+        spec = get_spec(namespace)
+        layers: dict[Scope, dict[str, Any]] = {}
+        candidates: list[tuple[Scope, uuid.UUID | None]] = [
+            (Scope.GLOBAL, None),
+            (Scope.PROJECT, project_id),
+            (Scope.PRODUCTION, production_id),
+        ]
+        for scope, scope_id in candidates:
+            if scope not in spec.scopes or (scope is not Scope.GLOBAL and scope_id is None):
+                continue
+            layer = await self.get_layer(scope, scope_id, namespace)
+            if layer is not None:
+                layers[scope] = layer
+        return resolve(spec, layers)

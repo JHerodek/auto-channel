@@ -5,12 +5,14 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Response
 from fastapi.responses import JSONResponse
+from sqlalchemy import select
 
 from autochannel.api.deps import ProjectContextDep, SessionDep
 from autochannel.api.pagination import Page, PageParams, get_page_params
 from autochannel.api.projects.schemas import ProjectCreate, ProjectOut, ProjectUpdate
 from autochannel.db.base import utcnow
 from autochannel.db.models.project import Project
+from autochannel.db.models.setting import Setting
 from autochannel.db.repositories import projects
 from autochannel.domain.errors import DomainError
 from autochannel.domain.project import ProjectStatus, archive, restore, slugify, validate_slug
@@ -101,10 +103,20 @@ async def delete_project(
 @router.get("/{project_id}/export")
 async def export_project(project_id: uuid.UUID, session: SessionDep) -> JSONResponse:
     project = await _require_project(session, project_id)
-    # TODO(F0-T12): incluir settings do projeto. Credenciais nunca entram na exportação.
+    # Só camadas de configuração do projeto; credenciais nunca entram na exportação.
+    layers = (
+        await session.execute(
+            select(Setting)
+            .where(Setting.scope_type == "project", Setting.scope_id == project.id)
+            .order_by(Setting.namespace)
+        )
+    ).scalars()
     body = {
         "project": ProjectOut.model_validate(project).model_dump(mode="json"),
-        "settings": [],
+        "settings": [
+            {"namespace": row.namespace, "value": dict(row.value), "version": row.version}
+            for row in layers
+        ],
         "exported_at": utcnow().isoformat(),
     }
     return JSONResponse(

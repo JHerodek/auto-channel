@@ -2,6 +2,7 @@
 
 from autochannel.db.models.credential import Credential
 from autochannel.db.models.project import Project
+from autochannel.db.models.setting import Setting
 from autochannel.db.models.user import User
 
-__all__ = ["Credential", "Project", "User"]
+__all__ = ["Credential", "Project", "Setting", "User"]

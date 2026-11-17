@@ -191,3 +191,13 @@ def test_export_contains_project_without_credentials(api_client: TestClient) -> 
     assert "exported_at" in body
     assert "api_key" not in response.text
     assert "encrypted" not in response.text
+
+
+def test_export_lists_project_settings_layers(api_client: TestClient) -> None:
+    project = _create(api_client, "Canal Com Settings")
+    api_client.put(f"/api/v1/projects/{project['id']}/settings/ai", json={"model": "modelo-x"})
+
+    body = api_client.get(f"/api/v1/projects/{project['id']}/export").json()
+
+    assert body["settings"] == [{"namespace": "ai", "value": {"model": "modelo-x"}, "version": 1}]
+    assert "api_key" not in api_client.get(f"/api/v1/projects/{project['id']}/export").text
