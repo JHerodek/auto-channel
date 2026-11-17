@@ -135,7 +135,7 @@ Fichas passo a passo: [parte 1](plano/F0-1-base.md) (T01–T12), [parte 2](plano
 
 **Login opcional, Sair e manual**
 
-- [ ] **F0-T25** · Login opcional no backend (ADR-012): campos em `users` (`login_enabled` padrão `false`), tabela `sessions`, middleware que só exige sessão se o login estiver ligado, argon2id, espera progressiva após erros, código de recuperação, comando `autochannel reset-login`; testes com login ligado e desligado · P1 · 1d · F0-T07, F0-T09 · `autochannel/api/auth/`, `autochannel/cli.py`
+- [x] **F0-T25** · Login opcional no backend (ADR-012): campos em `users` (`login_enabled` padrão `false`), tabela `sessions`, middleware que só exige sessão se o login estiver ligado, argon2id, espera progressiva após erros, código de recuperação, comando `autochannel reset-login`; testes com login ligado e desligado · P1 · 1d · F0-T07, F0-T09 · `autochannel/api/auth/`, `autochannel/cli.py`
 - [ ] **F0-T26** · UI: botão `⏻` Sair (**Encerrar sessão** com login ligado; **Sair do Auto-Channel** chama `POST /api/v1/system/shutdown`, que finaliza jobs com segurança), tela `/login` condicional, Configurações › Segurança (ligar/desligar, senha, bloqueio por inatividade, novo código) · P1 · 1d · F0-T25, F0-T18a · `frontend/src/features/auth/`, `frontend/src/features/settings/security/`
 - [ ] **F0-T27** · Infra do manual (ADR-018): `docs/manual/` com front matter por capítulo, rota `/help` (Markdown, sumário, busca offline com índice gerado no build), painel contextual `?`/`F1` por rota; `check_docs.py` passa a verificar se cada rota do sitemap tem capítulo · P1 · 1d · F0-T17a · `docs/manual/`, `frontend/src/features/help/`, `scripts/check_docs.py`
 

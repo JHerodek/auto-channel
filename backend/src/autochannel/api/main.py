@@ -17,6 +17,7 @@ from autochannel.api.security import (
     SecuritySettings,
     build_security_settings,
 )
+from autochannel.api.shutdown import ShutdownController
 from autochannel.api.v1.router import api_v1
 from autochannel.config import get_settings
 from autochannel.db.engine import create_engine
@@ -81,11 +82,16 @@ def create_app(
                 await worker_task
             await db_engine.dispose()
 
+    # Documentação interativa e schema só no perfil dev: fora dele, a API não expõe seu mapa.
+    docs_url = "/docs" if settings.deploy_profile == "dev" else None
     app = FastAPI(
         title="Auto-Channel",
         version=__version__,
         generate_unique_id_function=_operation_id,
         lifespan=lifespan,
+        docs_url=docs_url,
+        redoc_url=None,
+        openapi_url="/openapi.json" if docs_url else None,
     )
     app.state.security = cfg
     app.state.engine = db_engine
@@ -93,6 +99,7 @@ def create_app(
     app.state.session_factory = session_factory
     app.state.deploy_profile = settings.deploy_profile
     app.state.event_bus = EventBus()
+    app.state.shutdown = ShutdownController()
 
     @app.get("/healthz", tags=["sistema"])
     async def healthz() -> dict[str, str]:

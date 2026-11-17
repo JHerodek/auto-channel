@@ -19,12 +19,14 @@ class MeOut(BaseModel):
     name: str
     theme: Literal["light", "dark", "system"]
     locale: str
+    auto_lock_minutes: int
 
 
 class MePatch(BaseModel):
     name: Annotated[str | None, Field(min_length=1, max_length=120)] = None
     theme: Literal["light", "dark", "system"] | None = None
     locale: Annotated[str | None, Field(min_length=2, max_length=10)] = None
+    auto_lock_minutes: Annotated[int | None, Field(ge=5, le=480)] = None
 
 
 async def _singleton(session: SessionDep) -> User:

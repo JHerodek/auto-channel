@@ -7,12 +7,14 @@ from autochannel.db.models.job import Job
 from autochannel.db.models.job_event import JobEvent
 from autochannel.db.models.project import Project
 from autochannel.db.models.rate_bucket import RateBucket
+from autochannel.db.models.session import AuthSession
 from autochannel.db.models.setting import Setting
 from autochannel.db.models.usage_record import UsageRecord
 from autochannel.db.models.user import User
 
 __all__ = [
     "AuditLog",
+    "AuthSession",
     "Budget",
     "Credential",
     "Job",
