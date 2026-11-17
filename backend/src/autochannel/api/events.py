@@ -47,6 +47,11 @@ class EventBus:
         self._subscribers: set[Subscription] = set()
 
     @property
+    def last_id(self) -> int:
+        """Id do último evento publicado neste processo (0 se nenhum)."""
+        return self._next_id - 1
+
+    @property
     def subscriber_count(self) -> int:
         return len(self._subscribers)
 

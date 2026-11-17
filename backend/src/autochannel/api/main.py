@@ -28,6 +28,12 @@ from autochannel.scheduler.runner import build_scheduler
 from autochannel.secrets.kek import KekProvider, kek_from_env
 
 
+def _log_worker_exit(task: "asyncio.Task[None]") -> None:
+    """O worker só deve terminar na parada; qualquer outro fim precisa aparecer no log."""
+    if not task.cancelled() and task.exception() is not None:
+        structlog.get_logger().error("worker_stopped_unexpectedly", exc_info=task.exception())
+
+
 def _operation_id(route: APIRoute) -> str:
     """IDs estáveis `<tag>_<nome>` para gerar o cliente TS (ver api-conventions)."""
     tag = route.tags[0] if route.tags else "api"
@@ -70,6 +76,7 @@ def create_app(
             )
             app_.state.worker = worker
             worker_task = asyncio.create_task(worker.run())
+            worker_task.add_done_callback(_log_worker_exit)
             scheduler = build_scheduler(session_factory)
             scheduler.start()
         try:

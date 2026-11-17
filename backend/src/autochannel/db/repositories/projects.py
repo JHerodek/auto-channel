@@ -1,14 +1,13 @@
 """Acesso a `projects`. Só SQLAlchemy; regras de negócio ficam em `domain/`."""
 
 import uuid
-from datetime import datetime
 from typing import Any
 
 from sqlalchemy import and_, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from autochannel.api.pagination import CursorValue, decode_cursor, encode_cursor
+from autochannel.api.pagination import CursorValue, decode_time_id_cursor, encode_cursor
 from autochannel.db.models.project import Project
 from autochannel.domain.errors import DomainError
 from autochannel.domain.project import ProjectStatus
@@ -49,9 +48,7 @@ async def list_page(
     if status is not None:
         statement = statement.where(Project.status == status)
     if cursor is not None:
-        created_raw, id_raw = decode_cursor(cursor)
-        last_created = datetime.fromisoformat(str(created_raw))
-        last_id = uuid.UUID(str(id_raw))
+        last_created, last_id = decode_time_id_cursor(cursor)
         statement = statement.where(
             or_(
                 Project.created_at > last_created,
@@ -74,7 +71,15 @@ async def list_page(
 async def update(session: AsyncSession, project: Project, values: dict[str, Any]) -> Project:
     for field, value in values.items():
         setattr(project, field, value)
-    await session.flush()
+    try:
+        async with session.begin_nested():
+            await session.flush()
+    except IntegrityError as exc:
+        raise DomainError(
+            code="project.slug_taken",
+            title="Slug já existe",
+            status=409,
+        ) from exc
     return project
 
 
