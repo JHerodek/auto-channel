@@ -1,5 +1,7 @@
 # Conectar plataformas
 
+> **Etapa final do plano.** Tudo o que está aqui usa contas reais e fica para depois do uso local. Até lá, o app funciona com dados de teste (`autochannel seed-dev`) e a publicação no YouTube é exportada para envio manual.
+
 > Guia de preparação. Os passos de console abaixo foram redigidos a partir do plano, **sem verificar a interface atual**. Antes de cada passo, confirme o nome e a posição das telas no console. Verificado em: [PREENCHER]
 
 ## YouTube / Google Cloud

@@ -44,7 +44,7 @@ Marcar `- [x] **F4-T09**` (ou deixar `- [ ]` com o bloqueio anotado) · commit: 
 ---
 
 ### F4-T10 · `revenue_entries` + coletor diário da API
-**Branch:** `feat/f4-t10-revenue-collector` · **Tempo:** ~7 h (6 passos) · **Depende de:** F4-T09
+**Branch:** `feat/f4-t10-revenue-collector` · **Tempo:** ~7 h (6 passos) · **Depende de:** F1-T23, F4-T01 (a validação com conta real fica para a Etapa final)
 **Leia antes:** `docs/MODELO-DADOS.md` (`revenue_entries`), `docs/adr/0017-receita-youtube.md`.
 
 **Passo 1 — Modelo e migração (arquivo: `db/models/revenue_entry.py`; ~60 min)**

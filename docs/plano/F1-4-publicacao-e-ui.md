@@ -85,7 +85,7 @@ Gate do backend · revisão do `platform-compliance` · atualizar `docs/conformi
 ---
 
 ### F1-T23 · OAuth do YouTube (loopback, PKCE) + `social_accounts`
-**Branch:** `feat/f1-t23-youtube-oauth` · **Tempo:** ~7 h (6 passos) · **Depende de:** F0-T11, F0-T22
+**Branch:** `feat/f1-t23-youtube-oauth` · **Tempo:** ~7 h (6 passos) · **Depende de:** F0-T11 (a validação com conta real fica para a Etapa final)
 **Leia antes:** ADR-013, `docs/ARQUITETURA.md` §5.5 e §6 (OAuth), `docs/guias/conectar-plataformas.md`. Documentação oficial do Google: OAuth 2.0 para apps instalados (loopback). **Peça revisão ao `security-auditor`.**
 **Resultado observável:** no dev, "Conectar YouTube" abre o consentimento do Google; o retorno grava a conta (testado com Google simulado).
 

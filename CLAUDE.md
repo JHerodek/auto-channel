@@ -9,7 +9,7 @@ Esteira automatizada para criar e gerenciar canais *faceless* no YouTube e em re
 
 ## Estado atual
 
-Fase de arquitetura concluída. Prontas: F0-T01 a F0-T03 (monorepo, `ffmpeg.lock`, esqueleto do backend com `/healthz`). Siga o plano tarefa a tarefa, na ordem de dependências, **pela ficha da tarefa** em `docs/plano/` (`/next-task`). As fichas da F0 existem; as das fases seguintes são escritas com `/detail-phase <fase>` quando a anterior fecha.
+Fase de arquitetura concluída. F0 concluída no código (T01 a T21 e T25 a T27). As tarefas que dependem de contas externas (F0-T22 a F0-T24, F1-T30, F2-T16, F4-T09, F5-T03 e F5-T08) ficam na **Etapa final** do plano; o primeiro uso é local, com fakes. Siga o plano tarefa a tarefa, na ordem de dependências, **pela ficha da tarefa** em `docs/plano/` (`/next-task`). As fichas da F0 existem; as das fases seguintes são escritas com `/detail-phase <fase>` quando a anterior fecha.
 
 ## Stack
 

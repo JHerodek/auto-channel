@@ -1,6 +1,6 @@
 # F0, Fundação (parte 3): login opcional, Sair, manual e trilha externa do YouTube
 
-> Leia primeiro [README.md](README.md). Tarefas: F0-T22 a F0-T27. As tarefas T25 a T27 pressupõem as partes [1](F0-1-base.md) e [2](F0-2-fila-e-ui.md). As tarefas T22 a T24 **não têm código** e dependem de ações do usuário em contas externas.
+> Leia primeiro [README.md](README.md). Tarefas: F0-T22 a F0-T27. As tarefas T25 a T27 pressupõem as partes [1](F0-1-base.md) e [2](F0-2-fila-e-ui.md). As tarefas T22 a T24 **não têm código** e dependem de ações do usuário em contas externas. Elas ficam na **Etapa final** do plano (`docs/PLANO-DESENVOLVIMENTO.md`), depois do uso local.
 
 ---
 
@@ -141,7 +141,7 @@ Gates do frontend; `python scripts/check_docs.py` · atualizar `docs/README.md` 
 
 ---
 
-## Trilha externa YouTube (sem código; começar já)
+## Trilha externa YouTube (sem código; Etapa final do plano)
 
 > **Quem faz:** o usuário (precisa entrar no Google Cloud e no GitHub). O executor prepara os textos e os arquivos; **não** acessa contas, **não** envia formulários e **não** faz push sem o usuário pedir.
 
