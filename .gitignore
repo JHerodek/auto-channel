@@ -51,3 +51,4 @@ Thumbs.db
 
 # Relatório de cobertura (Vitest)
 coverage/
+frontend/src/generated/

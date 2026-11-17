@@ -1,3 +1,5 @@
+import { PowerMenu } from '@/features/auth/PowerMenu';
+import { HELP_OPEN_EVENT } from '@/features/help/HelpPanel';
 import { ProjectSwitcher } from '@/features/projects/ProjectSwitcher';
 import { t } from '@/lib/i18n';
 import { useTheme } from '@/app/theme';
@@ -39,22 +41,16 @@ export function Topbar() {
         </div>
         <button
           type="button"
-          disabled
-          title={t('topbar.comingSoon')}
           aria-label={t('topbar.help')}
-          className="rounded-[var(--radius-control)] border border-border px-2 py-1 text-muted disabled:opacity-60"
+          title={t('topbar.helpHint')}
+          onClick={() => {
+            window.dispatchEvent(new Event(HELP_OPEN_EVENT));
+          }}
+          className="rounded-[var(--radius-control)] border border-border px-2 py-1 text-text"
         >
           ?
         </button>
-        <button
-          type="button"
-          disabled
-          title={t('topbar.comingSoon')}
-          aria-label={t('topbar.logout')}
-          className="rounded-[var(--radius-control)] border border-border px-2 py-1 text-muted disabled:opacity-60"
-        >
-          ⏻
-        </button>
+        <PowerMenu />
       </div>
     </header>
   );

@@ -18,6 +18,8 @@ describe('DevTokenGate', () => {
   it('abre quando a API pede token e mostra erro se o token for recusado', async () => {
     renderAt('/projects');
     const user = userEvent.setup();
+    // O layout (e o ouvinte do token) só monta depois que as guardas carregam o status.
+    await screen.findByRole('navigation', { name: 'Navegação principal' });
 
     act(() => {
       window.dispatchEvent(new Event(TOKEN_REQUIRED_EVENT));

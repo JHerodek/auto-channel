@@ -1,23 +1,77 @@
-import { createBrowserRouter, createMemoryRouter, Navigate } from 'react-router-dom';
+import { createBrowserRouter, createMemoryRouter, Navigate, Outlet } from 'react-router-dom';
 import type { RouteObject } from 'react-router-dom';
 
 import { Layout } from '@/app/Layout';
+import { AuthGuard } from '@/features/auth/AuthGuard';
+import LoginPage from '@/features/auth/LoginPage';
+import SecurityPage from '@/features/auth/SecurityPage';
+import { OnboardingGate } from '@/features/onboarding/OnboardingGate';
+import OnboardingPage from '@/features/onboarding/OnboardingPage';
+import HelpPage from '@/features/help/HelpPage';
+import QueuePage from '@/features/queue/QueuePage';
+import ProjectSettingsPage from '@/features/projects/ProjectSettingsPage';
 import { PlaceholderPage } from '@/features/placeholders/PlaceholderPage';
+import AppearancePage from '@/features/settings/AppearancePage';
+import ProvidersPage from '@/features/settings/ProvidersPage';
+import {
+  AiSettingsPage,
+  RenderSettingsPage,
+  StorageSettingsPage,
+  VoiceSettingsPage,
+} from '@/features/settings/GlobalSettingsPages';
 
-// Rotas do sitemap (UI-UX §2) como placeholders; cada tela entra na sua tarefa.
+const PROJECT_SECTIONS = ['general', 'voice', 'ai', 'video', 'schedule'] as const;
+
+// Rotas do sitemap (UI-UX §2). Telas ainda não construídas seguem como placeholder.
 export const routes: RouteObject[] = [
+  { path: '/login', element: <LoginPage /> },
   {
-    element: <Layout />,
+    // Portão: login (quando ligado) e onboarding (quando pendente).
+    element: (
+      <AuthGuard>
+        <Outlet />
+      </AuthGuard>
+    ),
     children: [
-      { path: '/', element: <Navigate to="/projects" replace /> },
-      { path: '/projects', element: <PlaceholderPage /> },
-      { path: '/projects/new', element: <PlaceholderPage /> },
-      { path: '/p/:slug/dashboard', element: <PlaceholderPage /> },
-      { path: '/p/:slug/pipeline', element: <PlaceholderPage /> },
-      { path: '/p/:slug/ideas', element: <PlaceholderPage /> },
-      { path: '/p/:slug/calendar', element: <PlaceholderPage /> },
-      { path: '/queue', element: <PlaceholderPage /> },
-      { path: '/settings/*', element: <PlaceholderPage /> },
+      {
+        path: '/onboarding',
+        element: (
+          <OnboardingGate>
+            <OnboardingPage />
+          </OnboardingGate>
+        ),
+      },
+      {
+        element: (
+          <OnboardingGate>
+            <Layout />
+          </OnboardingGate>
+        ),
+        children: [
+          { path: '/', element: <Navigate to="/projects" replace /> },
+          { path: '/projects', element: <PlaceholderPage /> },
+          { path: '/projects/new', element: <PlaceholderPage /> },
+          { path: '/p/:slug/dashboard', element: <PlaceholderPage /> },
+          { path: '/p/:slug/pipeline', element: <PlaceholderPage /> },
+          { path: '/p/:slug/ideas', element: <PlaceholderPage /> },
+          { path: '/p/:slug/calendar', element: <PlaceholderPage /> },
+          ...PROJECT_SECTIONS.map((section) => ({
+            path: `/p/:slug/settings/${section}`,
+            element: <ProjectSettingsPage section={section} />,
+          })),
+          { path: '/queue', element: <QueuePage /> },
+          { path: '/help', element: <HelpPage /> },
+          { path: '/help/:capitulo', element: <HelpPage /> },
+          { path: '/settings', element: <Navigate to="/settings/providers" replace /> },
+          { path: '/settings/providers', element: <ProvidersPage /> },
+          { path: '/settings/models', element: <AiSettingsPage /> },
+          { path: '/settings/voices', element: <VoiceSettingsPage /> },
+          { path: '/settings/render', element: <RenderSettingsPage /> },
+          { path: '/settings/storage', element: <StorageSettingsPage /> },
+          { path: '/settings/appearance', element: <AppearancePage /> },
+          { path: '/settings/security', element: <SecurityPage /> },
+        ],
+      },
     ],
   },
 ];
