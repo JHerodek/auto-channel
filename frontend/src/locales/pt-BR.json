@@ -66,5 +66,17 @@
   "settings.render.title": "Render",
   "settings.storage.title": "Armazenamento",
   "settings.appearance.title": "Aparência",
-  "settings.invalid": "Valor inválido."
+  "settings.invalid": "Valor inválido.",
+  "settings.inherit.restore": "Restaurar herança",
+  "settings.inherit.override": "Sobrescrever",
+  "settings.inherit.from.system": "Padrão do sistema",
+  "settings.inherit.from.global": "Herdado do global",
+  "settings.inherit.from.project": "Sobrescrito no projeto",
+  "settings.inherit.from.production": "Sobrescrito na produção",
+  "settings.project.voice": "Voz do projeto",
+  "settings.project.ai": "Modelos do projeto",
+  "settings.project.video": "Vídeo do projeto",
+  "settings.project.schedule": "Agenda do projeto",
+  "settings.project.general": "Dados do projeto",
+  "projects.notFound": "Projeto não encontrado."
 }
