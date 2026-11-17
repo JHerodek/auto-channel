@@ -3,13 +3,13 @@
 Esteira automatizada para criar e gerenciar canais *faceless* no YouTube e em redes sociais, com IA (Google Gemini) e revisão humana. Vários canais isolados ("Projetos") com nicho, identidade, voz, prompts e credenciais próprios.
 
 - Arquitetura: `docs/ARQUITETURA.md` · Telas: `docs/UI-UX.md` · Frontend (design e estrutura): `docs/FRONTEND.md` · Dados: `docs/MODELO-DADOS.md`
-- Plano de desenvolvimento: docs/PLANO-DESENVOLVIMENTO.md
+- Plano de desenvolvimento: docs/PLANO-DESENVOLVIMENTO.md · **fichas passo a passo** (execução por modelo pequeno, ex.: Haiku): `docs/plano/README.md`
 - Specs de origem: `docs/referencia/`
 - Licença Apache 2.0, autor jherodek (jmarcuss@gmail.com). Novos arquivos-fonte não precisam de cabeçalho de licença.
 
 ## Estado atual
 
-Fase de arquitetura concluída; ainda **não há código**. Siga o plano tarefa a tarefa, na ordem de dependências.
+Fase de arquitetura concluída. Prontas: F0-T01 a F0-T03 (monorepo, `ffmpeg.lock`, esqueleto do backend com `/healthz`). Siga o plano tarefa a tarefa, na ordem de dependências, **pela ficha da tarefa** em `docs/plano/` (`/next-task`). As fichas da F0 existem; as das fases seguintes são escritas com `/detail-phase <fase>` quando a anterior fecha.
 
 ## Stack
 
@@ -81,7 +81,8 @@ Os comandos acima são o alvo. Ao criar cada parte do projeto, configure-os exat
 
 ## Sempre
 
-- Rodar **lint + typecheck + testes** da parte alterada antes de dar uma tarefa por concluída, e informar o resultado real.
+- Rodar **lint + typecheck + testes** da parte alterada antes de dar uma tarefa por concluída, e informar o resultado real (comandos em `docs/plano/README.md` §3).
+- Seguir a **ficha** da tarefa passo a passo: um passo por vez, rodando o `Verifique:` de cada um. Na dúvida ou na 2ª falha, parar e perguntar (`docs/plano/README.md` §5).
 - Ao concluir uma tarefa do plano, **marcar `- [x]`** em `docs/PLANO-DESENVOLVIMENTO.md`.
 - Ao mudar arquitetura, modelo de dados ou fluxo de telas, **atualizar** o doc correspondente em `docs/` (e o ADR, se for decisão) e rodar `python scripts/check_docs.py`.
 - Usar o Context7 para consultar a documentação atual de bibliotecas e APIs (FastAPI, SQLAlchemy, YouTube Data API, Electron…).

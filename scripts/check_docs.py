@@ -7,6 +7,7 @@ Verificações:
 3. Toda referência a tarefa (F0-T01, F3-T11a...) existe em docs/PLANO-DESENVOLVIMENTO.md
    e toda dependência de tarefa aponta para um ID existente.
 4. Links relativos em Markdown apontam para arquivos existentes.
+5. Toda fase com ficha em docs/plano/ tem uma seção `### Fx-Txx` para cada tarefa dela.
 
 Uso: python scripts/check_docs.py   (sai com código 1 se houver problemas)
 """
@@ -46,7 +47,7 @@ NOT_TABLES = {
 ACTIONS = {
     "generate", "generate_video", "resolve", "synthesize", "align", "build", "segment",
     "segments", "assemble", "master", "check", "schedule", "upload", "collect",
-    "fetch_comments", "cleanup", "guardrails", "set", "insert", "list", "update",
+    "fetch_comments", "cleanup", "guardrails", "set", "insert", "list", "update", "search", "package",
 }
 
 
@@ -118,6 +119,21 @@ def main() -> int:
         for dep in re.split(r",\s*", deps):
             if re.fullmatch(r"F\d-T\d+[a-z]?", dep) and dep not in tasks:
                 problems.append(f"PLANO: {tid} depende de {dep}, que não existe")
+
+    # Fichas passo a passo (docs/plano/Fx-*.md): toda tarefa de uma fase com ficha precisa da
+    # seção "### Fx-Txx" em algum arquivo dessa fase.
+    ficha_dir = ROOT / "docs" / "plano"
+    heading = re.compile(r"^### (F\d-T\d+[a-z]?)\b", re.MULTILINE)
+    documented: dict[str, set[str]] = {}
+    for ficha in sorted(ficha_dir.glob("F[0-9]-*.md")):
+        phase = ficha.name[:2]
+        documented.setdefault(phase, set()).update(heading.findall(ficha.read_text(encoding="utf-8")))
+    for phase, found in documented.items():
+        expected = {tid for tid in tasks if tid.startswith(phase + "-")}
+        for tid in sorted(expected - found):
+            problems.append(f"docs/plano: tarefa {tid} sem ficha (seção '### {tid}')")
+        for tid in sorted(found - expected):
+            problems.append(f"docs/plano: ficha {tid} não existe no plano")
 
     print(f"tabelas definidas: {len(tables)} | ADRs: {len(adrs)} | tarefas: {len(tasks)}")
     if problems:

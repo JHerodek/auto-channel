@@ -1,9 +1,27 @@
 # Plano de desenvolvimento: Auto-Channel
 
-> Versão 2.0, 17/11/2026. Revisado após duas revisões técnicas; os IDs foram renumerados nesta versão.
-> Referências: `docs/ARQUITETURA.md` (decisões em §9, ADR-001 a ADR-016), `docs/UI-UX.md`, `docs/FRONTEND.md`, `docs/MODELO-DADOS.md`.
-> **Como usar:** pegue a primeira tarefa `- [ ]` cujas dependências estejam todas `- [x]`, priorizando P0 > P1 > P2 e, no empate, a menor estimativa. Ao concluir (DoD na §8), marque `- [x]`. Comando: `/next-task`.
+> Versão 2.1, 17/11/2026. Adaptada para execução por modelos pequenos (Haiku): cada tarefa de F0 a F6 ganhou uma **ficha passo a passo** em `docs/plano/`. Os IDs não mudaram.
+> Referências: `docs/ARQUITETURA.md` (decisões em §9, ADR-001 a ADR-018), `docs/UI-UX.md`, `docs/FRONTEND.md`, `docs/MODELO-DADOS.md`.
+> **Como usar:** pegue a primeira tarefa `- [ ]` cujas dependências estejam todas `- [x]`, priorizando P0 > P1 > P2 e, no empate, a menor estimativa. Abra a **ficha** dela (§0) e siga os passos. Ao concluir (DoD na §8), marque `- [x]`. Comando: `/next-task`.
 > **Dependências** sempre com o ID completo (ex.: `F0-T17a`). **Estimativas** em dias de trabalho focado (`0,5d`, `1d`); nenhuma tarefa passa de 1 dia. Recalibre após a F0. As datas ficam `[PREENCHER]`, já que não há prazo fixo.
+
+## 0. Execução com o Haiku: fichas, passos e regras
+
+Este arquivo é o **índice** (o quê, em que ordem, dependências). O **como** vive em `docs/plano/`:
+
+- [docs/plano/README.md](plano/README.md): regras de ouro, comandos de qualidade (gates), convenções, quando parar e perguntar, modelo de relatório.
+- Fichas da F1: [IA e roteiro](plano/F1-1-ia-e-roteiro.md) (T01–T07), [voz e mídia](plano/F1-2-voz-e-midia.md) (T08–T14), [render](plano/F1-3-render.md) (T15–T20), [publicação e UI](plano/F1-4-publicacao-e-ui.md) (T21–T32).
+- Fichas da F0: [parte 1](plano/F0-1-base.md) (T01–T12), [parte 2](plano/F0-2-fila-e-ui.md) (T13a–T21), [parte 3](plano/F0-3-login-manual-externa.md) (T22–T27).
+- **F2 a F6 têm ficha**, escritas de uma vez a partir dos nomes **planejados** (sem o código das fases anteriores). Ao abrir cada fase, rode `/detail-phase <fase>` em modo **revisão** (ver o comando) para conferir os nomes reais antes de executar.
+
+Princípios da adaptação:
+
+1. **Passo** = no máximo ~30 min, até 3 arquivos novos e **uma verificação objetiva** (comando + saída esperada). Tarefa = 3 a 7 passos.
+2. **Cada passo traz o teste junto** e termina com o resultado real do comando, nunca "deve passar".
+3. **Exemplos concretos** (valores, JSON, tabelas de casos) em vez de descrições abstratas; os blocos de código são esboços que o executor confere no Context7 antes de usar.
+4. **Escopo fechado e pontos de parada** explícitos: o executor não decide arquitetura, não troca dependência, não faz commit/push.
+5. **Tarefas com ação humana** (trilha externa F0-T22 a F0-T24; push e PR da F0-T06) estão marcadas na ficha como "Ação do usuário".
+6. O cálculo de tempo das fichas é por passo; some os passos para recalibrar a estimativa da tarefa após a F0.
 
 ## 1. Objetivo e escopo
 
@@ -88,6 +106,8 @@ Formato: `ID · descrição · prioridade · estimativa · dependências · arqu
 
 ### F0: Fundação
 
+Fichas passo a passo: [parte 1](plano/F0-1-base.md) (T01–T12), [parte 2](plano/F0-2-fila-e-ui.md) (T13a–T21), [parte 3](plano/F0-3-login-manual-externa.md) (T22–T27).
+
 - [x] **F0-T01** · Inicializar git, monorepo (`backend/`, `frontend/`, `desktop/`, `infra/`), `.env.example` · P0 · 0,5d · — · raiz
 - [x] **F0-T02** · `ffmpeg.lock` (versão, URL e SHA-256 por SO de um build GPL fixo) + script `scripts/fetch-ffmpeg` usado por Docker, CI e desktop + `THIRD_PARTY_NOTICES.md` com a licença GPL do FFmpeg e a oferta de fonte (ADR-015) · P0 · 0,5d · F0-T01 · `ffmpeg.lock`, `scripts/`, `THIRD_PARTY_NOTICES.md`
 - [x] **F0-T03** · Backend: `pyproject.toml` com uv, Ruff, mypy estrito, pytest-cov (80%), app FastAPI com `/healthz` · P0 · 0,5d · F0-T01 · `backend/`
@@ -105,7 +125,7 @@ Formato: `ID · descrição · prioridade · estimativa · dependências · arqu
 - [ ] **F0-T14** · Rate limiter: token bucket por `rate_key` (rpm, tpm, rpd, concurrency), `rate_buckets` persistido para RPD, job sem ficha recebe `run_after` sem consumir tentativa, backoff adaptativo em 429 · P0 · 1d · F0-T13a · `autochannel/jobs/ratelimit.py`
 - [ ] **F0-T15** · Runtime do worker + agendador no mesmo processo da API (lifespan), capacidades, desligamento gracioso · P0 · 1d · F0-T13b, F0-T14 · `autochannel/jobs/worker.py`, `scheduler/`
 - [ ] **F0-T16** · `EventBus` em memória + SSE (com validação de Origin e token) · P1 · 0,5d · F0-T09, F0-T15 · `autochannel/api/events.py`
-- [ ] **F0-T17a** · Shell da UI: layout, sidebar, seletor de projeto, tema claro/escuro/sistema, cliente da API gerado do OpenAPI · P0 · 1d · F0-T04, F0-T08 · `frontend/src/app/`
+- [ ] **F0-T17a** · Shell da UI: layout, sidebar, seletor de projeto, tema claro/escuro/sistema, cliente da API gerado do OpenAPI (`openapi-typescript` + `openapi-fetch` + `openapi-react-query`), `GET/PATCH /api/v1/me` para salvar o tema · P0 · 1d · F0-T04, F0-T07, F0-T08, F0-T09 · `frontend/src/app/`, `frontend/src/api/`
 - [ ] **F0-T17b** · Onboarding (sem login): chave do Gemini, TTS padrão, primeiro projeto · P0 · 1d · F0-T17a, F0-T10, F0-T11 · `frontend/src/features/onboarding/`
 - [ ] **F0-T18a** · Configurações globais: telas por namespace e campos secretos (`••••last4`, Substituir, Testar) · P0 · 1d · F0-T11, F0-T12, F0-T17a · `frontend/src/features/settings/`
 - [ ] **F0-T18b** · Configurações do projeto: herança/sobrescrita por campo · P0 · 1d · F0-T18a · `frontend/src/features/settings/`
@@ -127,6 +147,8 @@ Formato: `ID · descrição · prioridade · estimativa · dependências · arqu
 
 ### F1: MVP YouTube
 
+Fichas passo a passo: [IA e roteiro](plano/F1-1-ia-e-roteiro.md) (T01–T07), [voz e mídia](plano/F1-2-voz-e-midia.md) (T08–T14), [render](plano/F1-3-render.md) (T15–T20), [publicação e UI](plano/F1-4-publicacao-e-ui.md) (T21–T32).
+
 - [ ] **F1-T01** · Porta `LLMProvider` + adaptador Gemini (saída estruturada) + `FakeLLMProvider`; chamadas via rate limiter · P0 · 1d · F0-T12, F0-T14 · `providers/llm/`
 - [ ] **F1-T02** · Fallback compatível com OpenAI com troca automática · P0 · 0,5d · F1-T01 · `providers/llm/`
 - [ ] **F1-T03** · `prompt_templates` versionados + seeds (ideação, roteiro, SEO, thumbnail) · P0 · 1d · F1-T01 · `providers/llm/prompts/`
@@ -136,7 +158,7 @@ Formato: `ID · descrição · prioridade · estimativa · dependências · arqu
 - [ ] **F1-T07** · Guardrails por nicho com relatório e bloqueio · P0 · 1d · F1-T06 · `pipeline/guardrails.py`
 - [ ] **F1-T08** · Porta `TTSProvider` + Edge-TTS (timings nativos) + Piper (sem timings; voz baixada sob demanda); áudio **por cena** · P0 · 1d · F1-T06 · `providers/tts/`
 - [ ] **F1-T09** · Porta `AlignmentProvider` + **faster-whisper** (modelo pequeno, CPU int8, download sob demanda, casamento com o texto do roteiro) gerando `word_timings` para qualquer TTS (ADR-016) · P0 · 1d · F1-T08 · `providers/align/`
-- [ ] **F1-T10** · `voice_profiles` + jobs `voice.synthesize` e `voice.align` + `voiceovers` · P0 · 1d · F1-T08, F1-T09 · `pipeline/voice.py`
+- [ ] **F1-T10** · `voice_profiles` + jobs `voice.synthesize` e `voice.align` + `voiceovers` · P0 · 1d · F1-T08, F1-T09, F1-T11 · `pipeline/voice.py`
 - [ ] **F1-T11** · Porta `StorageBackend` (local) + `assets` com dedupe por SHA-256 · P0 · 1d · F0-T07 · `storage/`
 - [ ] **F1-T12** · Perfil de render: resolução, fps, preset, encoder (com fallback para `libx264`) e **parâmetros de normalização** de segmento (ADR-004) · P0 · 0,5d · F0-T02 · `render/profile.py`
 - [ ] **F1-T13** · Porta `StockMediaProvider` + Pexels: variante na resolução do perfil, recorte do trecho usado (*mezzanine*), atribuição; job `assets.resolve` · P0 · 1d · F1-T06, F1-T11, F1-T12 · `providers/stock/`
@@ -165,6 +187,8 @@ Formato: `ID · descrição · prioridade · estimativa · dependências · arqu
 
 ### F2: App desktop (Electron)
 
+Fichas passo a passo: [Electron e backend](plano/F2-1-electron-e-backend.md) (T01–T09), [instalador e reparo](plano/F2-2-instalador-e-reparo.md) (T10a–T18).
+
 - [ ] **F2-T01** · Projeto Electron + TS em `desktop/` (`contextIsolation`, sem `nodeIntegration`); ESLint, Prettier, `typecheck`, Vitest; job `desktop` no CI · P0 · 1d · F1-T29 · `desktop/`, `.github/workflows/ci.yml`
 - [ ] **F2-T02** · Empacotar o backend (PyInstaller) como processo único com entrypoints `serve` e `--repair` · P0 · 1d · F2-T01 · `backend/packaging/`
 - [ ] **F2-T03** · Embutir o FFmpeg do `ffmpeg.lock` + `THIRD_PARTY_NOTICES` no pacote + detecção de encoders de hardware · P0 · 0,5d · F2-T02, F0-T02 · `desktop/resources/`
@@ -187,6 +211,8 @@ Formato: `ID · descrição · prioridade · estimativa · dependências · arqu
 - [ ] **F2-T18** · Manual: instalação, atualização, reparo, desinstalação, backup e segurança (login opcional, `--reset-login`) · P1 · 0,5d · F2-T17, F0-T27 · `docs/manual/`
 
 ### F3: Produção avançada
+
+Fichas passo a passo: [render incremental](plano/F3-1-render-incremental.md) (T01–T10), [editor de timeline](plano/F3-2-editor-de-timeline.md) (T11a–T21), [vídeo por IA](plano/F3-3-video-por-ia.md) (T22–T28).
 
 - [ ] **F3-T01** · Roteiro de Short derivado + timeline 9:16 (crop inteligente ou fundo desfocado) · P0 · 1d · F1-T15 · `pipeline/script.py`, `render/`
 - [ ] **F3-T02** · Cache por `segment_hash` independente de posição + re-render só do que mudou · P0 · 1d · F1-T19 · `render/`
@@ -214,7 +240,7 @@ Formato: `ID · descrição · prioridade · estimativa · dependências · arqu
 - [ ] **F3-T17** · UI: textos com presets e prévia sobre o player · P1 · 1d · F3-T12, F3-T15b · `frontend/src/features/editor/text/`
 - [ ] **F3-T18** · UI: transições com presets · P1 · 1d · F3-T13, F3-T15b · `frontend/src/features/editor/transitions/`
 - [ ] **F3-T19** · Áudio: volume por trilha e clipe, fades, ducking editável (refaz o áudio mestre) · P2 · 1d · F3-T15b, F1-T16 · `render/audio_master.py`, `frontend/src/features/editor/audio/`
-- [ ] **F3-T20** · *Rebase* das edições ao regenerar roteiro ou narração, com conflitos por cena · P1 · 1d · F3-T11b · `domain/timeline_rebase.py`
+- [ ] **F3-T20** · *Rebase* das edições ao regenerar roteiro ou narração, com conflitos por cena · P1 · 1d · F3-T11b, F3-T03 · `domain/timeline_rebase.py`
 - [ ] **F3-T21** · "Renderizar trecho" (prévia fiel) + E2E do editor · P0 · 1d · F3-T16b, F3-T17, F3-T18 · `frontend/e2e/`
 
 **Vídeo por IA (opcional; desligado por padrão)**
@@ -228,6 +254,8 @@ Formato: `ID · descrição · prioridade · estimativa · dependências · arqu
 - [ ] **F3-T28** · Manual: cenas, editor de timeline (atalhos), vídeo por IA (ComfyUI e Veo, custos), comentários · P1 · 0,5d · F3-T21, F3-T25, F0-T27 · `docs/manual/`
 
 ### F4: Inteligência
+
+Fichas passo a passo: [analytics e insights](plano/F4-1-analytics-e-insights.md) (T01–T08), [receita](plano/F4-2-receita.md) (T09–T14).
 
 - [ ] **F4-T01** · Coleta do YouTube Analytics (D+1/D+7/D+28) · P0 · 1d · F1-T24a, F1-T23 · `publishers/youtube/analytics.py`
 - [ ] **F4-T02a** · Tela Analytics: cards, série temporal, tabela · P0 · 1d · F4-T01 · `frontend/src/features/analytics/`
@@ -250,6 +278,8 @@ Formato: `ID · descrição · prioridade · estimativa · dependências · arqu
 
 ### F5: Omnichannel
 
+Fichas passo a passo: [publishers](plano/F5-1-publishers.md) (T01–T07), [cota, UI e guias](plano/F5-2-quota-ui-e-guias.md) (T08–T13).
+
 - [ ] **F5-T01** · Porta `Publisher` generalizada + matriz de distribuição + `publications` por plataforma · P0 · 1d · F1-T24b · `publishers/base.py`
 - [ ] **F5-T02** · SEO por plataforma · P0 · 1d · F5-T01 · `pipeline/seo.py`
 - [ ] **F5-T03** · Spike OAuth (ADR-013): relay HTTPS estático (F0-T23) para o loopback, `state` com porta, PKCE; validar as regras de redirect de TikTok, Meta e X · P0 · 1d · F0-T23, F1-T23 · `site/oauth/`, `docs/adr/0013-*.md`
@@ -265,6 +295,8 @@ Formato: `ID · descrição · prioridade · estimativa · dependências · arqu
 - [ ] **F5-T13** · Manual: conectar e publicar em cada plataforma (resume o guia técnico F5-T12 em linguagem de usuário) · P1 · 0,5d · F5-T12, F0-T27 · `docs/manual/`
 
 ### F6: Nuvem (opcional; exceção ao orçamento zero após o Free Tier)
+
+Fichas passo a passo: [agente, storage e Lambda](plano/F6-1-agente-storage-lambda.md) (T01a–T03b), [infra e custos](plano/F6-2-infra-e-custos.md) (T04a–T06).
 
 - [ ] **F6-T01a** · Protocolo do Render Agent: lease (long-poll) e heartbeat · P1 · 1d · F3-T02 · `agent/`, `api/agents.py`
 - [ ] **F6-T01b** · `complete`/`fail` assinados, URLs pré-assinadas, tela de agentes · P1 · 1d · F6-T01a, F6-T02 · `agent/`, `frontend/src/features/queue/`
@@ -327,6 +359,7 @@ Uma tarefa só está concluída quando:
 7. A UI funciona nos temas claro e escuro e por teclado (quando houver UI).
 8. Se a tarefa muda algo visível ao usuário, o capítulo do **manual** (`docs/manual/`) foi atualizado.
 9. O commit segue Conventional Commits e a tarefa está marcada `- [x]`.
+10. Se a tarefa tem ficha em `docs/plano/`, todos os passos foram feitos na ordem, cada `Verifique:` foi rodado e a saída real consta no relatório final (modelo em `docs/plano/README.md` §6).
 
 ## 9. Cronograma
 
@@ -344,8 +377,10 @@ As estimativas somam dias de trabalho focado. As datas dependem da sua dedicaç�
 
 ## 10. Próximos passos imediatos
 
-1. **F0-T22** (hoje, sem código): projeto no Google Cloud, APIs ativadas, consentimento "Em produção".
-2. **F0-T01:** `git init` e estrutura do monorepo.
-3. **F0-T02:** `ffmpeg.lock` + `fetch-ffmpeg` + `THIRD_PARTY_NOTICES.md`.
-4. **F0-T03** e **F0-T04:** esqueletos do backend e do frontend.
-5. **F0-T23** e **F0-T24:** site com política de privacidade e envio do formulário de auditoria.
+F0-T01 a F0-T03 estão prontas. Em ordem:
+
+1. **F0-T22** (hoje, sem código, ação do usuário): projeto no Google Cloud, APIs ativadas, consentimento "Em produção".
+2. **F0-T04** (frontend) e **F0-T05** (Docker Compose): ver as fichas em [docs/plano/F0-1-base.md](plano/F0-1-base.md). Podem andar em paralelo, em worktrees separados.
+3. **F0-T07** (banco) e **F0-T08** (convenções da API), depois **F0-T09** (segurança) e **F0-T10** (projetos).
+4. **F0-T23** e **F0-T24:** site com política de privacidade e envio do formulário de auditoria (ação do usuário).
+5. Ao fechar a F0, comece a F1 pelas fichas em `docs/plano/F1-*.md` (conferindo os nomes reais da F0, ver o aviso no topo de F1-1). Ao fechar cada fase, rode `/detail-phase <próxima fase> revisar` antes de começá-la.

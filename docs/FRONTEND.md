@@ -42,7 +42,9 @@ frontend/src/
 ├── components/    Componentes compartilhados (ui/ = shadcn; os demais são do projeto)
 ├── features/      Uma pasta por área: pipeline, ideas, productions, settings, queue, help, auth, onboarding…
 │   └── <feature>/ api/ (hooks do TanStack Query) · components/ · routes.tsx · __tests__/
-├── lib/           Cliente da API, formatadores (datas, moeda, duração), utilitários
+├── api/           Cliente gerado do OpenAPI (`schema.d.ts`, não editar) e `client.ts`
+├── lib/           Formatadores (datas, moeda, duração), `t()` de textos, utilitários
+├── locales/       Catálogo de textos (`pt-BR.json`)
 ├── hooks/         Hooks genéricos (atalhos, SSE, media query)
 └── styles/        tokens.css, globals.css
 ```

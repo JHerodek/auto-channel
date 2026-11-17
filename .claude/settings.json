@@ -17,7 +17,22 @@
       "Bash(git status:*)",
       "Bash(git diff:*)",
       "Bash(git log:*)",
-      "Bash(git branch:*)"
+      "Bash(git branch:*)",
+      "Bash(uv add:*)",
+"Bash(uv run python:*)",
+"Bash(uv run autochannel:*)",
+"Bash(pnpm add:*)",
+"Bash(pnpm format:*)",
+"Bash(pnpm gen:api:*)",
+"Bash(pnpm build:manual:*)",
+"Bash(pnpm e2e:*)",
+"Bash(pnpm dlx shadcn@latest:*)",
+"Bash(python scripts/check_docs.py:*)",
+"Bash(python scripts/fetch-ffmpeg:*)",
+"Bash(docker compose config:*)",
+"Bash(git worktree list:*)",
+"Bash(git checkout -b:*)",
+"Bash(git switch -c:*)"
     ],
     "ask": [
       "Bash(tofu apply:*)",
