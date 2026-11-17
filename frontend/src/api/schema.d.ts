@@ -55,6 +55,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/system/onboarding': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Onboarding
+     * @description Estado do assistente de primeiro uso: chave Gemini global e ao menos um projeto.
+     */
+    get: operations['system_get_onboarding'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/system/test-job': {
     parameters: {
       query?: never;
@@ -410,6 +430,15 @@ export interface components {
       /** Locale */
       locale?: string | null;
     };
+    /** OnboardingOut */
+    OnboardingOut: {
+      /** Has Gemini Key */
+      has_gemini_key: boolean;
+      /** Project Count */
+      project_count: number;
+      /** Completed */
+      completed: boolean;
+    };
     /** Page[ProjectOut] */
     Page_ProjectOut_: {
       /** Items */
@@ -643,6 +672,26 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['VersionOut'];
+        };
+      };
+    };
+  };
+  system_get_onboarding: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['OnboardingOut'];
         };
       };
     };
