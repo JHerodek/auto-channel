@@ -1,0 +1,159 @@
+"""Worker inline: reserva jobs, executa handlers com heartbeat e parada graciosa.
+
+Cada operação usa uma sessão curta (nunca uma sessão para a vida inteira do worker).
+"""
+
+import asyncio
+import contextlib
+import uuid
+from collections.abc import Awaitable, Callable
+from typing import Any
+
+from sqlalchemy import update
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from autochannel.db.base import utcnow
+from autochannel.db.models.job import Job
+from autochannel.domain.errors import DomainError
+from autochannel.jobs.errors import PermanentError
+from autochannel.jobs.queue import complete, extend_lease, fail_job, reserve
+from autochannel.jobs.registry import JobContext, get_handler
+from autochannel.jobs.types import Capability, JobStatus
+
+DEFAULT_CAPABILITIES = frozenset({Capability.IO, Capability.FFMPEG})
+
+
+class Worker:
+    def __init__(
+        self,
+        session_factory: async_sessionmaker[AsyncSession],
+        *,
+        worker_id: str = "inline:main",
+        capabilities: frozenset[Capability] = DEFAULT_CAPABILITIES,
+        concurrency: int = 2,
+        poll_seconds: float = 1.0,
+        lease_seconds: int = 60,
+        job_timeout_seconds: float = 3600,
+    ) -> None:
+        self._session_factory = session_factory
+        self._worker_id = worker_id
+        self._capabilities = set(capabilities)
+        self._concurrency = concurrency
+        self._poll_seconds = poll_seconds
+        self._lease_seconds = lease_seconds
+        self._job_timeout = job_timeout_seconds
+        self._stopping = asyncio.Event()
+        self._tasks: set[asyncio.Task[None]] = set()
+
+    async def run(self) -> None:
+        """Laço principal: enquanto não houver pedido de parada, reserva e executa jobs."""
+        while not self._stopping.is_set():
+            if len(self._tasks) >= self._concurrency:
+                await asyncio.wait(
+                    self._tasks, timeout=self._poll_seconds, return_when=asyncio.FIRST_COMPLETED
+                )
+                continue
+            job = await self._reserve_one()
+            if job is None:
+                await self._sleep(self._poll_seconds)
+                continue
+            task = asyncio.create_task(self._execute(job))
+            self._tasks.add(task)
+            task.add_done_callback(self._tasks.discard)
+
+    async def stop(self, *, grace_seconds: float = 30) -> None:
+        """Para de reservar; espera as tarefas em andamento até `grace_seconds`.
+
+        As que não terminam são canceladas e devolvem o job à fila sem gastar a tentativa.
+        """
+        self._stopping.set()
+        if not self._tasks:
+            return
+        _done, pending = await asyncio.wait(self._tasks, timeout=grace_seconds)
+        for task in pending:
+            task.cancel()
+        if pending:
+            await asyncio.gather(*pending, return_exceptions=True)
+
+    async def _sleep(self, seconds: float) -> None:
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(self._stopping.wait(), timeout=seconds)
+
+    async def _reserve_one(self) -> Job | None:
+        async with self._session_factory() as session:
+            job = await reserve(
+                session,
+                self._worker_id,
+                {Capability(c) for c in self._capabilities},
+                now=utcnow(),
+                lease_seconds=self._lease_seconds,
+            )
+            await session.commit()
+            return job
+
+    async def _finish(self, action: Callable[[AsyncSession], Awaitable[Any]]) -> None:
+        async with self._session_factory() as session:
+            await action(session)
+            await session.commit()
+
+    async def _execute(self, job: Job) -> None:
+        job_id: uuid.UUID = job.id
+        job_type: str = job.type
+        payload: dict[str, Any] = dict(job.payload or {})
+        heartbeat = asyncio.create_task(self._heartbeat(job_id))
+        try:
+            handler = get_handler(job_type)
+            if handler is None:
+                raise PermanentError("jobs.unknown_type", f"sem handler para {job_type!r}")
+            ctx = JobContext(job_id, self._worker_id, self._session_factory)
+            async with asyncio.timeout(self._job_timeout):
+                result = await handler(ctx, payload)
+            await self._finish(lambda s: complete(s, job_id, self._worker_id, result, now=utcnow()))
+        except asyncio.CancelledError:
+            await self._release(job_id)
+            raise
+        except DomainError:
+            # Perdeu o lease (ex.: outro processo assumiu): nada a fazer aqui.
+            pass
+        except Exception as exc:
+            # Classificação (permanente, retry ou dead) fica em fail_job.
+            async with self._session_factory() as session:
+                await fail_job(session, job_id, self._worker_id, exc, now=utcnow())
+                await session.commit()
+        finally:
+            heartbeat.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await heartbeat
+
+    async def _heartbeat(self, job_id: uuid.UUID) -> None:
+        interval = max(0.05, self._lease_seconds / 3)
+        while True:
+            await asyncio.sleep(interval)
+            try:
+                await self._finish(
+                    lambda s: extend_lease(
+                        s, job_id, self._worker_id, now=utcnow(), lease_seconds=self._lease_seconds
+                    )
+                )
+            except DomainError:
+                return  # lease perdido: o handler continua, mas não renova mais
+
+    async def _release(self, job_id: uuid.UUID) -> None:
+        """Parada graciosa: devolve o job à fila e desfaz a tentativa reservada."""
+        async with self._session_factory() as session:
+            await session.execute(
+                update(Job)
+                .where(
+                    Job.id == job_id,
+                    Job.status == JobStatus.LEASED.value,
+                    Job.lease_owner == self._worker_id,
+                )
+                .values(
+                    status=JobStatus.QUEUED.value,
+                    lease_owner=None,
+                    lease_expires_at=None,
+                    attempts=Job.attempts - 1,
+                )
+                .execution_options(synchronize_session=False)
+            )
+            await session.commit()

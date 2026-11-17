@@ -20,7 +20,11 @@ def api_client(tmp_path: Path, local_security: SecuritySettings) -> Iterator[Tes
     Base.metadata.create_all(sync_engine)
     sync_engine.dispose()
 
-    app = create_app(local_security, engine=create_engine(f"sqlite+aiosqlite:///{db_file}"))
+    app = create_app(
+        local_security,
+        engine=create_engine(f"sqlite+aiosqlite:///{db_file}"),
+        run_worker=False,  # os testes de API não sobem o worker
+    )
     with TestClient(app, base_url=LOCAL_BASE_URL) as client:
         client.cookies.set("ac_token", local_security.token)
         yield client
