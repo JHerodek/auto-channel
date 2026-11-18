@@ -444,7 +444,7 @@ Gates do backend, do frontend e do desktop · revisão do `security-auditor` (zi
 **Leia antes:** ADR-011 (instalação por usuário), `docs/ARQUITETURA.md` §8.1. Context7: `/electron-userland/electron-builder` (NSIS, `extraResources`, `publish`), `electron-updater` (`autoUpdater`, eventos, `quitAndInstall`).
 **Resultado observável:** `pnpm dist` gera `release/Auto-Channel-Setup-<versão>.exe` que instala **sem admin**, em português, com licença e escolha de pasta; o app verifica atualizações no GitHub.
 
-> **Ação do usuário (passo 6):** criar o *release* no GitHub (tag) e fornecer o `GH_TOKEN` ao CI (secret do repositório). O executor **não** faz push, não cria tag e não publica.
+> **Ação do usuário (Etapa final, passo 6):** criar o *release* no GitHub (tag) e fornecer o `GH_TOKEN` ao CI (secret do repositório). Nesta tarefa o `release.yml` só é escrito e validado como YAML; `pnpm dist` roda **local**, sem `--publish`. O executor **não** faz push, não cria tag e não publica.
 
 **Passo 1 — Dependências e `electron-builder.yml` (arquivo: `desktop/electron-builder.yml`; ~70 min)**
 ```bash
@@ -525,6 +525,6 @@ jobs:
         working-directory: desktop
         env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
 ```
-**Ação do usuário:** criar a tag (`git tag v0.1.0` e `git push origin v0.1.0`) quando quiser publicar, e conferir se o *release* nasce como **rascunho** (a configuração `releaseType: draft` do `publish` evita publicar sem querer; confirme na documentação).
+**Ação do usuário (Etapa final):** criar a tag (`git tag v0.1.0` e `git push origin v0.1.0`) quando quiser publicar, e conferir se o *release* nasce como **rascunho** (a configuração `releaseType: draft` do `publish` evita publicar sem querer; confirme na documentação).
 **Verifique:** `python -c "import yaml; yaml.safe_load(open('.github/workflows/release.yml'))"` → sem erro.
 **Fechamento:** gate do desktop · `desktop/release/` no `.gitignore` · documentar em `docs/guias/instalacao-desktop.md` o comando de build e o fluxo de release · marcar `- [x] **F2-T09**` · commit: `build(desktop): instalador NSIS por usuário e atualização via GitHub Releases`.

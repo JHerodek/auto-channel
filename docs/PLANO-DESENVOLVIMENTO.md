@@ -316,6 +316,16 @@ Tudo aqui exige conta, console ou serviço real do usuário (Google Cloud, GitHu
 - [ ] **F4-T09** · **Spike de receita do YouTube**: com um canal do YPP, verificar se `reports.query` com `yt-analytics-monetary.readonly` devolve `estimatedRevenue`, `estimatedAdRevenue`, `estimatedRedPartnerRevenue`, `grossRevenue`, `cpm`, `playbackBasedCpm`, `monetizedPlaybacks` e `adImpressions` em relatório de **canal** (a doc do Google é contraditória); registrar a decisão em ADR. Sem canal no YPP, a tarefa fica bloqueada e o painel usa só CSV/manual · P1 · 0,5d · F0-T22, F1-T23, F4-T01 · `docs/adr/0017-receita-youtube.md`
 - [ ] **F2-T16** · Assinatura de código: pedir assinatura gratuita para open source (ex.: SignPath Foundation, verificar elegibilidade); publicar SHA-256 de cada instalador · P2 · 0,5d · F2-T09 · `.github/workflows/release.yml`
 
+**Passos reais embutidos em tarefas de código.** Não têm ID próprio: a tarefa continua na fase de origem, fecha só com fakes (`MockTransport`, `FakeTunnelProvider`, `FakeLambdaClient`, `tofu validate`) e o passo real roda aqui, depois do uso local. Cada um está marcado como "Etapa final" na ficha.
+
+| Passo real | Ficha | O que fica pendente até aqui |
+|---|---|---|
+| Spike do tipo de login do Instagram (Facebook Login for Business × Business Login for Instagram), com conta e app Meta | F5-T05, passo 1 | O adaptador recebe `login_type` explícito, sem padrão assumido; o guia registra "Resultado do spike: pendente" |
+| Escolha e adaptador real do túnel (`cloudflared` ou outro) | F5-T06, passos 1 e 3 | Só a porta, o `FakeTunnelProvider` e o servidor de um arquivo; fallback desligado |
+| Registro do app Meta, Página do Facebook e app review | F5-T07 | Publisher testado com a Meta simulada |
+| Criar tag, `GH_TOKEN` e primeiro *release* (rascunho) no GitHub | F2-T09, passo 6 | `release.yml` escrito e validado como YAML; `pnpm dist` roda local, sem `--publish` |
+| `tofu plan`/`apply`, `docker push` ao ECR, primeira invocação real do Lambda, domínio e primeiro `setup` do painel (**só se a F6 for usada**) | F6-T03b, F6-T04a (passo 7), F6-T04b (passo 6), F6-T05 | IaC validada com `tofu validate`; testes com `moto` e `FakeLambdaClient` |
+
 ## 6. Estratégia de testes
 
 | Fase | O que testar | Tipos |

@@ -210,15 +210,15 @@ Se falhar: `400` simulado por `Content-Length` → a parte final tem tamanho mai
 **Leia antes:** `docs/ARQUITETURA.md` §5.5 (Instagram), ADR-013. Documentação oficial (verificada em **17/11/2026**): [Content Publishing](https://developers.facebook.com/docs/instagram-platform/content-publishing/) e [Resumable uploads](https://developers.facebook.com/documentation/instagram-platform/content-publishing/resumable-uploads).
 **Resultado observável:** com a Meta simulada, um Reel é criado (contêiner), recebe os bytes e é publicado.
 
-> **Fatos conferidos (reconfirme):** (1) `POST https://graph.facebook.com/<versão>/<IG_USER_ID>/media` com `media_type=REELS` e `upload_type=resumable` devolve o **ID do contêiner** e uma **URI de upload**; (2) os bytes vão por `POST` ao host `rupload.facebook.com` (caminho `/ig-api-upload/<versão>/<container_id>`) com o token e o tamanho do arquivo em cabeçalhos; (3) `GET …/<container_id>?fields=status_code` indica quando está `FINISHED`; (4) `POST …/<IG_USER_ID>/media_publish` com `creation_id` publica. **SPIKE:** a página de resumable cita **Facebook Login for Business** como o tipo de login; a de publicação também lista **Business Login for Instagram**. **Não é possível resolver só pela leitura** — o passo 1 registra o resultado real com a conta do usuário. A versão da Graph API muda: leia a versão atual na documentação.
-> **Ação do usuário:** conta Instagram **Business ou Creator** ligada a uma Página do Facebook, app Meta criado, e (se exigido) app review. O executor não acessa contas.
+> **Fatos conferidos (reconfirme):** (1) `POST https://graph.facebook.com/<versão>/<IG_USER_ID>/media` com `media_type=REELS` e `upload_type=resumable` devolve o **ID do contêiner** e uma **URI de upload**; (2) os bytes vão por `POST` ao host `rupload.facebook.com` (caminho `/ig-api-upload/<versão>/<container_id>`) com o token e o tamanho do arquivo em cabeçalhos; (3) `GET …/<container_id>?fields=status_code` indica quando está `FINISHED`; (4) `POST …/<IG_USER_ID>/media_publish` com `creation_id` publica. **SPIKE:** a página de resumable cita **Facebook Login for Business** como o tipo de login; a de publicação também lista **Business Login for Instagram**. **Não é possível resolver só pela leitura** — o resultado real só vem com a conta do usuário, e isso fica para a **Etapa final** (passo 1). A versão da Graph API muda: leia a versão atual na documentação.
+> **Ação do usuário (Etapa final):** conta Instagram **Business ou Creator** ligada a uma Página do Facebook, app Meta criado, e (se exigido) app review. O executor não acessa contas e **nesta tarefa não precisa delas**: tudo roda com a Meta simulada.
 
-**Passo 1 — SPIKE do tipo de login (arquivo: `docs/guias/conectar-plataformas.md`; ação do usuário; ~60 min)**
-Com um app Meta em modo de desenvolvimento e a **própria** conta como testador, o usuário tenta criar um contêiner `upload_type=resumable` **com cada tipo de login**. Registre na seção "Instagram" do guia: qual tipo funcionou, o erro do outro (texto exato), a data e o link da documentação consultada. Se **nenhum** funcionar para o caso do usuário → vale o fallback da T06 (URL pública temporária) e a decisão vai para o ADR-013 (T03).
-**Verifique:** a seção tem "Resultado do spike: <tipo>" e a data.
+**Passo 1 — Tipo de login parametrizado; o spike real fica para a Etapa final (arquivos: `publishers/instagram/auth.py`, `docs/guias/conectar-plataformas.md`; ~30 min)**
+O tipo de login (**Facebook Login for Business** ou **Business Login for Instagram**) é um **parâmetro explícito** do adaptador (`login_type`), **sem valor padrão assumido**. Os testes (`MockTransport`) cobrem os dois tipos citados na documentação. Na seção "Instagram" do guia, deixe o roteiro do spike pronto (o usuário cria um contêiner `upload_type=resumable` **com cada tipo de login**, com a **própria** conta como testador, e registra qual funcionou, o erro do outro com o texto exato, a data e o link da documentação) e a linha "Resultado do spike: **pendente (Etapa final)**". Quando o spike rodar, o resultado define o `login_type` padrão; se **nenhum** funcionar, vale o fallback da T06 (URL pública temporária) e a decisão vai para o ADR-013 (T03).
+**Verifique:** `uv run pytest tests/integration/publishers/instagram -q` → verde e a seção do guia tem "Resultado do spike: pendente (Etapa final)".
 
 **Passo 2 — OAuth/Login da Meta (arquivo: `publishers/instagram/auth.py`; ~100 min)**
-`OAuthFlow` conforme o tipo de login do spike, relay do T03, `state` com porta, escopos **mínimos** de publicação (**liste na página oficial no dia**). Token de longa duração: guarde `expires_at` e renove antes (a Meta usa troca de token, não `refresh_token`: **confirme** o endpoint). `social_accounts` (`platform="instagram"`, `external_account_id` = `IG_USER_ID`).
+`OAuthFlow` conforme o `login_type` do passo 1, relay do T03, `state` com porta, escopos **mínimos** de publicação (**liste na página oficial no dia**). Token de longa duração: guarde `expires_at` e renove antes (a Meta usa troca de token, não `refresh_token`: **confirme** o endpoint). `social_accounts` (`platform="instagram"`, `external_account_id` = `IG_USER_ID`).
 Testes `MockTransport`: troca de token; token expirando → renovação.
 **Verifique:** `uv run pytest tests/integration/publishers/instagram/test_auth.py -q` → verde.
 
@@ -258,7 +258,7 @@ Gate do backend · revisão do `platform-compliance` e do `security-auditor` · 
 **Resultado observável:** quando uma plataforma exige URL pública (Instagram sem resumable), o app expõe **um** arquivo por um endereço aleatório que expira após o download ou em 15 min.
 
 > **Segurança primeiro:** este é o **único** ponto em que o app aceita tráfego de fora. Ele **nunca** expõe a API, só um arquivo por vez, com token aleatório na URL, rota própria **fora** do `127.0.0.1` principal (listener separado), e se encerra sozinho. Sem túnel configurado, o fallback fica **desligado** e a UI diz o porquê.
-> **SPIKE:** qual túnel usar (Cloudflare Tunnel `cloudflared` rápido, outro) depende do que o usuário aceita instalar. **Pergunte antes de escolher** e registre a escolha. O executor **não** instala nada sozinho.
+> **Etapa final:** qual túnel usar (Cloudflare Tunnel `cloudflared` rápido, outro) depende do que o usuário aceita instalar e abre tráfego real de rede. A escolha e o **adaptador real** ficam para a Etapa final (pergunte ao usuário antes). Aqui só existem a porta, o `FakeTunnelProvider` e o servidor de um arquivo. O executor **não** instala nada sozinho.
 
 **Passo 1 — Porta do túnel (arquivo: `publishers/temp_url.py`; ~50 min)**
 ```python
@@ -266,7 +266,7 @@ class TunnelProvider(Protocol):
     async def open(self, local_port: int) -> str: ...      # devolve a URL base pública (https)
     async def close(self) -> None: ...
 ```
-`FakeTunnelProvider` devolve `https://example.invalid` e registra `open/close`. Adaptador real (ex.: subprocess `cloudflared`) fica atrás da porta e **desligado por padrão** (`publish.temp_url.enabled=false` no namespace de configuração).
+`FakeTunnelProvider` devolve `https://example.invalid` e registra `open/close`. O adaptador real (ex.: subprocess `cloudflared`) **não é escrito nesta tarefa**: entra na Etapa final, atrás da mesma porta e **desligado por padrão** (`publish.temp_url.enabled=false` no namespace de configuração). Até lá, sem túnel real, o fallback fica desligado e a UI diz o porquê.
 **Verifique:** `uv run mypy` verde.
 
 **Passo 2 — Servidor de um arquivo (arquivo: `publishers/temp_url.py`; ~110 min)**
@@ -275,7 +275,7 @@ Testes: URL certa → 200 com os bytes; token errado → 404; após download com
 **Verifique:** `uv run pytest tests/unit/publishers/test_temp_url.py -q` → verde.
 
 **Passo 3 — Integração no Instagram (arquivo: `publishers/instagram/publisher.py`; ~70 min)**
-Se o spike do T05 mostrar que o resumable não está disponível: `upload` cria o contêiner com `video_url=<URL temporária>`, espera `FINISHED`, publica, **fecha o servidor e o túnel** (também em erro: `try/finally`). Teste com `FakeTunnelProvider` e `MockTransport`: o servidor sobe antes do `POST /media` e **fecha depois**, mesmo com falha.
+Se o spike do T05 (Etapa final) mostrar que o resumable não está disponível (até lá, o ramo é exercitado só com `FakeTunnelProvider` e `MockTransport`): `upload` cria o contêiner com `video_url=<URL temporária>`, espera `FINISHED`, publica, **fecha o servidor e o túnel** (também em erro: `try/finally`). Teste com `FakeTunnelProvider` e `MockTransport`: o servidor sobe antes do `POST /media` e **fecha depois**, mesmo com falha.
 **Verifique:** `uv run pytest tests/integration/publishers/instagram/test_fallback.py -q` → verde.
 
 **Passo 4 — Salvaguardas (arquivo: `publishers/temp_url.py`; ~50 min)**
@@ -292,7 +292,7 @@ Gate do backend · revisão do `security-auditor` (obrigatória) · marcar `- [x
 **Leia antes:** `docs/ARQUITETURA.md` §5.5 (Facebook), documentação oficial da Meta para vídeo/Reels de **Página** (confirme a página atual: **SPIKE** — o nome dos endpoints de Reels e do upload em fases muda; um blog de terceiros cita limite de 30 publicações e troca de host, a conferir na fonte da Meta).
 **Resultado observável:** com a Meta simulada, um vídeo/Reel é enviado a uma Página, com agendamento nativo quando pedido.
 
-> **Ação do usuário:** Página do Facebook, app Meta (o mesmo da T05) e permissões de Página (app review, se exigido).
+> **Ação do usuário (Etapa final):** Página do Facebook, app Meta (o mesmo da T05) e permissões de Página (app review, se exigido). Nesta tarefa nada disso é necessário: tudo roda com a Meta simulada.
 
 **Passo 1 — Confirmar endpoints e permissões (arquivo: `docs/guias/conectar-plataformas.md`; ~50 min)**
 Registre na seção "Facebook" (com **Verificado em <data>** e links oficiais): endpoint de upload de **vídeo** e de **Reel** da Página, formato do upload em fases (iniciar → enviar partes/arquivo → finalizar), parâmetros de agendamento (`published=false` + `scheduled_publish_time` no horizonte aceito), e as permissões de Página necessárias. Onde a documentação for ambígua, escreva **"SPIKE: incerto"** e o que o usuário deve testar.

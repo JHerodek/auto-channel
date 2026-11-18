@@ -67,8 +67,8 @@ tofu apply plano.tfplan          # Ação do usuário: cria recursos reais e COB
 ```
 **Verifique:** `tofu fmt -check` → sem diferenças; o `README.md` não contém chaves nem IDs de conta reais (`grep -rniE "AKIA|[0-9]{12}" infra/aws --include=*.md --include=*.tf` → nada).
 
-**Passo 7 — Ação do usuário: `tofu plan` (~15 min)**
-O executor **para aqui** e pede ao usuário: "rode `tofu plan` com suas credenciais e me diga **quantos recursos** serão criados e se aparece algum recurso fora da lista (S3 + políticas, IAM, SG, EC2, EIP)". Esperado: ~15–20 recursos, **nenhum** `aws_nat_gateway`, `aws_db_instance` ou `aws_kms_key`. **Não** cole nada sensível no chat.
+**Passo 7 — Ação do usuário: `tofu plan` (~15 min) — adiado para a Etapa final (nuvem)**
+Este passo usa a conta AWS real e **não bloqueia** o fechamento da tarefa (o código/IaC fecha com `tofu validate` e o teste de regras fixas). Ele roda na Etapa final, só se o usuário decidir usar a F6. Nesse momento o executor **para** e pede ao usuário: "rode `tofu plan` com suas credenciais e me diga **quantos recursos** serão criados e se aparece algum recurso fora da lista (S3 + políticas, IAM, SG, EC2, EIP)". Esperado: ~15–20 recursos, **nenhum** `aws_nat_gateway`, `aws_db_instance` ou `aws_kms_key`. **Não** cole nada sensível no chat.
 
 **Fechamento:** gate do backend (`uv run pytest tests/unit/infra`) · `tofu fmt -check` e `tofu validate` · `# TODO(F6-T04b)` para Lambda/ECR/Litestream · revisão do `security-auditor` e do especialista em DevOps · marcar `- [x] **F6-T04a**` · commit: `feat(infra): OpenTofu com EC2 standard, EBS, S3 com lifecycle e IAM mínimo`.
 
@@ -129,8 +129,8 @@ sudo systemctl start litestream autochannel
 (`-if-replica-exists` serve para o primeiro *boot*, quando ainda não há backup.) E o **teste de recuperação** trimestral: restaurar para um arquivo **de teste** (`-o /tmp/teste.db`) e conferir `PRAGMA integrity_check` → `ok`.
 **Verifique:** o trecho aparece no README; `grep -n "restore" infra/aws/README.md` → ≥ 2 linhas.
 
-**Passo 6 — Ações do usuário, em ordem (~20 min)**
-O executor **para** e entrega a lista ao usuário, com o aviso "cria recursos reais e cobráveis":
+**Passo 6 — Ações do usuário, em ordem (~20 min) — adiadas para a Etapa final (nuvem)**
+Estas ações usam a AWS real e **não bloqueiam** o fechamento da tarefa (só o código/IaC). Rodam na Etapa final, só se o usuário decidir usar a F6. Nesse momento o executor **para** e entrega a lista ao usuário, com o aviso "cria recursos reais e cobráveis":
 1. `tofu apply` do T04a (já feito) → pega a saída `ecr_repository_url`.
 2. `aws ecr get-login-password ... | docker login ...` e `docker push` da imagem do T03a (comandos exatos no README, com a conta do usuário).
 3. `tofu apply -var lambda_image_uri=<url>@sha256:...` (Lambda criado).
@@ -191,7 +191,7 @@ Testes: Python — `agent run` sem `--token-file` → erro de uso; com arquivo a
 
 **Passo 6 — Guia do agente e fechamento (arquivo: `docs/guias/render-agent.md`; ~40 min)**
 Crie o guia (pt-BR): criar o agente na tela (T01b), onde ficam o token e a chave, como ligar o modo agente no desktop ou rodar `autochannel agent run` como serviço (Windows: tarefa agendada ou serviço; Linux: unidade `systemd`), GPU, e como **revogar**. Atualize a legenda do `docs/README.md` (`render-agent.md` de 📝 para ✅).
-**Ação do usuário (depois do `apply` do T04a/T04b):** apontar o domínio/`sslip.io` para o IP elástico e fazer o primeiro `setup` do painel. O executor **não** acessa o servidor.
+**Ação do usuário (Etapa final, depois do `apply` do T04a/T04b):** apontar o domínio/`sslip.io` para o IP elástico e fazer o primeiro `setup` do painel. O executor **não** acessa o servidor.
 **Fechamento:** gates do backend e do desktop · `python scripts/check_docs.py` · revisão do `security-auditor` (login obrigatório, cookie `Secure`, isenções) e do especialista em DevOps (unidade `systemd`, bootstrap) · marcar `- [x] **F6-T05**` · commit: `feat(hybrid): perfil hybrid com Caddy, login obrigatório e desktop como agente`.
 
 ---

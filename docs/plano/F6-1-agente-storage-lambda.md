@@ -234,7 +234,7 @@ Resultado esperado: `{"status": "ok", "frame_count": 90, ...}`. **Nenhuma** cred
 **Leia antes:** `docs/ARQUITETURA.md` §2.4 (Lambda: "Teto configurável (padrão 5)") e §4.4 itens 8 e 9, `render/backends/` (se existir), `signing.py` do T01b, `usage/budget.py` (F0-T20).
 **Resultado observável:** com um cliente Lambda **falso**, o job `render.segment` é despachado, o callback assinado o conclui e o consumo em GB-s é registrado; passando do teto, o job cai para o próximo *backend*.
 
-> O despacho real usa `boto3` (`lambda.invoke`), mas **todo teste usa um cliente falso** (classe `FakeLambdaClient` que grava as chamadas). A primeira invocação real é **Ação do usuário**, depois do T04b, e só com a conta dele.
+> O despacho real usa `boto3` (`lambda.invoke`), mas **todo teste usa um cliente falso** (classe `FakeLambdaClient` que grava as chamadas). A primeira invocação real é **Ação do usuário**, na **Etapa final** (depois do `apply` do T04b), e só com a conta dele.
 
 **Passo 1 — Escolha de *backend*, função pura (arquivo: `render/backends/select.py`; ~60 min)**
 ```python
