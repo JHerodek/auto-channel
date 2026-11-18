@@ -43,7 +43,12 @@ def _project(client: TestClient) -> str:
     return str(response.json()["id"])
 
 
-def _seed_review(tmp_path: Path, project_id: str, status: str = "SCRIPT_REVIEW") -> tuple[str, str]:
+def _seed_review(
+    tmp_path: Path,
+    project_id: str,
+    status: str = "SCRIPT_REVIEW",
+    report: dict[str, Any] | None = None,
+) -> tuple[str, str]:
     """Produção com a versão 1 do roteiro já gravada (a geração real é testada no pipeline)."""
     engine = create_sync_engine(f"sqlite:///{tmp_path / 'api.db'}")
     production_id, script_id = uuid.uuid4(), uuid.uuid4()
@@ -72,6 +77,7 @@ def _seed_review(tmp_path: Path, project_id: str, status: str = "SCRIPT_REVIEW")
                 kind="long",
                 content={"hook": body["hook"]},
                 model="fake",
+                guardrail_report=report,
                 created_at=now,
                 updated_at=now,
             )
@@ -131,3 +137,64 @@ def test_edit_outside_review_is_409(api_client: TestClient, tmp_path: Path) -> N
     )
     assert response.status_code == 409
     assert response.json()["code"] == "script.not_editable"
+
+
+BLOCKING = {
+    "severity": "blocking",
+    "findings": [
+        {
+            "rule": "cure_claim",
+            "severity": "blocking",
+            "scene_position": 3,
+            "excerpt": "cura",
+            "suggestion": "Troque por linguagem de bem-estar.",
+        }
+    ],
+}
+CLEAN = {"severity": "none", "findings": []}
+
+
+def test_approve_is_blocked_by_blocking_report(api_client: TestClient, tmp_path: Path) -> None:
+    project_id = _project(api_client)
+    production_id, _ = _seed_review(tmp_path, project_id, report=BLOCKING)
+    response = api_client.post(
+        f"/api/v1/projects/{project_id}/productions/{production_id}/actions/approve-script"
+    )
+    assert response.status_code == 409
+    body = response.json()
+    assert body["code"] == "guardrails.blocking"
+    assert body["errors"] == [
+        {"field": "scenes[3]", "message": "cure_claim: Troque por linguagem de bem-estar."}
+    ]
+
+
+def test_clean_report_allows_approval(api_client: TestClient, tmp_path: Path) -> None:
+    project_id = _project(api_client)
+    production_id, _ = _seed_review(tmp_path, project_id, report=CLEAN)
+    response = api_client.post(
+        f"/api/v1/projects/{project_id}/productions/{production_id}/actions/approve-script"
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "PRODUCING"
+
+
+def test_edit_resets_report_and_approval_waits_for_it(
+    api_client: TestClient, tmp_path: Path
+) -> None:
+    project_id = _project(api_client)
+    production_id, _ = _seed_review(tmp_path, project_id, report=BLOCKING)
+    base = f"/api/v1/projects/{project_id}/productions/{production_id}"
+    edited = copy.deepcopy(_body())
+    edited["scenes"][3]["narration_text"] = "Uma frase revisada e sem alegação de cura nenhuma."
+    assert api_client.put(f"{base}/script", json=edited).status_code == 200
+    response = api_client.post(f"{base}/actions/approve-script")
+    assert response.status_code == 409
+    assert response.json()["code"] == "guardrails.pending"
+
+
+def test_get_script_exposes_the_guardrail_report(api_client: TestClient, tmp_path: Path) -> None:
+    project_id = _project(api_client)
+    production_id, _ = _seed_review(tmp_path, project_id, report=BLOCKING)
+    response = api_client.get(f"/api/v1/projects/{project_id}/productions/{production_id}/script")
+    assert response.status_code == 200
+    assert response.json()["guardrail_report"]["severity"] == "blocking"

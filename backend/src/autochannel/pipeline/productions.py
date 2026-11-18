@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from autochannel.api.events import EventBus
 from autochannel.audit.service import ActorType, record
 from autochannel.db.models.production import Production
+from autochannel.db.models.script import Script
 from autochannel.domain.errors import DomainError
 from autochannel.domain.production import (
     ProductionState,
@@ -62,6 +63,8 @@ async def apply_event(
             ProductionStatus(row.status_before_archive) if row.status_before_archive else None
         ),
     )
+    if event == "approve_script":
+        await _assert_guardrails_allow(session, row)
     result = transition(state, event, now=now, **ctx)
     expected_updated_at = row.updated_at
 
@@ -91,6 +94,47 @@ async def apply_event(
         after={"status": result.new_status.value},
     )
     return row
+
+
+async def _assert_guardrails_allow(session: AsyncSession, row: Production) -> None:
+    """Aprovar o roteiro exige relatório de guardrails sem bloqueio (F1-T07).
+
+    Relatório ainda não gerado também bloqueia: aprovar às cegas é o que o guardrail evita.
+    """
+    script = await session.get(Script, row.current_script_id) if row.current_script_id else None
+    if script is None:
+        raise DomainError(
+            code="script.not_found",
+            title="Ainda não há roteiro",
+            status=409,
+            detail="Gere o roteiro antes de aprovar.",
+        )
+    report = script.guardrail_report
+    if report is None:
+        raise DomainError(
+            code="guardrails.pending",
+            title="Relatório de guardrails pendente",
+            status=409,
+            detail="Aguarde a verificação do roteiro.",
+        )
+    if report.get("severity") == "blocking":
+        findings = [
+            {
+                "field": "script"
+                if item.get("scene_position") is None
+                else f"scenes[{item['scene_position']}]",
+                "message": f"{item['rule']}: {item['suggestion']}",
+            }
+            for item in report.get("findings", [])
+            if item.get("severity") == "blocking"
+        ]
+        raise DomainError(
+            code="guardrails.blocking",
+            title="Roteiro com problemas bloqueantes",
+            status=409,
+            detail="Corrija os trechos indicados e reexecute a verificação.",
+            errors=findings,
+        )
 
 
 async def _write_status(

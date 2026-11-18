@@ -75,7 +75,10 @@ def create_app(
         if start_worker:
             if settings.deploy_profile == "dev":
                 import autochannel.jobs.handlers_dev
-            import autochannel.pipeline.ideation  # noqa: F401  (registra ideation.generate)
+            # Handlers de pipeline da F1: registrados ao subir o worker.
+            import autochannel.pipeline.guardrails
+            import autochannel.pipeline.ideation
+            import autochannel.pipeline.script  # noqa: F401
 
             worker = Worker(
                 session_factory,
