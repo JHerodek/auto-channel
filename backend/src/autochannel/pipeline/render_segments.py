@@ -21,7 +21,9 @@ from autochannel.db.models.project import Project
 from autochannel.db.models.render import Render
 from autochannel.db.models.render_segment import RenderSegment
 from autochannel.jobs.errors import PermanentError
+from autochannel.jobs.queue import enqueue
 from autochannel.jobs.registry import JobContext, job_handler
+from autochannel.jobs.types import Capability
 from autochannel.render.captions import Cue, write_ass
 from autochannel.render.ffmpeg.segment import render_segment
 from autochannel.render.hashing import segment_hash
@@ -84,6 +86,15 @@ async def _mark_segments_done_if_complete(session: AsyncSession, render: Render)
     if done == expected and render.status == "pending":
         render.status = "segments_done"
         render.updated_at = utcnow()
+        await enqueue(
+            session,
+            "render.assemble",
+            {"render_id": str(render.id)},
+            now=render.updated_at,
+            project_id=render.project_id,
+            required_capability=Capability.FFMPEG,
+            idempotency_key=f"render.assemble:{render.id}",
+        )
 
 
 @job_handler("render.segment")

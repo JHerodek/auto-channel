@@ -163,7 +163,7 @@ Fichas passo a passo: [IA e roteiro](plano/F1-1-ia-e-roteiro.md) (T01–T07), [v
 - [x] **F1-T17a** · Compilador de segmento só de vídeo: quadros exatos, Ken Burns/fit, normalização rígida · P0 · 1d · F1-T12, F1-T15, F1-T16 · `render/ffmpeg/`
 - [x] **F1-T17b** · Golden tests do compilador + teste de concatenação de 15 segmentos sem desvio (ffprobe) · P0 · 1d · F1-T17a · `backend/tests/render/`
 - [x] **F1-T18** · Legendas ASS por segmento (chunker quebra na fronteira da cena; cues locais entram no hash) · P0 · 1d · F1-T09, F1-T17a · `render/captions.py`
-- [ ] **F1-T19** · `render.assemble`: concat `-c copy` + mux do áudio mestre + checagem de duração (±1 quadro) · P0 · 0,5d · F1-T17b, F1-T18 · `render/assemble.py`
+- [x] **F1-T19** · `render.assemble`: concat `-c copy` + mux do áudio mestre + checagem de duração (±1 quadro) · P0 · 0,5d · F1-T17b, F1-T18 · `render/assemble.py`
 - [x] **F1-T20** · `brand_kits` + templates de thumbnail (Pillow) + 3 variantes · P1 · 1d · F1-T11 · `render/thumbnails/`
 - [x] **F1-T21** · `seo_metadata` + `seo.generate` (YouTube) · P0 · 0,5d · F1-T06 · `pipeline/seo.py`
 - [x] **F1-T22** · **Conformidade mínima** antes do primeiro upload: `containsSyntheticMedia`, disclaimer, atribuições de stock na descrição, `madeForKids`; bloqueia a aprovação se faltar algo · P0 · 1d · F1-T13, F1-T21 · `domain/compliance.py`
