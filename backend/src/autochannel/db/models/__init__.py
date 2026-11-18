@@ -10,6 +10,8 @@ from autochannel.db.models.production import Production
 from autochannel.db.models.project import Project
 from autochannel.db.models.prompt_template import PromptTemplate
 from autochannel.db.models.rate_bucket import RateBucket
+from autochannel.db.models.scene import Scene
+from autochannel.db.models.script import Script
 from autochannel.db.models.series import Series
 from autochannel.db.models.session import AuthSession
 from autochannel.db.models.setting import Setting
@@ -28,6 +30,8 @@ __all__ = [
     "Project",
     "PromptTemplate",
     "RateBucket",
+    "Scene",
+    "Script",
     "Series",
     "Setting",
     "UsageRecord",

@@ -17,6 +17,8 @@ EXAMPLE_VALUES: dict[str, Any] = {
     "count": 3,
     "topic": "sono",
     "target_minutes": 8,
+    "word_budget": 1200,
+    "guidelines": "Tom leve.",
     "forbidden_claims": "",
     "script_summary": "Resumo curto.",
     "video_title": "Como dormir melhor",

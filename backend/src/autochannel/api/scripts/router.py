@@ -1,0 +1,133 @@
+"""Roteiro da produção: versão atual, histórico e edição (que cria nova versão).
+
+Versões são imutáveis: `PUT` grava outra versão e reexecuta os guardrails.
+"""
+
+import uuid
+from typing import Any
+
+from fastapi import APIRouter, Request
+from sqlalchemy import select
+
+from autochannel.api.deps import ProjectContextDep, SessionDep
+from autochannel.api.productions.router import get_production_or_404
+from autochannel.db.base import utcnow
+from autochannel.db.models.production import Production
+from autochannel.db.models.scene import Scene
+from autochannel.db.models.script import Script
+from autochannel.domain.errors import DomainError
+from autochannel.jobs.queue import enqueue
+from autochannel.pipeline.script import persist_version
+from autochannel.pipeline.script_schema import validate_script
+from autochannel.providers.llm.prompts.schemas import ScriptOut
+
+router = APIRouter(prefix="/projects/{project_id}/productions/{production_id}", tags=["scripts"])
+EDITABLE_STATUS = "SCRIPT_REVIEW"
+
+
+async def _scene_rows(session: SessionDep, script_id: uuid.UUID) -> list[dict[str, Any]]:
+    rows = await session.execute(
+        select(Scene).where(Scene.script_id == script_id).order_by(Scene.position)
+    )
+    return [
+        {
+            "position": scene.position,
+            "section": scene.section,
+            "narration_text": scene.narration_text,
+            "caption_text": scene.caption_text,
+            "visual_query_en": scene.visual_query_en,
+            "target_duration_s": scene.target_duration_s,
+            "content_hash": scene.content_hash,
+        }
+        for scene in rows.scalars().all()
+    ]
+
+
+def _script_out(script: Script, scenes: list[dict[str, Any]]) -> dict[str, Any]:
+    return {
+        "id": str(script.id),
+        "version": script.version,
+        "kind": script.kind,
+        "content": script.content,
+        "guardrail_report": script.guardrail_report,
+        "model": script.model,
+        "created_at": script.created_at.isoformat(),
+        "scenes": scenes,
+    }
+
+
+async def _current(session: SessionDep, production: Production) -> Script | None:
+    if production.current_script_id is None:
+        return None
+    return await session.get(Script, production.current_script_id)
+
+
+@router.get("/script")
+async def get_current_script(
+    production_id: uuid.UUID, session: SessionDep, context: ProjectContextDep
+) -> dict[str, Any]:
+    production = await get_production_or_404(session, context.project_id, production_id)
+    script = await _current(session, production)
+    if script is None:
+        raise DomainError(code="script.not_found", title="Ainda não há roteiro", status=404)
+    return _script_out(script, await _scene_rows(session, script.id))
+
+
+@router.get("/scripts")
+async def list_script_versions(
+    production_id: uuid.UUID, session: SessionDep, context: ProjectContextDep
+) -> list[dict[str, Any]]:
+    await get_production_or_404(session, context.project_id, production_id)
+    rows = await session.execute(
+        select(Script).where(Script.production_id == production_id).order_by(Script.version)
+    )
+    return [
+        {
+            "id": str(s.id),
+            "version": s.version,
+            "model": s.model,
+            "created_at": s.created_at.isoformat(),
+        }
+        for s in rows.scalars().all()
+    ]
+
+
+@router.put("/script")
+async def edit_script(
+    production_id: uuid.UUID,
+    body: ScriptOut,
+    session: SessionDep,
+    context: ProjectContextDep,
+    request: Request,
+) -> dict[str, Any]:
+    production = await get_production_or_404(session, context.project_id, production_id)
+    if production.status != EDITABLE_STATUS:
+        raise DomainError(
+            code="script.not_editable",
+            title="O roteiro só pode ser editado em revisão",
+            status=409,
+            detail=f"A produção está em {production.status}.",
+        )
+    validate_script(body, float(production.target_duration_s or 480))
+    now = utcnow()
+    script = await persist_version(
+        session,
+        project_id=context.project_id,
+        production_id=production_id,
+        content=body,
+        model="manual",
+        prompt_template_id=None,
+        prompt_version=None,
+        tokens_in=0,
+        tokens_out=0,
+    )
+    await enqueue(
+        session,
+        "script.guardrails",
+        {"script_id": str(script.id)},
+        now=now,
+        project_id=context.project_id,
+        idempotency_key=f"guardrails:{script.id}",
+    )
+    await session.commit()
+    return _script_out(script, await _scene_rows(session, script.id))

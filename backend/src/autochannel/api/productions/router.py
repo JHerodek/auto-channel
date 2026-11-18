@@ -82,7 +82,7 @@ async def list_productions(
     )
 
 
-async def _get_production(
+async def get_production_or_404(
     session: SessionDep, project_id: uuid.UUID, production_id: uuid.UUID
 ) -> Production:
     row = await session.get(Production, production_id)
@@ -95,7 +95,7 @@ async def _get_production(
 async def get_production(
     production_id: ProductionId, session: SessionDep, context: ProjectContextDep
 ) -> ProductionOut:
-    row = await _get_production(session, context.project_id, production_id)
+    row = await get_production_or_404(session, context.project_id, production_id)
     return ProductionOut.model_validate(row)
 
 
@@ -124,7 +124,7 @@ async def run_action(
 async def delete_production(
     production_id: ProductionId, session: SessionDep, context: ProjectContextDep, request: Request
 ) -> Response:
-    row = await _get_production(session, context.project_id, production_id)
+    row = await get_production_or_404(session, context.project_id, production_id)
     if row.status != "ARCHIVED":
         raise DomainError(
             code="production.not_archived",

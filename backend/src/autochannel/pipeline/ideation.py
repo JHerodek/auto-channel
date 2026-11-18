@@ -22,15 +22,9 @@ from autochannel.db.base import utcnow
 from autochannel.db.models.idea import Idea
 from autochannel.db.models.production import Production
 from autochannel.db.models.project import Project
-from autochannel.jobs.errors import PermanentError, RetryableError
-from autochannel.jobs.ratelimit import RateLimiter
+from autochannel.jobs.errors import PermanentError
 from autochannel.jobs.registry import JobContext, job_handler, today_in
-from autochannel.providers.llm.errors import (
-    InvalidModelOutputError,
-    ProviderAuthError,
-    ProviderUnavailableError,
-    RateLimitedError,
-)
+from autochannel.pipeline.llm_calls import call_llm
 from autochannel.providers.llm.prompts.render import render
 from autochannel.providers.llm.prompts.resolver import get_active_template
 from autochannel.providers.llm.prompts.schemas import IdeaBatch, IdeaOut
@@ -42,7 +36,6 @@ from autochannel.settings.service import SettingsService
 
 SIMILARITY_LIMIT = 0.85
 MAX_COUNT = 20
-RATE_LIMIT_FALLBACK_S = 60.0
 
 
 def normalize_title(title: str) -> str:
@@ -92,14 +85,6 @@ def _registry(session: AsyncSession, ctx: JobContext) -> ProviderRegistry:
     )
 
 
-async def _mark_rate_limited(ctx: JobContext, rate_key: str, retry_after: float | None) -> None:
-    async with ctx.session_factory() as session:
-        await RateLimiter().on_rate_limited(
-            session, rate_key, retry_after or RATE_LIMIT_FALLBACK_S, now=utcnow()
-        )
-        await session.commit()
-
-
 @job_handler("ideation.generate")
 async def generate_ideas(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any]:
     project_id = uuid.UUID(str(payload["project_id"]))
@@ -132,19 +117,13 @@ async def generate_ideas(ctx: JobContext, payload: dict[str, Any]) -> dict[str, 
         timezone = project.timezone
 
     # 2) chamada ao provedor
-    try:
-        result = await provider.generate_structured(
+    result = await call_llm(
+        ctx,
+        rate_key,
+        provider.generate_structured(
             system=system, user=user, schema=IdeaBatch, temperature=temperature
-        )
-    except RateLimitedError as error:
-        await _mark_rate_limited(ctx, rate_key, error.retry_after_s)
-        raise RetryableError("provider.rate_limited", str(error)) from error
-    except ProviderUnavailableError as error:
-        raise RetryableError("provider.unavailable", str(error)) from error
-    except ProviderAuthError as error:
-        raise PermanentError("provider.auth", "chave recusada pelo provedor") from error
-    except InvalidModelOutputError as error:
-        raise PermanentError("provider.invalid_output", str(error)) from error
+        ),
+    )
 
     # 3) escrita
     accepted, discarded = select_new_ideas(result.parsed.ideas, existing)

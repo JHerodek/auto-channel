@@ -1,5 +1,7 @@
 """Formas de saída dos prompts; o JSON Schema de cada uma vai para `output_schema`."""
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -15,16 +17,20 @@ class IdeaBatch(BaseModel):
     ideas: list[IdeaOut] = Field(min_length=1, max_length=20)
 
 
-class Scene(BaseModel):
-    narration_text: str = Field(min_length=1)
+class SceneOut(BaseModel):
+    section: Literal["hook", "summary", "body", "cta"]
+    narration_text: str = Field(min_length=10)
+    caption_text: str
     visual_query_en: str = Field(min_length=3)  # busca de stock: sempre em inglês
+    target_duration_s: float = Field(gt=1, le=30)
 
 
 class ScriptOut(BaseModel):
-    title: str = Field(min_length=3, max_length=100)
-    hook: str  # primeiros 15 s
-    scenes: list[Scene] = Field(min_length=3)
+    hook: str
+    summary: str
     cta: str
+    disclaimer: str
+    scenes: list[SceneOut] = Field(min_length=3)
 
 
 class SeoOut(BaseModel):
