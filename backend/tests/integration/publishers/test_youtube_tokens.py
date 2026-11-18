@@ -52,7 +52,7 @@ def _seed(db_file: Path) -> uuid.UUID:
                     id=account_id,
                     project_id=project.id,
                     platform="youtube",
-                    external_id="UC1",
+                    external_account_id="UC1",
                     display_name="Canal",
                     credential_id=refresh.id,
                     connected_at=NOW,

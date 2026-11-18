@@ -15,8 +15,6 @@ class Settings(BaseSettings):
     dev_origins: str = Field(default="", validation_alias="AUTOCHANNEL_DEV_ORIGINS")
     run_worker: bool = Field(default=True, validation_alias="AUTOCHANNEL_RUN_WORKER")
     storage_root: str = Field(default="data/storage", validation_alias="STORAGE_ROOT")
-    # Base do redirect OAuth (loopback). Tem de bater com o cadastrado no cliente do Google.
-    oauth_base_url: str = Field(default="http://127.0.0.1:8000", validation_alias="OAUTH_BASE_URL")
 
 
 @lru_cache

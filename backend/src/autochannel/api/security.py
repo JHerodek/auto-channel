@@ -15,8 +15,9 @@ from autochannel.api.errors import problem_json
 COOKIE_NAME: Final = "ac_token"
 # O retorno do OAuth do YouTube chega ao navegador do sistema, sem o token da instância.
 # A segurança dessa rota é o `state` de uso único e o PKCE (ver api/oauth/youtube.py).
+OAUTH_CALLBACK_PATH: Final = "/api/v1/oauth/youtube/callback"
 TOKEN_EXEMPT_PATHS: Final = frozenset(
-    {"/healthz", "/api/v1/session/bootstrap", "/api/v1/oauth/youtube/callback"}
+    {"/healthz", "/api/v1/session/bootstrap", OAUTH_CALLBACK_PATH}
 )
 SECURITY_HEADERS: Final = (
     ("X-Content-Type-Options", "nosniff"),
@@ -122,8 +123,9 @@ class LocalSecurityMiddleware:
         origin = headers.get("origin")
         if origin is not None and origin not in self.cfg.allowed_origins:
             return problem_json(path, 403, "Origem não permitida", "security.invalid_origin")
-        # Defesa extra: o navegador marca requisições vindas de outro site.
-        if headers.get("sec-fetch-site") == "cross-site":
+        # Defesa extra: o navegador marca requisições vindas de outro site. O retorno do Google
+        # chega por redirecionamento de outro site; só essa navegação do callback é aceita.
+        if headers.get("sec-fetch-site") == "cross-site" and not _is_oauth_return(scope):
             return problem_json(path, 403, "Origem não permitida", "security.invalid_origin")
 
         # 3) Token da instância, exceto nas rotas isentas.
@@ -135,3 +137,11 @@ class LocalSecurityMiddleware:
             if not any(hmac.compare_digest(token.encode(), expected) for token in presented):
                 return problem_json(path, 401, "Token inválido", "security.invalid_token")
         return None
+
+
+def _is_oauth_return(scope: Scope) -> bool:
+    """Retorno do OAuth do YouTube: GET de navegação, sem Origin (ver oauth/youtube.py)."""
+    if scope["path"] != OAUTH_CALLBACK_PATH or scope["method"] != "GET":
+        return False
+    headers = Headers(scope=scope)
+    return headers.get("sec-fetch-mode") == "navigate" and headers.get("origin") is None

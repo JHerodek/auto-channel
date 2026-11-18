@@ -193,3 +193,58 @@ def test_secrets_do_not_leave_in_the_callback_page(full_client: TestClient, tmp_
     ).text
     assert REFRESH_TOKEN not in page
     assert CLIENT_SECRET not in page
+
+
+def test_real_browser_return_from_google_is_accepted(
+    full_client: TestClient, tmp_path: Path
+) -> None:
+    """O redirect do Google chega com Sec-Fetch-Site cross-site; o callback precisa aceitar isso."""
+    project_id = _project(full_client)
+    _store_client(tmp_path, project_id)
+    _set_fake_google(full_client)
+    url = full_client.post(f"/api/v1/projects/{project_id}/oauth/youtube/start").json()[
+        "authorize_url"
+    ]
+    full_client.cookies.clear()
+    response = full_client.get(
+        "/api/v1/oauth/youtube/callback",
+        params={"code": "c", "state": _state_from(url)},
+        headers={"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate"},
+    )
+    assert response.status_code == 200, response.text
+    assert _accounts(tmp_path) == 1
+
+
+def test_cross_site_is_still_refused_everywhere_else(full_client: TestClient) -> None:
+    response = full_client.get(
+        "/api/v1/projects",
+        headers={"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate"},
+    )
+    assert response.status_code == 403
+    assert response.json()["code"] == "security.invalid_origin"
+
+
+def test_cross_site_callback_with_origin_is_refused(full_client: TestClient) -> None:
+    full_client.cookies.clear()
+    response = full_client.get(
+        "/api/v1/oauth/youtube/callback",
+        params={"code": "c", "state": "x"},
+        headers={
+            "Sec-Fetch-Site": "cross-site",
+            "Sec-Fetch-Mode": "navigate",
+            "Origin": "https://evil.example",
+        },
+    )
+    assert response.status_code == 403
+
+
+def test_exempt_set_is_exactly_the_expected_one() -> None:
+    from autochannel.api.auth.guard import EXEMPT_PATHS
+    from autochannel.api.security import TOKEN_EXEMPT_PATHS
+
+    assert {
+        "/healthz",
+        "/api/v1/session/bootstrap",
+        "/api/v1/oauth/youtube/callback",
+    } == TOKEN_EXEMPT_PATHS
+    assert "/api/v1/oauth/youtube/callback" in EXEMPT_PATHS

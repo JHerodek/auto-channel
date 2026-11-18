@@ -109,12 +109,16 @@ async def exchange_code(
         except httpx.TransportError as error:
             raise ProviderUnavailableError(str(error)) from error
     _raise_for(response)
-    body: dict[str, Any] = response.json()
-    refresh = body.get("refresh_token")
+    try:
+        body: dict[str, Any] = response.json()
+        refresh = body.get("refresh_token")
+        access = str(body["access_token"])
+    except (ValueError, KeyError, TypeError) as error:
+        raise ProviderAuthError("resposta inesperada do Google") from error
     if not refresh:
         # Sem refresh token a conexão não serve: a conta sairia do ar em 1 hora.
         raise ProviderAuthError("sem refresh_token na resposta")
-    return TokenSet(str(body["access_token"]), str(refresh), str(body.get("scope", "")))
+    return TokenSet(access, str(refresh), str(body.get("scope", "")))
 
 
 async def fetch_own_channel(
@@ -131,11 +135,14 @@ async def fetch_own_channel(
         except httpx.TransportError as error:
             raise ProviderUnavailableError(str(error)) from error
     _raise_for(response)
-    items = response.json().get("items") or []
-    if not items:
-        raise ProviderAuthError("a conta não tem canal do YouTube")
-    first = items[0]
-    return str(first["id"]), str(first.get("snippet", {}).get("title", ""))
+    try:
+        items = response.json().get("items") or []
+        if not items:
+            raise ProviderAuthError("a conta não tem canal do YouTube")
+        first = items[0]
+        return str(first["id"]), str(first.get("snippet", {}).get("title", ""))
+    except (ValueError, KeyError, TypeError, AttributeError) as error:
+        raise ProviderAuthError("resposta inesperada do Google") from error
 
 
 def client_secret_payload(client_id: str, client_secret: str) -> str:

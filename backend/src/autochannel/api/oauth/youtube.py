@@ -11,9 +11,10 @@ from datetime import timedelta
 from typing import Any, cast
 
 import httpx
+import structlog
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import HTMLResponse
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.engine import CursorResult
 
 from autochannel.api.deps import ProjectContextDep, SessionDep
@@ -33,6 +34,7 @@ from autochannel.publishers.youtube.tokens import load_client
 from autochannel.secrets.service import CredentialService, ScopeRef
 
 PLATFORM = "youtube"
+logger = structlog.get_logger()
 STATE_TTL = timedelta(minutes=10)
 CALLBACK_PATH = "/api/v1/oauth/youtube/callback"
 
@@ -56,6 +58,12 @@ async def start(
 ) -> dict[str, Any]:
     client_id, _ = await load_client(session, request.app.state.kek, context.project_id)
     now = utcnow()
+    await session.execute(
+        delete(OAuthState).where(
+            OAuthState.project_id == context.project_id,
+            (OAuthState.used_at.is_not(None)) | (OAuthState.expires_at < now),
+        )
+    )
     pkce = new_pkce()
     state = secrets.token_urlsafe(32)
     session.add(
@@ -124,8 +132,10 @@ async def callback(
             transport=transport,
         )
         channel_id, title = await fetch_own_channel(tokens.access_token, transport=transport)
-    except (LLMError, httpx.HTTPError) as error_:
-        return _page("Conexão não concluída", f"Falha ao falar com o Google: {error_}", 502)
+    except (LLMError, httpx.HTTPError) as error:
+        # Texto fixo na página; o tipo do erro vai só para o log, sem detalhe de rede.
+        logger.warning("oauth.youtube.exchange_failed", error_type=type(error).__name__)
+        return _page("Conexão não concluída", "Falha ao falar com o Google. Tente de novo.", 502)
 
     vault = CredentialService(session, request.app.state.kek)
     view = await vault.store(
@@ -141,24 +151,29 @@ async def callback(
         select(SocialAccount).where(
             SocialAccount.project_id == project_id,
             SocialAccount.platform == PLATFORM,
-            SocialAccount.external_id == channel_id,
+            SocialAccount.external_account_id == channel_id,
         )
     )
     if account is None:
         account = SocialAccount(
             project_id=project_id,
             platform=PLATFORM,
-            external_id=channel_id,
+            external_account_id=channel_id,
             connected_at=now,
             created_at=now,
             updated_at=now,
         )
         session.add(account)
+    previous_credential = account.credential_id
     account.display_name = title or channel_id
     account.credential_id = view.id
     account.scopes = list(SCOPES)
     account.status = "connected"
     account.updated_at = now
+    if previous_credential is not None and previous_credential != view.id:
+        # Reconexão: o refresh token anterior não serve mais e sai do cofre.
+        # TODO(F1-T23): revogar também no Google (POST oauth2.googleapis.com/revoke), via job.
+        await vault.delete(previous_credential)
     await audit_request(
         session,
         request,

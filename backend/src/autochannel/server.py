@@ -1,11 +1,12 @@
 """Servidor local: escuta só em 127.0.0.1 (ADR-012)."""
 
+import logging
 import os
 
 import uvicorn
 
 from autochannel.api.main import create_app
-from autochannel.api.security import build_security_settings
+from autochannel.api.security import OAUTH_CALLBACK_PATH, build_security_settings
 from autochannel.config import get_settings
 from autochannel.db.migrate import upgrade_to_head
 
@@ -40,6 +41,22 @@ def serve(host: str = LOCAL_HOST, port: int = 8000, reload: bool = False) -> Non
         dev_origins=settings.dev_origins,
     )
     app = create_app(cfg)
+    logging.getLogger("uvicorn.access").addFilter(RedactOAuthQuery())
     server = uvicorn.Server(uvicorn.Config(app, host=host, port=port))
     app.state.shutdown.bind(server)  # o botão "Sair do Auto-Channel" usa este servidor
     server.run()
+
+
+class RedactOAuthQuery(logging.Filter):
+    """Tira `code` e `state` do log de acesso do uvicorn no retorno do OAuth (vai a arquivo)."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        args = record.args
+        if (
+            isinstance(args, tuple)
+            and len(args) >= 3
+            and isinstance(args[2], str)
+            and args[2].startswith(OAUTH_CALLBACK_PATH)
+        ):
+            record.args = (args[0], args[1], OAUTH_CALLBACK_PATH, *args[3:])
+        return True

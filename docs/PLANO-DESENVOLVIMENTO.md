@@ -167,7 +167,7 @@ Fichas passo a passo: [IA e roteiro](plano/F1-1-ia-e-roteiro.md) (T01–T07), [v
 - [ ] **F1-T20** · `brand_kits` + templates de thumbnail (Pillow) + 3 variantes · P1 · 1d · F1-T11 · `render/thumbnails/`
 - [x] **F1-T21** · `seo_metadata` + `seo.generate` (YouTube) · P0 · 0,5d · F1-T06 · `pipeline/seo.py`
 - [x] **F1-T22** · **Conformidade mínima** antes do primeiro upload: `containsSyntheticMedia`, disclaimer, atribuições de stock na descrição, `madeForKids`; bloqueia a aprovação se faltar algo · P0 · 1d · F1-T13, F1-T21 · `domain/compliance.py`
-- [ ] **F1-T23** · OAuth YouTube (ADR-013): callback loopback na rota da API, PKCE, **escopos `youtube.upload` + `youtube.force-ssl` + `yt-analytics.readonly` + `yt-analytics-monetary.readonly`** (este último já na 1ª conexão, para o painel de receita da F4 não exigir reconsentimento; inofensivo em canal fora do YPP), cliente por projeto opcional, `social_accounts`; o cliente OAuth real do Google (F0-T22) só entra na Etapa final, até lá use fake · P0 · 1d · F0-T11 · `publishers/youtube/auth.py`
+- [x] **F1-T23** · OAuth YouTube (ADR-013): callback loopback na rota da API, PKCE, **escopos `youtube.upload` + `youtube.force-ssl` + `yt-analytics.readonly` + `yt-analytics-monetary.readonly`** (este último já na 1ª conexão, para o painel de receita da F4 não exigir reconsentimento; inofensivo em canal fora do YPP), cliente por projeto opcional, `social_accounts`; o cliente OAuth real do Google (F0-T22) só entra na Etapa final, até lá use fake · P0 · 1d · F0-T11 · `publishers/youtube/auth.py`
 - [ ] **F1-T24a** · Publisher YouTube: upload resumable, `publishAt`, `thumbnails.set`, `containsSyntheticMedia` · P0 · 1d · F1-T19, F1-T20, F1-T22, F1-T23 · `publishers/youtube/`
 - [ ] **F1-T24b** · **QuotaMeter genérico** (`publishers/quota.py`) com as regras do YouTube; bloqueio e reagendamento quando a cota acaba · P0 · 0,5d · F1-T24a · `publishers/quota.py`
 - [ ] **F1-T25** · Exportar produção (MP4 + thumbnail + metadados `.txt`) para publicação manual; estado `EXPORTED` · P0 · 0,5d · F1-T19, F1-T20, F1-T21 · `pipeline/export.py`
@@ -391,3 +391,8 @@ A F0 está concluída no código (T01 a T21 e T25 a T27). As tarefas que depende
 1. Comece a F1 pelas fichas em `docs/plano/F1-*.md`, conferindo os nomes reais da F0 (ver o aviso no topo de F1-1).
 2. Ao fechar cada fase, rode `/detail-phase <próxima fase> revisar` antes de começá-la.
 3. Deixe a **Etapa final** (§5) para depois do uso local validado. Ela só exige o código das fases anteriores pronto.
+
+> Pendências da F1-T23 (registradas na revisão de segurança): (1) revogar o refresh token antigo
+> no Google na reconexão e na desconexão (`oauth2.googleapis.com/revoke`, via job e rate limiter);
+> hoje só o cofre local é limpo; (2) a FK de `social_accounts.oauth_client_credential_id` para
+> `credentials` não entrou na migração 0018 (o SQLite não adiciona FK sem recriar a tabela).

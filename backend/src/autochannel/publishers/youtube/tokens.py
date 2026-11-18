@@ -12,7 +12,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from autochannel.db.models.social_account import SocialAccount
 from autochannel.domain.errors import DomainError
 from autochannel.jobs.errors import PermanentError
-from autochannel.providers.llm.errors import ProviderUnavailableError, RateLimitedError
+from autochannel.providers.llm.errors import (
+    ProviderAuthError,
+    ProviderUnavailableError,
+    RateLimitedError,
+)
 from autochannel.publishers.youtube.auth import (
     TOKEN_ENDPOINT,
     parse_client_payload,
@@ -56,14 +60,25 @@ async def refresh_access_token(
             response = await client.post(TOKEN_ENDPOINT, data=data)
         except httpx.TransportError as error:
             raise ProviderUnavailableError(str(error)) from error
-    if response.status_code == 400 and response.json().get("error") == "invalid_grant":
+    if response.status_code == 400 and _error_code(response) == "invalid_grant":
         raise RevokedGrantError("o Google revogou o acesso desta conta")
     if response.status_code == 429:
         raise RateLimitedError(None)
     if response.status_code >= 500:
         raise ProviderUnavailableError(str(response.status_code))
     response.raise_for_status()
-    return str(response.json()["access_token"])
+    try:
+        return str(response.json()["access_token"])
+    except (ValueError, KeyError, TypeError) as error:
+        raise ProviderAuthError("resposta inesperada do Google") from error
+
+
+def _error_code(response: httpx.Response) -> str | None:
+    try:
+        value = response.json().get("error")
+    except ValueError:
+        return None
+    return str(value) if value else None
 
 
 class RevokedGrantError(Exception):
