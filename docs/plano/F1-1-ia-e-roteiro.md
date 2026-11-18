@@ -239,6 +239,7 @@ Rota `/p/:slug/ideas`. Botão **Gerar ideias** (mostra `JobProgress` via SSE), t
 **Verifique:** testes de componente (aprovar chama o endpoint; estado vazio) + `pnpm lint && pnpm typecheck && pnpm test`.
 
 **Passo 5 — Fechamento (~15 min)**
+Gates do backend e do frontend · `# TODO(F1-T31)` manual (Produção) · marcar `- [x] **F1-T05**` · commit: `feat(ideas): geração de ideias por IA e tela Ideias`.
 
 ---
 
