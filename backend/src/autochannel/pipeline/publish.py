@@ -9,9 +9,10 @@ publicação fica `private_unaudited` com aviso, e a exportação manual (F1-T25
 
 import contextlib
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -26,10 +27,16 @@ from autochannel.db.models.social_account import SocialAccount
 from autochannel.db.models.thumbnail import Thumbnail
 from autochannel.domain.compliance import CheckStatus
 from autochannel.domain.errors import DomainError
-from autochannel.jobs.errors import PermanentError, RetryableError, sanitize_error_message
+from autochannel.jobs.errors import (
+    DeferredError,
+    PermanentError,
+    RetryableError,
+    sanitize_error_message,
+)
 from autochannel.jobs.registry import JobContext, job_handler
 from autochannel.pipeline import productions as production_service
 from autochannel.pipeline.compliance import compliance_report, latest_seo
+from autochannel.publishers import quota
 from autochannel.publishers.base import PublicationInput, Publisher, UploadContext
 from autochannel.publishers.youtube.publisher import YouTubePublisher
 from autochannel.publishers.youtube.tokens import access_token_for
@@ -183,14 +190,38 @@ async def upload_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[s
             raise PermanentError("publish.no_seo", "gere o SEO antes de publicar")
         thumbnail = await _thumbnail_path(session, storage, production.id)
         audited = _audited(account)
+        scheduled = publication.scheduled_at
         publish_at = (
-            publication.scheduled_at if publication.use_native_schedule and audited else None
+            _as_utc(scheduled)
+            if scheduled is not None and publication.use_native_schedule and audited
+            else None
         )
         if publish_at is not None and publish_at <= utcnow():
             raise PermanentError("publish.schedule_in_past", "o horário agendado já passou")
+        resume_state = dict(publication.upload_state or {}) or None
+        if resume_state is None:
+            # Upload novo: a cota é reservada antes de enviar. Retomadas já a reservaram.
+            # O id do projeto é lido antes de qualquer rollback (que expira os objetos).
+            quota_project_id = production.project_id
+            operations = ["videos.insert"] + (["thumbnails.set"] if thumbnail else [])
+            for operation in operations:
+                decision = await quota.reserve(
+                    session,
+                    quota.YOUTUBE,
+                    operation,
+                    now=utcnow(),
+                    project_id=quota_project_id,
+                    job_id=ctx.job_id,
+                )
+                if not decision.allowed and decision.next_available_at is not None:
+                    await session.rollback()
+                    await _defer_for_quota(
+                        ctx, publication_id, quota_project_id, decision.next_available_at
+                    )
+                if not decision.allowed:
+                    raise PermanentError("quota.invalid_decision", "cota negada sem horário")
         token = await _access_token(session, ctx, account)
         account_id = account.id
-        resume_state = dict(publication.upload_state or {}) or None
         publication.status = "uploading"
         publication.updated_at = utcnow()
         await session.commit()
@@ -277,6 +308,43 @@ async def upload_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[s
         if applied is not None and ctx.event_bus is not None:
             production_service.publish_updated(ctx.event_bus, project_id, applied)
     return {"cached": False, "external_id": result.external_id, "url": result.url}
+
+
+def _as_utc(value: datetime) -> datetime:
+    """SQLite devolve datas sem fuso; o banco guarda sempre UTC."""
+    return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
+
+
+async def _defer_for_quota(
+    ctx: JobContext, publication_id: uuid.UUID, project_id: uuid.UUID, next_at: datetime
+) -> NoReturn:
+    """Cota esgotada: adia o job até `next_at` ou falha se o `publishAt` ficou para trás."""
+    async with ctx.session_factory() as session:
+        row = await session.get(Publication, publication_id)
+        project = await session.get(Project, project_id)
+        zone = ZoneInfo(project.timezone if project is not None else "UTC")
+        if row is not None and row.scheduled_at is not None and _as_utc(row.scheduled_at) < next_at:
+            row.status = "failed"
+            row.last_error = "agendamento perdido: a cota só volta depois do horário marcado"
+            row.updated_at = utcnow()
+            await session.commit()
+            raise PermanentError("publish.schedule_lost", row.last_error)
+        message = (
+            "cota diária esgotada; reagendado para "
+            f"{next_at.astimezone(zone).strftime('%d/%m %H:%M')} (horário local)"
+        )
+        if row is not None:
+            row.status = "queued"
+            row.last_error = message
+            row.updated_at = utcnow()
+        await session.commit()
+    if ctx.event_bus is not None:
+        ctx.event_bus.publish(
+            "quota.exhausted",
+            {"publication_id": str(publication_id), "run_after": next_at.isoformat()},
+            project_id=project_id,
+        )
+    raise DeferredError("quota.exhausted", next_at, "cota diária esgotada")
 
 
 async def _mark(ctx: JobContext, publication_id: uuid.UUID, *, status: str, error: str) -> None:

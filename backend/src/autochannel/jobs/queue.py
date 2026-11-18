@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from autochannel.db.models.job import Job
 from autochannel.domain.errors import DomainError
-from autochannel.jobs.errors import PermanentError, sanitize_error_message
+from autochannel.jobs.errors import DeferredError, PermanentError, sanitize_error_message
 from autochannel.jobs.events import record_event
 from autochannel.jobs.policies import get_policy
 from autochannel.jobs.ratelimit import Limits, RateLimiter, get_limits
@@ -273,7 +273,21 @@ async def fail_job(
     job.lease_expires_at = None
     job.error = {"code": code, "message": sanitize_error_message(str(exc))}
 
-    if isinstance(exc, PermanentError):
+    if isinstance(exc, DeferredError):
+        # Não é falha: a tentativa reservada para esta execução é devolvida.
+        job.status = JobStatus.QUEUED.value
+        job.run_after = exc.run_after
+        job.attempts = max(job.attempts - 1, 0)
+        job.error = None
+        await record_event(
+            session,
+            job.id,
+            "info",
+            "deferred",
+            {"code": code, "run_after": exc.run_after.isoformat()},
+            now=now,
+        )
+    elif isinstance(exc, PermanentError):
         job.status = JobStatus.FAILED.value
         job.finished_at = now
         await record_event(session, job.id, "error", "failed", {"code": code}, now=now)

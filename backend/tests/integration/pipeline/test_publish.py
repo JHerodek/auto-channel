@@ -8,6 +8,7 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from tests.integration.pipeline.test_render_segments_job import engine  # noqa: F401
 
+from autochannel.db.base import utcnow
 from autochannel.db.models.asset import Asset
 from autochannel.db.models.production import Production
 from autochannel.db.models.project import Project
@@ -15,9 +16,10 @@ from autochannel.db.models.publication import Publication
 from autochannel.db.models.render import Render
 from autochannel.db.models.seo_metadata import SeoMetadata
 from autochannel.db.models.social_account import SocialAccount
-from autochannel.jobs.errors import PermanentError
+from autochannel.jobs.errors import DeferredError, PermanentError
 from autochannel.jobs.registry import JobContext
 from autochannel.pipeline import publish
+from autochannel.publishers import quota
 from autochannel.publishers.base import PublicationInput, UploadContext, UploadResult
 from autochannel.publishers.errors import AuthRejectedError
 from autochannel.publishers.fake import FakePublisher
@@ -288,3 +290,39 @@ async def test_revoked_token_marks_the_publication_failed(
     assert row is not None
     assert row.status == "failed"
     assert row.external_id is None
+
+
+async def test_exhausted_quota_defers_the_job_without_sending_or_spending_an_attempt(
+    engine: AsyncEngine,  # noqa: F811
+    tmp_path: Path,
+    fake_publisher: FakePublisher,
+) -> None:
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, _, publication_id = await _seed(
+        factory, tmp_path, status="PUBLISHING", audited=True
+    )
+    now = utcnow()
+    async with factory() as session:
+        for _ in range(6):  # 6 x 1600 = 9600: o sétimo upload não cabe
+            await quota.reserve(
+                session,
+                quota.YOUTUBE,
+                "videos.insert",
+                now=now,
+                project_id=project_id,
+                job_id=None,
+            )
+        await session.commit()
+    ctx = _ctx(factory, project_id, tmp_path)
+
+    with pytest.raises(DeferredError) as error:
+        await publish.upload_publication(ctx, {"publication_id": str(publication_id)})
+
+    assert error.value.code == "quota.exhausted"
+    assert error.value.run_after > now
+    assert fake_publisher.calls == []
+    async with factory() as session:
+        row = await session.get(Publication, publication_id)
+    assert row is not None
+    assert row.status == "queued"
+    assert "reagendado" in row.last_error
