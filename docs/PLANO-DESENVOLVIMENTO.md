@@ -322,8 +322,8 @@ Tudo aqui exige conta, console ou serviço real do usuário (Google Cloud, GitHu
 |---|---|---|
 | Spike do tipo de login do Instagram (Facebook Login for Business × Business Login for Instagram), com conta e app Meta | F5-T05, passo 1 | O adaptador recebe `login_type` explícito, sem padrão assumido; o guia registra "Resultado do spike: pendente" |
 | Escolha e adaptador real do túnel (`cloudflared` ou outro) | F5-T06, passos 1 e 3 | Só a porta, o `FakeTunnelProvider` e o servidor de um arquivo; fallback desligado |
-| Revogação real do refresh token anterior no Google (`POST https://oauth2.googleapis.com/revoke`) ao reconectar o YouTube | F1-T23 | Revogação atrás da porta `TokenRevoker`, validada com fake e `MockTransport`; a chamada real só roda com o cliente OAuth real (F0-T22) |
-| Reservas de IA reais (OVHcloud AI Endpoints anônimo e Kilo Gateway): confirmar o `json_schema` estrito, o modelo e o limite, e se o Kilo aceita chamada sem chave | F1-T02 | Adaptador OpenAI compatível testado com `MockTransport`; Kilo desligado por padrão |
+| Revogação real do refresh token no Google (`POST https://oauth2.googleapis.com/revoke`) ao reconectar **e ao desconectar** o YouTube (`POST …/oauth/youtube/actions/disconnect`, botão no Estúdio) | F1-T23 | Revogação atrás da porta `TokenRevoker`, validada com fake e `MockTransport`; a chamada real só roda com o cliente OAuth real (F0-T22). Sem rede ou sem revogar, a desconexão local conclui e a resposta traz `remote_revoked: false` |
+| Reservas de IA reais (OVHcloud AI Endpoints anônimo e Kilo Gateway): **já confirmado na documentação oficial (18/11/2026)**: URL base do OVH, 2 req/min por IP e modelo no anônimo, `gpt-oss-120b` com `json_schema` e function calling no catálogo, Kilo anônimo só para modelos `:free` (200 req/h por IP) em `https://ai-gateway.kilo.ai/api/v1`. **Mitigado no código:** o adaptador tenta `json_schema` estrito (com `additionalProperties: false` e todos os campos em `required`), desce para `json_schema` sem `strict` e depois para `json_object` com o schema no prompt, sempre validando com o Pydantic, e lembra o formato aceito. **Falta, só com chamada real:** ver qual desses formatos o OVH aceita com `gpt-oss-120b` (a doc não cita `strict` nem testa esse modelo) e escolher um modelo `:free` do Kilo (a lista muda) | F1-T02 | Adaptador OpenAI compatível testado com `MockTransport`; Kilo desligado e sem modelo por padrão |
 | Registro do app Meta, Página do Facebook e app review | F5-T07 | Publisher testado com a Meta simulada |
 | Criar tag, `GH_TOKEN` e primeiro *release* (rascunho) no GitHub | F2-T09, passo 6 | `release.yml` escrito e validado como YAML; `pnpm dist` roda local, sem `--publish` |
 | `tofu plan`/`apply`, `docker push` ao ECR, primeira invocação real do Lambda, domínio e primeiro `setup` do painel (**só se a F6 for usada**) | F6-T03b, F6-T04a (passo 7), F6-T04b (passo 6), F6-T05 | IaC validada com `tofu validate`; testes com `moto` e `FakeLambdaClient` |
@@ -404,7 +404,7 @@ A F0 está concluída no código (T01 a T21 e T25 a T27). As tarefas que depende
 2. Ao fechar cada fase, rode `/detail-phase <próxima fase> revisar` antes de começá-la.
 3. Deixe a **Etapa final** (§5) para depois do uso local validado. Ela só exige o código das fases anteriores pronto.
 
-> Pendências da F1-T23 (registradas na revisão de segurança): (1) revogar o refresh token antigo
-> no Google na reconexão e na desconexão (`oauth2.googleapis.com/revoke`, via job e rate limiter);
-> hoje só o cofre local é limpo; (2) a FK de `social_accounts.oauth_client_credential_id` para
+> Pendências da F1-T23 (registradas na revisão de segurança): (1) a revogação do refresh token
+> no Google na reconexão e na desconexão já existe atrás da porta `TokenRevoker` (chamada direta, não
+> via job e rate limiter; a revogação real fica na Etapa final); (2) a FK de `social_accounts.oauth_client_credential_id` para
 > `credentials` não entrou na migração 0018 (o SQLite não adiciona FK sem recriar a tabela).

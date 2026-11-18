@@ -25,6 +25,15 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
+/** Emula o servidor: filtra por `production_id` e devolve só o mais recente (`limit`). */
+function serveJobs(url: string, jobs: unknown[]): Response {
+  const query = new URL(url, 'http://localhost').searchParams;
+  const mine = (jobs as { production_id: string }[]).filter(
+    (item) => item.production_id === query.get('production_id'),
+  );
+  return json({ items: mine.slice(0, Number(query.get('limit') ?? 50)), next_cursor: null });
+}
+
 function job(status: string, production = 'prod1', createdAt = '2026-11-18T12:00:00Z') {
   return {
     id: `j-${status}-${createdAt}`,
@@ -42,7 +51,7 @@ function stubThumbs(jobs: unknown[] = []): string[] {
       input instanceof Request ? input.method : (init?.method ?? 'GET')
     ).toUpperCase();
     calls.push(`${method} ${path}`);
-    if (path === '/api/v1/jobs') return Promise.resolve(json({ items: jobs, next_cursor: null }));
+    if (path === '/api/v1/jobs') return Promise.resolve(serveJobs(urlOf(input), jobs));
     if (path.endsWith('/thumbnails') && method === 'GET') return Promise.resolve(json(THUMBS));
     if (path.endsWith('/actions/select')) return Promise.resolve(json({}));
     if (path.endsWith('/thumbnails/actions/regenerate')) {
@@ -115,6 +124,23 @@ describe('ThumbnailsTab', () => {
     );
   });
 
+  it('asks the server for the latest thumbnail job of this production only', async () => {
+    stubThumbs([job('failed'), ...Array.from({ length: 150 }, () => job('succeeded', 'other'))]);
+    const base = globalThis.fetch;
+    const jobUrls: URL[] = [];
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(urlOf(input), 'http://localhost');
+      if (url.pathname === '/api/v1/jobs') jobUrls.push(url);
+      return base(input, init);
+    });
+    renderTab();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('A geração de thumbnails falhou.');
+    expect(jobUrls[0]?.searchParams.get('production_id')).toBe('prod1');
+    expect(jobUrls[0]?.searchParams.get('project_id')).toBe('p1');
+    expect(jobUrls[0]?.searchParams.get('limit')).toBe('1');
+  });
+
   it('shows no warning when a newer job succeeded or another production failed', async () => {
     stubThumbs([
       job('succeeded', 'prod1', '2026-11-18T13:00:00Z'),
@@ -135,7 +161,7 @@ describe('ThumbnailsTab', () => {
     const base = globalThis.fetch;
     vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
       const path = new URL(urlOf(input), 'http://localhost').pathname;
-      if (path === '/api/v1/jobs') return Promise.resolve(json({ items: jobs, next_cursor: null }));
+      if (path === '/api/v1/jobs') return Promise.resolve(serveJobs(urlOf(input), jobs));
       if (path.endsWith('/thumbnails/actions/regenerate')) {
         jobs = [job('queued', 'prod1', '2026-11-18T15:00:00Z'), ...jobs];
       }

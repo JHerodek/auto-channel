@@ -116,6 +116,7 @@ async def list_jobs(
     capability: Annotated[str | None, Query(max_length=16)] = None,
     backend: BackendName | None = None,
     project_id: uuid.UUID | None = None,
+    production_id: uuid.UUID | None = None,
 ) -> Page[JobOut]:
     statement = select(Job)
     if status is not None:
@@ -131,6 +132,9 @@ async def list_jobs(
         )
     if project_id is not None:
         statement = statement.where(Job.project_id == project_id)
+    if production_id is not None:
+        # O `payload` é a fonte (a coluna `production_id` não é preenchida pelos jobs de pipeline).
+        statement = statement.where(Job.payload["production_id"].as_string() == str(production_id))
     if page.cursor is not None:
         last_created, last_id = decode_time_id_cursor(page.cursor)
         statement = statement.where(

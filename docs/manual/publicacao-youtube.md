@@ -47,6 +47,14 @@ Se o horário de publicação marcado já tiver passado antes do novo envio, a p
 
 Para enviar ao YouTube é preciso conectar a conta do canal. Essa conexão depende das credenciais do Google configuradas no app. Sem a conexão, o agendamento não está disponível, e a exportação manual continua funcionando.
 
+### Desconectar a conta
+
+No Estúdio, em **Pronto para publicar**, o botão **Desconectar o YouTube** remove a conexão. O app pede o fim do acesso ao Google, apaga o token guardado neste computador e pede sua confirmação antes. Se o computador estiver sem internet, a desconexão local conclui do mesmo jeito; nesse caso, remova o app também em sua conta do Google, em Segurança, Acesso de terceiros.
+
+- Vídeos já enviados com data marcada continuam agendados no YouTube, que publica sozinho.
+- Envios que ainda não saíram falham com a mensagem "a conta do YouTube foi desconectada; reconecte o canal para publicar".
+- Para voltar a publicar, conecte a conta do canal de novo.
+
 ## O que pode dar errado
 
 - **Publicação parada em "Tentar de novo".** Veja a mensagem de falha na Esteira. Token revogado pede reconexão da conta.

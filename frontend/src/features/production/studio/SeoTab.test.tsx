@@ -31,6 +31,15 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
+/** Emula o servidor: filtra por `production_id` e devolve só o mais recente (`limit`). */
+function serveJobs(url: string, jobs: unknown[]): Response {
+  const query = new URL(url, 'http://localhost').searchParams;
+  const mine = (jobs as { production_id: string }[]).filter(
+    (item) => item.production_id === query.get('production_id'),
+  );
+  return json({ items: mine.slice(0, Number(query.get('limit') ?? 50)), next_cursor: null });
+}
+
 /** Simula a validação do backend: título acima de 100 caracteres vira problema. */
 function stubSeo(jobs: unknown[] = [], regenerate: Response | null = null): void {
   vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
@@ -42,7 +51,7 @@ function stubSeo(jobs: unknown[] = [], regenerate: Response | null = null): void
       calls.push(path);
       return Promise.resolve(regenerate ?? json({ job_id: 'j-new' }, 202));
     }
-    if (path === '/api/v1/jobs') return Promise.resolve(json({ items: jobs, next_cursor: null }));
+    if (path === '/api/v1/jobs') return Promise.resolve(serveJobs(urlOf(input), jobs));
     if (path.endsWith('/seo') && method === 'GET') return Promise.resolve(json(CURRENT));
     if (path.endsWith('/seo/validate')) {
       return (
@@ -110,6 +119,23 @@ describe('SeoTab', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('A geração de SEO falhou.');
     expect(screen.getByRole('button', { name: 'Gerar de novo' })).toBeEnabled();
+  });
+
+  it('asks the server for the latest SEO job of this production only', async () => {
+    stubSeo([job('failed'), ...Array.from({ length: 150 }, () => job('succeeded', 'other'))]);
+    const base = globalThis.fetch;
+    const jobUrls: URL[] = [];
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(urlOf(input), 'http://localhost');
+      if (url.pathname === '/api/v1/jobs') jobUrls.push(url);
+      return base(input, init);
+    });
+    renderTab();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('A geração de SEO falhou.');
+    expect(jobUrls[0]?.searchParams.get('production_id')).toBe('prod1');
+    expect(jobUrls[0]?.searchParams.get('project_id')).toBe('p1');
+    expect(jobUrls[0]?.searchParams.get('limit')).toBe('1');
   });
 
   it('shows no warning when a newer job succeeded or the failure belongs to another production', async () => {

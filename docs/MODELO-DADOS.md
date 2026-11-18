@@ -123,7 +123,7 @@ Arquivar = estado `ARCHIVED` (reversível). Excluir = remoção física, permiti
 
 ### 2.4 Distribuição e engajamento
 
-**social_accounts**: `project_id`, `platform` (`youtube`/`tiktok`/`instagram`/`facebook`/`x`), `external_account_id`, `handle`, `display_name`, `credential_id`, `oauth_client_credential_id NULL` (cliente OAuth próprio do projeto), `capabilities JSONB` (ex.: `{public_post:false, native_schedule:true}`), `status` (`connected`/`expiring`/`error`/`revoked`), `quota JSONB`.
+**social_accounts**: `project_id`, `platform` (`youtube`/`tiktok`/`instagram`/`facebook`/`x`), `external_account_id`, `handle`, `display_name`, `credential_id`, `oauth_client_credential_id NULL` (cliente OAuth próprio do projeto), `capabilities JSONB` (ex.: `{public_post:false, native_schedule:true}`), `status` (`connected`/`expiring`/`error`/`revoked`/`disconnected`; desconectar apaga o segredo do cofre e mantém a linha, porque as publicações apontam para ela), `quota JSONB`.
 
 **oauth_states** (F1-T23): `state` (PK, aleatório de uso único), `project_id`, `platform`, `code_verifier` (PKCE), `created_at`, `expires_at` (10 min), `used_at NULL`. Fluxo OAuth pendente; o callback consome o `state` de forma atômica e linhas usadas ou vencidas são apagadas no próximo início de conexão.
 

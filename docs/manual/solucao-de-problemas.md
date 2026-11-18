@@ -36,7 +36,7 @@ Cada problema abaixo tem o sintoma, o que ele significa e a ação que resolve.
 
 **Sintoma:** a publicação para em "Tentar de novo" com aviso de token revogado.
 **O que significa:** o Google revogou o acesso, geralmente porque você removeu a permissão na sua conta.
-**O que fazer:** reconecte a conta do canal e tente a publicação de novo.
+**O que fazer:** reconecte a conta do canal e tente a publicação de novo. O mesmo vale se você mesmo desconectou a conta pelo Estúdio: a publicação falha com "a conta do YouTube foi desconectada" até a reconexão.
 
 ## A cota do YouTube acabou
 

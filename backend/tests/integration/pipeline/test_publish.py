@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from tests.integration.pipeline.test_render_segments_job import engine  # noqa: F401
 
@@ -323,6 +324,67 @@ async def test_revoked_token_persists_the_revoked_status_of_the_account(
     assert account is not None
     assert account.status == "revoked"  # a UI precisa pedir a reconexão
     assert sent == []
+
+
+async def test_upload_after_disconnect_fails_clearly_without_sending(
+    engine: AsyncEngine,  # noqa: F811
+    tmp_path: Path,
+    fake_publisher: FakePublisher,
+) -> None:
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, _, publication_id = await _seed(
+        factory, tmp_path, status="PUBLISHING", audited=True
+    )
+    async with factory() as session:
+        publication = await session.get(Publication, publication_id)
+        assert publication is not None
+        account = await session.get(SocialAccount, publication.social_account_id)
+        assert account is not None
+        account.status = "disconnected"
+        await session.commit()
+    ctx = _ctx(factory, project_id, tmp_path)
+
+    with pytest.raises(PermanentError) as error:
+        await publish.upload_publication(ctx, {"publication_id": str(publication_id)})
+
+    assert error.value.code == "publish.account_disconnected"
+    assert "desconectada" in str(error.value)
+    assert fake_publisher.calls == []
+    async with factory() as session:
+        row = await session.get(Publication, publication_id)
+    assert row is not None
+    assert row.status == "failed"
+    assert row.last_error is not None
+    assert "reconecte" in row.last_error
+
+
+async def test_schedule_after_disconnect_asks_to_connect(
+    engine: AsyncEngine,  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, production_id, publication_id = await _seed(
+        factory, tmp_path, status="REVIEW", audited=True
+    )
+    async with factory() as session:
+        publication = await session.get(Publication, publication_id)
+        assert publication is not None
+        account = await session.get(SocialAccount, publication.social_account_id)
+        assert account is not None
+        account.status = "disconnected"
+        # Compliance answers given, so the only thing missing is the connected account.
+        seo = await session.scalar(
+            select(SeoMetadata).where(SeoMetadata.production_id == production_id)
+        )
+        assert seo is not None
+        seo.extra = {"synthetic_reviewed": True, "kids_reviewed": True}
+        await session.commit()
+    ctx = _ctx(factory, project_id, tmp_path)
+
+    with pytest.raises(PermanentError) as error:
+        await publish.schedule_publication(ctx, {"production_id": str(production_id)})
+
+    assert error.value.code == "publish.no_account", str(error.value)
 
 
 async def test_exhausted_quota_defers_the_job_without_sending_or_spending_an_attempt(

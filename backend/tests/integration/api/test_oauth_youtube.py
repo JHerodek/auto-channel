@@ -305,6 +305,117 @@ def test_revoke_network_failure_does_not_block_reconnect(
     assert _accounts(tmp_path) == 1
 
 
+def _account_rows(tmp_path: Path) -> list[SocialAccount]:
+    engine = create_sync_engine(f"sqlite:///{tmp_path / 'full.db'}")
+    with sessionmaker(engine, expire_on_commit=False)() as session:
+        rows = list(session.scalars(select(SocialAccount)))
+    engine.dispose()
+    return rows
+
+
+def _count(tmp_path: Path, model: Any) -> int:
+    engine = create_sync_engine(f"sqlite:///{tmp_path / 'full.db'}")
+    with sessionmaker(engine)() as session:
+        total = session.scalar(select(func.count()).select_from(model))
+    engine.dispose()
+    return int(total or 0)
+
+
+def _connected(full_client: TestClient, tmp_path: Path, revoker: _FakeRevoker) -> str:
+    project_id = _project(full_client)
+    _store_client(tmp_path, project_id)
+    _set_fake_google(full_client)
+    app: Any = full_client.app
+    app.state.token_revoker = revoker
+    _connect(full_client, project_id)
+    return project_id
+
+
+def test_disconnect_revokes_at_google_clears_the_vault_and_audits(
+    full_client: TestClient, tmp_path: Path
+) -> None:
+    from autochannel.db.models.audit_log import AuditLog
+    from autochannel.db.models.credential import Credential
+
+    revoker = _FakeRevoker()
+    project_id = _connected(full_client, tmp_path, revoker)
+    before = _count(tmp_path, Credential)
+
+    response = full_client.post(f"/api/v1/projects/{project_id}/oauth/youtube/actions/disconnect")
+
+    assert response.status_code == 200, response.text
+    assert response.json() == {
+        "status": "disconnected",
+        "disconnected_accounts": 1,
+        "remote_revoked": True,
+    }
+    assert REFRESH_TOKEN not in response.text
+    assert revoker.tokens == [REFRESH_TOKEN]
+    (account,) = _account_rows(tmp_path)
+    assert account.status == "disconnected"
+    assert account.credential_id is None
+    assert _count(tmp_path, Credential) == before - 1
+    engine = create_sync_engine(f"sqlite:///{tmp_path / 'full.db'}")
+    with sessionmaker(engine)() as session:
+        actions = list(session.scalars(select(AuditLog.action)))
+        dump = " ".join(str(row.after) for row in session.scalars(select(AuditLog)))
+    engine.dispose()
+    assert "social_account.disconnect" in actions
+    assert REFRESH_TOKEN not in dump
+    status = full_client.get(f"/api/v1/projects/{project_id}/publishing-status")
+    assert status.json()["youtube"]["connected"] is False
+
+
+def test_disconnect_with_revoke_failure_still_disconnects(
+    full_client: TestClient, tmp_path: Path
+) -> None:
+    revoker = _FakeRevoker(error=httpx.ConnectError("sem rede"))
+    project_id = _connected(full_client, tmp_path, revoker)
+
+    response = full_client.post(f"/api/v1/projects/{project_id}/oauth/youtube/actions/disconnect")
+
+    assert response.status_code == 200, response.text
+    assert response.json()["remote_revoked"] is False
+    assert len(revoker.tokens) == 1
+    (account,) = _account_rows(tmp_path)
+    assert account.status == "disconnected"
+    assert account.credential_id is None
+
+
+def test_disconnect_without_account_is_409(full_client: TestClient, tmp_path: Path) -> None:
+    project_id = _project(full_client)
+    response = full_client.post(f"/api/v1/projects/{project_id}/oauth/youtube/actions/disconnect")
+    assert response.status_code == 409
+    assert response.json()["code"] == "oauth.not_connected"
+
+
+def test_disconnect_in_another_project_is_404_and_keeps_the_account(
+    full_client: TestClient, tmp_path: Path
+) -> None:
+    revoker = _FakeRevoker()
+    _connected(full_client, tmp_path, revoker)
+    response = full_client.post(f"/api/v1/projects/{uuid.uuid4()}/oauth/youtube/actions/disconnect")
+    assert response.status_code == 404
+    other = full_client.post("/api/v1/projects", json={"name": "Outro", "slug": "outro"}).json()
+    isolated = full_client.post(f"/api/v1/projects/{other['id']}/oauth/youtube/actions/disconnect")
+    assert isolated.status_code == 409  # a conta é do outro projeto
+    assert revoker.tokens == []
+    assert _account_rows(tmp_path)[0].status == "connected"
+
+
+def test_reconnect_after_disconnect_reactivates_the_same_account(
+    full_client: TestClient, tmp_path: Path
+) -> None:
+    revoker = _FakeRevoker()
+    project_id = _connected(full_client, tmp_path, revoker)
+    full_client.post(f"/api/v1/projects/{project_id}/oauth/youtube/actions/disconnect")
+    _connect(full_client, project_id)
+    (account,) = _account_rows(tmp_path)
+    assert account.status == "connected"
+    assert account.credential_id is not None
+    assert revoker.tokens == [REFRESH_TOKEN]  # só a revogação da desconexão
+
+
 async def test_google_token_revoker_posts_token_in_form_body() -> None:
     from autochannel.publishers.youtube.auth import GoogleTokenRevoker, revoke_quietly
 

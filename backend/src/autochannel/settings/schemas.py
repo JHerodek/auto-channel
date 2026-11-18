@@ -27,9 +27,10 @@ class AiSettings(BaseModel):
     reserve_ovh_enabled: bool = True
     reserve_ovh_base_url: str = "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1"
     reserve_ovh_model: str = "gpt-oss-120b"
-    # Kilo Gateway: o acesso SEM chave para o chat NÃO foi confirmado na doc oficial
-    # (https://kilo.ai/docs/gateway/api-reference exige chave). Desligado por padrão; informe o
-    # modelo e, se precisar, a chave (provedor 'kilo').
+    # Kilo Gateway: a doc oficial (https://kilo.ai/docs/gateway/authentication) permite acesso
+    # SEM chave apenas a modelos gratuitos (ID terminado em ':free'), limitado a 200 req/h por IP;
+    # os demais exigem chave (provedor 'kilo'). Os modelos gratuitos mudam (kilo.ai/models) e podem
+    # registrar prompts, por isso fica desligado e sem modelo por padrão.
     reserve_kilo_enabled: bool = False
     reserve_kilo_base_url: str = "https://ai-gateway.kilo.ai/api/v1"
     reserve_kilo_model: str = ""
