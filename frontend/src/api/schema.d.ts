@@ -411,6 +411,24 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/projects/{project_id}/brand-kit': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Brand Kit */
+    get: operations['brand-kit_get_brand_kit'];
+    /** Put Brand Kit */
+    put: operations['brand-kit_put_brand_kit'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/projects/{project_id}/productions/{production_id}/seo': {
     parameters: {
       query?: never;
@@ -427,6 +445,93 @@ export interface paths {
     options?: never;
     head?: never;
     patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/productions/{production_id}/storyboard': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Storyboard */
+    get: operations['storyboard_get_storyboard'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/productions/{production_id}/scenes/{scene_id}/actions/search': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Search Scene Clip */
+    post: operations['storyboard_search_scene_clip'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/productions/{production_id}/scenes/{scene_id}/actions/pick': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Pick Scene Clip */
+    post: operations['storyboard_pick_scene_clip'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/voice-profiles': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Profiles */
+    get: operations['voice-profiles_list_profiles'];
+    put?: never;
+    /** Create Profile */
+    post: operations['voice-profiles_create_profile'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/voice-profiles/{profile_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Delete Profile */
+    delete: operations['voice-profiles_delete_profile'];
+    options?: never;
+    head?: never;
+    /** Update Profile */
+    patch: operations['voice-profiles_update_profile'];
     trace?: never;
   };
   '/api/v1/projects/{project_id}/productions/{production_id}/compliance': {
@@ -457,6 +562,40 @@ export interface paths {
     /** Put Answers */
     put: operations['compliance_put_answers'];
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/productions/{production_id}/thumbnails': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Thumbnails */
+    get: operations['thumbnails_list_thumbnails'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/productions/{production_id}/thumbnails/{thumbnail_id}/actions/select': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Select Thumbnail */
+    post: operations['thumbnails_select_thumbnail'];
     delete?: never;
     options?: never;
     head?: never;
@@ -896,6 +1035,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/jobs/{job_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Job */
+    get: operations['fila_get_job'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/jobs': {
     parameters: {
       query?: never;
@@ -934,6 +1090,17 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    /** AttributionOut */
+    AttributionOut: {
+      /** Author */
+      author: string;
+      /** Provider */
+      provider: string;
+      /** License */
+      license: string;
+      /** Page Url */
+      page_url: string;
+    };
     /** AuditLogOut */
     AuditLogOut: {
       /**
@@ -976,6 +1143,20 @@ export interface components {
     BootstrapIn: {
       /** Token */
       token: string;
+    };
+    /** BrandKitIn */
+    BrandKitIn: {
+      /** Colors */
+      colors?: {
+        [key: string]: string;
+      };
+      /**
+       * Guidelines
+       * @default
+       */
+      guidelines: string;
+      /** Logo Asset Id */
+      logo_asset_id?: string | null;
     };
     /** BudgetIn */
     BudgetIn: {
@@ -1159,6 +1340,57 @@ export interface components {
        */
       job_id: string;
     };
+    /**
+     * JobDetailOut
+     * @description Um job com o resultado (ex.: candidatos de `assets.search`). Só existe no detalhe.
+     */
+    JobDetailOut: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Type */
+      type: string;
+      /** Status */
+      status: string;
+      /** Priority */
+      priority: number;
+      /** Attempts */
+      attempts: number;
+      /** Max Attempts */
+      max_attempts: number;
+      /** Rate Key */
+      rate_key: string | null;
+      /** Required Capability */
+      required_capability: string;
+      /** Backend */
+      backend: string | null;
+      /** Progress */
+      progress: number | null;
+      /** Progress Message */
+      progress_message: string | null;
+      /** Production Id */
+      production_id?: string | null;
+      /**
+       * Run After
+       * Format: date-time
+       */
+      run_after: string;
+      /** Error */
+      error: {
+        [key: string]: unknown;
+      } | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Result */
+      result?: {
+        [key: string]: unknown;
+      } | null;
+    };
     /** JobOut */
     JobOut: {
       /**
@@ -1306,6 +1538,13 @@ export interface components {
     PasswordIn: {
       /** Password */
       password: string;
+    };
+    /** PickIn */
+    PickIn: {
+      /** Query */
+      query: string;
+      /** External Id */
+      external_id: string;
     };
     /** ProductionOut */
     ProductionOut: {
@@ -1527,6 +1766,11 @@ export interface components {
       /** Scenes */
       scenes: components['schemas']['SceneOut'][];
     };
+    /** SearchIn */
+    SearchIn: {
+      /** Query */
+      query: string;
+    };
     /** SeoIn */
     SeoIn: {
       /** Title */
@@ -1587,6 +1831,26 @@ export interface components {
        */
       updated_at: string;
     };
+    /** StoryboardSceneOut */
+    StoryboardSceneOut: {
+      /** Scene Id */
+      scene_id: string;
+      /** Position */
+      position: number;
+      /** Section */
+      section: string;
+      /** Caption Text */
+      caption_text: string;
+      /** Poster Url */
+      poster_url: string | null;
+      /** Audio Url */
+      audio_url: string | null;
+      /** Audio Duration S */
+      audio_duration_s: number | null;
+      /** Clip Url */
+      clip_url: string | null;
+      attribution: components['schemas']['AttributionOut'] | null;
+    };
     /** TestJobIn */
     TestJobIn: {
       /**
@@ -1635,6 +1899,60 @@ export interface components {
     VersionOut: {
       /** Version */
       version: string;
+    };
+    /** VoiceProfileIn */
+    VoiceProfileIn: {
+      /** Name */
+      name: string;
+      /**
+       * Provider
+       * @enum {string}
+       */
+      provider: 'edge' | 'piper' | 'fake';
+      /** Voice Id */
+      voice_id: string;
+      /**
+       * Language
+       * @default pt-BR
+       */
+      language: string;
+      /**
+       * Rate
+       * @default 1
+       */
+      rate: number;
+      /**
+       * Pitch
+       * @default 0
+       */
+      pitch: number;
+      /**
+       * Style
+       * @default
+       */
+      style: string;
+      /**
+       * Is Default
+       * @default false
+       */
+      is_default: boolean;
+    };
+    /** VoiceProfilePatch */
+    VoiceProfilePatch: {
+      /** Name */
+      name?: string | null;
+      /** Voice Id */
+      voice_id?: string | null;
+      /** Language */
+      language?: string | null;
+      /** Rate */
+      rate?: number | null;
+      /** Pitch */
+      pitch?: number | null;
+      /** Style */
+      style?: string | null;
+      /** Is Default */
+      is_default?: boolean | null;
     };
   };
   responses: never;
@@ -2591,6 +2909,76 @@ export interface operations {
       };
     };
   };
+  'brand-kit_get_brand_kit': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  'brand-kit_put_brand_kit': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['BrandKitIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
   seo_get_seo: {
     parameters: {
       query?: never;
@@ -2638,6 +3026,250 @@ export interface operations {
     requestBody: {
       content: {
         'application/json': components['schemas']['SeoIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  storyboard_get_storyboard: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        production_id: string;
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['StoryboardSceneOut'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  storyboard_search_scene_clip: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        scene_id: string;
+        production_id: string;
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SearchIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['JobAccepted'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  storyboard_pick_scene_clip: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        scene_id: string;
+        production_id: string;
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PickIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['JobAccepted'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  'voice-profiles_list_profiles': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            [key: string]: unknown;
+          }[];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  'voice-profiles_create_profile': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['VoiceProfileIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  'voice-profiles_delete_profile': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        profile_id: string;
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  'voice-profiles_update_profile': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        profile_id: string;
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['VoiceProfilePatch'];
       };
     };
     responses: {
@@ -2712,6 +3344,75 @@ export interface operations {
         'application/json': components['schemas']['ComplianceAnswers'];
       };
     };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  thumbnails_list_thumbnails: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        production_id: string;
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            [key: string]: unknown;
+          }[];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  thumbnails_select_thumbnail: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        production_id: string;
+        thumbnail_id: string;
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
     responses: {
       /** @description Successful Response */
       200: {
@@ -3780,6 +4481,37 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['UsageSummaryOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  fila_get_job: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        job_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['JobDetailOut'];
         };
       };
       /** @description Validation Error */

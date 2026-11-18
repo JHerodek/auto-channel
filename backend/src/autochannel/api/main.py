@@ -80,9 +80,12 @@ def create_app(
             import autochannel.pipeline.assets
             import autochannel.pipeline.guardrails
             import autochannel.pipeline.ideation
+            import autochannel.pipeline.scene_swap
             import autochannel.pipeline.script
             import autochannel.pipeline.seo
-            import autochannel.pipeline.thumbnails  # noqa: F401
+            import autochannel.pipeline.storyboard
+            import autochannel.pipeline.thumbnails
+            import autochannel.pipeline.voice  # noqa: F401
 
             worker = Worker(
                 session_factory,

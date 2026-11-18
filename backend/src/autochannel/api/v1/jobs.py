@@ -20,6 +20,7 @@ from autochannel.api.pagination import (
 from autochannel.db.base import utcnow
 from autochannel.db.models.job import Job
 from autochannel.db.models.rate_bucket import RateBucket
+from autochannel.domain.errors import DomainError
 from autochannel.jobs.ratelimit import current_day_used, current_tokens
 
 router = APIRouter(tags=["fila"])
@@ -90,6 +91,20 @@ def _job_out(job: Job) -> JobOut:
         error=job.error,
         created_at=job.created_at,
     )
+
+
+class JobDetailOut(JobOut):
+    """Um job com o resultado (ex.: candidatos de `assets.search`). Só existe no detalhe."""
+
+    result: dict[str, Any] | None = None
+
+
+@router.get("/jobs/{job_id}", response_model=JobDetailOut)
+async def get_job(job_id: uuid.UUID, session: SessionDep) -> JobDetailOut:
+    job = await session.get(Job, job_id)
+    if job is None:
+        raise DomainError(code="job.not_found", title="Job não encontrado", status=404)
+    return JobDetailOut(**_job_out(job).model_dump(), result=job.result)
 
 
 @router.get("/jobs", response_model=Page[JobOut])

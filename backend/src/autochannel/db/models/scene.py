@@ -27,5 +27,9 @@ class Scene(IdMixin, ProjectScopedMixin, TimestampMixin, Base):
     resolved_asset_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid, ForeignKey("assets.id", ondelete="SET NULL"), default=None
     )
+    # Pôster do storyboard (frame do clipe); dois cenas podem compartilhar o mesmo asset (F1-T14).
+    poster_asset_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("assets.id", ondelete="SET NULL"), default=None
+    )
     locked: Mapped[bool] = mapped_column(Boolean, default=False)
     content_hash: Mapped[str] = mapped_column(String(64), default="")
