@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from tests.integration.pipeline.test_render_segments_job import engine  # noqa: F401
 
@@ -371,13 +372,19 @@ async def test_schedule_after_disconnect_asks_to_connect(
         account = await session.get(SocialAccount, publication.social_account_id)
         assert account is not None
         account.status = "disconnected"
+        # Compliance answers given, so the only thing missing is the connected account.
+        seo = await session.scalar(
+            select(SeoMetadata).where(SeoMetadata.production_id == production_id)
+        )
+        assert seo is not None
+        seo.extra = {"synthetic_reviewed": True, "kids_reviewed": True}
         await session.commit()
     ctx = _ctx(factory, project_id, tmp_path)
 
     with pytest.raises(PermanentError) as error:
         await publish.schedule_publication(ctx, {"production_id": str(production_id)})
 
-    assert error.value.code in {"publish.no_account", "compliance.blocking"}
+    assert error.value.code == "publish.no_account", str(error.value)
 
 
 async def test_exhausted_quota_defers_the_job_without_sending_or_spending_an_attempt(
