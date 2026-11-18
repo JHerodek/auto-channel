@@ -54,3 +54,6 @@ Thumbs.db
 # Relatório de cobertura (Vitest)
 coverage/
 frontend/src/generated/
+
+# Cache do Python também dentro de fixtures (a exceção acima reabre a pasta)
+__pycache__/

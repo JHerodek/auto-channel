@@ -24,14 +24,14 @@ interface StatusView {
 }
 
 const STATUS_VIEW: Record<string, StatusView> = {
-  ok: { text: 'studio.compliance.ok', icon: '✓', tone: 'text-success' },
-  warn: { text: 'studio.compliance.warn', icon: '!', tone: 'text-warning' },
-  fail: { text: 'studio.compliance.fail', icon: '✕', tone: 'text-danger' },
+  ok: { text: 'studio.compliance.ok', icon: '✓', tone: 'text-success-fg' },
+  warn: { text: 'studio.compliance.warn', icon: '!', tone: 'text-warning-fg' },
+  fail: { text: 'studio.compliance.fail', icon: '✕', tone: 'text-danger-fg' },
 };
 const FALLBACK_VIEW: StatusView = STATUS_VIEW.warn ?? {
   text: 'studio.compliance.warn',
   icon: '!',
-  tone: 'text-warning',
+  tone: 'text-warning-fg',
 };
 
 export function ComplianceTab({
@@ -133,6 +133,11 @@ export function ComplianceTab({
             {t('studio.compliance.kidsReviewed')}
           </label>
         </fieldset>
+        {answers.isError ? (
+          <p role="alert" className="text-sm text-danger-fg">
+            {t('studio.compliance.saveFailed')}
+          </p>
+        ) : null}
         <div>
           <button
             type="submit"

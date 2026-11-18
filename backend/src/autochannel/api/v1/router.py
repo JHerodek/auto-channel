@@ -17,7 +17,7 @@ from autochannel.api.settings import router as settings
 from autochannel.api.storage import router as storage
 from autochannel.api.thumbnails import router as thumbnails
 from autochannel.api.usage import router as usage
-from autochannel.api.v1 import audit, auth, events, jobs, me, session, system
+from autochannel.api.v1 import audit, auth, events, jobs, me, onboarding, session, system
 from autochannel.api.voice_profiles import router as voice_profiles
 
 api_v1 = APIRouter(prefix="/api/v1", dependencies=[Depends(require_session)])
@@ -46,6 +46,7 @@ api_v1.include_router(settings.global_router)
 api_v1.include_router(settings.project_router)
 api_v1.include_router(events.router)
 api_v1.include_router(me.router)
+api_v1.include_router(onboarding.router)
 api_v1.include_router(audit.router)
 api_v1.include_router(auth.router)
 api_v1.include_router(usage.router)

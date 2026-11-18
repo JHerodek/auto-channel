@@ -16,7 +16,9 @@ export function Topbar() {
   const { mode, setMode } = useTheme();
   return (
     <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 border-b border-border bg-bg px-4 py-3 md:pl-20 xl:pl-60">
-      <ProjectSwitcher />
+      <div data-tour="project">
+        <ProjectSwitcher />
+      </div>
       <div className="flex items-center gap-2">
         <div
           role="group"
@@ -43,6 +45,7 @@ export function Topbar() {
           type="button"
           aria-label={t('topbar.help')}
           title={t('topbar.helpHint')}
+          data-tour="help"
           onClick={() => {
             window.dispatchEvent(new Event(HELP_OPEN_EVENT));
           }}

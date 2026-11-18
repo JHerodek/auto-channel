@@ -1,0 +1,59 @@
+---
+id: solucao-de-problemas
+title: Solução de problemas
+route: /help/solucao-de-problemas
+order: 45
+---
+
+# Solução de problemas
+
+Cada problema abaixo tem o sintoma, o que ele significa e a ação que resolve.
+
+## A narração não é gerada
+
+**Sintoma:** a produção para e a mensagem diz "escolha um perfil de voz padrão".
+**O que significa:** o projeto não tem uma voz padrão.
+**O que fazer:** em **Configurações › Vozes**, crie um perfil e marque-o como padrão. Depois use **Tentar de novo** no Estúdio.
+
+## O render falhou
+
+**Sintoma:** a produção para em "Produzindo", com falha no render.
+**O que significa:** um trecho do vídeo não pôde ser montado. Pode ser falta de espaço, um arquivo de mídia danificado ou uma duração que não bateu entre vídeo e áudio.
+**O que fazer:** confira o espaço em **Configurações › Armazenamento**. Depois use **Tentar de novo**. Se a falha continuar, gere a narração de novo com **Regenerar narração**.
+
+## O áudio e o vídeo ficaram com duração diferente
+
+**Sintoma:** o render falha com um aviso de duração.
+**O que significa:** o app recusou o vídeo para não publicar um arquivo com som e imagem dessincronizados.
+**O que fazer:** use **Tentar de novo**. A produção é refeita sem entregar o arquivo com defeito.
+
+## O disco está cheio
+
+**Sintoma:** novas gerações de mídia ficam esperando, e a tela de armazenamento mostra "Cheio".
+**O que fazer:** em **Configurações › Armazenamento**, use **Limpar cache de mídia**. O app mostra antes quanto espaço vai liberar e pede confirmação. O cache é recriado quando precisar; roteiros, narrações e metadados não são apagados.
+
+## A conta do YouTube foi desconectada
+
+**Sintoma:** a publicação para em "Tentar de novo" com aviso de token revogado.
+**O que significa:** o Google revogou o acesso, geralmente porque você removeu a permissão na sua conta.
+**O que fazer:** reconecte a conta do canal e tente a publicação de novo.
+
+## A cota do YouTube acabou
+
+**Sintoma:** a publicação mostra "cota diária esgotada; reagendado para …".
+**O que fazer:** nada. O app envia no horário indicado. Se preferir, exporte o vídeo para publicar à mão.
+
+## A conformidade bloqueia a publicação
+
+**Sintoma:** os botões de agendar e exportar ficam desabilitados.
+**O que fazer:** abra a aba **Conformidade**, responda às perguntas e confira os itens marcados como bloqueio.
+
+## O roteiro está fora das regras
+
+**Sintoma:** o roteiro não é aceito, com um aviso sobre duração ou tamanho das narrações.
+**O que fazer:** use **Regenerar roteiro**, ou ajuste as cenas indicadas e salve uma nova versão.
+
+## A página não carrega ou mostra erro de conexão
+
+**Sintoma:** a tela mostra "Não foi possível carregar".
+**O que fazer:** confira se o app continua aberto e tente de novo. Se o problema continuar, feche e abra o app. O login exige a senha quando estiver ligado.

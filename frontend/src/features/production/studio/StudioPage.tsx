@@ -1,4 +1,3 @@
-// TODO(F1-T31): capítulo "Produção" do manual, com captura do Estúdio.
 import { useQueryClient } from '@tanstack/react-query';
 import { useParams, useSearchParams } from 'react-router-dom';
 
@@ -22,6 +21,14 @@ type ActionName =
 const PRODUCTION_PATH = '/api/v1/projects/{project_id}/productions/{production_id}';
 const ACTION_PATH = '/api/v1/projects/{project_id}/productions/{production_id}/actions/{action}';
 // Ações com botão próprio dentro da aba (não aparecem no cabeçalho).
+// Estados em que a fila está trabalhando: a tela acompanha até virar um estado de descanso.
+const TRANSIENT_STATUSES = new Set([
+  'IDEA_APPROVED',
+  'SCRIPTING',
+  'PRODUCING',
+  'SCHEDULED',
+  'PUBLISHING',
+]);
 const TAB_OWNED_ACTIONS = new Set(['approve-script', 'regenerate-script']);
 
 /** Estúdio da produção (F1-T26a): cabeçalho com ações permitidas e abas em `?tab=`. */
@@ -38,7 +45,12 @@ export default function StudioPage() {
     'get',
     PRODUCTION_PATH,
     { params: { path: { project_id: projectId, production_id: productionId } } },
-    { enabled: projectId !== '' && productionId !== '' },
+    {
+      enabled: projectId !== '' && productionId !== '',
+      // A fila muda o estado sem avisar a tela: enquanto a produção está em transição, pergunta de novo.
+      refetchInterval: (query) =>
+        query.state.data && TRANSIENT_STATUSES.has(query.state.data.status) ? 2000 : false,
+    },
   );
   const action = api.useMutation('post', ACTION_PATH, {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['get', PRODUCTION_PATH] }),
@@ -88,7 +100,7 @@ export default function StudioPage() {
           </div>
         ) : null}
         {action.isError ? (
-          <p role="alert" className="text-sm text-danger">
+          <p role="alert" className="text-sm text-danger-fg">
             {t('studio.action.failed')}
           </p>
         ) : null}

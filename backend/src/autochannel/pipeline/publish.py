@@ -136,6 +136,8 @@ async def schedule_publication(ctx: JobContext, payload: dict[str, Any]) -> dict
                 event="start_publish",
                 now=now,
                 actor_type="system",
+                # O job `publish.upload` precisa saber qual publicação enviar.
+                job_payload={"publication_id": str(publication_id)},
             )
         await session.commit()
     return {"publication_id": str(publication_id)}

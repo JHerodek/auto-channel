@@ -84,7 +84,7 @@ export function FinalApproval({
       </h2>
 
       {unaudited ? (
-        <p role="note" className="rounded-md border border-warning p-2 text-sm text-warning">
+        <p role="note" className="rounded-md border border-warning p-2 text-sm text-warning-fg">
           {t('studio.final.unaudited')}
         </p>
       ) : null}
@@ -150,7 +150,7 @@ export function FinalApproval({
         </p>
       ) : null}
       {act.isError ? (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-sm text-danger-fg">
           {t('studio.action.failed')}
         </p>
       ) : null}

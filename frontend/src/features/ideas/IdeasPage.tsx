@@ -30,7 +30,6 @@ type IdeaRow = {
   status: string;
 };
 
-// TODO(F1-T31): documentar a tela Ideias no capítulo Produção do manual.
 /** Tela Ideias (UI-UX §Ideias, rota /p/:slug/ideas): gerar, aprovar, rejeitar e criar manualmente. */
 export default function IdeasPage() {
   useEventStream(undefined, IDEA_RULES);
@@ -126,7 +125,7 @@ export default function IdeasPage() {
           type="button"
           onClick={startGeneration}
           disabled={!projectId || generate.isPending || jobRunning}
-          className="rounded-[var(--radius-control)] bg-accent px-4 py-2 text-bg disabled:opacity-50"
+          className="rounded-[var(--radius-control)] bg-accent px-4 py-2 text-on-accent disabled:opacity-50"
         >
           {t('ideas.generate')}
         </button>

@@ -981,6 +981,23 @@ export interface paths {
     patch: operations['me_patch_me'];
     trace?: never;
   };
+  '/api/v1/onboarding/checklist': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Checklist */
+    get: operations['onboarding_get_checklist'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/audit-logs': {
     parameters: {
       query?: never;
@@ -1382,6 +1399,42 @@ export interface components {
       /** New Password */
       new_password: string;
     };
+    /** ChecklistItem */
+    ChecklistItem: {
+      /**
+       * Key
+       * @enum {string}
+       */
+      key:
+        | 'gemini_key'
+        | 'project_created'
+        | 'idea_approved'
+        | 'script_approved'
+        | 'video_ready'
+        | 'exported_or_scheduled';
+      /** Done */
+      done: boolean;
+    };
+    /** ChecklistOut */
+    ChecklistOut: {
+      /** Items */
+      items: components['schemas']['ChecklistItem'][];
+      /** Done Count */
+      done_count: number;
+      /** Total */
+      total: number;
+      /** Next Key */
+      next_key:
+        | (
+            | 'gemini_key'
+            | 'project_created'
+            | 'idea_approved'
+            | 'script_approved'
+            | 'video_ready'
+            | 'exported_or_scheduled'
+          )
+        | null;
+    };
     /** CleanCacheOut */
     CleanCacheOut: {
       /** Dry Run */
@@ -1692,6 +1745,10 @@ export interface components {
       locale: string;
       /** Auto Lock Minutes */
       auto_lock_minutes: number;
+      /** Tour Completed At */
+      tour_completed_at?: string | null;
+      /** Help Seen */
+      help_seen?: string[];
     };
     /** MePatch */
     MePatch: {
@@ -1703,6 +1760,10 @@ export interface components {
       locale?: string | null;
       /** Auto Lock Minutes */
       auto_lock_minutes?: number | null;
+      /** Tour Completed At */
+      tour_completed_at?: string | null;
+      /** Help Seen */
+      help_seen?: string[] | null;
     };
     /** OnboardingOut */
     OnboardingOut: {
@@ -4756,6 +4817,26 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  onboarding_get_checklist: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ChecklistOut'];
         };
       };
     };
