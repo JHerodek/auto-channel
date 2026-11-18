@@ -1,6 +1,6 @@
 import { urlOf } from '@/lib/text';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -22,6 +22,8 @@ const CURRENT = {
   created_at: '2026-11-18T12:00:00Z',
 };
 
+const calls: string[] = [];
+
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -30,12 +32,17 @@ function json(body: unknown, status = 200): Response {
 }
 
 /** Simula a validação do backend: título acima de 100 caracteres vira problema. */
-function stubSeo(): void {
+function stubSeo(jobs: unknown[] = [], regenerate: Response | null = null): void {
   vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
     const path = new URL(urlOf(input), 'http://localhost').pathname;
     const method = (
       input instanceof Request ? input.method : (init?.method ?? 'GET')
     ).toUpperCase();
+    if (path.endsWith('/seo/actions/regenerate') && method === 'POST') {
+      calls.push(path);
+      return Promise.resolve(regenerate ?? json({ job_id: 'j-new' }, 202));
+    }
+    if (path === '/api/v1/jobs') return Promise.resolve(json({ items: jobs, next_cursor: null }));
     if (path.endsWith('/seo') && method === 'GET') return Promise.resolve(json(CURRENT));
     if (path.endsWith('/seo/validate')) {
       return (
@@ -60,7 +67,21 @@ function stubSeo(): void {
   });
 }
 
+function renderTab(): void {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <SeoTab projectId="p1" productionId="prod1" />
+    </QueryClientProvider>,
+  );
+}
+
+function job(status: string, production = 'prod1', createdAt = '2026-11-18T12:30:00Z') {
+  return { id: `j-${status}`, status, production_id: production, created_at: createdAt };
+}
+
 afterEach(() => {
+  calls.length = 0;
   vi.unstubAllGlobals();
 });
 
@@ -81,5 +102,69 @@ describe('SeoTab', () => {
 
     expect(await screen.findByText('O título passa de 100 caracteres.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Salvar nova versão' })).toBeDisabled();
+  });
+
+  it.each(['failed', 'dead'])('warns when the latest SEO job is %s', async (status) => {
+    stubSeo([job(status)]);
+    renderTab();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('A geração de SEO falhou.');
+    expect(screen.getByRole('button', { name: 'Gerar de novo' })).toBeEnabled();
+  });
+
+  it('shows no warning when a newer job succeeded or the failure belongs to another production', async () => {
+    stubSeo([job('succeeded', 'prod1', '2026-11-18T14:00:00Z'), job('failed', 'other')]);
+    renderTab();
+
+    await screen.findByDisplayValue('Sono melhor');
+    await waitFor(() => {
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+  });
+
+  it('hides the warning once a version newer than the failed job exists', async () => {
+    stubSeo([job('failed', 'prod1', '2026-11-18T11:00:00Z')]); // versão salva às 12:00
+    renderTab();
+
+    await screen.findByDisplayValue('Sono melhor');
+    await waitFor(() => {
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+  });
+
+  it('queues a new SEO generation when clicking Gerar de novo', async () => {
+    stubSeo();
+    renderTab();
+    const user = userEvent.setup();
+    await screen.findByDisplayValue('Sono melhor');
+
+    await user.click(screen.getByRole('button', { name: 'Gerar de novo' }));
+
+    await waitFor(() => {
+      expect(calls).toEqual(['/api/v1/projects/p1/productions/prod1/seo/actions/regenerate']);
+    });
+  });
+
+  it('disables Gerar de novo while the latest SEO job is queued or running', async () => {
+    stubSeo([job('queued')]);
+    renderTab();
+
+    await screen.findByDisplayValue('Sono melhor');
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Gerar de novo' })).toBeDisabled();
+    });
+  });
+
+  it('shows an alert when the regenerate request is refused', async () => {
+    stubSeo([], json({ code: 'seo.regenerate_invalid_state' }, 409));
+    renderTab();
+    const user = userEvent.setup();
+    await screen.findByDisplayValue('Sono melhor');
+
+    await user.click(screen.getByRole('button', { name: 'Gerar de novo' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Não foi possível pedir um novo SEO',
+    );
   });
 });

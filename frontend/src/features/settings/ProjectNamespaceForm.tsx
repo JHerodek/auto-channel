@@ -87,7 +87,7 @@ export function ProjectNamespaceForm({
         onSubmit();
       }}
     >
-      <h2 className="text-lg font-semibold">{title}</h2>
+      <h1 className="text-lg font-semibold">{title}</h1>
       {Object.keys(values).map((key) => {
         const overridden = key in current;
         const origin = (origins[key] ?? 'global') as SettingOrigin;

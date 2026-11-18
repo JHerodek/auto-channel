@@ -107,7 +107,7 @@ export function NamespaceForm({ namespace, title }: { namespace: string; title: 
         onSubmit();
       }}
     >
-      <h2 className="text-lg font-semibold">{title}</h2>
+      <h1 className="text-lg font-semibold">{title}</h1>
       {Object.entries(values).map(([key, value]) => {
         const id = `${namespace}-${key}`;
         const willRestore = restored.has(key);

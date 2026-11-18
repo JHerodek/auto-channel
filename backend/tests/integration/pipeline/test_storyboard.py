@@ -8,6 +8,7 @@ import pytest
 from sqlalchemy import create_engine as create_sync_engine
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
+from structlog.testing import capture_logs
 
 from autochannel.db.base import Base
 from autochannel.db.engine import create_engine
@@ -18,7 +19,9 @@ from autochannel.db.models.scene import Scene
 from autochannel.db.models.script import Script
 from autochannel.db.models.voiceover import Voiceover
 from autochannel.db.repositories import projects
+from autochannel.domain.errors import DomainError
 from autochannel.jobs.registry import JobContext
+from autochannel.pipeline import productions as production_service
 from autochannel.pipeline import storyboard
 
 NOW = datetime(2026, 11, 18, 12, 0, tzinfo=UTC)
@@ -238,3 +241,88 @@ async def test_rerun_builds_no_new_posters(
 
     assert result["posters"] == 0
     assert len(calls) == SCENE_COUNT
+
+
+async def _set_status(
+    factory: async_sessionmaker[AsyncSession], production_id: uuid.UUID, status: str
+) -> None:
+    async with factory() as session:
+        production = await session.get(Production, production_id)
+        assert production is not None
+        production.status = status
+        await session.commit()
+
+
+@pytest.mark.parametrize("status", ["FAILED", "ARCHIVED"])
+async def test_sibling_job_failed_or_archived_concludes_and_logs(
+    engine: AsyncEngine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, status: str
+) -> None:
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, production_id = await _setup(factory)
+    _patch_extract(monkeypatch)
+    _patch_gate(monkeypatch, False)
+    await _set_status(factory, production_id, status)
+    ctx = _ctx(factory, project_id, tmp_path)
+
+    with capture_logs() as logs:
+        result = await storyboard.build_storyboard(ctx, {"production_id": str(production_id)})
+
+    assert result["posters"] == 0
+    assert result.get("applied") is not True
+    skipped = [entry for entry in logs if entry["event"] == "storyboard_ready_skipped"]
+    assert len(skipped) == 1
+    assert skipped[0]["production_id"] == str(production_id)
+    assert skipped[0]["project_id"] == str(project_id)
+    assert skipped[0]["job_id"] == str(ctx.job_id)
+    async with factory() as session:
+        production = await session.get(Production, production_id)
+        audio_jobs = await session.scalar(
+            select(func.count()).select_from(Job).where(Job.type == "audio.master")
+        )
+    assert production is not None
+    assert production.status == status
+    assert audio_jobs == 0
+
+
+async def test_production_fails_after_posters_built_skips_event_and_logs(
+    engine: AsyncEngine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """O outro job falha enquanto os pôsteres são gerados: o evento não é aplicado."""
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, production_id = await _setup(factory)
+    _patch_gate(monkeypatch, False)
+
+    async def extract_then_fail(clip: Path, out: Path, *, at_s: float) -> None:
+        await asyncio.to_thread(out.write_bytes, b"\xff\xd8\xff\xd9")
+        await _set_status(factory, production_id, "FAILED")
+
+    monkeypatch.setattr(storyboard, "extract_poster", extract_then_fail)
+
+    with capture_logs() as logs:
+        result = await storyboard.build_storyboard(
+            _ctx(factory, project_id, tmp_path), {"production_id": str(production_id)}
+        )
+
+    assert result["applied"] is False
+    assert [e["reason"] for e in logs if e["event"] == "storyboard_ready_skipped"] == [
+        "production_not_active"
+    ]
+
+
+async def test_real_state_machine_error_is_not_swallowed(
+    engine: AsyncEngine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, production_id = await _setup(factory)
+    _patch_extract(monkeypatch)
+    _patch_gate(monkeypatch, False)
+
+    async def conflict(*_args: object, **_kwargs: object) -> None:
+        raise DomainError(code="production.conflict", title="conflito", status=409)
+
+    monkeypatch.setattr(production_service, "apply_event", conflict)
+
+    with pytest.raises(DomainError):
+        await storyboard.build_storyboard(
+            _ctx(factory, project_id, tmp_path), {"production_id": str(production_id)}
+        )

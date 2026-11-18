@@ -151,3 +151,77 @@ describe('configuração do projeto tipada', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Valor inválido');
   });
 });
+
+describe('limites locais de IA (rpm/rpd)', () => {
+  const LIMITS = {
+    namespace: 'ai',
+    values: { rpm: 5, rpd: 100 },
+    origins: { rpm: 'system', rpd: 'system' },
+  };
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('mostra rótulo e ajuda, e edita o valor como número', async () => {
+    const puts: unknown[] = [];
+    backend(LIMITS, puts);
+    renderIn(<NamespaceForm namespace="ai" title="Modelos" />);
+
+    const rpm = await screen.findByLabelText('Limite local (requisições por minuto)');
+    expect(screen.getAllByText(/Vazio = sem limite local/)).toHaveLength(2);
+    fireEvent.change(rpm, { target: { value: '12' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+
+    await waitFor(() => {
+      expect(puts).toHaveLength(1);
+    });
+    expect(puts[0]).toEqual({ rpm: 12 });
+  });
+
+  it('campo vazio vira null (sem limite local), não erro', async () => {
+    const puts: unknown[] = [];
+    backend(LIMITS, puts);
+    renderIn(<NamespaceForm namespace="ai" title="Modelos" />);
+
+    fireEvent.change(await screen.findByLabelText('Limite local (requisições por dia)'), {
+      target: { value: '' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+
+    await waitFor(() => {
+      expect(puts).toHaveLength(1);
+    });
+    expect(puts[0]).toEqual({ rpd: null });
+  });
+
+  it('valor menor que 1 ou fracionário bloqueia o envio', async () => {
+    const puts: unknown[] = [];
+    backend(LIMITS, puts);
+    renderIn(<NamespaceForm namespace="ai" title="Modelos" />);
+
+    fireEvent.change(await screen.findByLabelText('Limite local (requisições por minuto)'), {
+      target: { value: '0' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+
+    expect(await screen.findByText(/maior ou igual a 1/)).toBeInTheDocument();
+    expect(puts).toHaveLength(0);
+  });
+
+  it('limite já desligado (null) aparece vazio e pode voltar a ter número', async () => {
+    const puts: unknown[] = [];
+    backend({ namespace: 'ai', values: { rpm: null }, origins: { rpm: 'global' } }, puts);
+    renderIn(<NamespaceForm namespace="ai" title="Modelos" />);
+
+    const rpm = await screen.findByLabelText('Limite local (requisições por minuto)');
+    expect(rpm).toHaveValue(null);
+    fireEvent.change(rpm, { target: { value: '8' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+
+    await waitFor(() => {
+      expect(puts).toHaveLength(1);
+    });
+    expect(puts[0]).toEqual({ rpm: 8 });
+  });
+});

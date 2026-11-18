@@ -2,6 +2,8 @@
 
 import uuid
 from collections.abc import Callable, Mapping
+from contextvars import ContextVar
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -41,6 +43,31 @@ DEFAULT_PIPER_MODELS_DIR = Path("data/tools/piper")
 DEFAULT_WHISPER_MODELS_DIR = Path("data/tools/whisper")
 # Pexels: limite padrão da ficha (F1-T13). Vale desde o início do processo, não só após o 1º job.
 LIMITS.setdefault("pexels", Limits(rpm=200))
+# OVHcloud AI Endpoints anônimo: 2 req/min por IP e por modelo (docs.ovhcloud.com). Conservador
+# também com chave (o limite com chave é maior, mas não é publicado como número fixo).
+LIMITS.setdefault("ovh_ai_endpoints", Limits(rpm=2))
+
+# Reserva imposta ao job pelo worker (limite local do principal estourado): `llm()` devolve só
+# essa reserva, sem tocar no principal. O worker já tirou a ficha do limitador dela. Fica no
+# contexto da tarefa do job (cada job roda na própria `asyncio.Task`), então não vaza entre jobs.
+forced_reserve: ContextVar[str | None] = ContextVar("forced_reserve", default=None)
+
+
+@dataclass(frozen=True)
+class ReserveSpec:
+    """Uma reserva de LLM habilitada e completa (URL, modelo e, se exigida, chave)."""
+
+    name: str  # openai_compat | ovh_ai_endpoints | kilo (prefixo do rate_key e nome do provedor)
+    base_url: str
+    model: str
+    api_key: str
+
+    @property
+    def rate_key(self) -> str:
+        return f"{self.name}:{self.model}"
+
+    def build(self) -> OpenAICompatProvider:
+        return OpenAICompatProvider(self.base_url, self.api_key, self.model, name=self.name)
 
 
 class ProviderRegistry:
@@ -80,9 +107,18 @@ class ProviderRegistry:
         factory = LLM_FACTORIES.get(name)
         if factory is None:
             raise _not_configured(f"O provedor '{name}' ainda não está disponível.")
+        forced = forced_reserve.get()
+        if forced is not None:
+            # Limite local do principal estourado: usa só a reserva que o worker reservou.
+            for spec in await self.reserve_specs(project_id, values):
+                if spec.name == forced:
+                    return spec.build()
+            raise _not_configured(f"A reserva '{forced}' não está mais disponível.")
         primary = factory(await self._require_key(name, project_id), model)
-        secondary = await self._fallback(project_id, values)
-        return FallbackLLMProvider(primary, secondary) if secondary else primary
+        reserves = await self._reserves(project_id, values)
+        if not reserves:
+            return primary
+        return FallbackLLMProvider(primary, reserves, switch_on_rate_limit=True)
 
     async def tts(self, project_id: uuid.UUID) -> TTSProvider:
         """Resolve `voice.provider` (edge|piper|fake) pelo mapa de fábricas; o fake só em dev."""
@@ -118,14 +154,31 @@ class ProviderRegistry:
             return FakeStockProvider()
         raise _not_configured("Nenhuma chave do Pexels cadastrada.")
 
-    async def _fallback(self, project_id: uuid.UUID, values: dict[str, Any]) -> LLMProvider | None:
+    async def reserve_specs(
+        self, project_id: uuid.UUID, values: Mapping[str, Any]
+    ) -> list[ReserveSpec]:
+        """Reservas em ordem: a própria (com chave), depois OVHcloud e Kilo (chave opcional)."""
+        specs: list[ReserveSpec] = []
         base_url = str(values.get("fallback_base_url") or "")
-        if not base_url:
-            return None
         key = await self._find_key("openai_compat", project_id)
-        if key is None:
-            return None
-        return OpenAICompatProvider(base_url, key, str(values.get("fallback_model") or ""))
+        if base_url and key is not None:
+            specs.append(
+                ReserveSpec("openai_compat", base_url, str(values.get("fallback_model") or ""), key)
+            )
+        for prefix, provider in (("reserve_ovh", "ovh_ai_endpoints"), ("reserve_kilo", "kilo")):
+            url = str(values.get(f"{prefix}_base_url") or "")
+            model = str(values.get(f"{prefix}_model") or "")
+            if not (values.get(f"{prefix}_enabled") and url and model):
+                continue
+            specs.append(
+                ReserveSpec(provider, url, model, await self._find_key(provider, project_id) or "")
+            )
+        return specs
+
+    async def _reserves(
+        self, project_id: uuid.UUID, values: Mapping[str, Any]
+    ) -> list[LLMProvider]:
+        return [spec.build() for spec in await self.reserve_specs(project_id, values)]
 
     async def _openai_compat(self, project_id: uuid.UUID, base_url: str, model: str) -> LLMProvider:
         if not base_url:

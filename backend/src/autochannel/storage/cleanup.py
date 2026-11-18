@@ -88,6 +88,7 @@ async def load_facts(session: AsyncSession) -> tuple[list[AssetFacts], list[Prod
             retention=asset.retention,
             size_bytes=int(asset.size_bytes),
             productions=frozenset(owners.get(asset.id, set())),
+            created_at=_aware(asset.created_at),
         )
         for asset in (await session.execute(select(Asset))).scalars().all()
     ]

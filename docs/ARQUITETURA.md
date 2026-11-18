@@ -227,6 +227,8 @@ Códigos em inglês; a UI exibe rótulos em português.
 
 Toda transição passa pelo `domain.ProductionStateMachine`, que valida pré-condições, grava `audit_logs` e enfileira os próximos jobs **na mesma transação**.
 
+**Falha de job:** quando um job com `payload.production_id` falha de vez (`failed` ou `dead`, inclusive lease expirado sem tentativas), o worker aplica o evento `fail` na produção, com o tipo do job como passo, na mesma transação que grava a falha do job; a produção vai a `FAILED` e a ação `retry` volta ao estado do passo. Tentativas com retry pendente não alteram a produção. Produção que não está em `SCRIPTING`/`PRODUCING`/`PUBLISHING` (arquivada, em revisão, já `FAILED`) é deixada como está. `script.generate` aplica `start_script` no início, para a primeira geração já estar em `SCRIPTING`.
+
 ### 4.3 Fila no banco
 
 - **Tabela `jobs`** com `type`, `payload`, `status` (`queued`/`leased`/`succeeded`/`failed`/`dead`/`cancelled`), `priority`, `run_after`, `attempts`, `max_attempts`, `rate_key`, `lease_owner`, `lease_expires_at`, `required_capability` (`io`, `ffmpeg`, `gpu`), `idempotency_key UNIQUE`, `parent_job_id`, `progress`.
@@ -235,7 +237,8 @@ Toda transição passa pelo `domain.ProductionStateMachine`, que valida pré-con
   - cada provedor e chave define limites: `rpm`, `tpm`, `rpd`, `concurrency` (ex.: Gemini free tier);
   - o worker só reserva um job cujo `rate_key` tem fichas. Sem fichas, o job recebe `run_after` = momento da próxima ficha e **não conta como tentativa**;
   - o consumo diário (RPD) é **persistido** (`rate_buckets`), sobrevive a reinícios e zera no fuso do provedor;
-  - um 429 inesperado reduz o bucket dinamicamente (backoff adaptativo).
+  - um 429 inesperado reduz o bucket dinamicamente (backoff adaptativo);
+  - **transbordo para a reserva de LLM:** se o `rpm`/`rpd` local do LLM principal nega a ficha e há reserva habilitada (própria, OVH, Kilo), o worker pede ficha ao limitador **da reserva** (`rate_key` próprio; OVH anônimo = 2 req/min) e, se passar, reserva o job com `forced_reserve` (`ContextVar` lida por `ProviderRegistry.llm()`), que devolve só aquela reserva. Sem reserva com ficha, o job espera como antes. Evento `reserve_on_local_limit` e log `llm_reserve_on_local_limit` (job, reserva, motivo). Um 429 real (`penalty`) não transborda: segue esperando.
   Aprovar 10 pautas de uma vez forma uma fila ordenada, sem rajada de erros.
 - **Retries:** backoff exponencial com jitter, com política por tipo (erro de validação não repete).
 - **Ceifador:** lease expirado volta para `queued`; depois de `max_attempts` o job vai para `dead`.

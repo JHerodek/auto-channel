@@ -14,10 +14,16 @@ def test_without_layers_uses_system_defaults() -> None:
         "provider": "gemini",
         "model": "gemini-flash-latest",
         "temperature": 0.7,
-        "rpm": None,
-        "rpd": None,
+        "rpm": 5,
+        "rpd": 100,
         "fallback_base_url": "",
         "fallback_model": "",
+        "reserve_ovh_enabled": True,
+        "reserve_ovh_base_url": "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1",
+        "reserve_ovh_model": "gpt-oss-120b",
+        "reserve_kilo_enabled": False,
+        "reserve_kilo_base_url": "https://ai-gateway.kilo.ai/api/v1",
+        "reserve_kilo_model": "",
     }
     assert set(result.origins.values()) == {"system"}
 

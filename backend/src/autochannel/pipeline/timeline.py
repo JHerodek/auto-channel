@@ -25,7 +25,7 @@ from autochannel.jobs.registry import JobContext, job_handler
 from autochannel.jobs.types import Capability
 from autochannel.render.captions import WordSpan, chunk_cues
 from autochannel.render.framegrid import build_frame_grid
-from autochannel.render.profile import profile_from_settings
+from autochannel.render.profile import build_profile
 from autochannel.render.timeline import (
     Caption,
     Clip,
@@ -125,7 +125,7 @@ async def build_timeline(ctx: JobContext, payload: dict[str, Any]) -> dict[str, 
 
         render_values = (await SettingsService(session).resolve_for("render")).values
         video_values = (await SettingsService(session).resolve_for("video", project.id)).values
-        profile = profile_from_settings(
+        profile = await build_profile(
             RenderSettings.model_validate(render_values),
             VideoSettings.model_validate(video_values),
         )

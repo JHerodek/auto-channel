@@ -2020,6 +2020,56 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/productions/{production_id}/seo/actions/regenerate": {
+      "post": {
+        "tags": ["seo"],
+        "summary": "Regenerate Seo",
+        "description": "Enfileira `seo.generate` de novo (nova versão; as anteriores ficam no histórico).\n\nSem `idempotency_key` de propósito: a chave devolveria o job anterior já `succeeded` e nada\nseria regenerado. O handler relê roteiro, guardrails e conformidade do banco.",
+        "operationId": "seo_regenerate_seo",
+        "parameters": [
+          {
+            "name": "production_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Production Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project_id}/productions/{production_id}/storyboard": {
       "get": {
         "tags": ["storyboard"],

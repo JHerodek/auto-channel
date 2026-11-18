@@ -31,7 +31,14 @@ export function KanbanBoard({ productions, slug, jobsByProduction, busy, onActio
   }
 
   return (
-    <div className="grid gap-4 overflow-x-auto md:grid-cols-4 xl:grid-cols-7" onKeyDown={moveFocus}>
+    // `tabIndex` + nome: a região rolável precisa ser alcançável pelo teclado, mesmo com a esteira vazia.
+    <div
+      role="region"
+      aria-label={t('pipeline.board')}
+      tabIndex={0}
+      className="grid gap-4 overflow-x-auto md:grid-cols-4 xl:grid-cols-7"
+      onKeyDown={moveFocus}
+    >
       {COLUMN_IDS.map((column: ColumnId) => {
         const items = groups[column];
         const heading = `pipeline-column-${column}`;

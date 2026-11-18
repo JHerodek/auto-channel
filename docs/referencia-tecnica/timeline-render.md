@@ -62,4 +62,32 @@ Exemplo a 30 fps, com fronteiras `[0, 3.4, 7.1, 10.0]`: quadros acumulados `[0, 
 - O hash de **cada segmento** (`segment_hash`, F1-T17a) usa os insumos da cena (clipe, legendas locais,
   `frame_count`, transições e perfil), **sem** `start_frame`, para que mover ou inserir cenas não invalide o cache.
   Imagens com Ken Burns também levam a versão da receita do zoom (`KEN_BURNS_RECIPE_VERSION`) e cenas com
-  legenda levam a versão do estilo (`CAPTION_STYLE_VERSION`).
+  legenda levam a versão do estilo (`CAPTION_STYLE_VERSION`, hoje 2) **e o estilo efetivo** da legenda.
+
+### Estilo da legenda e brand kit
+
+- O job `render.segment` lê o `brand_kits` do projeto e monta o estilo com `caption_style_from_brand`:
+  cor do texto = `colors.text` (`#RRGGBB`, convertida para `&H00BBGGRR` do ASS) e fonte = `fonts.caption`.
+  Valor ausente ou inválido cai no estilo padrão (`CAPTION_STYLE`: Inter, branco), campo a campo.
+- O nome da fonte só passa se for bem formado (letras, dígitos, espaço, `-`, `_`, `.`; até 64 caracteres):
+  vírgula, chave ou quebra de linha poderiam injetar campos na linha `Style:` do ASS. Uma fonte bem formada
+  que não está instalada não quebra o FFmpeg: o libass troca por uma fonte padrão do sistema (que pode não
+  ser a Inter). A fonte Inter vem em `render/fonts/` e é passada em `fontsdir`.
+- O estilo efetivo (`asdict(CaptionStyle)`) entra no `segment_hash` das cenas com legenda. Mudou a cor ou a
+  fonte da marca, o hash muda e o segmento é refeito; cenas sem legenda não são afetadas. A versão 2 invalidou
+  uma vez os segmentos com legenda que estavam em cache.
+
+### Encoder do perfil
+
+- `build_profile(render, video)` (`render/profile.py`) é o único caminho do pipeline para o perfil: detecta os
+  encoders do FFmpeg uma vez por processo (`ffmpeg -encoders`, cache por binário) e usa `render.encoder` se
+  disponível; senão, `libx264` com aviso `render.encoder_fallback`. Se a consulta falhar, usa `libx264` sem
+  guardar o resultado.
+- Timeline, áudio mestre, assets, troca de cena e segmentos usam essa função, então `RenderProfile.hash()` é o
+  mesmo em todos na mesma máquina. 
+- O FFmpeg lista encoders de hardware compilados mesmo sem GPU. Por isso, cada `h264_nvenc`, `h264_qsv` e
+  `h264_amf` listado passa por um encode de teste de 1 quadro (fonte `lavfi` `color` de 0,1 s, saída `null`,
+  timeout de 10 s, via `run_checked`, sem shell). Só entram em `available` os que encodam; os demais geram o aviso
+  estruturado `render.hardware_encoder_unusable` e o render cai em `libx264` (`render.encoder_fallback`). O
+  resultado fica em cache por binário. Não há aviso na tela de Configurações: o campo `render.encoder` só mostra
+  o valor pedido, e o motivo do fallback está no log.

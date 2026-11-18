@@ -140,6 +140,7 @@ def create_app(
     # O redirect do OAuth é o loopback na porta efetiva (o Google exige correspondência exata).
     app.state.oauth_base_url = f"http://127.0.0.1:{settings.port}"
     app.state.oauth_transport = None  # testes injetam um Google simulado
+    app.state.token_revoker = None  # None = revogador real do Google; testes injetam um fake
     app.state.shutdown = ShutdownController()
 
     @app.get("/healthz", tags=["sistema"])

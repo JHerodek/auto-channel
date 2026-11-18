@@ -1,4 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
+import { useQueryClient } from '@tanstack/react-query';
 import { useForm, useWatch } from 'react-hook-form';
 import { useNavigate } from 'react-router-dom';
 import { z } from 'zod';
@@ -25,6 +26,7 @@ export function deriveSlug(name: string): string {
 /** Passo 3: primeiro projeto (canal). Ao concluir, leva à Esteira do projeto. */
 export function StepProject({ onDone }: { onDone?: () => void }) {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const create = api.useMutation('post', '/api/v1/projects');
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -43,6 +45,9 @@ export function StepProject({ onDone }: { onDone?: () => void }) {
         automation_level: 0,
       },
     });
+    // O status do assistente está em cache como "incompleto": sem atualizar, o OnboardingGate
+    // devolveria o usuário a /onboarding logo depois de entrar no projeto.
+    await queryClient.invalidateQueries({ queryKey: ['get', '/api/v1/system/onboarding'] });
     onDone?.();
     void navigate(`/p/${project.slug}/pipeline`);
   }

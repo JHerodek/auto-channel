@@ -195,6 +195,8 @@ def can_apply(event: str, status: ProductionStatus) -> bool:
     """Se `event` é aceito a partir de `status`. Mesma regra de `transition`, sem efeitos."""
     if event in _FIXED:
         return status in _FIXED[event][0]
+    if event == "fail":
+        return status in _FAILABLE
     if event == "archive":
         return status in _ARCHIVABLE
     if event == "restore":

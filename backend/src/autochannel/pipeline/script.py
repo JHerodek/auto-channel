@@ -159,6 +159,24 @@ async def generate_script(ctx: JobContext, payload: dict[str, Any]) -> dict[str,
     production_id = uuid.UUID(str(payload["production_id"]))
     feedback = payload.get("feedback")
 
+    # 0) início: IDEA_APPROVED -> SCRIPTING antes de qualquer trabalho que possa falhar, para que
+    # uma falha definitiva do job (aplicada como `fail` pelo worker) encontre a produção em
+    # SCRIPTING. Em nova tentativa ou regeneração a produção já está em SCRIPTING.
+    async with ctx.session_factory() as session:
+        production = await session.get(Production, production_id)
+        if production is None:
+            raise PermanentError("production.not_found", "produção não existe")
+        if production.status == "IDEA_APPROVED":
+            await production_service.apply_event(
+                session,
+                project_id=production.project_id,
+                production_id=production_id,
+                event="start_script",
+                now=utcnow(),
+                actor_type="system",
+            )
+            await session.commit()
+
     # 1) leitura
     async with ctx.session_factory() as session:
         production = await session.get(Production, production_id)
@@ -197,7 +215,6 @@ async def generate_script(ctx: JobContext, payload: dict[str, Any]) -> dict[str,
         temperature = float(resolved.values["temperature"])
         rate_key = provider_rate_key(resolved.values)
         template_id, template_version = template.id, template.version
-        needs_start = production.status == "IDEA_APPROVED"
         timezone = project.timezone
         project_id = project.id
 
@@ -211,14 +228,6 @@ async def generate_script(ctx: JobContext, payload: dict[str, Any]) -> dict[str,
         production = await session.get(Production, production_id)
         if production is None:
             raise PermanentError("production.not_found", "produção sumiu durante a geração")
-        if needs_start:
-            await production_service.apply_event(
-                session,
-                project_id=project_id,
-                production_id=production_id,
-                event="start_script",
-                now=utcnow(),
-            )
         script = await persist_version(
             session,
             project_id=project_id,

@@ -13,7 +13,7 @@ export default function AppearancePage() {
   const { mode, setMode } = useTheme();
   return (
     <section className="max-w-xl space-y-3">
-      <h2 className="text-lg font-semibold">{t('settings.appearance.title')}</h2>
+      <h1 className="text-lg font-semibold">{t('settings.appearance.title')}</h1>
       <fieldset className="space-y-2">
         <legend className="text-sm text-muted">{t('settings.appearance.help')}</legend>
         {MODES.map((item) => (

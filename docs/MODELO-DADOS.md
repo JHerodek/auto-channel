@@ -76,7 +76,9 @@ Exemplo do namespace `video_gen`: `{"enabled": false, "preferred": ["comfyui", "
 
 **thumbnail_templates**: `scope_type`, `scope_id`, `name`, `layers JSONB` (fundo, overlay, textos, logo; fontes e cores via tokens do brand kit).
 
-**brand_kits**: `project_id UNIQUE`, `colors JSONB`, `fonts JSONB` (refs a assets), `logo_asset_id`, `watermark_asset_id`, `intro_asset_id`, `outro_asset_id`, `guidelines TEXT` (injetado nos prompts).
+**brand_kits**: `project_id UNIQUE`, `colors JSONB`, `fonts JSONB` (ver abaixo), `logo_asset_id`, `watermark_asset_id`, `intro_asset_id`, `outro_asset_id`, `guidelines TEXT` (injetado nos prompts).
+
+**brand_kits.fonts, chave `caption`** (fonte da legenda, lida em `render/captions.py`): texto com o **nome da família** da fonte (ex.: `"Montserrat"`), de 1 a 64 caracteres: letras, dígitos, espaço, `-`, `_` e `.`, começando por letra ou dígito (espaços nas pontas são removidos). Não é ref a asset. Ausente, vazia, não texto ou fora desse formato: usa a fonte padrão da legenda, campo a campo (as cores seguem a própria regra). Nome bem formado de fonte não instalada passa na validação e o libass troca por uma fonte padrão do sistema, sem falhar o render. O brand kit não instala a fonte. `colors.text` (`#RRGGBB`) é a cor da legenda, com o mesmo fallback.
 
 **voice_profiles**: `project_id`, `name`, `provider`, `voice_id`, `language`, `rate`, `pitch`, `style`, `is_default`.
 

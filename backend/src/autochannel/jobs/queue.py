@@ -6,10 +6,11 @@ Todas recebem a sessão de quem chama e não fazem commit: a transação é de q
 
 import random
 import uuid
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta
 from typing import Any
 
+import structlog
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -22,6 +23,12 @@ from autochannel.jobs.policies import get_policy
 from autochannel.jobs.ratelimit import Limits, RateLimiter, get_limits
 from autochannel.jobs.retry import compute_delay
 from autochannel.jobs.types import Capability, JobStatus
+
+log = structlog.get_logger()
+
+# Transbordo (limite local estourado): recebe a sessão e devolve o nome da reserva autorizada.
+OverflowHook = Callable[..., Awaitable[str | None]]
+OVERFLOW_REASONS = ("rpm", "rpd")  # só o limite local; 429 real (penalty) segue esperando
 
 
 async def _by_idempotency_key(session: AsyncSession, key: str) -> Job | None:
@@ -166,6 +173,8 @@ async def reserve(
     lease_seconds: int = 60,
     limits_for: Callable[[str], Limits] = get_limits,
     limiter: RateLimiter | None = None,
+    overflow: OverflowHook | None = None,
+    overflowed: dict[uuid.UUID, str] | None = None,
 ) -> Job | None:
     """Reserva o próximo job elegível, respeitando o rate limit do `rate_key`.
 
@@ -173,6 +182,10 @@ async def reserve(
     Com `rate_key`: respeita `concurrency` (conta leases ativos) e o token bucket; quando nega,
     adia o job (`run_after`) sem gastar tentativa. A reserva é um UPDATE condicional
     (`status = 'queued'`), e `BEGIN IMMEDIATE` (db/engine.py) serializa as escritas.
+
+    `overflow`: quando o limite local (rpm/rpd) nega, o hook pode autorizar uma reserva (já
+    sujeita ao limitador dela); o job é reservado mesmo assim e `overflowed[job.id]` recebe o
+    nome da reserva. Sem hook, ou sem reserva disponível, o job é adiado como sempre.
     """
     if not capabilities:
         return None
@@ -182,7 +195,7 @@ async def reserve(
     saturated: set[str] = set()
     for _round in range(MAX_RESERVE_ROUNDS):
         statement = (
-            select(Job.id, Job.rate_key)
+            select(Job.id, Job.rate_key, Job.project_id)
             .where(
                 Job.status == JobStatus.QUEUED.value,
                 Job.run_after <= now,
@@ -195,7 +208,8 @@ async def reserve(
             statement = statement.where(or_(Job.rate_key.is_(None), Job.rate_key.not_in(saturated)))
         candidates = (await session.execute(statement)).all()
         learned = False
-        for job_id, rate_key in candidates:
+        for job_id, rate_key, project_id in candidates:
+            overflow_info: tuple[str, str] | None = None
             if rate_key is not None:
                 limits = limits_for(rate_key)
                 if limits.concurrency is not None and (
@@ -206,9 +220,20 @@ async def reserve(
                     continue
                 decision = await limiter.acquire(session, rate_key, limits, now=now)
                 if not decision.allowed:
-                    await _defer(session, job_id, now=now, wait_seconds=decision.wait_seconds)
-                    learned = True
-                    continue
+                    reserve_name = None
+                    if overflow is not None and decision.reason in OVERFLOW_REASONS:
+                        reserve_name = await overflow(
+                            session,
+                            project_id=project_id,
+                            rate_key=rate_key,
+                            limiter=limiter,
+                            now=now,
+                        )
+                    if reserve_name is None:
+                        await _defer(session, job_id, now=now, wait_seconds=decision.wait_seconds)
+                        learned = True
+                        continue
+                    overflow_info = (reserve_name, decision.reason or "")
             job = await _claim(session, job_id, worker_id, now=now, lease_seconds=lease_seconds)
             if job is not None:
                 await record_event(
@@ -219,6 +244,25 @@ async def reserve(
                     {"worker": worker_id, "attempt": job.attempts},
                     now=now,
                 )
+                if overflow_info is not None:
+                    reserve_used, why = overflow_info
+                    if overflowed is not None:
+                        overflowed[job.id] = reserve_used
+                    await record_event(
+                        session,
+                        job.id,
+                        "warning",
+                        "reserve_on_local_limit",
+                        {"reserve": reserve_used, "reason": why},
+                        now=now,
+                    )
+                    log.warning(
+                        "llm_reserve_on_local_limit",
+                        job_id=str(job.id),
+                        provider=reserve_used,
+                        reason=why,
+                        rate_key=rate_key,
+                    )
                 return job
         # Nova rodada só se este lote estava cheio (pode haver mais) e algo foi descartado.
         if len(candidates) < CANDIDATES_PER_RESERVE or not learned:

@@ -1,11 +1,17 @@
 // Aba SEO do Estúdio (F1-T26b): campos com contadores ao vivo, validados pelas regras do backend.
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 
 import { api } from '@/api/client';
 import { t } from '@/lib/i18n';
 
+import { useGenerationFailure } from './useGenerationFailure';
+
 const SEO_PATH = '/api/v1/projects/{project_id}/productions/{production_id}/seo';
 const SEO_VALIDATE_PATH = '/api/v1/projects/{project_id}/productions/{production_id}/seo/validate';
+const SEO_REGENERATE_PATH =
+  '/api/v1/projects/{project_id}/productions/{production_id}/seo/actions/regenerate';
+const JOBS_PATH = '/api/v1/jobs';
 const DEBOUNCE_MS = 300;
 
 interface SeoTabProps {
@@ -64,6 +70,16 @@ export function SeoTab({ projectId, productionId }: SeoTabProps) {
   const current = api.useQuery('get', SEO_PATH, { params: { path } }, { enabled, retry: false });
   const validate = api.useMutation('post', SEO_VALIDATE_PATH);
   const save = api.useMutation('put', SEO_PATH);
+  const queryClient = useQueryClient();
+  const regenerate = api.useMutation('post', SEO_REGENERATE_PATH, {
+    // O novo job vira o mais recente (o aviso some e o botão fica desabilitado até terminar);
+    // a versão gerada aparece ao reler o SEO.
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['get', JOBS_PATH] });
+      await queryClient.invalidateQueries({ queryKey: ['get', SEO_PATH] });
+    },
+  });
+  const generation = useGenerationFailure(projectId, productionId, 'seo.generate');
   const [edited, setEdited] = useState<SeoForm | null>(null);
   const [check, setCheck] = useState<SeoCheck | null>(null);
 
@@ -104,6 +120,10 @@ export function SeoTab({ projectId, productionId }: SeoTabProps) {
     setEdited({ ...form, [field]: value });
   };
   const problems = check?.problems ?? [];
+  // Salvar à mão depois da falha cria uma versão mais nova que o job: a pendência foi resolvida.
+  const showFailure =
+    generation.failed &&
+    !(current.data && generation.failedAt && current.data.created_at > generation.failedAt);
   const blocked = problems.length > 0 || form.title.trim() === '';
 
   return (
@@ -115,6 +135,21 @@ export function SeoTab({ projectId, productionId }: SeoTabProps) {
         save.mutate({ params: { path }, body });
       }}
     >
+      {showFailure ? (
+        <p role="alert" className="text-sm text-danger-fg">
+          {t('studio.seo.generationFailed')}
+        </p>
+      ) : null}
+      {regenerate.isError ? (
+        <p role="alert" className="text-sm text-danger-fg">
+          {t('studio.seo.regenerateError')}
+        </p>
+      ) : null}
+      {generation.active ? (
+        <p role="status" className="text-sm text-muted">
+          {t('studio.seo.regenerating')}
+        </p>
+      ) : null}
       <label className="flex flex-col gap-1 text-sm text-muted">
         {t('studio.seo.title')}
         <input
@@ -179,6 +214,16 @@ export function SeoTab({ projectId, productionId }: SeoTabProps) {
           className="rounded-md bg-accent px-3 py-1.5 text-sm text-on-accent disabled:opacity-50"
         >
           {t('studio.seo.save')}
+        </button>
+        <button
+          type="button"
+          disabled={regenerate.isPending || generation.active}
+          onClick={() => {
+            regenerate.mutate({ params: { path } });
+          }}
+          className="rounded-md border border-border px-3 py-1.5 text-sm text-text disabled:opacity-50"
+        >
+          {t('studio.seo.regenerate')}
         </button>
         {save.isSuccess ? (
           <p role="status" className="text-sm text-muted">

@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { api } from '@/api/client';
@@ -8,6 +9,7 @@ import type { StoryboardScene } from './StoryboardPlayer';
 import { SwapClip } from './SwapClip';
 
 const STORYBOARD_PATH = '/api/v1/projects/{project_id}/productions/{production_id}/storyboard';
+const PRODUCTION_PATH = '/api/v1/projects/{project_id}/productions/{production_id}';
 const ACTION_PATH = '/api/v1/projects/{project_id}/productions/{production_id}/actions/{action}';
 
 interface StoryboardPanelProps {
@@ -25,7 +27,11 @@ export function StoryboardPanel({ projectId, productionId, gateRequired }: Story
     { params: { path: { project_id: projectId, production_id: productionId } } },
     { enabled: projectId !== '' && productionId !== '' },
   );
-  const approve = api.useMutation('post', ACTION_PATH);
+  const queryClient = useQueryClient();
+  // Aprovar muda o estado da produção: sem atualizar a consulta, o Estúdio seguiria em "Revisão do storyboard".
+  const approve = api.useMutation('post', ACTION_PATH, {
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['get', PRODUCTION_PATH] }),
+  });
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const scenes: StoryboardScene[] = storyboard.data ?? [];

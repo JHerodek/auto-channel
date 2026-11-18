@@ -5,9 +5,10 @@ Assim, mover, aparar ou inserir cenas antes não invalida o cache: o mesmo segme
 
 import hashlib
 import json
+from dataclasses import asdict
 from typing import Any
 
-from autochannel.render.captions import CAPTION_STYLE_VERSION
+from autochannel.render.captions import CAPTION_STYLE, CAPTION_STYLE_VERSION, CaptionStyle
 from autochannel.render.profile import RenderProfile
 from autochannel.render.scene_spec import SceneSpec
 
@@ -21,9 +22,15 @@ def sha256_json(data: Any) -> str:
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
-def segment_hash(scene: SceneSpec, profile: RenderProfile) -> str:
+def segment_hash(
+    scene: SceneSpec, profile: RenderProfile, caption_style: CaptionStyle = CAPTION_STYLE
+) -> str:
     # As versões só entram quando se aplicam: segmentos sem legenda/imagem mantêm o hash.
-    extra: dict[str, Any] = {"caption_style": CAPTION_STYLE_VERSION} if scene.captions else {}
+    extra: dict[str, Any] = (
+        {"caption_style": {"version": CAPTION_STYLE_VERSION, "style": asdict(caption_style)}}
+        if scene.captions
+        else {}
+    )
     if scene.motion == "ken_burns":
         extra["ken_burns_recipe"] = KEN_BURNS_RECIPE_VERSION
     return sha256_json(

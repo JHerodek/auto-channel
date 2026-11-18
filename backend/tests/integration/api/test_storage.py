@@ -2,6 +2,7 @@
 
 import hashlib
 import uuid
+from datetime import timedelta
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -24,7 +25,7 @@ def _seed_segment(api_client: TestClient, tmp_path: Path, project_id: str) -> Pa
     (storage / key).write_bytes(b"y" * 250)
     api_client.app.state.storage_root = storage  # type: ignore[attr-defined]
     engine = create_sync_engine(f"sqlite:///{tmp_path / 'api.db'}")
-    now = utcnow()
+    now = utcnow() - timedelta(days=2)  # fora da carência de 24 h dos órfãos
     with sessionmaker(engine)() as session, session.begin():
         session.add(
             Asset(

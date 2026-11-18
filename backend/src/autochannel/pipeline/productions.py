@@ -7,9 +7,11 @@ commit (`publish_updated`), para ninguém receber um evento de uma transação q
 import hashlib
 import json
 import uuid
+from collections.abc import Mapping
 from datetime import datetime
 from typing import Any, cast
 
+import structlog
 from sqlalchemy import update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -23,12 +25,15 @@ from autochannel.domain.production import (
     ProductionState,
     ProductionStatus,
     TransitionResult,
+    can_apply,
     transition,
 )
 from autochannel.jobs.queue import enqueue
 from autochannel.jobs.types import Capability
 from autochannel.pipeline.approvals import APPROVAL_STAGES, record_approval
 from autochannel.providers.registry import llm_rate_key
+
+log = structlog.get_logger()
 
 # Jobs que chamam o LLM: precisam de `rate_key` para o limitador valer na reserva (CLAUDE.md).
 LLM_JOB_TYPES = frozenset({"script.generate", "seo.generate", "thumbnail.generate"})
@@ -231,3 +236,48 @@ def publish_updated(bus: EventBus, project_id: uuid.UUID, production: Production
         {"production_id": str(production.id), "status": production.status},
         project_id=project_id,
     )
+
+
+async def fail_for_job(
+    session: AsyncSession,
+    *,
+    project_id: uuid.UUID | None,
+    job_type: str,
+    payload: Mapping[str, Any] | None,
+    now: datetime,
+) -> Production | None:
+    """Aplica `fail` na produção do job que falhou de vez (`failed`/`dead`).
+
+    Chamar só na falha DEFINITIVA, na transação que grava o job. Só a máquina de estados muda
+    o status. Não faz nada (devolve `None`) se o job não tem `production_id`/projeto, se a
+    produção não existe, ou se ela não está num estado que aceita `fail` (arquivada, já
+    FAILED, em revisão...). A transição roda num savepoint: qualquer erro de domínio (ex.:
+    conflito de escrita) é registrado e engolido, para nunca desfazer a falha do job.
+    """
+    raw = (payload or {}).get("production_id")
+    if raw is None or project_id is None:
+        return None
+    try:
+        production_id = uuid.UUID(str(raw))
+    except ValueError:
+        return None
+    row = await session.get(Production, production_id)
+    if row is None or row.project_id != project_id:
+        return None
+    if not can_apply("fail", ProductionStatus(row.status)):
+        log.info("production_fail_skipped", production_id=str(production_id), status=row.status)
+        return None
+    try:
+        async with session.begin_nested():
+            return await apply_event(
+                session,
+                project_id=project_id,
+                production_id=production_id,
+                event="fail",
+                now=now,
+                actor_type="system",
+                step=job_type,
+            )
+    except DomainError:
+        log.warning("production_fail_failed", production_id=str(production_id), exc_info=True)
+        return None

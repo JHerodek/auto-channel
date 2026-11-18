@@ -27,7 +27,7 @@ from autochannel.jobs.queue import enqueue
 from autochannel.jobs.registry import JobContext, job_handler
 from autochannel.render import audio_master as render_audio
 from autochannel.render.framegrid import build_frame_grid
-from autochannel.render.profile import profile_from_settings
+from autochannel.render.profile import build_profile
 from autochannel.settings.schemas import AudioSettings, RenderSettings, VideoSettings
 from autochannel.settings.service import SettingsService
 from autochannel.storage.assets import ingest
@@ -74,7 +74,7 @@ async def build_audio_master(ctx: JobContext, payload: dict[str, Any]) -> dict[s
         video_values = (await SettingsService(session).resolve_for("video", project.id)).values
         audio_values = (await SettingsService(session).resolve_for("audio", project.id)).values
         video = VideoSettings.model_validate(video_values)
-        profile = profile_from_settings(RenderSettings.model_validate(render_values), video)
+        profile = await build_profile(RenderSettings.model_validate(render_values), video)
         loudness = AudioSettings.model_validate(audio_values).loudness_lufs
         music: Asset | None = None
         if video.music_asset_id:

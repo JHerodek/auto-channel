@@ -37,6 +37,7 @@ A aba **Narração** toca o áudio de cada cena e permite **Regenerar narração
 
 - **SEO**: título, descrição, tags e hashtags, com contadores e os limites do YouTube.
 - **Thumbnails**: escolha uma das variantes ou gere outras.
+- **Geração que falhou**: se o SEO ou as thumbnails não puderem ser gerados com a produção em revisão, a produção continua em revisão e a aba mostra um aviso vermelho ("A geração de SEO falhou" / "A geração de thumbnails falhou. Gere de novo."). Em Thumbnails, use **Regenerar thumbnails**; em SEO, use **Gerar de novo** (ou preencha os campos à mão e salve uma nova versão). **Gerar de novo** só funciona com a produção em revisão, cria uma nova versão do SEO (as anteriores ficam no histórico) e fica desabilitado enquanto a geração está na fila ou em andamento. O aviso some quando uma nova geração entra na fila ou termina, ou quando você salva o SEO.
 - **Conformidade**: responda às perguntas sobre conteúdo sintético e público infantil. Veja a publicação em **Publicação no YouTube**.
 
 ## Storyboard e histórico

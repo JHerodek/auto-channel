@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from autochannel.db.base import utcnow
 from autochannel.db.models.asset import Asset
+from autochannel.db.models.brand_kit import BrandKit
 from autochannel.db.models.project import Project
 from autochannel.db.models.render import Render
 from autochannel.db.models.render_segment import RenderSegment
@@ -24,10 +25,10 @@ from autochannel.jobs.errors import PermanentError
 from autochannel.jobs.queue import enqueue
 from autochannel.jobs.registry import JobContext, job_handler
 from autochannel.jobs.types import Capability
-from autochannel.render.captions import Cue, write_ass
+from autochannel.render.captions import Cue, caption_style_from_brand, write_ass
 from autochannel.render.ffmpeg.segment import render_segment
 from autochannel.render.hashing import segment_hash
-from autochannel.render.profile import profile_from_settings
+from autochannel.render.profile import build_profile
 from autochannel.render.scene_spec import SceneSpec
 from autochannel.render.timeline import SceneEntry
 from autochannel.settings.schemas import RenderSettings, VideoSettings
@@ -128,7 +129,7 @@ async def render_scene_segment(ctx: JobContext, payload: dict[str, Any]) -> dict
             raise PermanentError("render.clip_missing", "o clipe da cena sumiu")
         render_values = (await SettingsService(session).resolve_for("render")).values
         video_values = (await SettingsService(session).resolve_for("video", project.id)).values
-        profile = profile_from_settings(
+        profile = await build_profile(
             RenderSettings.model_validate(render_values),
             VideoSettings.model_validate(video_values),
         )
@@ -139,7 +140,11 @@ async def render_scene_segment(ctx: JobContext, payload: dict[str, Any]) -> dict
             clip_duration_s=float(clip.duration_s or 0.0),
             fps=profile.fps,
         )
-        digest = segment_hash(spec, profile)
+        kit = await session.scalar(select(BrandKit).where(BrandKit.project_id == project.id))
+        caption_style = caption_style_from_brand(
+            kit.colors if kit else None, kit.fonts if kit else None
+        )
+        digest = segment_hash(spec, profile, caption_style)
         project_id = project.id
 
     # 2) cache entre renders do projeto: mesmo hash, segmento pronto
@@ -179,7 +184,7 @@ async def render_scene_segment(ctx: JobContext, payload: dict[str, Any]) -> dict
         if spec.captions:
             ass_path = work_dir / f"captions-{uuid.uuid4().hex}.ass"
             cues = [Cue(c.start_s, c.end_s, c.text) for c in spec.captions]
-            ass_path.write_text(write_ass(cues, profile), encoding="utf-8")
+            ass_path.write_text(write_ass(cues, profile, caption_style), encoding="utf-8")
         await render_segment(spec, profile, out, ass=ass_path, fonts_dir=FONTS_DIR)
         async with ctx.session_factory() as session:
             asset = await ingest(

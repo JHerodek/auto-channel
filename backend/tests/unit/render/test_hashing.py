@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from autochannel.render import hashing
+from autochannel.render.captions import CAPTION_STYLE, caption_style_from_brand
 from autochannel.render.hashing import segment_hash
 from autochannel.render.profile import RenderProfile
 from autochannel.render.scene_spec import CueSpec, SceneSpec
@@ -90,3 +91,37 @@ def test_ken_burns_recipe_version_invalidates_cached_image_segments(
 
     assert segment_hash(image, profile) != before[0]
     assert segment_hash(video, profile) == before[1]
+
+
+def test_effective_caption_style_is_part_of_the_hash_of_captioned_scenes() -> None:
+    profile = RenderProfile()
+    spec = _spec(_entry(index=0, start_frame=0))
+    branded = caption_style_from_brand({"text": "#ff0000"}, None)
+    other_font = caption_style_from_brand(None, {"caption": "Roboto Slab"})
+
+    default = segment_hash(spec, profile)
+    assert default == segment_hash(spec, profile, CAPTION_STYLE)
+    assert segment_hash(spec, profile, branded) != default
+    assert segment_hash(spec, profile, other_font) != default
+    assert segment_hash(spec, profile, branded) == segment_hash(
+        spec, profile, caption_style_from_brand({"text": "#ff0000"}, None)
+    )
+
+
+def test_caption_style_does_not_touch_the_hash_of_scenes_without_captions() -> None:
+    profile = RenderProfile()
+    spec = _spec(_entry(index=0, start_frame=0, captions=[]))
+    branded = caption_style_from_brand({"text": "#ff0000"}, None)
+
+    assert segment_hash(spec, profile, branded) == segment_hash(spec, profile)
+
+
+def test_caption_style_version_invalidates_cached_captioned_segments(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    spec = _spec(_entry(index=0, start_frame=0))
+    before = segment_hash(spec, RenderProfile())
+
+    monkeypatch.setattr(hashing, "CAPTION_STYLE_VERSION", 99)
+
+    assert segment_hash(spec, RenderProfile()) != before

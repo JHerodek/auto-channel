@@ -41,7 +41,7 @@ export default function ProvidersPage() {
 
   return (
     <section className="max-w-xl space-y-6">
-      <h2 className="text-lg font-semibold">{t('settings.providers.title')}</h2>
+      <h1 className="text-lg font-semibold">{t('settings.providers.title')}</h1>
       {PROVIDERS.map((provider) => {
         const existing = list.find((item) => item.provider === provider);
         return (

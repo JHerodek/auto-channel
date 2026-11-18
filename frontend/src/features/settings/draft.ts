@@ -6,6 +6,12 @@ export type Draft = Record<string, string | boolean>;
 
 export type Values = Record<string, unknown>;
 
+/**
+ * Limites locais de requisições do namespace `ai`: inteiro >= 1; vazio = sem limite local (null).
+ * O valor pode ser `null` na configuração, então o tipo do controle não vem do valor atual.
+ */
+export const LIMIT_FIELDS: ReadonlySet<string> = new Set(['rpm', 'rpd']);
+
 export function toDraftValue(value: unknown): string | boolean {
   return typeof value === 'boolean' ? value : valueText(value);
 }
@@ -22,7 +28,13 @@ export function convertDraft(
   const errors: Record<string, string> = {};
   for (const [key, raw] of Object.entries(draft)) {
     const reference = original[key];
-    if (typeof reference === 'number') {
+    if (LIMIT_FIELDS.has(key)) {
+      const text = String(raw).trim();
+      const parsed = Number(text);
+      if (text === '') payload[key] = null;
+      else if (!Number.isInteger(parsed) || parsed < 1) errors[key] = t('settings.invalidLimit');
+      else payload[key] = parsed;
+    } else if (typeof reference === 'number') {
       const text = String(raw).trim();
       const parsed = Number(text);
       if (text === '' || !Number.isFinite(parsed)) errors[key] = t('settings.invalidNumber');

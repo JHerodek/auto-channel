@@ -11,13 +11,28 @@ class AiSettings(BaseModel):
     provider: Literal["gemini", "openai_compat", "fake"] = "gemini"
     model: str = "gemini-flash-latest"
     temperature: float = 0.7
-    # Limites reais do provedor: conferir no AI Studio (o Google não publica valor fixo por modelo).
-    # Vazio = sem limite local.
-    rpm: int | None = Field(default=None, ge=1)
-    rpd: int | None = Field(default=None, ge=1)
-    # Fallback compatível com OpenAI (usado quando o provedor principal está indisponível).
+    # Teto LOCAL conservador, escolhido pelo projeto (NÃO é cota oficial do Google): o Google não
+    # publica números fixos do Free Tier (a doc manda consultar o AI Studio,
+    # https://aistudio.google.com/docs/rate-limits). Confira o seu limite real no AI Studio e
+    # ajuste. Vazio = sem limite local.
+    rpm: int | None = Field(default=5, ge=1)
+    rpd: int | None = Field(default=100, ge=1)
+    # Reserva própria compatível com OpenAI (exige chave 'openai_compat' cadastrada).
     fallback_base_url: str = ""
     fallback_model: str = ""
+    # Reservas usadas, nesta ordem, quando o Gemini estoura a cota (429) ou fica indisponível.
+    # OVHcloud AI Endpoints: API compatível com OpenAI; acesso anônimo existe, limitado a
+    # 2 req/min por IP e por modelo (docs.ovhcloud.com, "AI Endpoints - Getting started").
+    # Chave opcional (provedor 'ovh_ai_endpoints'): com chave o limite é bem maior.
+    reserve_ovh_enabled: bool = True
+    reserve_ovh_base_url: str = "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1"
+    reserve_ovh_model: str = "gpt-oss-120b"
+    # Kilo Gateway: o acesso SEM chave para o chat NÃO foi confirmado na doc oficial
+    # (https://kilo.ai/docs/gateway/api-reference exige chave). Desligado por padrão; informe o
+    # modelo e, se precisar, a chave (provedor 'kilo').
+    reserve_kilo_enabled: bool = False
+    reserve_kilo_base_url: str = "https://ai-gateway.kilo.ai/api/v1"
+    reserve_kilo_model: str = ""
 
 
 class VoiceSettings(BaseModel):

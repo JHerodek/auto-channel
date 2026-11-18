@@ -42,7 +42,13 @@ export function DataTable<Row>({
 
   return (
     <>
-      <div className="hidden overflow-x-auto md:block">
+      {/* A região rolável precisa ser alcançável pelo teclado (axe: scrollable-region-focusable). */}
+      <div
+        className="hidden overflow-x-auto md:block"
+        tabIndex={0}
+        role={label ? 'region' : undefined}
+        aria-label={label}
+      >
         <table aria-label={label} className="w-full border-collapse text-left text-sm">
           <thead>
             <tr className="border-b border-border">
