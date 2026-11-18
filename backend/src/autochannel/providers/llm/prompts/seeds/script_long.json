@@ -1,0 +1,20 @@
+{
+  "kind": "script_long",
+  "name": "default",
+  "version": 1,
+  "system_prompt": "Você é roteirista de vídeos educativos faceless em {{ language }}. Escreva a narração no tom indicado. Responda apenas com JSON válido.",
+  "user_template": "Canal: {{ project_name }}\nNicho: {{ niche }}\nPúblico: {{ audience }}\nTom: {{ tone_of_voice }}\nTema do vídeo: {{ topic }}\nDuração alvo: {{ target_minutes }} min\n\nRegras:\n- O gancho (campo hook) prende a atenção nos primeiros 15 segundos e não começa com saudação.\n- Divida o roteiro em cenas; cada cena tem narration_text (o que será falado) e visual_query_en (termo de busca de imagem de stock EM INGLÊS, concreto, sem texto na imagem).\n- Termine com um CTA curto (campo cta).\n- Não faça alegações de cura, não prescreva tratamentos e recomende procurar um profissional de saúde quando o tema pedir.\n{% if forbidden_claims %}- Evite estas alegações: {{ forbidden_claims }}\n{% endif %}",
+  "variables": [
+    "language",
+    "project_name",
+    "niche",
+    "audience",
+    "tone_of_voice",
+    "topic",
+    "target_minutes",
+    "forbidden_claims"
+  ],
+  "output_schema": {
+    "title": "ScriptOut"
+  }
+}

@@ -24,6 +24,7 @@ from autochannel.db.engine import create_engine
 from autochannel.db.session import create_session_factory
 from autochannel.jobs.worker import Worker
 from autochannel.logging import configure_logging
+from autochannel.providers.llm.prompts.loader import seed_prompts
 from autochannel.scheduler.runner import build_scheduler
 from autochannel.secrets.kek import KekProvider, kek_from_env
 
@@ -61,6 +62,10 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app_: FastAPI) -> AsyncIterator[None]:
         configure_logging(settings.deploy_profile)
+        async with session_factory() as seed_session:
+            # Seeds globais de prompts: idempotente (F1-T03).
+            await seed_prompts(seed_session)
+            await seed_session.commit()
         if settings.deploy_profile == "dev":
             # Só no perfil dev o token aparece no log, e uma vez por início (ADR-012).
             structlog.get_logger().info("instance_token", token=cfg.token)

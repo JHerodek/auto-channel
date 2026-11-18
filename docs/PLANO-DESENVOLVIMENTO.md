@@ -146,7 +146,7 @@ Fichas passo a passo: [IA e roteiro](plano/F1-1-ia-e-roteiro.md) (T01–T07), [v
 
 - [x] **F1-T01** · Porta `LLMProvider` + adaptador Gemini (saída estruturada) + `FakeLLMProvider`; chamadas via rate limiter, **com os limites reais (rpm, rpd) lidos das Configurações**: hoje `jobs/ratelimit.py::LIMITS` só é preenchido pela rota de demonstração do perfil dev, então fora dele nada é limitado · P0 · 1d · F0-T12, F0-T14 · `providers/llm/`
 - [x] **F1-T02** · Fallback compatível com OpenAI com troca automática · P0 · 0,5d · F1-T01 · `providers/llm/`
-- [ ] **F1-T03** · `prompt_templates` versionados + seeds (ideação, roteiro, SEO, thumbnail) · P0 · 1d · F1-T01 · `providers/llm/prompts/`
+- [x] **F1-T03** · `prompt_templates` versionados + seeds (ideação, roteiro, SEO, thumbnail) · P0 · 1d · F1-T01 · `providers/llm/prompts/`
 - [ ] **F1-T04** · `series`, `ideas`, `productions` + máquina de estados com testes de transição; arquivar/restaurar e exclusão física só de arquivadas (UI-UX §6.1) · P0 · 1d · F0-T13b · `domain/production.py`
 - [ ] **F1-T05** · Job `ideation.generate` + tela Ideias · P0 · 1d · F1-T03, F1-T04, F0-T16, F0-T17a · `pipeline/ideation.py`, `frontend/src/features/ideas/`
 - [ ] **F1-T06** · `scripts` + `scenes` + `script.generate` · P0 · 1d · F1-T05 · `pipeline/script.py`

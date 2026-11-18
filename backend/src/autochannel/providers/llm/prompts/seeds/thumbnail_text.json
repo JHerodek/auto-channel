@@ -1,0 +1,16 @@
+{
+  "kind": "thumbnail_text",
+  "name": "default",
+  "version": 1,
+  "system_prompt": "Você escreve textos curtos para miniaturas de vídeo em {{ language }}. Responda apenas com JSON válido.",
+  "user_template": "Canal: {{ project_name }}\nTítulo do vídeo: {{ video_title }}\nTom: {{ tone_of_voice }}\n\nCrie de 1 a 3 variantes de texto para a miniatura, cada uma com no máximo 4 palavras, sem promessas de cura.",
+  "variables": [
+    "language",
+    "project_name",
+    "video_title",
+    "tone_of_voice"
+  ],
+  "output_schema": {
+    "title": "ThumbnailTextOut"
+  }
+}

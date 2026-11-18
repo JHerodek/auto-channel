@@ -1,0 +1,18 @@
+{
+  "kind": "seo_youtube",
+  "name": "default",
+  "version": 1,
+  "system_prompt": "Você é especialista em SEO para YouTube em {{ language }}. Responda apenas com JSON válido.",
+  "user_template": "Canal: {{ project_name }}\nNicho: {{ niche }}\nRoteiro (resumo): {{ script_summary }}\n\nSugira um título de até 70 caracteres com a palavra-chave principal, uma descrição de até 300 palavras com as primeiras duas frases informativas e até 15 tags curtas. Não use títulos sensacionalistas nem promessas de cura.",
+  "variables": [
+    "language",
+    "project_name",
+    "niche",
+    "audience",
+    "tone_of_voice",
+    "script_summary"
+  ],
+  "output_schema": {
+    "title": "SeoOut"
+  }
+}

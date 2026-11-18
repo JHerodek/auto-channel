@@ -6,6 +6,7 @@ from autochannel.db.models.credential import Credential
 from autochannel.db.models.job import Job
 from autochannel.db.models.job_event import JobEvent
 from autochannel.db.models.project import Project
+from autochannel.db.models.prompt_template import PromptTemplate
 from autochannel.db.models.rate_bucket import RateBucket
 from autochannel.db.models.session import AuthSession
 from autochannel.db.models.setting import Setting
@@ -20,6 +21,7 @@ __all__ = [
     "Job",
     "JobEvent",
     "Project",
+    "PromptTemplate",
     "RateBucket",
     "Setting",
     "UsageRecord",
