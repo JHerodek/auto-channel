@@ -25,6 +25,13 @@ Para receber o código-fonte por outro meio, envie um pedido para o autor do pro
 
 O usuário pode substituir o FFmpeg instalado por outra versão compatível. Para isso, o binário fica em uma pasta separada do código do Auto-Channel (`tools/ffmpeg/bin` em desenvolvimento e o diretório `resources` do app instalado).
 
+## Inter (SIL Open Font License 1.1)
+
+- **Componente:** fonte Inter, peso Bold (`backend/src/autochannel/render/fonts/Inter-Bold.ttf`), usada nas miniaturas (F1-T20).
+- **Origem:** release `v4.0` de <https://github.com/rsms/inter> (arquivo `extras/ttf/Inter-Bold.ttf`), sem modificação.
+- **Licença:** SIL Open Font License, Version 1.1. O texto completo está em `backend/src/autochannel/render/fonts/OFL.txt`, que acompanha o binário.
+- **Copyright:** © 2016 The Inter Project Authors (<https://github.com/rsms/inter>).
+
 ## Dependências de software
 
 As dependências de Python, Node e Electron são listadas em `backend/pyproject.toml`, `frontend/package.json` e `desktop/package.json` (a serem criados nas tarefas F0-T03, F0-T04 e F2-T01). Cada uma mantém a própria licença, que deve ser reproduzida na distribuição quando exigido. Este arquivo será atualizado com a lista completa quando o empacotamento do desktop estiver pronto (F2-T03).

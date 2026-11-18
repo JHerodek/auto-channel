@@ -1,0 +1,63 @@
+"""Miniaturas da produção: listagem e seleção (a variante escolhida é só uma por produção)."""
+
+import uuid
+from typing import Any
+
+from fastapi import APIRouter, Request
+from sqlalchemy import select, update
+
+from autochannel.api.deps import ProjectContextDep, SessionDep
+from autochannel.api.productions.common import get_production_or_404
+from autochannel.db.base import utcnow
+from autochannel.db.models.thumbnail import Thumbnail
+from autochannel.domain.errors import DomainError
+
+router = APIRouter(prefix="/projects/{project_id}/productions/{production_id}", tags=["thumbnails"])
+
+
+def _out(thumb: Thumbnail) -> dict[str, Any]:
+    return {
+        "id": str(thumb.id),
+        "variant_index": thumb.variant_index,
+        "text": thumb.text,
+        "layout": thumb.layout,
+        "asset_id": str(thumb.asset_id) if thumb.asset_id else None,
+        "is_selected": thumb.is_selected,
+    }
+
+
+@router.get("/thumbnails")
+async def list_thumbnails(
+    production_id: uuid.UUID, session: SessionDep, context: ProjectContextDep
+) -> list[dict[str, Any]]:
+    await get_production_or_404(session, context.project_id, production_id)
+    rows = await session.execute(
+        select(Thumbnail)
+        .where(Thumbnail.production_id == production_id)
+        .order_by(Thumbnail.variant_index)
+    )
+    return [_out(t) for t in rows.scalars().all()]
+
+
+@router.post("/thumbnails/{thumbnail_id}/actions/select")
+async def select_thumbnail(
+    production_id: uuid.UUID,
+    thumbnail_id: uuid.UUID,
+    session: SessionDep,
+    context: ProjectContextDep,
+    request: Request,
+) -> dict[str, Any]:
+    await get_production_or_404(session, context.project_id, production_id)
+    chosen = await session.get(Thumbnail, thumbnail_id)
+    if chosen is None or chosen.production_id != production_id:
+        raise DomainError(code="thumbnail.not_found", title="Miniatura não encontrada", status=404)
+    now = utcnow()
+    await session.execute(
+        update(Thumbnail)
+        .where(Thumbnail.production_id == production_id)
+        .values(is_selected=False, updated_at=now)
+    )
+    chosen.is_selected = True
+    chosen.updated_at = now
+    await session.flush()
+    return _out(chosen)
