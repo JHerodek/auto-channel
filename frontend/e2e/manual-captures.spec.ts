@@ -35,6 +35,8 @@ test('capturas das telas do manual', async ({ page }) => {
     .context()
     .addCookies([{ name: 'ac_token', value: token, domain: '127.0.0.1', path: '/' }]);
 
+  // O tour de primeiro uso cobre a tela: marca como já visto (a captura é do conteúdo).
+  await page.request.patch(`${API}/me`, { data: { tour_completed_at: new Date().toISOString() } });
   // Primeiros passos: antes de cadastrar a chave.
   await page.goto('/onboarding');
   await expect(page.getByRole('heading', { name: 'Primeiros passos' })).toBeVisible();

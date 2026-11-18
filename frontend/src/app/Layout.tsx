@@ -5,6 +5,7 @@ import { Sidebar } from '@/app/Sidebar';
 import { Topbar } from '@/app/Topbar';
 import { t } from '@/lib/i18n';
 import { HelpPanel } from '@/features/help/HelpPanel';
+import { TourController } from '@/features/help/tour/TourController';
 
 export function Layout() {
   return (
@@ -15,6 +16,7 @@ export function Layout() {
       >
         {t('app.skipToContent')}
       </a>
+      <TourController />
       <Sidebar />
       <div className="pb-20 md:pb-6 md:pl-16 xl:pl-56">
         <Topbar />

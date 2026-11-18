@@ -177,7 +177,7 @@ Fichas passo a passo: [IA e roteiro](plano/F1-1-ia-e-roteiro.md) (T01–T07), [v
 - [x] **F1-T28** · Gestão de disco: retenção por estado (ARQUITETURA §4.7), job `storage.cleanup`, cota com alerta, tela de uso e **Limpar cache de mídia** · P1 · 1d · F1-T11, F1-T19 · `storage/retention.py`, `frontend/src/features/settings/storage/`
 - [x] **F1-T29** · E2E do caminho feliz com fakes (ideia → enviado/exportado) · P0 · 1d · F1-T24b, F1-T25, F1-T26b, F1-T27 · `frontend/e2e/`, `backend/tests/e2e/`
 - [x] **F1-T31** · Manual, capítulos do MVP: Primeiros passos, Projetos e configurações, Produção (roteiro, voz, storyboard), Publicação no YouTube (incl. auditoria e exportação manual), Solução de problemas, Glossário; com capturas · P1 · 1d · F0-T27, F1-T29 · `docs/manual/`
-- [ ] **F1-T32** · Tour de primeiro uso + checklist "Primeiro vídeo" na Visão Geral · P2 · 1d · F0-T27, F1-T27 · `frontend/src/features/help/tour/`
+- [x] **F1-T32** · Tour de primeiro uso + checklist "Primeiro vídeo" na Visão Geral · P2 · 1d · F0-T27, F1-T27 · `frontend/src/features/help/tour/`
 
 ### F2: App desktop (Electron)
 

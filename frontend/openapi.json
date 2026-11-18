@@ -3665,6 +3665,25 @@
         }
       }
     },
+    "/api/v1/onboarding/checklist": {
+      "get": {
+        "tags": ["onboarding"],
+        "summary": "Get Checklist",
+        "operationId": "onboarding_get_checklist",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChecklistOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/audit-logs": {
       "get": {
         "tags": ["audit"],
@@ -4725,6 +4744,70 @@
         "required": ["old_password", "new_password"],
         "title": "ChangePasswordIn"
       },
+      "ChecklistItem": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "enum": [
+              "gemini_key",
+              "project_created",
+              "idea_approved",
+              "script_approved",
+              "video_ready",
+              "exported_or_scheduled"
+            ],
+            "title": "Key"
+          },
+          "done": {
+            "type": "boolean",
+            "title": "Done"
+          }
+        },
+        "type": "object",
+        "required": ["key", "done"],
+        "title": "ChecklistItem"
+      },
+      "ChecklistOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ChecklistItem"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "done_count": {
+            "type": "integer",
+            "title": "Done Count"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "next_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "gemini_key",
+                  "project_created",
+                  "idea_approved",
+                  "script_approved",
+                  "video_ready",
+                  "exported_or_scheduled"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Key"
+          }
+        },
+        "type": "object",
+        "required": ["items", "done_count", "total", "next_key"],
+        "title": "ChecklistOut"
+      },
       "CleanCacheOut": {
         "properties": {
           "dry_run": {
@@ -5451,6 +5534,25 @@
           "auto_lock_minutes": {
             "type": "integer",
             "title": "Auto Lock Minutes"
+          },
+          "tour_completed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tour Completed At"
+          },
+          "help_seen": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Help Seen"
           }
         },
         "type": "object",
@@ -5509,6 +5611,33 @@
               }
             ],
             "title": "Auto Lock Minutes"
+          },
+          "tour_completed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tour Completed At"
+          },
+          "help_seen": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "maxItems": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Help Seen"
           }
         },
         "type": "object",

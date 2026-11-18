@@ -9,6 +9,7 @@ import { OnboardingGate } from '@/features/onboarding/OnboardingGate';
 import OnboardingPage from '@/features/onboarding/OnboardingPage';
 import HelpPage from '@/features/help/HelpPage';
 import IdeasPage from '@/features/ideas/IdeasPage';
+import OverviewPage from '@/features/overview/OverviewPage';
 import PipelinePage from '@/features/pipeline/PipelinePage';
 import PipelineRedirect from '@/features/pipeline/PipelineRedirect';
 import StudioPage from '@/features/production/studio/StudioPage';
@@ -52,7 +53,7 @@ export const routes: RouteObject[] = [
           </OnboardingGate>
         ),
         children: [
-          { path: '/', element: <Navigate to="/projects" replace /> },
+          { path: '/', element: <OverviewPage /> },
           { path: '/projects', element: <PlaceholderPage /> },
           { path: '/projects/new', element: <PlaceholderPage /> },
           { path: '/p/:slug/dashboard', element: <PlaceholderPage /> },

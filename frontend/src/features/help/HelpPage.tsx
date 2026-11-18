@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { TOUR_START_EVENT } from '@/features/help/tour/tour';
 import { Link, useParams } from 'react-router-dom';
 
 import { t } from '@/lib/i18n';
@@ -16,6 +17,15 @@ export default function HelpPage() {
   return (
     <div className="grid gap-6 md:grid-cols-[14rem_1fr]">
       <aside className="space-y-4">
+        <button
+          type="button"
+          onClick={() => {
+            window.dispatchEvent(new Event(TOUR_START_EVENT));
+          }}
+          className="rounded-[var(--radius-control)] border border-border px-3 py-1.5 text-sm text-text"
+        >
+          {t('tour.again')}
+        </button>
         <label className="block text-sm">
           <span className="sr-only">{t('help.search')}</span>
           <input

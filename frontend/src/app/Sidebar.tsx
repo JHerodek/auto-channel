@@ -22,12 +22,14 @@ export function Sidebar() {
     <>
       <nav
         aria-label={t('nav.label')}
+        data-tour="sidebar"
         className="fixed inset-y-0 left-0 hidden w-16 flex-col gap-2 border-r border-border bg-surface p-3 md:flex xl:w-56"
       >
         {ITEMS.map((item) => (
           <NavLink
             key={item.key}
             to={linkFor(item, slug)}
+            data-tour={`nav-${item.path.replace('/', '')}`}
             className={({ isActive }) =>
               `flex items-center gap-3 rounded-[var(--radius-control)] px-3 py-2 text-sm focus-visible:outline focus-visible:outline-2 ${
                 isActive

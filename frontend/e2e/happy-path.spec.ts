@@ -25,6 +25,8 @@ async function signIn(page: Page): Promise<void> {
 
 /** Assistente de primeiros passos: falta a chave do Gemini. O provedor do teste é o fake, então a chave é inventada e não é usada. */
 async function completeOnboarding(page: Page): Promise<void> {
+  // O tour de primeiro uso abre sozinho e cobre a tela: o teste marca como já visto.
+  await page.request.patch(`${API}/me`, { data: { tour_completed_at: new Date().toISOString() } });
   const keys = await jsonOf<{ provider: string }[]>(await page.request.get(`${API}/credentials`));
   if (keys.some((key: { provider: string }) => key.provider === 'gemini')) return;
   const stored = await page.request.post(`${API}/credentials`, {

@@ -29,3 +29,9 @@ Para fazer o primeiro vídeo, siga esta ordem:
 4. Exporte para publicação manual, ou agende no YouTube quando a conexão estiver disponível.
 
 Se algo parar, o capítulo **Solução de problemas** explica cada caso.
+
+## Tour e checklist
+
+Na primeira vez que você entra, um tour rápido mostra a barra lateral, o seletor de canal, a Esteira, as Ideias e o botão **?**. Você pode pular o tour a qualquer momento. Para vê-lo de novo, abra **Ajuda** e clique em **Refazer tour**.
+
+A **Visão geral** tem o cartão **Primeiro vídeo**, com seis passos: chave do Gemini, projeto criado, ideia aprovada, roteiro aprovado, vídeo pronto para revisão e vídeo exportado ou agendado. O cartão mostra o progresso e destaca o próximo passo, com um atalho para a tela certa. Quando os seis passos estiverem concluídos, o cartão some; **Mostrar checklist** traz de volta quando quiser.
