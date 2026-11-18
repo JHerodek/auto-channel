@@ -159,7 +159,7 @@ Fichas passo a passo: [IA e roteiro](plano/F1-1-ia-e-roteiro.md) (T01–T07), [v
 - [x] **F1-T13** · Porta `StockMediaProvider` + Pexels: variante na resolução do perfil, recorte do trecho usado (*mezzanine*), atribuição; job `assets.resolve` · P0 · 1d · F1-T06, F1-T11, F1-T12 · `providers/stock/`
 - [x] **F1-T14** · **Storyboard**: pôster por cena + legenda + narração sincronizada no navegador; trocar clipe sem render; portão opcional · P1 · 1d · F1-T10, F1-T13, F0-T17a · `frontend/src/features/production/storyboard/`
 - [x] **F1-T15** · Spec da Timeline JSON + `timeline.build` (16:9) com grade de quadros cumulativa · P0 · 1d · F1-T10, F1-T13 · `render/timeline.py`, `docs/referencia-tecnica/timeline-render.md`
-- [ ] **F1-T16** · `audio.master`: concat da narração + trilha com ducking + `loudnorm`; mede as fronteiras reais das cenas · P0 · 1d · F1-T10, F1-T12 · `render/audio_master.py`
+- [x] **F1-T16** · `audio.master`: concat da narração + trilha com ducking + `loudnorm`; mede as fronteiras reais das cenas · P0 · 1d · F1-T10, F1-T12 · `render/audio_master.py`
 - [ ] **F1-T17a** · Compilador de segmento só de vídeo: quadros exatos, Ken Burns/fit, normalização rígida · P0 · 1d · F1-T12, F1-T15, F1-T16 · `render/ffmpeg/`
 - [ ] **F1-T17b** · Golden tests do compilador + teste de concatenação de 15 segmentos sem desvio (ffprobe) · P0 · 1d · F1-T17a · `backend/tests/render/`
 - [ ] **F1-T18** · Legendas ASS por segmento (chunker quebra na fronteira da cena; cues locais entram no hash) · P0 · 1d · F1-T09, F1-T17a · `render/captions.py`
