@@ -28,6 +28,8 @@ class VoiceSettings(BaseModel):
     speed: float = 1.0
     # Alinhamento de tempos por palavra para TTS sem tempos nativos (F1-T09).
     aligner: Literal["whisper", "fake"] = "whisper"
+    # Portão de storyboard (F1-T14): pausa a produção para aprovar antes do áudio mestre.
+    storyboard_gate: bool = False
 
 
 class VideoSettings(BaseModel):

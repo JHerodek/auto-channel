@@ -8,6 +8,7 @@ from autochannel.api.ideas import router as ideas
 from autochannel.api.oauth import youtube as oauth_youtube
 from autochannel.api.productions import compliance as compliance
 from autochannel.api.productions import router as productions
+from autochannel.api.productions import storyboard
 from autochannel.api.projects import router as projects
 from autochannel.api.scripts import router as scripts
 from autochannel.api.seo import router as seo
@@ -27,6 +28,7 @@ api_v1.include_router(scripts.router)
 api_v1.include_router(assets.router)
 api_v1.include_router(brand_kit.router)
 api_v1.include_router(seo.router)
+api_v1.include_router(storyboard.router)
 api_v1.include_router(voice_profiles.router)
 api_v1.include_router(compliance.router)
 api_v1.include_router(thumbnails.router)

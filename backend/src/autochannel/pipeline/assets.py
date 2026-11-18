@@ -23,6 +23,7 @@ from autochannel.db.models.project import Project
 from autochannel.db.models.scene import Scene
 from autochannel.db.models.script import Script
 from autochannel.jobs.errors import PermanentError
+from autochannel.jobs.queue import enqueue
 from autochannel.jobs.registry import JobContext, job_handler
 from autochannel.providers.registry import ProviderRegistry
 from autochannel.providers.stock.port import StockCandidate, StockMediaProvider
@@ -189,4 +190,13 @@ async def resolve_assets(ctx: JobContext, payload: dict[str, Any]) -> dict[str, 
 
     if failed:
         raise PermanentError("assets.missing", "sem mídia para: " + "; ".join(failed))
+    async with ctx.session_factory() as session:
+        await enqueue(
+            session,
+            "storyboard.build",
+            {"production_id": str(production_id)},
+            now=utcnow(),
+            project_id=project_id,
+        )
+        await session.commit()
     return {"resolved": resolved, "already": already}

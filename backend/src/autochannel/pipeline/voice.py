@@ -299,5 +299,12 @@ async def align_voice(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any
             return {"stale": True, "words": 0}
         current.word_timings = word_timings
         current.updated_at = utcnow()
+        await enqueue(
+            session,
+            "storyboard.build",
+            {"production_id": str(production_id)},
+            now=utcnow(),
+            project_id=current.project_id,
+        )
         await session.commit()
     return {"stale": False, "words": len(word_timings), "aligned_by_model": aligned_by_model}
