@@ -5,6 +5,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
+from pathlib import Path
 from typing import Any, Protocol
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -15,6 +16,7 @@ from autochannel.db.base import utcnow
 from autochannel.db.models.project import Project
 from autochannel.jobs.errors import PermanentError
 from autochannel.jobs.queue import update_progress
+from autochannel.secrets.kek import KekProvider
 from autochannel.usage.budget import EXCEEDED, check_budget
 
 
@@ -60,6 +62,9 @@ class JobContext:
     session_factory: async_sessionmaker[AsyncSession]
     project_id: uuid.UUID | None = None
     event_bus: EventBus | None = None
+    kek: KekProvider | None = None  # cofre de credenciais (handlers que chamam provedores)
+    allow_fake: bool = False  # provedor `fake` só no perfil dev
+    storage_root: Path | None = None  # raiz dos arquivos de mídia (jobs de render e assets)
 
     async def require_budget(self, provider: str, estimated_cost_usd: Decimal) -> None:
         """Freio antes de chamada paga (F0-T20): teto estourado levanta `PermanentError`."""

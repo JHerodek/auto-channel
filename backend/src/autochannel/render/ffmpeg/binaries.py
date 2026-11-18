@@ -1,0 +1,66 @@
+"""Localiza o FFmpeg fixado (ADR-015). A versão vem de `ffmpeg.lock` e entra no hash do render."""
+
+import json
+import os
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
+
+from autochannel.domain.errors import DomainError
+
+LOCK_NAME = "ffmpeg.lock"
+
+
+def _repo_root() -> Path | None:
+    """Sobe a partir deste arquivo até achar o `ffmpeg.lock` (raiz do repositório)."""
+    for folder in Path(__file__).resolve().parents:
+        if (folder / LOCK_NAME).is_file():
+            return folder
+    return None
+
+
+def _missing(detail: str) -> DomainError:
+    return DomainError(
+        code="render.ffmpeg_missing",
+        title="FFmpeg não encontrado",
+        status=503,
+        detail=f"{detail} Rode: python scripts/fetch-ffmpeg",
+    )
+
+
+def _locate(tool: str, env_var: str) -> Path:
+    override = os.environ.get(env_var)
+    if override:
+        path = Path(override)
+        if path.is_file():
+            return path
+        raise _missing(f"{env_var} aponta para um arquivo que não existe.")
+    root = _repo_root()
+    name = f"{tool}.exe" if os.name == "nt" else tool
+    if root is not None:
+        candidate = root / "tools" / "ffmpeg" / "bin" / name
+        if candidate.is_file():
+            return candidate
+    raise _missing(f"{tool} não está em tools/ffmpeg/bin.")
+
+
+def ffmpeg_path() -> Path:
+    return _locate("ffmpeg", "FFMPEG_PATH")
+
+
+def ffprobe_path() -> Path:
+    return _locate("ffprobe", "FFPROBE_PATH")
+
+
+@lru_cache(maxsize=1)
+def ffmpeg_lock() -> dict[str, Any]:
+    root = _repo_root()
+    if root is None:
+        raise _missing("ffmpeg.lock não foi encontrado.")
+    data: dict[str, Any] = json.loads((root / LOCK_NAME).read_text(encoding="utf-8"))
+    return data
+
+
+def ffmpeg_version() -> str:
+    """Versão fixada no lock (entra no `segment_hash` e no hash do perfil de render)."""
+    return str(ffmpeg_lock()["version"])

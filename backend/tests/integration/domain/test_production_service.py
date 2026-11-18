@@ -1,0 +1,144 @@
+import uuid
+from collections.abc import AsyncIterator
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import pytest
+from sqlalchemy import create_engine as create_sync_engine
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
+
+from autochannel.db.base import Base
+from autochannel.db.engine import create_engine
+from autochannel.db.models.job import Job
+from autochannel.db.models.production import Production
+from autochannel.db.repositories import projects
+from autochannel.domain.errors import DomainError
+from autochannel.pipeline import productions as service
+
+NOW = datetime(2026, 11, 18, 12, 0, tzinfo=UTC)
+
+
+@pytest.fixture
+async def engine(tmp_path: Path) -> AsyncIterator[AsyncEngine]:
+    db_file = tmp_path / "productions.db"
+    sync_engine = create_sync_engine(f"sqlite:///{db_file}")
+    Base.metadata.create_all(sync_engine)
+    sync_engine.dispose()
+    db_engine = create_engine(f"sqlite+aiosqlite:///{db_file}")
+    try:
+        yield db_engine
+    finally:
+        await db_engine.dispose()
+
+
+async def _new_production(session: AsyncSession) -> tuple[uuid.UUID, uuid.UUID]:
+    project = await projects.create(session, {"name": "Canal", "slug": "canal"})
+    production = Production(project_id=project.id, working_title="Sono", status="IDEA")
+    session.add(production)
+    await session.flush()
+    return project.id, production.id
+
+
+async def _jobs(session: AsyncSession, type_: str) -> list[Job]:
+    rows = await session.execute(select(Job).where(Job.type == type_))
+    return list(rows.scalars().all())
+
+
+async def test_approve_idea_enqueues_exactly_one_job(engine: AsyncEngine) -> None:
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    async with factory() as session:
+        project_id, production_id = await _new_production(session)
+        await session.commit()
+
+    async with factory() as session:
+        row = await service.apply_event(
+            session,
+            project_id=project_id,
+            production_id=production_id,
+            event="approve_idea",
+            now=NOW,
+        )
+        assert row.status == "IDEA_APPROVED"
+        await session.commit()
+
+    async with factory() as session:
+        assert len(await _jobs(session, "script.generate")) == 1
+
+
+async def test_failure_after_enqueue_leaves_nothing_behind(
+    engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    async with factory() as session:
+        project_id, production_id = await _new_production(session)
+        await session.commit()
+
+    async def boom(*_args: Any, **_kwargs: Any) -> None:
+        raise RuntimeError("falha depois do enqueue")
+
+    monkeypatch.setattr(service, "record", boom)
+    async with factory() as session:
+        with pytest.raises(RuntimeError):
+            await service.apply_event(
+                session,
+                project_id=project_id,
+                production_id=production_id,
+                event="approve_idea",
+                now=NOW,
+            )
+        await session.rollback()
+
+    async with factory() as session:
+        assert await _jobs(session, "script.generate") == []
+        production = await session.get(Production, production_id)
+        assert production is not None
+        assert production.status == "IDEA"
+
+
+async def test_second_approval_is_409_and_creates_no_second_job(engine: AsyncEngine) -> None:
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    async with factory() as session:
+        project_id, production_id = await _new_production(session)
+        await session.commit()
+
+    async with factory() as session:
+        await service.apply_event(
+            session,
+            project_id=project_id,
+            production_id=production_id,
+            event="approve_idea",
+            now=NOW,
+        )
+        await session.commit()
+
+    async with factory() as session:
+        with pytest.raises(DomainError) as info:
+            await service.apply_event(
+                session,
+                project_id=project_id,
+                production_id=production_id,
+                event="approve_idea",
+                now=NOW,
+            )
+        await session.rollback()
+        assert info.value.status == 409
+        assert len(await _jobs(session, "script.generate")) == 1
+
+
+async def test_other_project_cannot_touch_the_production(engine: AsyncEngine) -> None:
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    async with factory() as session:
+        _, production_id = await _new_production(session)
+        await session.commit()
+    async with factory() as session:
+        with pytest.raises(DomainError) as info:
+            await service.apply_event(
+                session,
+                project_id=uuid.uuid4(),
+                production_id=production_id,
+                event="approve_idea",
+                now=NOW,
+            )
+    assert info.value.status == 404

@@ -11,6 +11,7 @@ from autochannel.db.engine import create_engine
 from autochannel.db.models.budget import Budget
 from autochannel.db.models.usage_record import UsageRecord
 from autochannel.dev_seed import SEED_SLUG, seed_dev
+from autochannel.secrets.kek import KekProvider, StaticKekProvider
 from tests.conftest import migrated_db_url
 
 NOW = datetime(2026, 11, 17, 12, 0, tzinfo=UTC)
@@ -58,3 +59,46 @@ async def _check(url: str, project_id: uuid.UUID) -> None:
     assert len(budgets) == 1
     assert project is not None
     assert project.name.endswith("(FAKE)")
+
+
+def test_seed_writes_fake_keys_and_fake_provider_once(tmp_path: Path) -> None:
+    url = migrated_db_url(tmp_path)
+    kek = StaticKekProvider(bytes(range(32)))
+
+    project_id = asyncio.run(seed_dev(url, "dev", NOW, kek))
+    again = asyncio.run(seed_dev(url, "dev", NOW, kek))
+
+    assert project_id == again
+    asyncio.run(_check_keys(url, project_id))
+
+
+async def _check_keys(url: str, project_id: uuid.UUID) -> None:
+    from autochannel.db.models.setting import Setting
+    from autochannel.secrets.service import CredentialService, ScopeRef
+
+    engine = create_engine(url)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    try:
+        async with factory() as session:
+            views = await CredentialService(session, _kek()).list_for(
+                ScopeRef("project", project_id)
+            )
+            fake = [view for view in views if view.label == "FAKE (dev)"]
+            assert sorted(view.provider for view in fake) == ["gemini", "openai_compat"]
+            assert all(view.last4 == "USAR" for view in fake)
+            setting = (
+                await session.execute(
+                    select(Setting).where(
+                        Setting.scope_type == "project",
+                        Setting.scope_id == project_id,
+                        Setting.namespace == "ai",
+                    )
+                )
+            ).scalar_one()
+            assert setting.value["provider"] == "fake"
+    finally:
+        await engine.dispose()
+
+
+def _kek() -> KekProvider:
+    return StaticKekProvider(bytes(range(32)))

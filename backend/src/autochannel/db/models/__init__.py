@@ -1,27 +1,47 @@
 """Modelos registrados aqui para o Alembic enxergar as tabelas."""
 
+from autochannel.db.models.asset import Asset
 from autochannel.db.models.audit_log import AuditLog
 from autochannel.db.models.budget import Budget
 from autochannel.db.models.credential import Credential
+from autochannel.db.models.idea import Idea
 from autochannel.db.models.job import Job
 from autochannel.db.models.job_event import JobEvent
+from autochannel.db.models.oauth_state import OAuthState
+from autochannel.db.models.production import Production
 from autochannel.db.models.project import Project
+from autochannel.db.models.prompt_template import PromptTemplate
 from autochannel.db.models.rate_bucket import RateBucket
+from autochannel.db.models.scene import Scene
+from autochannel.db.models.script import Script
+from autochannel.db.models.seo_metadata import SeoMetadata
+from autochannel.db.models.series import Series
 from autochannel.db.models.session import AuthSession
 from autochannel.db.models.setting import Setting
+from autochannel.db.models.social_account import SocialAccount
 from autochannel.db.models.usage_record import UsageRecord
 from autochannel.db.models.user import User
 
 __all__ = [
+    "Asset",
     "AuditLog",
     "AuthSession",
     "Budget",
     "Credential",
+    "Idea",
     "Job",
     "JobEvent",
+    "OAuthState",
+    "Production",
     "Project",
+    "PromptTemplate",
     "RateBucket",
+    "Scene",
+    "Script",
+    "SeoMetadata",
+    "Series",
     "Setting",
+    "SocialAccount",
     "UsageRecord",
     "User",
 ]

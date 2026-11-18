@@ -1,0 +1,257 @@
+"""Job `script.generate`: gera um roteiro versionado, valida e leva a produção a SCRIPT_REVIEW.
+
+Fases: (1) leitura numa sessão curta; (2) chamada ao provedor, fora de transação, com uma nova
+tentativa se a validação de domínio reprovar; (3) escrita: nova versão do roteiro (imutável),
+cenas com hash, ponteiro `current_script_id`, transição `script_ready` e o job de guardrails.
+"""
+
+import hashlib
+import json
+import uuid
+from typing import Any
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from autochannel.db.base import utcnow
+from autochannel.db.models.idea import Idea
+from autochannel.db.models.production import Production
+from autochannel.db.models.project import Project
+from autochannel.db.models.scene import Scene
+from autochannel.db.models.script import Script
+from autochannel.domain.errors import DomainError
+from autochannel.jobs.errors import PermanentError
+from autochannel.jobs.queue import enqueue
+from autochannel.jobs.registry import JobContext, job_handler, today_in
+from autochannel.pipeline import productions as production_service
+from autochannel.pipeline.llm_calls import call_llm
+from autochannel.pipeline.script_schema import validate_script, word_budget
+from autochannel.providers.llm.port import LLMResult
+from autochannel.providers.llm.prompts.render import render
+from autochannel.providers.llm.prompts.resolver import get_active_template
+from autochannel.providers.llm.prompts.schemas import ScriptOut
+from autochannel.providers.llm.usage import record_llm_usage
+from autochannel.providers.registry import ProviderRegistry, provider_rate_key
+from autochannel.secrets.kek import kek_from_env
+from autochannel.secrets.service import CredentialService
+from autochannel.settings.service import SettingsService
+
+DEFAULT_TARGET_S = 480.0  # 8 minutos, alvo padrão de vídeo longo
+MAX_ATTEMPTS = 2  # validação de domínio: 1 tentativa + 1 correção com os erros
+
+
+def scene_hash(section: str, narration: str, caption: str, query: str, seconds: float) -> str:
+    """Hash dos campos que afetam o render (ARQUITETURA §5): muda só se algum muda."""
+    payload = json.dumps(
+        [section, narration, caption, query, seconds], ensure_ascii=False, sort_keys=True
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+async def _next_version(session: AsyncSession, production_id: uuid.UUID) -> int:
+    current = await session.scalar(
+        select(func.max(Script.version)).where(
+            Script.production_id == production_id, Script.kind == "long"
+        )
+    )
+    return int(current or 0) + 1
+
+
+async def persist_version(
+    session: AsyncSession,
+    *,
+    project_id: uuid.UUID,
+    production_id: uuid.UUID,
+    content: ScriptOut,
+    model: str,
+    prompt_template_id: uuid.UUID | None,
+    prompt_version: int | None,
+    tokens_in: int,
+    tokens_out: int,
+) -> Script:
+    """Grava uma nova versão imutável do roteiro, com as cenas, e aponta `current_script_id`."""
+    now = utcnow()
+    version = await _next_version(session, production_id)
+    script = Script(
+        project_id=project_id,
+        production_id=production_id,
+        version=version,
+        kind="long",
+        content={
+            "hook": content.hook,
+            "summary": content.summary,
+            "cta": content.cta,
+            "disclaimer": content.disclaimer,
+        },
+        model=model,
+        prompt_template_id=prompt_template_id,
+        prompt_version=prompt_version,
+        tokens_in=tokens_in,
+        tokens_out=tokens_out,
+        created_at=now,
+        updated_at=now,
+    )
+    session.add(script)
+    await session.flush()
+    for position, scene in enumerate(content.scenes):
+        session.add(
+            Scene(
+                project_id=project_id,
+                script_id=script.id,
+                position=position,
+                section=scene.section,
+                narration_text=scene.narration_text,
+                caption_text=scene.caption_text,
+                visual_source="stock",
+                visual_query_en=scene.visual_query_en,
+                target_duration_s=scene.target_duration_s,
+                content_hash=scene_hash(
+                    scene.section,
+                    scene.narration_text,
+                    scene.caption_text,
+                    scene.visual_query_en,
+                    scene.target_duration_s,
+                ),
+                created_at=now,
+                updated_at=now,
+            )
+        )
+    production = await session.get(Production, production_id)
+    if production is not None:
+        production.current_script_id = script.id
+    return script
+
+
+async def _generate_valid(
+    ctx: JobContext,
+    rate_key: str,
+    provider: Any,
+    system: str,
+    user: str,
+    target_s: float,
+    temperature: float,
+) -> LLMResult[ScriptOut]:
+    prompt = user
+    for attempt in range(MAX_ATTEMPTS):
+        result = await call_llm(
+            ctx,
+            rate_key,
+            provider.generate_structured(
+                system=system, user=prompt, schema=ScriptOut, temperature=temperature
+            ),
+        )
+        try:
+            validate_script(result.parsed, target_s)
+            return result
+        except DomainError as error:
+            if attempt + 1 >= MAX_ATTEMPTS:
+                raise PermanentError("script.invalid", str(error.errors)) from error
+            problems = "; ".join(item["message"] for item in error.errors)
+            prompt = (
+                f"{user}\n\nSua resposta anterior foi reprovada: {problems}. "
+                "Corrija e responda só o JSON válido."
+            )
+    raise PermanentError("script.invalid", "sem resposta válida")  # pragma: no cover
+
+
+@job_handler("script.generate")
+async def generate_script(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any]:
+    production_id = uuid.UUID(str(payload["production_id"]))
+    feedback = payload.get("feedback")
+
+    # 1) leitura
+    async with ctx.session_factory() as session:
+        production = await session.get(Production, production_id)
+        if production is None:
+            raise PermanentError("production.not_found", "produção não existe")
+        project = await session.get(Project, production.project_id)
+        if project is None:
+            raise PermanentError("project.not_found", "projeto não existe")
+        idea = await session.get(Idea, production.idea_id) if production.idea_id else None
+        template = await get_active_template(session, "script_long", project.id)
+        resolved = await SettingsService(session).resolve_for("ai", project.id)
+        kek = ctx.kek or kek_from_env("")
+        provider = await ProviderRegistry(
+            CredentialService(session, kek), SettingsService(session), allow_fake=ctx.allow_fake
+        ).llm(project.id)
+        target_s = float(production.target_duration_s or DEFAULT_TARGET_S)
+        topic = idea.title if idea is not None else production.working_title
+        if idea is not None and idea.angle:
+            topic = f"{idea.title} — {idea.angle}"
+        variables: dict[str, Any] = {
+            "language": project.language,
+            "project_name": project.name,
+            "niche": project.niche or "",
+            "audience": project.audience or "",
+            "tone_of_voice": project.tone_of_voice or "",
+            "topic": topic,
+            "target_minutes": round(target_s / 60, 1),
+            "word_budget": word_budget(target_s),
+            "guidelines": "",  # brand kit entra na F1-T20
+            "forbidden_claims": "",
+        }
+        system = render(template.system_prompt, variables)
+        user = render(template.user_template, variables)
+        if feedback:
+            user += f"\n\nAjuste pedido pelo usuário: {feedback}"
+        temperature = float(resolved.values["temperature"])
+        rate_key = provider_rate_key(resolved.values)
+        template_id, template_version = template.id, template.version
+        needs_start = production.status == "IDEA_APPROVED"
+        timezone = project.timezone
+        project_id = project.id
+
+    # 2) chamada ao provedor (fora de transação)
+    result = await _generate_valid(ctx, rate_key, provider, system, user, target_s, temperature)
+    script_out = result.parsed
+    used = getattr(provider, "last_used", None) or provider.name
+
+    # 3) escrita
+    async with ctx.session_factory() as session:
+        production = await session.get(Production, production_id)
+        if production is None:
+            raise PermanentError("production.not_found", "produção sumiu durante a geração")
+        if needs_start:
+            await production_service.apply_event(
+                session,
+                project_id=project_id,
+                production_id=production_id,
+                event="start_script",
+                now=utcnow(),
+            )
+        script = await persist_version(
+            session,
+            project_id=project_id,
+            production_id=production_id,
+            content=script_out,
+            model=result.model,
+            prompt_template_id=template_id,
+            prompt_version=template_version,
+            tokens_in=result.tokens_in,
+            tokens_out=result.tokens_out,
+        )
+        version = script.version
+        await record_llm_usage(session, project_id, used, result, ctx.job_id, today_in(timezone))
+        await production_service.apply_event(
+            session,
+            project_id=project_id,
+            production_id=production_id,
+            event="script_ready",
+            now=utcnow(),
+        )
+        await enqueue(
+            session,
+            "script.guardrails",
+            {"script_id": str(script.id)},
+            now=utcnow(),
+            project_id=project_id,
+            idempotency_key=f"guardrails:{script.id}",
+        )
+        await session.commit()
+    if ctx.event_bus is not None:
+        ctx.event_bus.publish(
+            "production.updated",
+            {"production_id": str(production_id), "status": "SCRIPT_REVIEW"},
+            project_id=project_id,
+        )
+    return {"script_id": str(script.id), "version": version, "scenes": len(script_out.scenes)}

@@ -3,6 +3,7 @@
 import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import structlog
 from fastapi import FastAPI
@@ -24,6 +25,7 @@ from autochannel.db.engine import create_engine
 from autochannel.db.session import create_session_factory
 from autochannel.jobs.worker import Worker
 from autochannel.logging import configure_logging
+from autochannel.providers.llm.prompts.loader import seed_prompts
 from autochannel.scheduler.runner import build_scheduler
 from autochannel.secrets.kek import KekProvider, kek_from_env
 
@@ -61,6 +63,10 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app_: FastAPI) -> AsyncIterator[None]:
         configure_logging(settings.deploy_profile)
+        async with session_factory() as seed_session:
+            # Seeds globais de prompts: idempotente (F1-T03).
+            await seed_prompts(seed_session)
+            await seed_session.commit()
         if settings.deploy_profile == "dev":
             # Só no perfil dev o token aparece no log, e uma vez por início (ADR-012).
             structlog.get_logger().info("instance_token", token=cfg.token)
@@ -69,10 +75,21 @@ def create_app(
         scheduler = None
         if start_worker:
             if settings.deploy_profile == "dev":
-                import autochannel.jobs.handlers_dev  # noqa: F401  (registra test.*)
+                import autochannel.jobs.handlers_dev
+            # Handlers de pipeline da F1: registrados ao subir o worker.
+            import autochannel.pipeline.assets
+            import autochannel.pipeline.guardrails
+            import autochannel.pipeline.ideation
+            import autochannel.pipeline.script
+            import autochannel.pipeline.seo  # noqa: F401
 
             worker = Worker(
-                session_factory, worker_id="inline:main", event_bus=app_.state.event_bus
+                session_factory,
+                worker_id="inline:main",
+                event_bus=app_.state.event_bus,
+                kek=kek,
+                allow_fake=settings.deploy_profile == "dev",
+                storage_root=Path(settings.storage_root),
             )
             app_.state.worker = worker
             worker_task = asyncio.create_task(worker.run())
@@ -106,6 +123,10 @@ def create_app(
     app.state.session_factory = session_factory
     app.state.deploy_profile = settings.deploy_profile
     app.state.event_bus = EventBus()
+    app.state.storage_root = Path(settings.storage_root)
+    # O redirect do OAuth é o loopback na porta efetiva (o Google exige correspondência exata).
+    app.state.oauth_base_url = f"http://127.0.0.1:{settings.port}"
+    app.state.oauth_transport = None  # testes injetam um Google simulado
     app.state.shutdown = ShutdownController()
 
     @app.get("/healthz", tags=["sistema"])

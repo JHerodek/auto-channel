@@ -1,8 +1,15 @@
 from fastapi import APIRouter, Depends
 
+from autochannel.api.assets import router as assets
 from autochannel.api.auth.guard import require_session
 from autochannel.api.credentials import router as credentials
+from autochannel.api.ideas import router as ideas
+from autochannel.api.oauth import youtube as oauth_youtube
+from autochannel.api.productions import compliance as compliance
+from autochannel.api.productions import router as productions
 from autochannel.api.projects import router as projects
+from autochannel.api.scripts import router as scripts
+from autochannel.api.seo import router as seo
 from autochannel.api.settings import router as settings
 from autochannel.api.usage import router as usage
 from autochannel.api.v1 import audit, auth, events, jobs, me, session, system
@@ -11,6 +18,14 @@ api_v1 = APIRouter(prefix="/api/v1", dependencies=[Depends(require_session)])
 api_v1.include_router(session.router)
 api_v1.include_router(system.router)
 api_v1.include_router(projects.router)
+api_v1.include_router(productions.router)
+api_v1.include_router(ideas.router)
+api_v1.include_router(scripts.router)
+api_v1.include_router(assets.router)
+api_v1.include_router(seo.router)
+api_v1.include_router(compliance.router)
+api_v1.include_router(oauth_youtube.start_router)
+api_v1.include_router(oauth_youtube.callback_router)
 api_v1.include_router(credentials.global_router)
 api_v1.include_router(credentials.project_router)
 api_v1.include_router(settings.global_router)

@@ -1,0 +1,16 @@
+{
+  "kind": "seo_youtube",
+  "name": "default",
+  "version": 1,
+  "system_prompt": "Você é especialista em SEO para YouTube em {{ language }}. Responda apenas com JSON válido.",
+  "user_template": "Canal: {{ project_name }}\nNicho: {{ niche }}\nResumo do roteiro: {{ script_summary }}\n\nGere os metadados do YouTube:\n- title: até 70 caracteres, com a palavra-chave principal; sem < nem >.\n- description_intro: 2 a 3 frases informativas (sem capítulos, sem aviso legal, que são acrescentados depois).\n- tags: até 15 termos curtos.\n- hashtags: até 3, começando com #.\n- category_hint: categoria sugerida do YouTube.\nNão use títulos sensacionalistas nem promessas de cura.",
+  "variables": [
+    "language",
+    "project_name",
+    "niche",
+    "script_summary"
+  ],
+  "output_schema": {
+    "title": "SeoOut"
+  }
+}

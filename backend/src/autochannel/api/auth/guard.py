@@ -21,6 +21,8 @@ EXEMPT_PATHS: Final = frozenset(
         "/api/v1/auth/status",
         "/api/v1/auth/login",
         "/api/v1/auth/recover",
+        # Retorno do OAuth do YouTube: protegido pelo `state` de uso único (ver oauth/youtube.py).
+        "/api/v1/oauth/youtube/callback",
     }
 )
 

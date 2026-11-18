@@ -14,6 +14,10 @@ def test_without_layers_uses_system_defaults() -> None:
         "provider": "gemini",
         "model": "gemini-flash-latest",
         "temperature": 0.7,
+        "rpm": None,
+        "rpd": None,
+        "fallback_base_url": "",
+        "fallback_model": "",
     }
     assert set(result.origins.values()) == {"system"}
 

@@ -8,6 +8,7 @@ import SecurityPage from '@/features/auth/SecurityPage';
 import { OnboardingGate } from '@/features/onboarding/OnboardingGate';
 import OnboardingPage from '@/features/onboarding/OnboardingPage';
 import HelpPage from '@/features/help/HelpPage';
+import IdeasPage from '@/features/ideas/IdeasPage';
 import QueuePage from '@/features/queue/QueuePage';
 import ProjectSettingsPage from '@/features/projects/ProjectSettingsPage';
 import { PlaceholderPage } from '@/features/placeholders/PlaceholderPage';
@@ -53,7 +54,7 @@ export const routes: RouteObject[] = [
           { path: '/projects/new', element: <PlaceholderPage /> },
           { path: '/p/:slug/dashboard', element: <PlaceholderPage /> },
           { path: '/p/:slug/pipeline', element: <PlaceholderPage /> },
-          { path: '/p/:slug/ideas', element: <PlaceholderPage /> },
+          { path: '/p/:slug/ideas', element: <IdeasPage /> },
           { path: '/p/:slug/calendar', element: <PlaceholderPage /> },
           ...PROJECT_SECTIONS.map((section) => ({
             path: `/p/:slug/settings/${section}`,
