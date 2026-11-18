@@ -3,11 +3,14 @@
 from autochannel.db.models.audit_log import AuditLog
 from autochannel.db.models.budget import Budget
 from autochannel.db.models.credential import Credential
+from autochannel.db.models.idea import Idea
 from autochannel.db.models.job import Job
 from autochannel.db.models.job_event import JobEvent
+from autochannel.db.models.production import Production
 from autochannel.db.models.project import Project
 from autochannel.db.models.prompt_template import PromptTemplate
 from autochannel.db.models.rate_bucket import RateBucket
+from autochannel.db.models.series import Series
 from autochannel.db.models.session import AuthSession
 from autochannel.db.models.setting import Setting
 from autochannel.db.models.usage_record import UsageRecord
@@ -18,11 +21,14 @@ __all__ = [
     "AuthSession",
     "Budget",
     "Credential",
+    "Idea",
     "Job",
     "JobEvent",
+    "Production",
     "Project",
     "PromptTemplate",
     "RateBucket",
+    "Series",
     "Setting",
     "UsageRecord",
     "User",

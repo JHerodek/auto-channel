@@ -1,0 +1,202 @@
+"""Rotas de produções e séries, aninhadas em `/projects/{project_id}` (api-conventions).
+
+Ações que mudam estado passam pela máquina de estados (`pipeline.productions.apply_event`).
+Eventos internos (script_ready, render_ready, fail…) não são expostos aqui.
+"""
+
+import uuid
+from datetime import datetime
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Path, Query, Request, Response
+from sqlalchemy import delete, select
+
+from autochannel.api.deps import ProjectContextDep, SessionDep
+from autochannel.api.pagination import Page, decode_cursor, encode_cursor
+from autochannel.api.productions.schemas import ProductionOut, SeriesCreate, SeriesOut
+from autochannel.audit.service import audit_request
+from autochannel.db.base import utcnow
+from autochannel.db.models.production import Production
+from autochannel.db.models.series import Series
+from autochannel.domain.errors import DomainError
+from autochannel.pipeline import productions as service
+
+router = APIRouter(prefix="/projects/{project_id}", tags=["productions"])
+
+# Ações públicas da API: nome na URL -> evento da máquina de estados.
+ACTIONS: dict[str, str] = {
+    "approve-idea": "approve_idea",
+    "approve-script": "approve_script",
+    "regenerate-script": "regenerate_script",
+    "approve-storyboard": "approve_storyboard",
+    "schedule": "schedule",
+    "export": "export",
+    "retry": "retry",
+    "archive": "archive",
+    "restore": "restore",
+}
+ActionName = Literal[
+    "approve-idea",
+    "approve-script",
+    "regenerate-script",
+    "approve-storyboard",
+    "schedule",
+    "export",
+    "retry",
+    "archive",
+    "restore",
+]
+ProductionId = Annotated[uuid.UUID, Path()]
+
+
+@router.get("/productions", response_model=Page[ProductionOut])
+async def list_productions(
+    session: SessionDep,
+    context: ProjectContextDep,
+    status: str | None = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    cursor: str | None = None,
+) -> Page[ProductionOut]:
+    statement = select(Production).where(Production.project_id == context.project_id)
+    if status:
+        statement = statement.where(Production.status == status)
+    if cursor:
+        updated_at_text, last_id = decode_cursor(cursor)
+        last_updated = datetime.fromisoformat(str(updated_at_text))
+        statement = statement.where(
+            (Production.updated_at < last_updated)
+            | ((Production.updated_at == last_updated) & (Production.id < uuid.UUID(str(last_id))))
+        )
+    statement = statement.order_by(Production.updated_at.desc(), Production.id.desc()).limit(
+        limit + 1
+    )
+    rows = list((await session.execute(statement)).scalars().all())
+    has_more = len(rows) > limit
+    rows = rows[:limit]
+    next_cursor = None
+    if has_more and rows:
+        last = rows[-1]
+        next_cursor = encode_cursor([last.updated_at.isoformat(), str(last.id)])
+    return Page[ProductionOut](
+        items=[ProductionOut.model_validate(row) for row in rows], next_cursor=next_cursor
+    )
+
+
+async def _get_production(
+    session: SessionDep, project_id: uuid.UUID, production_id: uuid.UUID
+) -> Production:
+    row = await session.get(Production, production_id)
+    if row is None or row.project_id != project_id:
+        raise DomainError(code="production.not_found", title="Produção não encontrada", status=404)
+    return row
+
+
+@router.get("/productions/{production_id}", response_model=ProductionOut)
+async def get_production(
+    production_id: ProductionId, session: SessionDep, context: ProjectContextDep
+) -> ProductionOut:
+    row = await _get_production(session, context.project_id, production_id)
+    return ProductionOut.model_validate(row)
+
+
+@router.post("/productions/{production_id}/actions/{action}", response_model=ProductionOut)
+async def run_action(
+    production_id: ProductionId,
+    action: ActionName,
+    session: SessionDep,
+    context: ProjectContextDep,
+    request: Request,
+) -> ProductionOut:
+    row = await service.apply_event(
+        session,
+        project_id=context.project_id,
+        production_id=production_id,
+        event=ACTIONS[action],
+        now=utcnow(),
+        actor_id="local",
+    )
+    await session.commit()  # o evento só sai depois do commit
+    service.publish_updated(request.app.state.event_bus, context.project_id, row)
+    return ProductionOut.model_validate(row)
+
+
+@router.delete("/productions/{production_id}", status_code=204)
+async def delete_production(
+    production_id: ProductionId, session: SessionDep, context: ProjectContextDep, request: Request
+) -> Response:
+    row = await _get_production(session, context.project_id, production_id)
+    if row.status != "ARCHIVED":
+        raise DomainError(
+            code="production.not_archived",
+            title="Só é possível excluir produções arquivadas",
+            status=409,
+            detail="Arquive a produção antes de excluir.",
+        )
+    await audit_request(
+        session,
+        request,
+        action="production.delete",
+        entity="production",
+        entity_id=str(row.id),
+        project_id=context.project_id,
+        before={"status": row.status, "working_title": row.working_title},
+    )
+    await session.execute(delete(Production).where(Production.id == row.id))
+    return Response(status_code=204)
+
+
+@router.get("/series", response_model=list[SeriesOut])
+async def list_series(session: SessionDep, context: ProjectContextDep) -> list[SeriesOut]:
+    statement = (
+        select(Series)
+        .where(Series.project_id == context.project_id)
+        .order_by(Series.position, Series.name)
+    )
+    return [SeriesOut.model_validate(row) for row in (await session.execute(statement)).scalars()]
+
+
+@router.post("/series", response_model=SeriesOut, status_code=201)
+async def create_series(
+    body: SeriesCreate, session: SessionDep, context: ProjectContextDep, request: Request
+) -> SeriesOut:
+    now = utcnow()
+    row = Series(
+        project_id=context.project_id,
+        name=body.name,
+        description=body.description,
+        position=body.position,
+        created_at=now,
+        updated_at=now,
+    )
+    session.add(row)
+    await session.flush()
+    await audit_request(
+        session,
+        request,
+        action="series.create",
+        entity="series",
+        entity_id=str(row.id),
+        project_id=context.project_id,
+        after={"name": row.name},
+    )
+    return SeriesOut.model_validate(row)
+
+
+@router.delete("/series/{series_id}", status_code=204)
+async def delete_series(
+    series_id: uuid.UUID, session: SessionDep, context: ProjectContextDep, request: Request
+) -> Response:
+    row = await session.get(Series, series_id)
+    if row is None or row.project_id != context.project_id:
+        raise DomainError(code="series.not_found", title="Série não encontrada", status=404)
+    await audit_request(
+        session,
+        request,
+        action="series.delete",
+        entity="series",
+        entity_id=str(row.id),
+        project_id=context.project_id,
+        before={"name": row.name},
+    )
+    await session.execute(delete(Series).where(Series.id == row.id))
+    return Response(status_code=204)
