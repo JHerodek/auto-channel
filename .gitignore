@@ -35,7 +35,9 @@ test-results/
 # FFmpeg baixado por scripts/fetch-ffmpeg (ffmpeg.lock)
 tools/
 data/
-storage/
+# Storage de mídia gerada na raiz (não o pacote backend/src/autochannel/storage)
+/storage/
+/data/storage/
 *.mp4
 *.mov
 *.wav
