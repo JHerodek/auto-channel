@@ -51,6 +51,7 @@ async def apply_event(
     now: datetime,
     actor_type: ActorType = "user",
     actor_id: str | None = None,
+    job_payload: dict[str, Any] | None = None,
     **ctx: Any,
 ) -> Production:
     row = await session.get(Production, production_id)
@@ -80,7 +81,7 @@ async def apply_event(
             user_id=None,
         )
     for job in result.jobs:
-        payload = {**job.payload, "production_id": str(production_id)}
+        payload = {**job.payload, **(job_payload or {}), "production_id": str(production_id)}
         await enqueue(
             session,
             job.type,

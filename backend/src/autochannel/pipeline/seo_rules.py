@@ -11,6 +11,11 @@ def _tag_cost(tag: str) -> int:
     return len(tag) + (2 if " " in tag else 0)
 
 
+def tags_cost(tags: list[str]) -> int:
+    """Caracteres que as tags ocupam no limite do YouTube (para o contador da UI)."""
+    return sum(_tag_cost(tag) for tag in tags)
+
+
 def validate_youtube_seo(
     title: str, description: str, tags: list[str], hashtags: list[str]
 ) -> list[str]:
@@ -23,7 +28,7 @@ def validate_youtube_seo(
         problems.append("title_forbidden_chars")
     if len(description.encode("utf-8")) > MAX_DESCRIPTION_BYTES:
         problems.append("description_too_long")
-    if sum(_tag_cost(tag) for tag in tags) > MAX_TAGS_CHARS:
+    if tags_cost(tags) > MAX_TAGS_CHARS:
         problems.append("tags_too_long")
     if len(hashtags) > MAX_HASHTAGS:
         problems.append("too_many_hashtags")

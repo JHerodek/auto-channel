@@ -26,6 +26,19 @@ class ComplianceAnswers(BaseModel):
     kids_reviewed: bool
 
 
+class ComplianceItemOut(BaseModel):
+    code: str
+    status: str
+    message: str
+
+
+class ComplianceOut(BaseModel):
+    """Relatório de conformidade: bloqueado quando algum item está em `fail`."""
+
+    blocking: bool
+    items: list[ComplianceItemOut]
+
+
 def report_out(report: ComplianceReport) -> dict[str, Any]:
     return {
         "blocking": report.blocking,
@@ -36,7 +49,7 @@ def report_out(report: ComplianceReport) -> dict[str, Any]:
     }
 
 
-@router.get("/compliance")
+@router.get("/compliance", response_model=ComplianceOut)
 async def get_compliance(
     production_id: uuid.UUID, session: SessionDep, context: ProjectContextDep
 ) -> dict[str, Any]:

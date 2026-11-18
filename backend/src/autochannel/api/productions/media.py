@@ -14,6 +14,7 @@ from autochannel.api.productions.common import get_production_or_404
 from autochannel.db.base import utcnow
 from autochannel.db.models.asset import Asset
 from autochannel.db.models.render import Render
+from autochannel.db.models.social_account import SocialAccount
 from autochannel.domain.errors import DomainError
 from autochannel.jobs.queue import enqueue
 
@@ -80,3 +81,39 @@ async def regenerate_voice(
     )
     await session.commit()
     return JSONResponse(status_code=202, content={"job_id": str(job.id)})
+
+
+project_router = APIRouter(prefix="/projects/{project_id}", tags=["publishing"])
+
+
+class YouTubePublishingOut(BaseModel):
+    connected: bool
+    audit_approved: bool
+
+
+class PublishingStatusOut(BaseModel):
+    youtube: YouTubePublishingOut
+
+
+@project_router.get("/publishing-status", response_model=PublishingStatusOut)
+async def get_publishing_status(
+    session: SessionDep, context: ProjectContextDep
+) -> PublishingStatusOut:
+    """Conta do YouTube conectada e se a auditoria da API já foi aprovada (sem auditoria, o vídeo
+    fica privado; a UI avisa antes de agendar)."""
+    account = await session.scalar(
+        select(SocialAccount)
+        .where(
+            SocialAccount.project_id == context.project_id,
+            SocialAccount.platform == "youtube",
+            SocialAccount.status == "connected",
+        )
+        .order_by(SocialAccount.connected_at)
+        .limit(1)
+    )
+    return PublishingStatusOut(
+        youtube=YouTubePublishingOut(
+            connected=account is not None,
+            audit_approved=bool(account and account.extra.get("api_audit_approved", False)),
+        )
+    )

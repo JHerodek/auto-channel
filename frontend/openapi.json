@@ -759,6 +759,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ActionIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -1583,6 +1600,48 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/publishing-status": {
+      "get": {
+        "tags": ["publishing"],
+        "summary": "Get Publishing Status",
+        "description": "Conta do YouTube conectada e se a auditoria da API já foi aprovada (sem auditoria, o vídeo\nfica privado; a UI avisa antes de agendar).",
+        "operationId": "publishing_get_publishing_status",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingStatusOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project_id}/assets/{asset_id}/content": {
       "get": {
         "tags": ["assets"],
@@ -1759,9 +1818,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Seo Get Seo"
+                  "$ref": "#/components/schemas/SeoOut"
                 }
               }
             }
@@ -1823,6 +1880,68 @@
                   "type": "object",
                   "additionalProperties": true,
                   "title": "Response Seo Edit Seo"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/productions/{production_id}/seo/validate": {
+      "post": {
+        "tags": ["seo"],
+        "summary": "Validate Seo",
+        "description": "Regras do YouTube aplicadas ao texto em edição: a UI mostra os contadores e os problemas.",
+        "operationId": "seo_validate_seo",
+        "parameters": [
+          {
+            "name": "production_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Production Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeoCheckOut"
                 }
               }
             }
@@ -2272,9 +2391,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Compliance Get Compliance"
+                  "$ref": "#/components/schemas/ComplianceOut"
                 }
               }
             }
@@ -2390,11 +2507,59 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "type": "object",
-                    "additionalProperties": true
+                    "$ref": "#/components/schemas/ThumbnailOut"
                   },
                   "title": "Response Thumbnails List Thumbnails"
                 }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/productions/{production_id}/thumbnails/actions/regenerate": {
+      "post": {
+        "tags": ["thumbnails"],
+        "summary": "Regenerate Thumbnails",
+        "operationId": "thumbnails_regenerate_thumbnails",
+        "parameters": [
+          {
+            "name": "production_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Production Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
               }
             }
           },
@@ -4189,6 +4354,25 @@
   },
   "components": {
     "schemas": {
+      "ActionIn": {
+        "properties": {
+          "scheduled_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduled At"
+          }
+        },
+        "type": "object",
+        "title": "ActionIn",
+        "description": "Corpo opcional de uma ação. Só `schedule` usa: a data da publicação, em UTC."
+      },
       "AttributionOut": {
         "properties": {
           "author": {
@@ -4502,6 +4686,44 @@
         "type": "object",
         "required": ["synthetic_content", "synthetic_reviewed", "made_for_kids", "kids_reviewed"],
         "title": "ComplianceAnswers"
+      },
+      "ComplianceItemOut": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": ["code", "status", "message"],
+        "title": "ComplianceItemOut"
+      },
+      "ComplianceOut": {
+        "properties": {
+          "blocking": {
+            "type": "boolean",
+            "title": "Blocking"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ComplianceItemOut"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": ["blocking", "items"],
+        "title": "ComplianceOut",
+        "description": "Relatório de conformidade: bloqueado quando algum item está em `fail`."
       },
       "CredentialCreate": {
         "properties": {
@@ -5893,6 +6115,16 @@
         "required": ["provider", "spent_usd", "limit_usd", "pct_used"],
         "title": "ProviderSummary"
       },
+      "PublishingStatusOut": {
+        "properties": {
+          "youtube": {
+            "$ref": "#/components/schemas/YouTubePublishingOut"
+          }
+        },
+        "type": "object",
+        "required": ["youtube"],
+        "title": "PublishingStatusOut"
+      },
       "RateBucketOut": {
         "properties": {
           "rate_key": {
@@ -6240,6 +6472,47 @@
         "required": ["query"],
         "title": "SearchIn"
       },
+      "SeoCheckOut": {
+        "properties": {
+          "problems": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Problems"
+          },
+          "title_chars": {
+            "type": "integer",
+            "title": "Title Chars"
+          },
+          "title_max": {
+            "type": "integer",
+            "title": "Title Max"
+          },
+          "description_bytes": {
+            "type": "integer",
+            "title": "Description Bytes"
+          },
+          "tags_chars": {
+            "type": "integer",
+            "title": "Tags Chars"
+          },
+          "hashtags": {
+            "type": "integer",
+            "title": "Hashtags"
+          }
+        },
+        "type": "object",
+        "required": [
+          "problems",
+          "title_chars",
+          "title_max",
+          "description_bytes",
+          "tags_chars",
+          "hashtags"
+        ],
+        "title": "SeoCheckOut"
+      },
       "SeoIn": {
         "properties": {
           "title": {
@@ -6279,6 +6552,85 @@
         "type": "object",
         "required": ["title", "description"],
         "title": "SeoIn"
+      },
+      "SeoOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "platform": {
+            "type": "string",
+            "title": "Platform"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags"
+          },
+          "hashtags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Hashtags"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "made_for_kids": {
+            "type": "boolean",
+            "title": "Made For Kids"
+          },
+          "synthetic_content": {
+            "type": "boolean",
+            "title": "Synthetic Content"
+          },
+          "affiliate_block": {
+            "type": "boolean",
+            "title": "Affiliate Block"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "version",
+          "platform",
+          "title",
+          "description",
+          "tags",
+          "hashtags",
+          "category",
+          "language",
+          "made_for_kids",
+          "synthetic_content",
+          "affiliate_block",
+          "created_at"
+        ],
+        "title": "SeoOut"
       },
       "SeriesCreate": {
         "properties": {
@@ -6472,6 +6824,44 @@
         "type": "object",
         "required": ["job_ids"],
         "title": "TestJobsOut"
+      },
+      "ThumbnailOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "variant_index": {
+            "type": "integer",
+            "title": "Variant Index"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "layout": {
+            "type": "string",
+            "title": "Layout"
+          },
+          "asset_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asset Id"
+          },
+          "is_selected": {
+            "type": "boolean",
+            "title": "Is Selected"
+          }
+        },
+        "type": "object",
+        "required": ["id", "variant_index", "text", "layout", "asset_id", "is_selected"],
+        "title": "ThumbnailOut"
       },
       "UsageSummaryOut": {
         "properties": {
@@ -6717,6 +7107,21 @@
         },
         "type": "object",
         "title": "VoiceProfilePatch"
+      },
+      "YouTubePublishingOut": {
+        "properties": {
+          "connected": {
+            "type": "boolean",
+            "title": "Connected"
+          },
+          "audit_approved": {
+            "type": "boolean",
+            "title": "Audit Approved"
+          }
+        },
+        "type": "object",
+        "required": ["connected", "audit_approved"],
+        "title": "YouTubePublishingOut"
       }
     }
   }

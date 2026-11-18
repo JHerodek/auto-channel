@@ -103,7 +103,7 @@ describe('StudioPage', () => {
 
   it('shows the placeholder for tabs that are not built yet', async () => {
     stubApi();
-    renderStudio('/p/canal/production/prod1?tab=seo');
+    renderStudio('/p/canal/production/prod1?tab=history');
 
     expect(await screen.findByText('Esta aba chega numa próxima etapa.')).toBeInTheDocument();
   });

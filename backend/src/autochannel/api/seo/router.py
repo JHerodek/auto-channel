@@ -12,7 +12,7 @@ from autochannel.api.productions.common import get_production_or_404
 from autochannel.db.base import utcnow
 from autochannel.db.models.seo_metadata import SeoMetadata
 from autochannel.domain.errors import DomainError
-from autochannel.pipeline.seo_rules import validate_youtube_seo
+from autochannel.pipeline.seo_rules import MAX_TITLE_CHARS, tags_cost, validate_youtube_seo
 
 router = APIRouter(prefix="/projects/{project_id}/productions/{production_id}", tags=["seo"])
 
@@ -23,6 +23,22 @@ class SeoIn(BaseModel):
     tags: list[str] = Field(default_factory=list, max_length=60)
     hashtags: list[str] = Field(default_factory=list, max_length=10)
     category: str = Field(default="", max_length=64)
+
+
+class SeoOut(BaseModel):
+    id: str
+    version: int
+    platform: str
+    title: str
+    description: str
+    tags: list[str]
+    hashtags: list[str]
+    category: str
+    language: str
+    made_for_kids: bool
+    synthetic_content: bool
+    affiliate_block: bool
+    created_at: str
 
 
 def _out(row: SeoMetadata) -> dict[str, Any]:
@@ -43,7 +59,7 @@ def _out(row: SeoMetadata) -> dict[str, Any]:
     }
 
 
-@router.get("/seo")
+@router.get("/seo", response_model=SeoOut)
 async def get_seo(
     production_id: uuid.UUID, session: SessionDep, context: ProjectContextDep
 ) -> dict[str, Any]:
@@ -57,6 +73,34 @@ async def get_seo(
     if row is None:
         raise DomainError(code="seo.not_found", title="Ainda não há metadados", status=404)
     return _out(row)
+
+
+class SeoCheckOut(BaseModel):
+    problems: list[str]
+    title_chars: int
+    title_max: int
+    description_bytes: int
+    tags_chars: int
+    hashtags: int
+
+
+@router.post("/seo/validate", response_model=SeoCheckOut)
+async def validate_seo(
+    production_id: uuid.UUID,
+    session: SessionDep,
+    context: ProjectContextDep,
+    body: SeoIn,
+) -> dict[str, Any]:
+    """Regras do YouTube aplicadas ao texto em edição: a UI mostra os contadores e os problemas."""
+    await get_production_or_404(session, context.project_id, production_id)
+    return {
+        "problems": validate_youtube_seo(body.title, body.description, body.tags, body.hashtags),
+        "title_chars": len(body.title),
+        "title_max": MAX_TITLE_CHARS,
+        "description_bytes": len(body.description.encode("utf-8")),
+        "tags_chars": tags_cost(body.tags),
+        "hashtags": len(body.hashtags),
+    }
 
 
 @router.put("/seo")

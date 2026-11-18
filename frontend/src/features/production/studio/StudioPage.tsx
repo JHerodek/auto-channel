@@ -8,8 +8,11 @@ import { EmptyState } from '@/components/EmptyState';
 import { QueryError } from '@/components/QueryError';
 import { t } from '@/lib/i18n';
 
+import { ComplianceTab } from './ComplianceTab';
 import { RenderPlayer } from './RenderPlayer';
 import { ScriptTab } from './ScriptTab';
+import { SeoTab } from './SeoTab';
+import { ThumbnailsTab } from './ThumbnailsTab';
 import { VoiceTab } from './VoiceTab';
 import { parseTab, STUDIO_TABS } from './tabs';
 
@@ -28,7 +31,9 @@ export default function StudioPage() {
   const tab = parseTab(searchParams.get('tab'));
   const queryClient = useQueryClient();
   const projects = api.useQuery('get', '/api/v1/projects', { params: { query: { limit: 100 } } });
-  const projectId = projects.data?.items.find((item) => item.slug === slug)?.id ?? '';
+  const project = projects.data?.items.find((item) => item.slug === slug);
+  const projectId = project?.id ?? '';
+  const timeZone = project?.timezone ?? 'UTC';
   const production = api.useQuery(
     'get',
     PRODUCTION_PATH,
@@ -131,7 +136,19 @@ export default function StudioPage() {
             <RenderPlayer projectId={projectId} productionId={productionId} />
           </div>
         ) : null}
-        {tab !== 'script' && tab !== 'voice' ? (
+        {tab === 'seo' ? <SeoTab projectId={projectId} productionId={productionId} /> : null}
+        {tab === 'thumbnails' ? (
+          <ThumbnailsTab projectId={projectId} productionId={productionId} />
+        ) : null}
+        {tab === 'compliance' ? (
+          <ComplianceTab
+            projectId={projectId}
+            productionId={productionId}
+            timeZone={timeZone}
+            allowedActions={allowedActions}
+          />
+        ) : null}
+        {tab === 'storyboard' || tab === 'history' ? (
           <EmptyState title={t(`studio.tabs.${tab}`)} description={t('studio.empty.soon')} />
         ) : null}
       </div>
