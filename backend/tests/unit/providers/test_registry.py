@@ -6,6 +6,7 @@ import pytest
 
 from autochannel.domain.errors import DomainError
 from autochannel.providers.llm.fake import FakeLLMProvider
+from autochannel.providers.llm.fallback import FallbackLLMProvider
 from autochannel.providers.llm.gemini import GeminiProvider
 from autochannel.providers.registry import ProviderRegistry
 from autochannel.secrets.service import ScopeRef
@@ -82,3 +83,25 @@ async def test_fake_provider_only_when_allowed() -> None:
     denied = _registry(FakeCredentials({}, {}), settings, allow_fake=False)
     with pytest.raises(DomainError):
         await denied.llm(PROJECT)
+
+
+async def test_fallback_wraps_gemini_when_openai_compat_is_configured() -> None:
+    creds: Any = FakeCredentials(
+        {
+            "project": [_Cred(uuid.uuid4(), "gemini"), _Cred(uuid.uuid4(), "openai_compat")],
+            "global": [],
+        },
+        {},
+    )
+    secrets = {c.id: "test-key-0000" for c in creds._creds["project"]}
+    creds._secrets = secrets
+    values = {**AI, "fallback_base_url": "https://api.example.test/v1", "fallback_model": "m"}
+    provider = await _registry(creds, FakeSettings(values), allow_fake=False).llm(PROJECT)
+    assert isinstance(provider, FallbackLLMProvider)
+
+
+async def test_gemini_alone_without_fallback_url() -> None:
+    creds: Any = FakeCredentials({"project": [_Cred(uuid.uuid4(), "gemini")]}, {})
+    creds._secrets = {c.id: "test-key-0000" for c in creds._creds["project"]}
+    provider = await _registry(creds, FakeSettings(AI), allow_fake=False).llm(PROJECT)
+    assert isinstance(provider, GeminiProvider)

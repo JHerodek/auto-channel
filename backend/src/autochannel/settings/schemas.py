@@ -15,6 +15,9 @@ class AiSettings(BaseModel):
     # Vazio = sem limite local.
     rpm: int | None = Field(default=None, ge=1)
     rpd: int | None = Field(default=None, ge=1)
+    # Fallback compatível com OpenAI (usado quando o provedor principal está indisponível).
+    fallback_base_url: str = ""
+    fallback_model: str = ""
 
 
 class VoiceSettings(BaseModel):

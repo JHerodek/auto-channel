@@ -2,16 +2,19 @@
 
 import uuid
 from collections.abc import Callable
+from typing import Any
 
 from autochannel.domain.errors import DomainError
 from autochannel.jobs.ratelimit import LIMITS, Limits
 from autochannel.providers.llm.fake import FakeLLMProvider
+from autochannel.providers.llm.fallback import FallbackLLMProvider
 from autochannel.providers.llm.gemini import GeminiProvider
+from autochannel.providers.llm.openai_compat import OpenAICompatProvider
 from autochannel.providers.llm.port import LLMProvider
 from autochannel.secrets.service import CredentialService, ScopeRef
 from autochannel.settings.service import SettingsService
 
-# TODO(F1-T02): registrar "openai_compat" aqui quando o fallback existir.
+# Provedores "de nuvem" que precisam de chave. "openai_compat" usa base_url e é montado à parte.
 LLM_FACTORIES: dict[str, Callable[[str, str], LLMProvider]] = {
     "gemini": lambda api_key, model: GeminiProvider(api_key, model),
 }
@@ -27,26 +30,53 @@ class ProviderRegistry:
 
     async def llm(self, project_id: uuid.UUID) -> LLMProvider:
         resolved = await self._settings.resolve_for("ai", project_id)
-        name = str(resolved.values["provider"])
-        model = str(resolved.values["model"])
+        values = resolved.values
+        name = str(values["provider"])
+        model = str(values["model"])
         # O limitador usa o prefixo do rate_key (nome do provedor); limites vêm das Configurações.
-        LIMITS[name] = Limits(rpm=resolved.values.get("rpm"), rpd=resolved.values.get("rpd"))
+        LIMITS[name] = Limits(rpm=values.get("rpm"), rpd=values.get("rpd"))
         if name == "fake":
             if not self._allow_fake:
                 raise _not_configured("O provedor 'fake' só existe no perfil de desenvolvimento.")
             return FakeLLMProvider(model=model)
+        if name == "openai_compat":
+            return await self._openai_compat(
+                project_id, str(values["fallback_base_url"]), str(values["fallback_model"])
+            )
         factory = LLM_FACTORIES.get(name)
         if factory is None:
             raise _not_configured(f"O provedor '{name}' ainda não está disponível.")
-        api_key = await self._api_key(name, project_id)
-        return factory(api_key, model)
+        primary = factory(await self._require_key(name, project_id), model)
+        secondary = await self._fallback(project_id, values)
+        return FallbackLLMProvider(primary, secondary) if secondary else primary
 
-    async def _api_key(self, provider: str, project_id: uuid.UUID) -> str:
+    async def _fallback(self, project_id: uuid.UUID, values: dict[str, Any]) -> LLMProvider | None:
+        base_url = str(values.get("fallback_base_url") or "")
+        if not base_url:
+            return None
+        key = await self._find_key("openai_compat", project_id)
+        if key is None:
+            return None
+        return OpenAICompatProvider(base_url, key, str(values.get("fallback_model") or ""))
+
+    async def _openai_compat(self, project_id: uuid.UUID, base_url: str, model: str) -> LLMProvider:
+        if not base_url:
+            raise _not_configured("Informe a URL base do provedor compatível com OpenAI.")
+        key = await self._require_key("openai_compat", project_id)
+        return OpenAICompatProvider(base_url, key, model)
+
+    async def _find_key(self, provider: str, project_id: uuid.UUID) -> str | None:
         for scope in (ScopeRef("project", project_id), ScopeRef("global", None)):
             for credential in await self._credentials.list_for(scope):
                 if credential.provider == provider:
                     return await self._credentials.reveal(credential.id)
-        raise _not_configured(f"Nenhuma chave de API cadastrada para '{provider}'.")
+        return None
+
+    async def _require_key(self, provider: str, project_id: uuid.UUID) -> str:
+        key = await self._find_key(provider, project_id)
+        if key is None:
+            raise _not_configured(f"Nenhuma chave de API cadastrada para '{provider}'.")
+        return key
 
 
 def _not_configured(detail: str) -> DomainError:

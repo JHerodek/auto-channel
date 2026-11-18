@@ -16,6 +16,8 @@ def test_without_layers_uses_system_defaults() -> None:
         "temperature": 0.7,
         "rpm": None,
         "rpd": None,
+        "fallback_base_url": "",
+        "fallback_model": "",
     }
     assert set(result.origins.values()) == {"system"}
 
