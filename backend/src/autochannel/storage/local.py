@@ -24,7 +24,7 @@ class LocalStorage:
         self._root = root.resolve()
 
     def _resolve(self, key: str) -> Path:
-        """Recusa chave absoluta, vazia ou com `..`; e confere que o resultado fica dentro da raiz."""
+        """Recusa chave absoluta, vazia ou com `..`; confere que o resultado fica na raiz."""
         if not key or key.startswith(("/", "\\")) or "\\" in key:
             raise _invalid_key(key)
         parts = PurePosixPath(key).parts

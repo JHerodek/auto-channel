@@ -46,6 +46,9 @@ class RenderSettings(BaseModel):
 
     preset: str = "veryfast"
     slots: int = 1
+    # Encoder pedido; se não existir no FFmpeg fixado, cai para libx264 (F1-T12).
+    encoder: Literal["libx264", "h264_nvenc", "h264_qsv", "h264_amf"] = "libx264"
+    crf: int = Field(default=23, ge=0, le=51)
 
 
 class StorageSettings(BaseModel):

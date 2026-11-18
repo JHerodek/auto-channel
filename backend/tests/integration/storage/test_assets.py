@@ -70,3 +70,47 @@ async def test_same_name_different_content_gives_two_assets(
     async with factory() as session:
         count = await session.scalar(select(func.count()).select_from(Asset))
     assert count == 2
+
+
+async def test_media_metadata_comes_from_ffprobe(engine: AsyncEngine, tmp_path: Path) -> None:
+    from autochannel.render.ffmpeg.run import run_checked
+
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    storage = LocalStorage(tmp_path / "storage")
+    clip = tmp_path / "clip.mp4"
+    await run_checked(
+        [
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc=size=320x240:rate=30:duration=1",
+            "-y",
+            str(clip),
+        ],
+        timeout_s=60,
+    )
+    async with factory() as session:
+        project = await projects.create(session, {"name": "Canal", "slug": "canal"})
+        asset = await ingest(session, storage, project.id, clip, "video")
+        await session.commit()
+    assert asset.width == 320
+    assert asset.height == 240
+    assert asset.duration_s == pytest.approx(1.0, abs=0.1)
+
+
+async def test_non_media_file_is_ingested_without_metadata(
+    engine: AsyncEngine, tmp_path: Path
+) -> None:
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    storage = LocalStorage(tmp_path / "storage")
+    text = tmp_path / "nota.mp4"
+    text.write_bytes(b"isto nao e midia")
+    async with factory() as session:
+        project = await projects.create(session, {"name": "Canal", "slug": "canal"})
+        asset = await ingest(session, storage, project.id, text, "video")
+        await session.commit()
+    assert asset.width is None
+    assert asset.duration_s is None

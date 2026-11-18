@@ -35,7 +35,7 @@ async def test_failure_mid_copy_leaves_no_destination(
 
     monkeypatch.setattr(shutil, "copyfileobj", boom)
     storage = LocalStorage(tmp_path / "root")
-    with pytest.raises(OSError):
+    with pytest.raises(OSError, match="disco cheio"):
         await storage.put_file(src, "projects/p1/video/ab/abc.mp4")
     assert not await storage.exists("projects/p1/video/ab/abc.mp4")
     leftovers = list((tmp_path / "root").rglob("*"))
@@ -50,4 +50,3 @@ async def test_delete_is_idempotent(tmp_path: Path) -> None:
     await storage.delete("k/a.bin")
     await storage.delete("k/a.bin")
     assert not await storage.exists("k/a.bin")
-
