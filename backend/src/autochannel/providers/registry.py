@@ -7,6 +7,9 @@ from typing import Any
 
 from autochannel.domain.errors import DomainError
 from autochannel.jobs.ratelimit import LIMITS, Limits
+from autochannel.providers.align.fake import FakeAlignmentProvider
+from autochannel.providers.align.port import AlignmentProvider
+from autochannel.providers.align.whisper import WhisperAligner
 from autochannel.providers.llm.fake import FakeLLMProvider
 from autochannel.providers.llm.fallback import FallbackLLMProvider
 from autochannel.providers.llm.gemini import GeminiProvider
@@ -30,6 +33,8 @@ LLM_FACTORIES: dict[str, Callable[[str, str], LLMProvider]] = {
 
 # Vozes: sem chave. O Piper precisa da pasta dos modelos (baixados sob demanda, F2-T15).
 DEFAULT_PIPER_MODELS_DIR = Path("data/tools/piper")
+# Alinhamento: o faster-whisper baixa o modelo para cá na primeira vez (F1-T09).
+DEFAULT_WHISPER_MODELS_DIR = Path("data/tools/whisper")
 
 
 class ProviderRegistry:
@@ -40,10 +45,12 @@ class ProviderRegistry:
         *,
         allow_fake: bool,
         piper_models_dir: Path = DEFAULT_PIPER_MODELS_DIR,
+        whisper_models_dir: Path = DEFAULT_WHISPER_MODELS_DIR,
     ) -> None:
         self._credentials = credentials
         self._settings = settings
         self._allow_fake = allow_fake  # True só no perfil dev e nos testes
+        self._whisper_models_dir = whisper_models_dir
         self._tts_factories: dict[str, Callable[[], TTSProvider]] = {
             "edge": EdgeTTSProvider,
             "piper": lambda: PiperProvider(piper_models_dir),
@@ -83,6 +90,18 @@ class ProviderRegistry:
         if factory is None:
             raise _not_configured(f"O provedor de voz '{name}' ainda não está disponível.")
         return factory()
+
+    async def aligner(self, project_id: uuid.UUID) -> AlignmentProvider:
+        """Resolve `voice.aligner` (whisper|fake); o fake só no perfil dev."""
+        resolved = await self._settings.resolve_for("voice", project_id)
+        name = str(resolved.values.get("aligner", "whisper"))
+        if name == "fake":
+            if not self._allow_fake:
+                raise _not_configured("O alinhador 'fake' só existe no perfil de desenvolvimento.")
+            return FakeAlignmentProvider()
+        if name == "whisper":
+            return WhisperAligner(model_dir=self._whisper_models_dir)
+        raise _not_configured(f"O alinhador '{name}' ainda não está disponível.")
 
     async def stock(self, project_id: uuid.UUID) -> StockMediaProvider:
         """Pexels quando há chave cadastrada; o fake só no perfil dev."""

@@ -26,6 +26,8 @@ class VoiceSettings(BaseModel):
     provider: Literal["edge", "piper", "fake"] = "edge"
     voice: str = ""
     speed: float = 1.0
+    # Alinhamento de tempos por palavra para TTS sem tempos nativos (F1-T09).
+    aligner: Literal["whisper", "fake"] = "whisper"
 
 
 class VideoSettings(BaseModel):

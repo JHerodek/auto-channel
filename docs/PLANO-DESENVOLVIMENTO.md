@@ -152,7 +152,7 @@ Fichas passo a passo: [IA e roteiro](plano/F1-1-ia-e-roteiro.md) (T01–T07), [v
 - [x] **F1-T06** · `scripts` + `scenes` + `script.generate` · P0 · 1d · F1-T05 · `pipeline/script.py`
 - [x] **F1-T07** · Guardrails por nicho com relatório e bloqueio · P0 · 1d · F1-T06 · `pipeline/guardrails.py`
 - [x] **F1-T08** · Porta `TTSProvider` + Edge-TTS (timings nativos) + Piper (sem timings; voz baixada sob demanda); áudio **por cena** · P0 · 1d · F1-T06 · `providers/tts/`
-- [ ] **F1-T09** · Porta `AlignmentProvider` + **faster-whisper** (modelo pequeno, CPU int8, download sob demanda, casamento com o texto do roteiro) gerando `word_timings` para qualquer TTS (ADR-016) · P0 · 1d · F1-T08 · `providers/align/`
+- [x] **F1-T09** · Porta `AlignmentProvider` + **faster-whisper** (modelo pequeno, CPU int8, download sob demanda, casamento com o texto do roteiro) gerando `word_timings` para qualquer TTS (ADR-016) · P0 · 1d · F1-T08 · `providers/align/`
 - [ ] **F1-T10** · `voice_profiles` + jobs `voice.synthesize` e `voice.align` + `voiceovers` · P0 · 1d · F1-T08, F1-T09, F1-T11 · `pipeline/voice.py`
 - [x] **F1-T11** · Porta `StorageBackend` (local) + `assets` com dedupe por SHA-256 · P0 · 1d · F0-T07 · `storage/`
 - [x] **F1-T12** · Perfil de render: resolução, fps, preset, encoder (com fallback para `libx264`) e **parâmetros de normalização** de segmento (ADR-004) · P0 · 0,5d · F0-T02 · `render/profile.py`
