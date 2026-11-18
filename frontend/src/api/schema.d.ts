@@ -808,6 +808,28 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/projects/{project_id}/oauth/youtube/actions/disconnect': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Disconnect
+     * @description Desconecta o YouTube do projeto: revoga o token no Google (falha de rede não bloqueia),
+     *     apaga o segredo do cofre e marca a conta como `disconnected`. A linha da conta fica (as
+     *     publicações apontam para ela); reconectar o mesmo canal a reativa.
+     */
+    post: operations['oauth_disconnect'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/oauth/youtube/callback': {
     parameters: {
       query?: never;
@@ -1561,6 +1583,18 @@ export interface components {
       expires_at: string | null;
       /** Scopes */
       scopes: string[];
+    };
+    /**
+     * DisconnectOut
+     * @description Resultado da desconexão: nunca devolve segredo, só o estado.
+     */
+    DisconnectOut: {
+      /** Status */
+      status: string;
+      /** Disconnected Accounts */
+      disconnected_accounts: number;
+      /** Remote Revoked */
+      remote_revoked: boolean;
     };
     /**
      * ExportOut
@@ -4242,6 +4276,37 @@ export interface operations {
       };
     };
   };
+  oauth_disconnect: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DisconnectOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
   oauth_callback: {
     parameters: {
       query?: {
@@ -5326,6 +5391,7 @@ export interface operations {
         capability?: string | null;
         backend?: ('inline' | 'agent' | 'lambda') | null;
         project_id?: string | null;
+        production_id?: string | null;
         limit?: number;
         cursor?: string | null;
       };

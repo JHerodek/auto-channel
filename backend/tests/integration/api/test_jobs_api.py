@@ -1,7 +1,8 @@
 import asyncio
 import sqlite3
+import uuid
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -12,6 +13,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from autochannel.api.main import create_app
 from autochannel.api.security import SecuritySettings
 from autochannel.db.engine import create_engine
+from autochannel.db.models.project import Project
 from autochannel.jobs.queue import enqueue
 from autochannel.jobs.types import Capability
 from tests.conftest import LOCAL_BASE_URL, migrated_db_url
@@ -155,3 +157,69 @@ def test_backend_filter_still_finds_jobs_that_already_finished(
     assert len(done) == 1
     assert done[0]["status"] == "succeeded"
     assert done[0]["backend"] == "agent"
+
+
+async def _enqueue_for_production(url: str) -> tuple[uuid.UUID, uuid.UUID, uuid.UUID]:
+    """Falha antiga da produção alvo, 105 jobs mais novos de outra, 1 igual em outro projeto."""
+    target, other = uuid.uuid4(), uuid.uuid4()
+    project_a, project_b = uuid.uuid4(), uuid.uuid4()
+    engine = create_engine(url)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    try:
+        async with factory() as session:
+            for pid, slug in ((project_a, "a"), (project_b, "b")):
+                session.add(Project(id=pid, name=slug, slug=slug))
+            await session.flush()
+            old = await enqueue(
+                session,
+                "seo.generate",
+                {"production_id": str(target)},
+                now=NOW,
+                project_id=project_a,
+            )
+            old.status = "failed"
+            for i in range(105):
+                await enqueue(
+                    session,
+                    "seo.generate",
+                    {"production_id": str(other)},
+                    now=NOW + timedelta(minutes=i + 1),
+                    project_id=project_a,
+                )
+            await enqueue(
+                session,
+                "seo.generate",
+                {"production_id": str(target)},
+                now=NOW + timedelta(hours=5),
+                project_id=project_b,
+            )
+            await session.commit()
+    finally:
+        await engine.dispose()
+    return target, project_a, project_b
+
+
+def test_production_filter_finds_job_buried_under_other_productions(
+    jobs_client: tuple[TestClient, str],
+) -> None:
+    client, url = jobs_client
+    target, project_a, project_b = asyncio.run(_enqueue_for_production(url))
+
+    body = client.get(
+        "/api/v1/jobs",
+        params={
+            "type": "seo.generate",
+            "project_id": str(project_a),
+            "production_id": str(target),
+            "limit": 1,
+        },
+    ).json()
+    in_b = client.get(
+        "/api/v1/jobs",
+        params={"project_id": str(project_b), "production_id": str(target), "limit": 1},
+    ).json()
+    unknown = client.get("/api/v1/jobs", params={"production_id": str(uuid.uuid4())}).json()
+
+    assert [(j["status"], j["production_id"]) for j in body["items"]] == [("failed", str(target))]
+    assert [j["status"] for j in in_b["items"]] == ["queued"]
+    assert unknown["items"] == []

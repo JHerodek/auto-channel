@@ -14,6 +14,7 @@ import httpx
 import structlog
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import HTMLResponse
+from pydantic import BaseModel
 from sqlalchemy import delete, select, update
 from sqlalchemy.engine import CursorResult
 
@@ -22,6 +23,7 @@ from autochannel.audit.service import audit_request
 from autochannel.db.base import utcnow
 from autochannel.db.models.oauth_state import OAuthState
 from autochannel.db.models.social_account import SocialAccount
+from autochannel.domain.errors import DomainError
 from autochannel.providers.llm.errors import LLMError
 from autochannel.publishers.youtube.auth import (
     SCOPES,
@@ -36,12 +38,21 @@ from autochannel.publishers.youtube.tokens import load_client
 from autochannel.secrets.service import CredentialService, ScopeRef
 
 PLATFORM = "youtube"
+DISCONNECTED = "disconnected"
 logger = structlog.get_logger()
 STATE_TTL = timedelta(minutes=10)
 CALLBACK_PATH = "/api/v1/oauth/youtube/callback"
 
 start_router = APIRouter(prefix="/projects/{project_id}/oauth/youtube", tags=["oauth"])
 callback_router = APIRouter(prefix="/oauth/youtube", tags=["oauth"])
+
+
+class DisconnectOut(BaseModel):
+    """Resultado da desconexão: nunca devolve segredo, só o estado."""
+
+    status: str
+    disconnected_accounts: int
+    remote_revoked: bool
 
 
 def _page(title: str, message: str, status: int = 200) -> HTMLResponse:
@@ -91,6 +102,68 @@ async def start(
         "scopes": list(SCOPES),
         "expires_in_s": int(STATE_TTL.total_seconds()),
     }
+
+
+@start_router.post("/actions/disconnect", response_model=DisconnectOut)
+async def disconnect(
+    session: SessionDep, context: ProjectContextDep, request: Request
+) -> DisconnectOut:
+    """Desconecta o YouTube do projeto: revoga o token no Google (falha de rede não bloqueia),
+    apaga o segredo do cofre e marca a conta como `disconnected`. A linha da conta fica (as
+    publicações apontam para ela); reconectar o mesmo canal a reativa."""
+    accounts = list(
+        await session.scalars(
+            select(SocialAccount).where(
+                SocialAccount.project_id == context.project_id,
+                SocialAccount.platform == PLATFORM,
+                SocialAccount.status != DISCONNECTED,
+            )
+        )
+    )
+    if not accounts:
+        raise DomainError(
+            code="oauth.not_connected",
+            title="Nenhuma conta do YouTube conectada",
+            status=409,
+            detail="Este projeto não tem conta do YouTube conectada.",
+        )
+    vault = CredentialService(session, request.app.state.kek)
+    revoker = request.app.state.token_revoker or GoogleTokenRevoker(
+        transport=request.app.state.oauth_transport
+    )
+    remote_revoked = True
+    now = utcnow()
+    for account in accounts:
+        credential_id = account.credential_id
+        if credential_id is not None:
+            try:
+                token = await vault.reveal(credential_id)
+            except Exception as error:
+                logger.warning("oauth.youtube.reveal_failed", error_type=type(error).__name__)
+                remote_revoked = False
+            else:
+                remote_revoked = await revoke_quietly(revoker, token) and remote_revoked
+            account.credential_id = None
+            await session.flush()
+            await vault.delete(credential_id)
+        account.status = DISCONNECTED
+        account.scopes = []
+        account.updated_at = now
+        await audit_request(
+            session,
+            request,
+            action="social_account.disconnect",
+            entity="social_account",
+            entity_id=account.external_account_id,
+            project_id=context.project_id,
+            before={"platform": PLATFORM, "status": "connected"},
+            after={"platform": PLATFORM, "status": DISCONNECTED},
+        )
+    return DisconnectOut(
+        status=DISCONNECTED,
+        disconnected_accounts=len(accounts),
+        remote_revoked=remote_revoked,
+    )
 
 
 @callback_router.get("/callback", response_class=HTMLResponse)

@@ -1,5 +1,6 @@
-// Caminho feliz na interface (F1-T29, passo 4): ideia → roteiro → REVIEW → conformidade → exportação.
-// O backend usa provedores fake; os passos longos (voz, render) rodam pela fila, e a tela acompanha.
+// Caminho feliz na interface (F1-T29, passos 3 e 4): ideia → roteiro → REVIEW → conformidade → exportação
+// manual OU agendamento no YouTube (OAuth e API fake, ADR-013). O backend usa provedores fake e bloqueia
+// qualquer conexão externa; os passos longos (voz, render) rodam pela fila, e a tela acompanha.
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -90,14 +91,36 @@ async function expectNoViolations(page: Page, screen: string): Promise<void> {
   expect.soft(await axeViolations(page), `axe em "${screen}"`).toEqual([]);
 }
 
-test('ideia até a exportação, na interface', async ({ page }, testInfo: TestInfo) => {
-  const theme = testInfo.project.name;
+interface Reviewed {
+  slug: string;
+  projectId: string;
+  projectApi: string;
+  productionId: string;
+  productionApi: string;
+}
+
+/** Linhas gravadas pelo YouTube/Google fake do servidor de E2E (nada disso sai da máquina). */
+function youtubeCalls(): { call: string; status?: Record<string, unknown> }[] {
+  const file = path.join(DATA_DIR, 'youtube-calls.jsonl');
+  if (!fs.existsSync(file)) return [];
+  return fs
+    .readFileSync(file, 'utf8')
+    .split('\n')
+    .filter((line) => line !== '')
+    .map((line) => JSON.parse(line) as { call: string; status?: Record<string, unknown> });
+}
+
+/**
+ * Da instalação nova até a revisão final: onboarding, ideia, roteiro, storyboard, render e
+ * conformidade respondida. Para na aba Conformidade, com o painel "Pronto para publicar".
+ */
+async function produceUntilReview(page: Page, label: string): Promise<Reviewed> {
   await signIn(page);
   await skipTour(page);
   await resetOnboarding(page);
 
   // 0) Primeiros passos e projeto, pela interface.
-  const slug = await completeOnboarding(page, `Canal de sono (${theme})`);
+  const slug = await completeOnboarding(page, label);
   expect(slug).not.toBe('');
   await page.goto('/');
   await expect(page.getByRole('main')).toBeVisible();
@@ -109,7 +132,8 @@ test('ideia até a exportação, na interface', async ({ page }, testInfo: TestI
   );
   const project = projects.items.find((item) => item.slug === slug);
   expect(project, 'o projeto criado no assistente deve existir').toBeDefined();
-  const projectApi = `${API}/projects/${project?.id ?? ''}`;
+  const projectId = project?.id ?? '';
+  const projectApi = `${API}/projects/${projectId}`;
   await page.request.put(`${projectApi}/settings/ai`, { data: { provider: 'fake' } });
   await page.request.put(`${projectApi}/settings/voice`, {
     data: { provider: 'fake', aligner: 'fake', storyboard_gate: true },
@@ -137,7 +161,8 @@ test('ideia até a exportação, na interface', async ({ page }, testInfo: TestI
   );
   const production = productions.items[0];
   expect(production, 'a ideia aprovada deve ter criado a produção').toBeDefined();
-  await page.goto(`/p/${slug}/production/${production?.id ?? ''}`);
+  const productionId = production?.id ?? '';
+  await page.goto(`/p/${slug}/production/${productionId}`);
   const approveScript = page.getByRole('button', { name: 'Aprovar roteiro' });
   await expect(approveScript).toBeEnabled({ timeout: 180_000 });
   await expectNoViolations(page, 'estúdio: roteiro');
@@ -164,24 +189,22 @@ test('ideia até a exportação, na interface', async ({ page }, testInfo: TestI
   await page.getByRole('tab', { name: 'Narração' }).click();
   await expectNoViolations(page, 'estúdio: narração e vídeo');
 
-  // 5) Conformidade: responder e exportar.
+  // 5) Conformidade: responder (a exportação e o agendamento partem daqui).
   await page.getByRole('tab', { name: 'Conformidade' }).click();
   await page.getByRole('checkbox', { name: 'Revisei a divulgação de conteúdo sintético' }).check();
   await page.getByRole('checkbox', { name: 'Revisei a classificação para crianças' }).check();
   // A conformidade depende dos metadados de SEO, que a fila gera depois do render.
-  const productionApi = `${projectApi}/productions/${production?.id ?? ''}`;
+  const productionApi = `${projectApi}/productions/${productionId}`;
   await expect
     .poll(async () => (await page.request.get(`${productionApi}/seo`)).status())
     .toBe(200);
   await page.getByRole('button', { name: 'Salvar respostas' }).click();
   await expectNoViolations(page, 'estúdio: conformidade');
-  const exportButton = page.getByRole('button', { name: 'Exportar para publicação manual' });
-  await expect(exportButton).toBeEnabled({ timeout: 120_000 });
-  await exportButton.click();
-  await expect(page.getByText('Exportado', { exact: true })).toBeVisible({ timeout: 120_000 });
-  await expectNoViolations(page, 'estúdio: exportado');
+  return { slug, projectId, projectApi, productionId, productionApi };
+}
 
-  // 6) Demais telas principais: SEO, miniaturas, fila, configurações e ajuda.
+/** Telas secundárias: SEO, miniaturas (abas do Estúdio), fila, configurações e ajuda. */
+async function checkOtherScreens(page: Page): Promise<void> {
   for (const tab of ['SEO', 'Thumbnails']) {
     await page.getByRole('tab', { name: tab }).click();
     await expect(page.getByRole('tabpanel')).toBeVisible();
@@ -197,4 +220,104 @@ test('ideia até a exportação, na interface', async ({ page }, testInfo: TestI
     await expect(page.getByRole('main')).toBeVisible();
     await expectNoViolations(page, label);
   }
+}
+
+test('ideia até a exportação manual, na interface', async ({ page }, testInfo: TestInfo) => {
+  const theme = testInfo.project.name;
+  await produceUntilReview(page, `Canal de sono (${theme})`);
+
+  const exportButton = page.getByRole('button', { name: 'Exportar para publicação manual' });
+  await expect(exportButton).toBeEnabled({ timeout: 120_000 });
+  await exportButton.click();
+  await expect(page.getByText('Exportado', { exact: true })).toBeVisible({ timeout: 120_000 });
+  await expectNoViolations(page, 'estúdio: exportado');
+  await checkOtherScreens(page);
+});
+
+test('ideia até o agendamento no YouTube fake, na interface', async ({
+  page,
+}, testInfo: TestInfo) => {
+  const theme = testInfo.project.name;
+  const callsBefore = youtubeCalls().length;
+  const reviewed = await produceUntilReview(page, `Canal agendado (${theme})`);
+  // Sem conta conectada, nada de YouTube foi chamado até aqui.
+  expect(youtubeCalls().length).toBe(callsBefore);
+
+  // Conectar o YouTube (OAuth fake, ADR-013). A tela de Configurações ainda não tem o botão
+  // Conectar; os mesmos endpoints que ela usará são chamados direto. O Google é simulado no servidor.
+  const client = await page.request.post(`${reviewed.projectApi}/credentials`, {
+    data: {
+      provider: 'google_oauth_client',
+      kind: 'oauth_client',
+      label: 'Cliente de teste',
+      secret: JSON.stringify({ client_id: 'cid-e2e.apps', client_secret: 'sec-e2e' }),
+    },
+  });
+  expect(client.status()).toBe(201);
+  const started = await jsonOf<{ authorize_url: string }>(
+    await page.request.post(`${reviewed.projectApi}/oauth/youtube/start`),
+  );
+  expect(started.authorize_url).toContain('accounts.google.com');
+  const state = new URL(started.authorize_url).searchParams.get('state') ?? '';
+  expect(state).not.toBe('');
+  // O retorno do consentimento: o navegador não vai ao Google; o callback local recebe o código.
+  const callback = await page.request.get(`${API}/oauth/youtube/callback`, {
+    params: { code: 'code-e2e', state },
+  });
+  expect(callback.status()).toBe(200);
+  expect(await callback.text()).toContain('Conta conectada');
+  const publishingStatus = await jsonOf<{ youtube: { connected: boolean } }>(
+    await page.request.get(`${reviewed.projectApi}/publishing-status`),
+  );
+  expect(publishingStatus.youtube.connected).toBe(true);
+
+  // Recarrega o Estúdio: o painel passa a conhecer a conta e avisa da auditoria pendente.
+  await page.goto(`/p/${reviewed.slug}/production/${reviewed.productionId}`);
+  await page.getByRole('tab', { name: 'Conformidade' }).click();
+  await expect(page.getByRole('note').filter({ hasText: 'auditoria da API' })).toBeVisible();
+
+  // Agendar: sem data o botão fica desabilitado, com o motivo; com data, abre a confirmação.
+  const schedule = page.getByRole('button', { name: 'Agendar no YouTube' });
+  await expect(schedule).toBeDisabled({ timeout: 120_000 });
+  await expect(page.getByText('Escolha a data e a hora de publicação.')).toBeVisible();
+  const day = new Date(Date.now() + 3 * 24 * 3600 * 1000);
+  const pad = (value: number) => String(value).padStart(2, '0');
+  const when = `${String(day.getFullYear())}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}T10:00`;
+  await page.getByLabel(/Data e hora de publicação/).fill(when);
+  await expect(schedule).toBeEnabled();
+  await schedule.click();
+  const dialog = page.getByRole('alertdialog').or(page.getByRole('dialog'));
+  await expect(dialog.getByText('Agendar a publicação?')).toBeVisible();
+  await expectNoViolations(page, 'estúdio: confirmar agendamento');
+  await dialog.getByRole('button', { name: 'Agendar', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Publicação agendada' })).toBeVisible();
+
+  // A fila publica no YouTube fake: o estado passa por Agendado/Publicando e termina em Publicado.
+  await expect(page.getByText('Publicado', { exact: true })).toBeVisible({ timeout: 180_000 });
+  await expectNoViolations(page, 'estúdio: publicado');
+  const production = await jsonOf<{ status: string }>(
+    await page.request.get(reviewed.productionApi),
+  );
+  expect(production.status).toBe('PUBLISHED');
+
+  // O que "saiu": uma única inserção, privada (sem auditoria), sem tocar em rede real.
+  const calls = youtubeCalls().slice(callsBefore);
+  expect(calls.filter((entry) => entry.call === 'videos.insert')).toHaveLength(1);
+  const insert = calls.find((entry) => entry.call === 'videos.insert');
+  expect(insert?.status?.privacyStatus).toBe('private');
+  expect(insert?.status).not.toHaveProperty('publishAt'); // sem auditoria aprovada
+  expect(calls.map((entry) => entry.call)).toContain('videos.upload');
+
+  // Esteira: o cartão aparece na coluna Publicado.
+  await page.goto(`/p/${reviewed.slug}/pipeline`);
+  const column = page
+    .getByRole('region', { name: 'Esteira' })
+    .locator('section')
+    .filter({
+      has: page.getByText('Publicado', { exact: true }),
+    });
+  await expect(column.getByText('Rotina simples para dormir melhor')).toBeVisible();
+  await expectNoViolations(page, 'esteira: publicado');
+  await page.goto(`/p/${reviewed.slug}/production/${reviewed.productionId}`);
+  await checkOtherScreens(page);
 });

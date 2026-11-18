@@ -3,7 +3,6 @@ import { api } from '@/api/client';
 import { useEventStream } from '@/hooks/useEventStream';
 
 const JOBS_PATH = '/api/v1/jobs';
-const JOBS_LIMIT = 100;
 const FAILED_STATUSES = new Set(['failed', 'dead']);
 const ACTIVE_STATUSES = new Set(['queued', 'leased']);
 
@@ -20,7 +19,8 @@ interface GenerationFailure {
 
 /**
  * A API de produção não guarda "geração falhou" porque REVIEW não aceita `fail`. A pendência sai do
- * job mais recente do tipo (`GET /api/v1/jobs`, já filtrado por projeto e ordenado do mais novo):
+ * job mais recente do tipo para a produção (`GET /api/v1/jobs?production_id=…&limit=1`; o servidor
+ * filtra por projeto e produção e ordena do mais novo, então o volume de outros jobs não importa):
  * uma nova geração enfileirada ou concluída vira o último job e o aviso some sozinho.
  */
 export function useGenerationFailure(
@@ -32,10 +32,14 @@ export function useGenerationFailure(
   const jobs = api.useQuery(
     'get',
     JOBS_PATH,
-    { params: { query: { type: jobType, project_id: projectId, limit: JOBS_LIMIT } } },
+    {
+      params: {
+        query: { type: jobType, project_id: projectId, production_id: productionId, limit: 1 },
+      },
+    },
     { enabled: projectId !== '' && productionId !== '', retry: false },
   );
-  const latest = jobs.data?.items.find((job) => job.production_id === productionId);
+  const latest = jobs.data?.items[0];
   if (latest && FAILED_STATUSES.has(latest.status)) {
     return { failed: true, failedAt: latest.created_at, active: false };
   }

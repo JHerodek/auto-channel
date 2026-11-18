@@ -2793,6 +2793,48 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/oauth/youtube/actions/disconnect": {
+      "post": {
+        "tags": ["oauth"],
+        "summary": "Disconnect",
+        "description": "Desconecta o YouTube do projeto: revoga o token no Google (falha de rede não bloqueia),\napaga o segredo do cofre e marca a conta como `disconnected`. A linha da conta fica (as\npublicações apontam para ela); reconectar o mesmo canal a reativa.",
+        "operationId": "oauth_disconnect",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DisconnectOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/oauth/youtube/callback": {
       "get": {
         "tags": ["oauth"],
@@ -4406,6 +4448,23 @@
             }
           },
           {
+            "name": "production_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Production Id"
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -5089,6 +5148,26 @@
         ],
         "title": "CredentialView",
         "description": "Forma pública: sem payload, só `last4`."
+      },
+      "DisconnectOut": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "disconnected_accounts": {
+            "type": "integer",
+            "title": "Disconnected Accounts"
+          },
+          "remote_revoked": {
+            "type": "boolean",
+            "title": "Remote Revoked"
+          }
+        },
+        "type": "object",
+        "required": ["status", "disconnected_accounts", "remote_revoked"],
+        "title": "DisconnectOut",
+        "description": "Resultado da desconexão: nunca devolve segredo, só o estado."
       },
       "ExportOut": {
         "properties": {

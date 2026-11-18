@@ -47,6 +47,8 @@ PLATFORM = "youtube"
 RATE_KEY = "youtube:default"  # TODO(F1-T24b): chave por projeto do Google Cloud
 # TODO(F1-T30): a auditoria aprovada vira configuração real; por ora vem da conta (padrão: não).
 AUDIT_FLAG = "api_audit_approved"
+ACCOUNT_DISCONNECTED = "disconnected"
+DISCONNECTED_MESSAGE = "a conta do YouTube foi desconectada; reconecte o canal para publicar"
 
 
 def publisher_for(platform: str) -> Publisher:
@@ -58,6 +60,8 @@ def publisher_for(platform: str) -> Publisher:
 
 async def _access_token(session: AsyncSession, ctx: JobContext, account: SocialAccount) -> str:
     """Token de acesso da conta. Testes trocam esta função para não tocar no cofre."""
+    if account.status == ACCOUNT_DISCONNECTED:
+        raise PermanentError("publish.account_disconnected", DISCONNECTED_MESSAGE)
     if ctx.kek is None:
         raise PermanentError("publish.no_kek", "cofre de credenciais não configurado")
     try:
@@ -183,6 +187,11 @@ async def upload_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[s
         account = await session.get(SocialAccount, publication.social_account_id)
         if production is None or account is None:
             raise PermanentError("publish.stale", "produção ou conta sumiu")
+        if account.status == ACCOUNT_DISCONNECTED:
+            # Agendamento pendente de uma conta desconectada: falha clara, sem tocar no cofre.
+            await session.rollback()  # libera a trava de escrita antes de gravar em outra sessão
+            await _mark(ctx, publication_id, status="failed", error=DISCONNECTED_MESSAGE)
+            raise PermanentError("publish.account_disconnected", DISCONNECTED_MESSAGE)
         render = await session.scalar(
             select(Render)
             .where(Render.production_id == production.id, Render.status == "done")

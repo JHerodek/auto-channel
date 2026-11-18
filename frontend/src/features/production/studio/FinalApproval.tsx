@@ -10,6 +10,7 @@ import { zonedToUtc } from './zoned';
 
 const ACTION_PATH = '/api/v1/projects/{project_id}/productions/{production_id}/actions/{action}';
 const PUBLISHING_PATH = '/api/v1/projects/{project_id}/publishing-status';
+const DISCONNECT_PATH = '/api/v1/projects/{project_id}/oauth/youtube/actions/disconnect';
 const PRODUCTION_PATH = '/api/v1/projects/{project_id}/productions/{production_id}';
 
 interface FinalApprovalProps {
@@ -38,6 +39,10 @@ export function FinalApproval({
   const act = api.useMutation('post', ACTION_PATH, {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['get', PRODUCTION_PATH] }),
   });
+  const disconnect = api.useMutation('post', DISCONNECT_PATH, {
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['get', PUBLISHING_PATH] }),
+  });
+  const [disconnecting, setDisconnecting] = useState(false);
   const [when, setWhen] = useState('');
   const [confirming, setConfirming] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -155,6 +160,47 @@ export function FinalApproval({
         </p>
       ) : null}
 
+      {youtube?.connected === true ? (
+        <div className="flex flex-col gap-1 border-t border-border pt-3">
+          <button
+            type="button"
+            disabled={disconnect.isPending}
+            onClick={() => {
+              setDisconnecting(true);
+            }}
+            className="self-start rounded-md border border-border px-3 py-1.5 text-sm text-danger-fg disabled:opacity-50"
+          >
+            {t('studio.final.disconnect')}
+          </button>
+          {disconnect.isError ? (
+            <p role="alert" className="text-sm text-danger-fg">
+              {t('studio.final.disconnectFailed')}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
+      <ConfirmDialog
+        open={disconnecting}
+        title={t('studio.final.disconnectTitle')}
+        description={t('studio.final.disconnectDescription')}
+        confirmLabel={t('studio.final.disconnectLabel')}
+        danger
+        onCancel={() => {
+          setDisconnecting(false);
+        }}
+        onConfirm={() => {
+          setDisconnecting(false);
+          disconnect.mutate(
+            { params: { path: { project_id: projectId } } },
+            {
+              onSuccess: () => {
+                setMessage(t('studio.final.disconnected'));
+              },
+            },
+          );
+        }}
+      />
       <ConfirmDialog
         open={confirming}
         title={t('studio.final.confirmTitle')}
