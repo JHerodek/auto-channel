@@ -16,6 +16,7 @@
   --on-accent: #101319;
   --success: #1b9c85;
   --success-fg: #0f6b5a;
+  --warning-fg: #8a5a00;
   --warning: #f7d060;
   --danger: #ff7782;
   --danger-fg: #b4232f;
@@ -37,6 +38,7 @@
   --on-accent: #101319;
   --success: #41f1b6;
   --success-fg: #41f1b6;
+  --warning-fg: #ffbb55;
   --warning: #ffbb55;
   --danger: #ff7782;
   --danger-fg: #ff7782;
@@ -54,6 +56,7 @@
   --color-accent-fg: var(--accent-fg);
   --color-on-accent: var(--on-accent);
   --color-success-fg: var(--success-fg);
+  --color-warning-fg: var(--warning-fg);
   --color-danger-fg: var(--danger-fg);
   --color-on-danger: var(--on-danger);
   --color-scrim: var(--scrim);

@@ -126,7 +126,7 @@ export default function IdeasPage() {
           type="button"
           onClick={startGeneration}
           disabled={!projectId || generate.isPending || jobRunning}
-          className="rounded-[var(--radius-control)] bg-accent px-4 py-2 text-bg disabled:opacity-50"
+          className="rounded-[var(--radius-control)] bg-accent px-4 py-2 text-on-accent disabled:opacity-50"
         >
           {t('ideas.generate')}
         </button>

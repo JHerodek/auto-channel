@@ -165,7 +165,7 @@ export function SeoTab({ projectId, productionId }: SeoTabProps) {
       </label>
 
       {problems.length > 0 ? (
-        <ul role="alert" className="flex flex-col gap-1 text-sm text-danger">
+        <ul role="alert" className="flex flex-col gap-1 text-sm text-danger-fg">
           {problems.map((problem) => (
             <li key={problem}>{t(PROBLEM_LABEL[problem] ?? 'studio.seo.problem.generic')}</li>
           ))}

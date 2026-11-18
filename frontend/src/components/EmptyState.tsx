@@ -18,7 +18,7 @@ export function EmptyState({ title, description, action, icon }: EmptyStateProps
         <button
           type="button"
           onClick={action.onClick}
-          className="rounded-[var(--radius-control)] bg-accent px-4 py-2 text-bg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+          className="rounded-[var(--radius-control)] bg-accent px-4 py-2 text-on-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
         >
           {action.label}
         </button>

@@ -58,7 +58,7 @@ export function VoiceTab({ projectId, productionId }: VoiceTabProps) {
         </p>
       ) : null}
       {regenerate.isError ? (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-sm text-danger-fg">
           {t('studio.voice.regenerateFailed')}
         </p>
       ) : null}

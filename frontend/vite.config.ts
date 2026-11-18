@@ -28,6 +28,8 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     globals: true,
+    // Os testes do navegador (e2e/*.spec.ts) são do Playwright, não do Vitest.
+    include: ['src/**/*.{test,spec}.{ts,tsx}'],
     setupFiles: ['./src/test/setup.ts'],
     coverage: {
       provider: 'v8',

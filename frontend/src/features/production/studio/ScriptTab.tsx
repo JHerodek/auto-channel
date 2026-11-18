@@ -1,4 +1,5 @@
 // Aba Roteiro do Estúdio (F1-T26a): cenas editáveis, guardrails, versões e aprovação.
+import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { api } from '@/api/client';
@@ -9,6 +10,7 @@ import { t } from '@/lib/i18n';
 const SCRIPT_PATH = '/api/v1/projects/{project_id}/productions/{production_id}/script';
 const SCRIPTS_PATH = '/api/v1/projects/{project_id}/productions/{production_id}/scripts';
 const ACTION_PATH = '/api/v1/projects/{project_id}/productions/{production_id}/actions/{action}';
+const PRODUCTION_PATH = '/api/v1/projects/{project_id}/productions/{production_id}';
 
 interface ScriptTabProps {
   projectId: string;
@@ -37,9 +39,9 @@ const SEVERITY_LABEL: Record<string, string> = {
 function SeverityBadge({ severity }: { severity: string }) {
   const tone =
     severity === 'blocking'
-      ? 'border-danger text-danger'
+      ? 'border-danger text-danger-fg'
       : severity === 'warning'
-        ? 'border-warning text-warning'
+        ? 'border-warning text-warning-fg'
         : 'border-border text-muted';
   return (
     <span className={`rounded-md border px-2 py-0.5 text-sm ${tone}`}>
@@ -51,10 +53,25 @@ function SeverityBadge({ severity }: { severity: string }) {
 export function ScriptTab({ projectId, productionId, allowedActions }: ScriptTabProps) {
   const path = { project_id: projectId, production_id: productionId };
   const enabled = projectId !== '' && productionId !== '';
-  const script = api.useQuery('get', SCRIPT_PATH, { params: { path } }, { enabled, retry: false });
+  const script = api.useQuery(
+    'get',
+    SCRIPT_PATH,
+    { params: { path } },
+    {
+      enabled,
+      retry: false,
+      // O relatório de guardrails é calculado pela fila e a API não avisa quando fica pronto:
+      // enquanto ele não existe, a aba pergunta de novo.
+      refetchInterval: (query) => (query.state.data?.guardrail_report == null ? 1000 : false),
+    },
+  );
   const history = api.useQuery('get', SCRIPTS_PATH, { params: { path } }, { enabled });
   const save = api.useMutation('put', SCRIPT_PATH);
-  const act = api.useMutation('post', ACTION_PATH);
+  const queryClient = useQueryClient();
+  // Aprovar ou regenerar muda o estado da produção: o cabeçalho e as ações precisam se atualizar.
+  const act = api.useMutation('post', ACTION_PATH, {
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['get', PRODUCTION_PATH] }),
+  });
   const [drafts, setDrafts] = useState<Record<number, SceneDraft>>({});
   const [confirmRegenerate, setConfirmRegenerate] = useState(false);
 
@@ -218,7 +235,7 @@ export function ScriptTab({ projectId, productionId, allowedActions }: ScriptTab
         </p>
       ) : null}
       {save.isError ? (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-sm text-danger-fg">
           {t('studio.script.saveFailed')}
         </p>
       ) : null}

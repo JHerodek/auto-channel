@@ -64,7 +64,7 @@ export function DevTokenGate() {
       ) : null}
       <button
         type="submit"
-        className="mt-3 rounded-[var(--radius-control)] bg-accent px-4 py-2 text-bg focus-visible:outline focus-visible:outline-2"
+        className="mt-3 rounded-[var(--radius-control)] bg-accent px-4 py-2 text-on-accent focus-visible:outline focus-visible:outline-2"
       >
         {t('devToken.submit')}
       </button>

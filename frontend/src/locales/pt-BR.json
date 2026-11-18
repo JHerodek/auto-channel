@@ -375,5 +375,6 @@
   "storage.usage.cleaned": "Espaço liberado",
   "storage.usage.confirmTitle": "Limpar o cache de mídia?",
   "storage.usage.confirmDescription": "Serão apagados arquivos que se regeneram (arquivos e espaço):",
-  "storage.usage.confirmLabel": "Limpar"
+  "storage.usage.confirmLabel": "Limpar",
+  "studio.compliance.saveFailed": "Não foi possível salvar as respostas. Confira se os metadados de SEO já foram gerados."
 }
