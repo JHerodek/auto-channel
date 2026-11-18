@@ -15,6 +15,7 @@ from autochannel.api.settings import router as settings
 from autochannel.api.thumbnails import router as thumbnails
 from autochannel.api.usage import router as usage
 from autochannel.api.v1 import audit, auth, events, jobs, me, session, system
+from autochannel.api.voice_profiles import router as voice_profiles
 
 api_v1 = APIRouter(prefix="/api/v1", dependencies=[Depends(require_session)])
 api_v1.include_router(session.router)
@@ -26,6 +27,7 @@ api_v1.include_router(scripts.router)
 api_v1.include_router(assets.router)
 api_v1.include_router(brand_kit.router)
 api_v1.include_router(seo.router)
+api_v1.include_router(voice_profiles.router)
 api_v1.include_router(compliance.router)
 api_v1.include_router(thumbnails.router)
 api_v1.include_router(oauth_youtube.start_router)
