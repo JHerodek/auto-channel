@@ -12,6 +12,7 @@ from autochannel.config import get_settings
 from autochannel.db.engine import create_engine
 from autochannel.db.migrate import upgrade_to_head
 from autochannel.dev_seed import seed_dev
+from autochannel.secrets.kek import _MissingKekProvider, kek_from_env
 from autochannel.server import LOCAL_HOST, serve
 
 
@@ -61,10 +62,13 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.command == "seed-dev":
         settings = get_settings()
+        kek = kek_from_env(settings.app_master_key.get_secret_value())
         project_id = asyncio.run(
-            seed_dev(settings.database_url, settings.deploy_profile, datetime.now(UTC))
+            seed_dev(settings.database_url, settings.deploy_profile, datetime.now(UTC), kek)
         )
         print(f"Dados FAKE criados no projeto {project_id}.")
+        if isinstance(kek, _MissingKekProvider):
+            print("Aviso: APP_MASTER_KEY vazia; chaves FAKE não foram gravadas.")
         return 0
     serve(host=args.host, port=args.port, reload=args.reload)
     return 0
