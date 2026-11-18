@@ -439,6 +439,7 @@ Gates do backend e do frontend · capítulo do manual atualizado (`primeiros-pas
 
 ### F1-T30 · Auditoria do YouTube: gravar o screencast do fluxo real e responder ao Google
 **Tempo:** ~1,5 h (4 passos) · **Depende de:** F1-T24a, F0-T24 · **Executor:** usuário grava e envia; o executor prepara o roteiro
+> **Etapa final do plano** (`docs/PLANO-DESENVOLVIMENTO.md`, trilha externa): não faz parte do fechamento da F1. A F1 termina com o publisher testado com fakes (F1-T24a, F1-T29) e a exportação manual (F1-T25).
 > Esta tarefa usa a **conta e o canal reais** do usuário. O executor **não** publica nada.
 
 **Passo 1 — Roteiro do screencast (arquivo: `docs/guias/conectar-plataformas.md`; ~30 min)**
