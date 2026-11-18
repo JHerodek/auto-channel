@@ -3,16 +3,16 @@
 from pydantic import BaseModel, Field
 
 
-class Idea(BaseModel):
-    title: str = Field(min_length=3, max_length=100)
+class IdeaOut(BaseModel):
+    title: str = Field(min_length=5, max_length=120)
     angle: str
     rationale: str
-    keywords: list[str] = Field(max_length=10)
+    keywords: list[str] = Field(min_length=1, max_length=8)
     score: float = Field(ge=0, le=1)
 
 
 class IdeaBatch(BaseModel):
-    ideas: list[Idea] = Field(min_length=1)
+    ideas: list[IdeaOut] = Field(min_length=1, max_length=20)
 
 
 class Scene(BaseModel):

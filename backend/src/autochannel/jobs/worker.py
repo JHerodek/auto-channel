@@ -21,6 +21,7 @@ from autochannel.jobs.errors import PermanentError
 from autochannel.jobs.queue import complete, extend_lease, fail_job, reserve
 from autochannel.jobs.registry import JobContext, get_handler
 from autochannel.jobs.types import Capability, JobStatus
+from autochannel.secrets.kek import KekProvider
 
 DEFAULT_CAPABILITIES = frozenset({Capability.IO, Capability.FFMPEG})
 MAX_BACKOFF_SECONDS = 5.0
@@ -40,8 +41,12 @@ class Worker:
         lease_seconds: int = 60,
         job_timeout_seconds: float = 3600,
         event_bus: EventBus | None = None,
+        kek: KekProvider | None = None,
+        allow_fake: bool = False,
     ) -> None:
         self._event_bus = event_bus
+        self._kek = kek
+        self._allow_fake = allow_fake
         self._session_factory = session_factory
         self._worker_id = worker_id
         self._capabilities = set(capabilities)
@@ -153,6 +158,8 @@ class Worker:
                 self._session_factory,
                 project_id=job_project,
                 event_bus=self._event_bus,
+                kek=self._kek,
+                allow_fake=self._allow_fake,
             )
             async with asyncio.timeout(self._job_timeout):
                 result = await handler(ctx, payload)

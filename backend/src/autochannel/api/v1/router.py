@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends
 
 from autochannel.api.auth.guard import require_session
 from autochannel.api.credentials import router as credentials
+from autochannel.api.ideas import router as ideas
 from autochannel.api.productions import router as productions
 from autochannel.api.projects import router as projects
 from autochannel.api.settings import router as settings
@@ -13,6 +14,7 @@ api_v1.include_router(session.router)
 api_v1.include_router(system.router)
 api_v1.include_router(projects.router)
 api_v1.include_router(productions.router)
+api_v1.include_router(ideas.router)
 api_v1.include_router(credentials.global_router)
 api_v1.include_router(credentials.project_router)
 api_v1.include_router(settings.global_router)

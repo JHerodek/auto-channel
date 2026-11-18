@@ -74,10 +74,15 @@ def create_app(
         scheduler = None
         if start_worker:
             if settings.deploy_profile == "dev":
-                import autochannel.jobs.handlers_dev  # noqa: F401  (registra test.*)
+                import autochannel.jobs.handlers_dev
+            import autochannel.pipeline.ideation  # noqa: F401  (registra ideation.generate)
 
             worker = Worker(
-                session_factory, worker_id="inline:main", event_bus=app_.state.event_bus
+                session_factory,
+                worker_id="inline:main",
+                event_bus=app_.state.event_bus,
+                kek=kek,
+                allow_fake=settings.deploy_profile == "dev",
             )
             app_.state.worker = worker
             worker_task = asyncio.create_task(worker.run())

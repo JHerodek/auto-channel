@@ -1,7 +1,7 @@
 """Escolhe o adaptador de cada porta a partir das Configurações do projeto, sem if por provedor."""
 
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Any
 
 from autochannel.domain.errors import DomainError
@@ -33,8 +33,7 @@ class ProviderRegistry:
         values = resolved.values
         name = str(values["provider"])
         model = str(values["model"])
-        # O limitador usa o prefixo do rate_key (nome do provedor); limites vêm das Configurações.
-        LIMITS[name] = Limits(rpm=values.get("rpm"), rpd=values.get("rpd"))
+        apply_limits(values)
         if name == "fake":
             if not self._allow_fake:
                 raise _not_configured("O provedor 'fake' só existe no perfil de desenvolvimento.")
@@ -77,6 +76,16 @@ class ProviderRegistry:
         if key is None:
             raise _not_configured(f"Nenhuma chave de API cadastrada para '{provider}'.")
         return key
+
+
+def provider_rate_key(values: Mapping[str, Any]) -> str:
+    """Chave do limitador de uma chamada: `provedor:modelo` (o prefixo é o provedor)."""
+    return f"{values['provider']}:{values['model']}"
+
+
+def apply_limits(values: Mapping[str, Any]) -> None:
+    """Põe os limites das Configurações no limitador (que usa o prefixo do rate_key)."""
+    LIMITS[str(values["provider"])] = Limits(rpm=values.get("rpm"), rpd=values.get("rpd"))
 
 
 def _not_configured(detail: str) -> DomainError:
