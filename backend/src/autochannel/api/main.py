@@ -81,7 +81,8 @@ def create_app(
             import autochannel.pipeline.guardrails
             import autochannel.pipeline.ideation
             import autochannel.pipeline.script
-            import autochannel.pipeline.seo  # noqa: F401
+            import autochannel.pipeline.seo
+            import autochannel.pipeline.thumbnails  # noqa: F401
 
             worker = Worker(
                 session_factory,

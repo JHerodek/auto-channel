@@ -42,6 +42,8 @@ class JobOut(BaseModel):
     backend: str | None
     progress: float | None
     progress_message: str | None
+    # Produção a que o job pertence (vem do payload dos jobs de pipeline); None nos demais.
+    production_id: str | None = None
     run_after: datetime
     error: dict[str, Any] | None
     created_at: datetime
@@ -65,6 +67,11 @@ def _backend_of(job: Job) -> str | None:
     return None
 
 
+def _production_of(job: Job) -> str | None:
+    value = (job.payload or {}).get("production_id")
+    return str(value) if value else None
+
+
 def _job_out(job: Job) -> JobOut:
     return JobOut(
         id=job.id,
@@ -78,6 +85,7 @@ def _job_out(job: Job) -> JobOut:
         backend=_backend_of(job),
         progress=float(job.progress) if job.progress is not None else None,
         progress_message=job.progress_message,
+        production_id=_production_of(job),
         run_after=job.run_after,
         error=job.error,
         created_at=job.created_at,

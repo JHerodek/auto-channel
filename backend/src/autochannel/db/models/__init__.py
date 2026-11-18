@@ -2,6 +2,7 @@
 
 from autochannel.db.models.asset import Asset
 from autochannel.db.models.audit_log import AuditLog
+from autochannel.db.models.brand_kit import BrandKit
 from autochannel.db.models.budget import Budget
 from autochannel.db.models.credential import Credential
 from autochannel.db.models.idea import Idea
@@ -19,6 +20,7 @@ from autochannel.db.models.series import Series
 from autochannel.db.models.session import AuthSession
 from autochannel.db.models.setting import Setting
 from autochannel.db.models.social_account import SocialAccount
+from autochannel.db.models.thumbnail import Thumbnail, ThumbnailTemplate
 from autochannel.db.models.usage_record import UsageRecord
 from autochannel.db.models.user import User
 
@@ -26,6 +28,7 @@ __all__ = [
     "Asset",
     "AuditLog",
     "AuthSession",
+    "BrandKit",
     "Budget",
     "Credential",
     "Idea",
@@ -42,6 +45,8 @@ __all__ = [
     "Series",
     "Setting",
     "SocialAccount",
+    "Thumbnail",
+    "ThumbnailTemplate",
     "UsageRecord",
     "User",
 ]

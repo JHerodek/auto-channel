@@ -164,7 +164,7 @@ Fichas passo a passo: [IA e roteiro](plano/F1-1-ia-e-roteiro.md) (T01–T07), [v
 - [ ] **F1-T17b** · Golden tests do compilador + teste de concatenação de 15 segmentos sem desvio (ffprobe) · P0 · 1d · F1-T17a · `backend/tests/render/`
 - [ ] **F1-T18** · Legendas ASS por segmento (chunker quebra na fronteira da cena; cues locais entram no hash) · P0 · 1d · F1-T09, F1-T17a · `render/captions.py`
 - [ ] **F1-T19** · `render.assemble`: concat `-c copy` + mux do áudio mestre + checagem de duração (±1 quadro) · P0 · 0,5d · F1-T17b, F1-T18 · `render/assemble.py`
-- [ ] **F1-T20** · `brand_kits` + templates de thumbnail (Pillow) + 3 variantes · P1 · 1d · F1-T11 · `render/thumbnails/`
+- [x] **F1-T20** · `brand_kits` + templates de thumbnail (Pillow) + 3 variantes · P1 · 1d · F1-T11 · `render/thumbnails/`
 - [x] **F1-T21** · `seo_metadata` + `seo.generate` (YouTube) · P0 · 0,5d · F1-T06 · `pipeline/seo.py`
 - [x] **F1-T22** · **Conformidade mínima** antes do primeiro upload: `containsSyntheticMedia`, disclaimer, atribuições de stock na descrição, `madeForKids`; bloqueia a aprovação se faltar algo · P0 · 1d · F1-T13, F1-T21 · `domain/compliance.py`
 - [x] **F1-T23** · OAuth YouTube (ADR-013): callback loopback na rota da API, PKCE, **escopos `youtube.upload` + `youtube.force-ssl` + `yt-analytics.readonly` + `yt-analytics-monetary.readonly`** (este último já na 1ª conexão, para o painel de receita da F4 não exigir reconsentimento; inofensivo em canal fora do YPP), cliente por projeto opcional, `social_accounts`; o cliente OAuth real do Google (F0-T22) só entra na Etapa final, até lá use fake · P0 · 1d · F0-T11 · `publishers/youtube/auth.py`
@@ -173,7 +173,7 @@ Fichas passo a passo: [IA e roteiro](plano/F1-1-ia-e-roteiro.md) (T01–T07), [v
 - [ ] **F1-T25** · Exportar produção (MP4 + thumbnail + metadados `.txt`) para publicação manual; estado `EXPORTED` · P0 · 0,5d · F1-T19, F1-T20, F1-T21 · `pipeline/export.py`
 - [ ] **F1-T26a** · `approvals` + Estúdio: abas Roteiro, Narração e player · P0 · 1d · F1-T19, F0-T17a · `frontend/src/features/production/`
 - [ ] **F1-T26b** · Estúdio: abas SEO, Thumbnails, Conformidade e aprovação final · P0 · 1d · F1-T26a, F1-T20, F1-T22 · `frontend/src/features/production/`
-- [ ] **F1-T27** · Esteira Kanban básica (colunas por estado, progresso via SSE, ações rápidas) · P0 · 1d · F1-T04, F0-T16, F0-T17a · `frontend/src/features/pipeline/`
+- [x] **F1-T27** · Esteira Kanban básica (colunas por estado, progresso via SSE, ações rápidas) · P0 · 1d · F1-T04, F0-T16, F0-T17a · `frontend/src/features/pipeline/`
 - [ ] **F1-T28** · Gestão de disco: retenção por estado (ARQUITETURA §4.7), job `storage.cleanup`, cota com alerta, tela de uso e **Limpar cache de mídia** · P1 · 1d · F1-T11, F1-T19 · `storage/retention.py`, `frontend/src/features/settings/storage/`
 - [ ] **F1-T29** · E2E do caminho feliz com fakes (ideia → enviado/exportado) · P0 · 1d · F1-T24b, F1-T25, F1-T26b, F1-T27 · `frontend/e2e/`, `backend/tests/e2e/`
 - [ ] **F1-T31** · Manual, capítulos do MVP: Primeiros passos, Projetos e configurações, Produção (roteiro, voz, storyboard), Publicação no YouTube (incl. auditoria e exportação manual), Solução de problemas, Glossário; com capturas · P1 · 1d · F0-T27, F1-T29 · `docs/manual/`

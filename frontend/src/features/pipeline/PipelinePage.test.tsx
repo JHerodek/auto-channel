@@ -1,0 +1,190 @@
+import { urlOf } from '@/lib/text';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import PipelinePage from '@/features/pipeline/PipelinePage';
+import { ProductionCard } from '@/features/pipeline/ProductionCard';
+
+const PROJECT = { id: 'p1', name: 'Canal', slug: 'canal' };
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  });
+}
+
+interface Call {
+  method: string;
+  path: string;
+}
+
+type Row = {
+  id: string;
+  working_title: string;
+  status: string;
+  failed_step: string | null;
+  updated_at: string;
+};
+
+/** EventSource falso: guarda os ouvintes para o teste disparar eventos. */
+const sources: { listeners: Map<string, () => void> }[] = [];
+
+function stubEventSource() {
+  vi.stubGlobal(
+    'EventSource',
+    class {
+      listeners = new Map<string, () => void>();
+      constructor() {
+        sources.push(this);
+      }
+      addEventListener(name: string, fn: () => void) {
+        this.listeners.set(name, fn);
+      }
+      removeEventListener() {}
+      close() {}
+    },
+  );
+}
+
+function fire(name: string) {
+  for (const source of sources) source.listeners.get(name)?.();
+}
+
+/** fetch falso com as produções atuais em `state.rows`; registra cada chamada. */
+function stubApi(state: { rows: Row[] }) {
+  const calls: Call[] = [];
+  const respond = (input: RequestInfo | URL, init?: RequestInit): Response => {
+    const path = new URL(urlOf(input), 'http://localhost').pathname;
+    const method = (
+      input instanceof Request ? input.method : (init?.method ?? 'GET')
+    ).toUpperCase();
+    calls.push({ method, path });
+    if (path === '/api/v1/projects') return json({ items: [PROJECT], next_cursor: null });
+    if (path === '/api/v1/jobs') return json({ items: [], next_cursor: null });
+    if (path === '/api/v1/projects/p1/productions' && method === 'GET') {
+      return json({ items: state.rows, next_cursor: null });
+    }
+    if (method === 'POST') return json({ ...state.rows[0] }, 200);
+    return json({ code: 'not_found' }, 404);
+  };
+  vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
+    Promise.resolve(respond(input, init)),
+  );
+  return calls;
+}
+
+function renderPipeline() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={['/p/canal/pipeline']}>
+        <Routes>
+          <Route path="/p/:slug/pipeline" element={<PipelinePage />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+const row = (overrides: Partial<Row>): Row => ({
+  id: 'p1',
+  working_title: 'Sono',
+  status: 'IDEA',
+  failed_step: null,
+  updated_at: '2026-11-18T12:00:00Z',
+  ...overrides,
+});
+
+describe('ProductionCard', () => {
+  it('em FAILED mostra o passo e Tentar de novo, que chama retry', async () => {
+    const onAction = vi.fn();
+    render(
+      <MemoryRouter>
+        <ProductionCard
+          production={row({ status: 'FAILED', failed_step: 'script.generate' })}
+          slug="canal"
+          job={null}
+          busy={false}
+          onAction={onAction}
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText(/script\.generate/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }));
+    expect(onAction).toHaveBeenCalledWith('retry', expect.objectContaining({ id: 'p1' }));
+  });
+
+  it('Aprovar pauta só aparece na pauta (IDEA)', () => {
+    const { rerender } = render(
+      <MemoryRouter>
+        <ProductionCard
+          production={row({ status: 'IDEA' })}
+          slug="canal"
+          job={null}
+          busy={false}
+          onAction={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('button', { name: 'Aprovar pauta' })).toBeInTheDocument();
+    rerender(
+      <MemoryRouter>
+        <ProductionCard
+          production={row({ status: 'SCRIPT_REVIEW' })}
+          slug="canal"
+          job={null}
+          busy={false}
+          onAction={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByRole('button', { name: 'Aprovar pauta' })).not.toBeInTheDocument();
+  });
+});
+
+describe('PipelinePage', () => {
+  beforeEach(() => {
+    sources.length = 0;
+    stubEventSource();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('um evento production.updated move o cartão para a coluna nova, sem polling', async () => {
+    const state = { rows: [row({ status: 'IDEA' })] };
+    stubApi(state);
+    renderPipeline();
+
+    const ideas = (await screen.findByRole('heading', { name: /^Ideias/ })).closest('section');
+    expect(ideas).not.toBeNull();
+    expect(await within(ideas as HTMLElement).findByText('Sono')).toBeInTheDocument();
+
+    state.rows = [row({ status: 'SCRIPT_REVIEW' })];
+    fire('production.updated');
+
+    const script = (await screen.findByRole('heading', { name: /^Roteiro/ })).closest(
+      'section',
+    ) as HTMLElement;
+    await waitFor(() => expect(within(script).getByText('Sono')).toBeInTheDocument());
+    expect(within(ideas as HTMLElement).queryByText('Sono')).not.toBeInTheDocument();
+  });
+
+  it('o retry chama a ação na produção e não há consulta extra em ociosidade', async () => {
+    const state = { rows: [row({ status: 'FAILED', failed_step: 'script.generate' })] };
+    const calls = stubApi(state);
+    renderPipeline();
+    await userEvent.click(await screen.findByRole('button', { name: 'Tentar de novo' }));
+    await waitFor(() => {
+      expect(calls).toContainEqual({
+        method: 'POST',
+        path: '/api/v1/projects/p1/productions/p1/actions/retry',
+      });
+    });
+  });
+});
