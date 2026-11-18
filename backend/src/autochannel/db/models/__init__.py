@@ -13,6 +13,7 @@ from autochannel.db.models.prompt_template import PromptTemplate
 from autochannel.db.models.rate_bucket import RateBucket
 from autochannel.db.models.scene import Scene
 from autochannel.db.models.script import Script
+from autochannel.db.models.seo_metadata import SeoMetadata
 from autochannel.db.models.series import Series
 from autochannel.db.models.session import AuthSession
 from autochannel.db.models.setting import Setting
@@ -34,6 +35,7 @@ __all__ = [
     "RateBucket",
     "Scene",
     "Script",
+    "SeoMetadata",
     "Series",
     "Setting",
     "UsageRecord",

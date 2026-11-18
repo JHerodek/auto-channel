@@ -79,7 +79,8 @@ def create_app(
             # Handlers de pipeline da F1: registrados ao subir o worker.
             import autochannel.pipeline.guardrails
             import autochannel.pipeline.ideation
-            import autochannel.pipeline.script  # noqa: F401
+            import autochannel.pipeline.script
+            import autochannel.pipeline.seo  # noqa: F401
 
             worker = Worker(
                 session_factory,

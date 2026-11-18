@@ -34,9 +34,12 @@ class ScriptOut(BaseModel):
 
 
 class SeoOut(BaseModel):
-    title: str = Field(min_length=3, max_length=100)
-    description: str = Field(max_length=5000)
+    # Limite de 100 caracteres do YouTube fica na regra de domínio (pode pedir nova tentativa).
+    title: str = Field(min_length=3, max_length=300)
+    description_intro: str = Field(min_length=20, max_length=1500)
     tags: list[str] = Field(max_length=15)
+    hashtags: list[str] = Field(max_length=3)
+    category_hint: str = Field(max_length=64)
 
 
 class ThumbnailTextOut(BaseModel):

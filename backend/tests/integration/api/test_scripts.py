@@ -198,3 +198,24 @@ def test_get_script_exposes_the_guardrail_report(api_client: TestClient, tmp_pat
     response = api_client.get(f"/api/v1/projects/{project_id}/productions/{production_id}/script")
     assert response.status_code == 200
     assert response.json()["guardrail_report"]["severity"] == "blocking"
+
+
+def test_seo_api_validates_and_versions(api_client: TestClient, tmp_path: Path) -> None:
+    project_id = _project(api_client)
+    production_id, _ = _seed_review(tmp_path, project_id)
+    base = f"/api/v1/projects/{project_id}/productions/{production_id}/seo"
+    assert api_client.get(base).status_code == 404
+    too_long = {"title": "a" * 101, "description": "x", "tags": [], "hashtags": []}
+    rejected = api_client.put(base, json=too_long)
+    assert rejected.status_code == 422
+    assert rejected.json()["code"] == "seo.invalid"
+    ok = {
+        "title": "Como dormir melhor",
+        "description": "Texto.",
+        "tags": ["sono"],
+        "hashtags": ["#sono"],
+        "category": "Saúde",
+    }
+    assert api_client.put(base, json=ok).json()["version"] == 1
+    assert api_client.put(base, json={**ok, "title": "Outro título"}).json()["version"] == 2
+    assert api_client.get(base).json()["title"] == "Outro título"
