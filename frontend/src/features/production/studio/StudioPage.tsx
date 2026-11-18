@@ -1,4 +1,3 @@
-// TODO(F1-T31): capítulo "Produção" do manual, com captura do Estúdio.
 import { useQueryClient } from '@tanstack/react-query';
 import { useParams, useSearchParams } from 'react-router-dom';
 

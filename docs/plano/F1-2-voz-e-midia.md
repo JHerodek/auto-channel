@@ -289,4 +289,3 @@ Botão **Trocar clipe** → campo de busca → `…/actions/search` → mostra o
 **Verifique:** testes de componente (busca, escolha, aprovar).
 
 **Passo 5 — Fechamento (~20 min)**
-Gates do backend e do frontend · `# TODO(F1-T31)` manual (Produção › Storyboard) · marcar `- [x] **F1-T14**` · commit: `feat(storyboard): prévia estática com narração sincronizada e troca de clipe`. Peça revisão ao agente `ui-reviewer`.

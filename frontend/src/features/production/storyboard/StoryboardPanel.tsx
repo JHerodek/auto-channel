@@ -1,4 +1,3 @@
-// TODO(F1-T31): capítulo do manual (Produção › Storyboard) com capturas.
 import { useState } from 'react';
 
 import { api } from '@/api/client';

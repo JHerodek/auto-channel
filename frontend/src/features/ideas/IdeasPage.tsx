@@ -30,7 +30,6 @@ type IdeaRow = {
   status: string;
 };
 
-// TODO(F1-T31): documentar a tela Ideias no capítulo Produção do manual.
 /** Tela Ideias (UI-UX §Ideias, rota /p/:slug/ideas): gerar, aprovar, rejeitar e criar manualmente. */
 export default function IdeasPage() {
   useEventStream(undefined, IDEA_RULES);

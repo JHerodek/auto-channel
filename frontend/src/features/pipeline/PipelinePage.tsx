@@ -12,7 +12,6 @@ import { PRODUCTIONS_PATH, usePipelineEvents } from './usePipelineEvents';
 
 const RUNNING = new Set(['queued', 'leased']);
 
-// TODO(F1-T31): documentar a esteira no capítulo Produção do manual.
 /** Esteira do projeto (rota /p/:slug/pipeline): colunas por estado, atualizada por SSE. */
 export default function PipelinePage() {
   usePipelineEvents();

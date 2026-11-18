@@ -40,12 +40,27 @@ export function searchChapters(query: string): SearchHit[] {
 }
 
 /** Capítulo da tela atual: o de rota mais longa que é prefixo do caminho; sem casamento, nenhum. */
+/**
+ * A rota de um capítulo cobre a própria rota e tudo abaixo dela. Segmentos `:param` (como
+ * `:slug` e `:id`) casam com qualquer valor não vazio; o resto casa literalmente.
+ */
+export function routeCovers(route: string, pathname: string): boolean {
+  // A raiz é o capítulo de fallback: cobre qualquer tela que não tenha capítulo próprio.
+  if (route === '/') return true;
+  const pattern = route.split('/');
+  const actual = pathname.split('/');
+  if (actual.length < pattern.length) return false;
+  return pattern.every((segment, index) =>
+    segment.startsWith(':') ? (actual[index] ?? '') !== '' : segment === actual[index],
+  );
+}
+
 export function chapterForPath(pathname: string): Chapter | undefined {
   let best: Chapter | undefined;
   for (const chapter of CHAPTERS) {
-    const prefix = chapter.route.endsWith('/') ? chapter.route : `${chapter.route}/`;
-    const matches = pathname === chapter.route || pathname.startsWith(prefix);
-    if (matches && (!best || chapter.route.length > best.route.length)) best = chapter;
+    if (!routeCovers(chapter.route, pathname)) continue;
+    // Entre capítulos que cobrem a rota, vence o mais específico (rota mais longa).
+    if (!best || chapter.route.length > best.route.length) best = chapter;
   }
   return best;
 }

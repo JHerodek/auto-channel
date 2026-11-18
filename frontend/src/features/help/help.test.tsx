@@ -12,7 +12,21 @@ describe('manual', () => {
   });
 
   it('sem capítulo próprio, cai no capítulo da raiz (rota "/")', () => {
-    expect(chapterForPath('/p/canal/pipeline')?.id).toBe('visao-geral');
+    expect(chapterForPath('/p/canal/dashboard')?.id).toBe('visao-geral');
+  });
+
+  it.each([
+    ['/p/canal/pipeline', 'esteira'],
+    ['/p/canal/ideas', 'ideias'],
+    ['/p/canal/productions/abc-123', 'producao'],
+    ['/p/canal/settings/voice', 'ajustes-do-projeto'],
+    ['/queue', 'fila'],
+  ])('a tela %s abre o capítulo %s (segmentos :param casam com qualquer valor)', (path, id) => {
+    expect(chapterForPath(path)?.id).toBe(id);
+  });
+
+  it('um parâmetro vazio não casa: /p/canal/productions/ fica no capítulo da raiz', () => {
+    expect(chapterForPath('/p/canal/productions/')?.id).toBe('visao-geral');
   });
 
   it('o capítulo da fila é escolhido para /queue', () => {

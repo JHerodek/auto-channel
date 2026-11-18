@@ -13,4 +13,19 @@ Na primeira vez que você abre o Auto-Channel, um assistente de três passos gui
 2. **Voz padrão.** Escolha entre a voz Edge-TTS, que já vem pronta, e o Piper, que roda localmente. O modelo do Piper é baixado só quando você usar essa voz pela primeira vez.
 3. **Primeiro projeto.** Informe o nome do canal e, se quiser, o nicho. O app mostra o endereço do projeto e, ao criar, leva você à Esteira dele.
 
-Depois de concluir, o assistente não reaparece. Você pode ajustar tudo depois em **Configurações**.
+Depois de concluir, o assistente não reaparece.
+![Primeiros passos: chave do Gemini, tema claro](img/onboarding-claro.png)
+
+![Primeiros passos: chave do Gemini, tema escuro](img/onboarding-escuro.png)
+ Você pode ajustar tudo depois em **Configurações**.
+
+## Depois da configuração
+
+Para fazer o primeiro vídeo, siga esta ordem:
+
+1. Em **Ideias**, gere algumas pautas e aprove a que mais gostar.
+2. Na **Esteira**, abra a produção para revisar o roteiro no **Estúdio** e aprová-lo.
+3. Espere a produção chegar em **Pronto para revisão**, revise o vídeo e responda à conformidade.
+4. Exporte para publicação manual, ou agende no YouTube quando a conexão estiver disponível.
+
+Se algo parar, o capítulo **Solução de problemas** explica cada caso.

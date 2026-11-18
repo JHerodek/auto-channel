@@ -272,7 +272,6 @@ Narração: perfil de voz usado, player por cena (`<audio controls>` com o endpo
 **Verifique:** testes de componente; `jest-axe` sem violações.
 
 **Passo 5 — Fechamento (~20 min)**
-Gates do backend e do frontend · `# TODO(F1-T31)` manual · marcar `- [x] **F1-T26a**` · commit: `feat(studio): aprovações e abas Roteiro, Narração e player`. Peça revisão ao `ui-reviewer`.
 
 ---
 
@@ -296,7 +295,6 @@ Painel "Pronto para publicar": resumo (título, thumbnail, duração, conformida
 **Verifique:** testes: com bloqueio, **Agendar** fica desabilitado e o motivo aparece; agendar envia `POST …/actions/schedule` com `scheduled_at` em UTC.
 
 **Passo 5 — Fechamento (~20 min)**
-Gates do backend e do frontend · `# TODO(F1-T31)` manual · marcar `- [x] **F1-T26b**` · commit: `feat(studio): abas SEO, Thumbnails, Conformidade e aprovação final`. Peça revisão ao `ui-reviewer`.
 
 ---
 
@@ -317,7 +315,6 @@ Colunas com contagem; cartão com título, `StatusBadge`, **progresso do job** e
 **Verifique:** teste com `EventSource` falso: evento `production.updated` move o cartão de coluna.
 
 **Passo 4 — Fechamento (~15 min)**
-Gate do frontend · `# TODO(F1-T31)` manual · marcar `- [x] **F1-T27**` · commit: `feat(pipeline): esteira Kanban básica com progresso via SSE`. Peça revisão ao `ui-reviewer`.
 
 ---
 
@@ -355,7 +352,6 @@ Barra de uso com cota, tabela por projeto e tipo, botão **Limpar cache de mídi
 **Verifique:** testes de componente; `pnpm lint && pnpm typecheck && pnpm test`.
 
 **Passo 6 — Fechamento (~15 min)**
-Gates do backend e do frontend · `# TODO(F1-T31)` manual · marcar `- [x] **F1-T28**` · commit: `feat(storage): retenção por estado, cota, limpeza diária e tela de uso`.
 
 ---
 
@@ -390,7 +386,6 @@ Todos os gates (backend, frontend) · `pnpm e2e` · marcar `- [x] **F1-T29**` ·
 
 ### F1-T31 · Manual: capítulos do MVP
 **Branch:** `feat/f1-t31-manual-mvp` · **Tempo:** ~7 h (4 passos) · **Depende de:** F0-T27, F1-T29
-**Leia antes:** `docs/ARQUITETURA.md` §6.1 (ADR-018), os capítulos existentes em `docs/manual/`, e todos os `# TODO(F1-T31)` deixados no código (`grep -rn "TODO(F1-T31)"`).
 
 **Passo 1 — Capítulos (arquivos: `docs/manual/*.md`; ~240 min)**
 Com front matter (`id`, `title`, `route`, `order`), pt-BR, linguagem de usuário (sem jargão), cada um com **o que é, passo a passo, o que pode dar errado**:
@@ -412,7 +407,6 @@ Garanta que cada rota do sitemap já implementada abre o capítulo certo com `?`
 **Verifique:** `pnpm test` verde.
 
 **Passo 4 — Fechamento (~15 min)**
-`grep -rn "TODO(F1-T31)"` → **nenhum resultado** · `python scripts/check_docs.py` · marcar `- [x] **F1-T31**` · commit: `docs(manual): capítulos do MVP com capturas nos dois temas`.
 
 ---
 
