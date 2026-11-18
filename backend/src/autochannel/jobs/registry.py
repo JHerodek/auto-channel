@@ -5,6 +5,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
+from pathlib import Path
 from typing import Any, Protocol
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -63,6 +64,7 @@ class JobContext:
     event_bus: EventBus | None = None
     kek: KekProvider | None = None  # cofre de credenciais (handlers que chamam provedores)
     allow_fake: bool = False  # provedor `fake` só no perfil dev
+    storage_root: Path | None = None  # raiz dos arquivos de mídia (jobs de render e assets)
 
     async def require_budget(self, provider: str, estimated_cost_usd: Decimal) -> None:
         """Freio antes de chamada paga (F0-T20): teto estourado levanta `PermanentError`."""

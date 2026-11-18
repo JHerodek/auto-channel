@@ -1,0 +1,192 @@
+"""Job `assets.resolve`: escolhe um clipe de stock para cada cena, baixa, recorta e registra.
+
+Idempotente: cena que já tem `resolved_asset_id` não baixa nada de novo. Um clipe não se repete
+dentro da mesma produção. Cena sem mídia não derruba as outras: o job termina como permanente
+listando só as cenas que falharam.
+"""
+
+import asyncio
+import shutil
+import tempfile
+import uuid
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from autochannel.db.base import utcnow
+from autochannel.db.models.asset import Asset
+from autochannel.db.models.production import Production
+from autochannel.db.models.project import Project
+from autochannel.db.models.scene import Scene
+from autochannel.db.models.script import Script
+from autochannel.jobs.errors import PermanentError
+from autochannel.jobs.registry import JobContext, job_handler
+from autochannel.providers.registry import ProviderRegistry
+from autochannel.providers.stock.port import StockCandidate, StockMediaProvider
+from autochannel.render.ffmpeg.mezzanine import build_mezzanine
+from autochannel.render.profile import profile_from_settings
+from autochannel.secrets.kek import kek_from_env
+from autochannel.secrets.service import CredentialService
+from autochannel.settings.schemas import RenderSettings, VideoSettings
+from autochannel.settings.service import SettingsService
+from autochannel.storage.assets import ingest
+from autochannel.storage.local import LocalStorage
+
+
+@dataclass
+class _Plan:
+    scene_id: uuid.UUID
+    position: int
+    query: str
+    target_s: float
+
+
+def _short_query(query: str) -> str:
+    return " ".join(query.split()[:2])
+
+
+async def _used_external_ids(session: AsyncSession, production_id: uuid.UUID) -> set[str]:
+    rows = await session.execute(
+        select(Asset.source)
+        .join(Scene, Scene.resolved_asset_id == Asset.id)
+        .join(Script, Script.id == Scene.script_id)
+        .where(Script.production_id == production_id)
+    )
+    return {str((source or {}).get("external_id", "")) for (source,) in rows.all()} - {""}
+
+
+def _choose(
+    candidates: list[StockCandidate], used: set[str], target_s: float
+) -> tuple[StockCandidate, bool] | None:
+    fresh = [c for c in candidates if c.external_id not in used]
+    if not fresh:
+        return None
+    long_enough = [c for c in fresh if c.duration_s >= target_s]
+    if long_enough:
+        return long_enough[0], False
+    longest = max(fresh, key=lambda c: c.duration_s)
+    return longest, True  # mais curto que a cena: o render repete o clipe (loop)
+
+
+async def _find(
+    provider: StockMediaProvider,
+    plan: _Plan,
+    used: set[str],
+    min_width: int,
+) -> tuple[StockCandidate, bool] | None:
+    for query in dict.fromkeys([plan.query, _short_query(plan.query)]):
+        candidates = await provider.search(query, min_width=min_width, orientation="landscape")
+        chosen = _choose(candidates, used, plan.target_s)
+        if chosen is not None:
+            return chosen
+    return None
+
+
+@job_handler("assets.resolve")
+async def resolve_assets(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any]:
+    production_id = uuid.UUID(str(payload["production_id"]))
+    only = {str(item) for item in payload["scene_ids"]} if payload.get("scene_ids") else None
+    if ctx.storage_root is None:
+        raise PermanentError("storage.not_configured", "raiz do storage não configurada")
+    storage = LocalStorage(ctx.storage_root)
+
+    # 1) leitura
+    async with ctx.session_factory() as session:
+        production = await session.get(Production, production_id)
+        if production is None:
+            raise PermanentError("production.not_found", "produção não existe")
+        project = await session.get(Project, production.project_id)
+        if project is None:
+            raise PermanentError("project.not_found", "projeto não existe")
+        if production.current_script_id is None:
+            raise PermanentError("script.not_found", "gere o roteiro antes das mídias")
+        scenes = (
+            (
+                await session.execute(
+                    select(Scene)
+                    .where(Scene.script_id == production.current_script_id)
+                    .order_by(Scene.position)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        already = sum(1 for s in scenes if s.resolved_asset_id or s.asset_override_id)
+        plans = [
+            _Plan(s.id, s.position, s.visual_query_en, s.target_duration_s)
+            for s in scenes
+            if s.resolved_asset_id is None
+            and s.asset_override_id is None
+            and (only is None or str(s.id) in only)
+        ]
+        used = await _used_external_ids(session, production_id)
+        render_values = (await SettingsService(session).resolve_for("render")).values
+        video_values = (await SettingsService(session).resolve_for("video", project.id)).values
+        profile = profile_from_settings(
+            RenderSettings.model_validate(render_values),
+            VideoSettings.model_validate(video_values),
+        )
+        kek = ctx.kek or kek_from_env("")
+        provider = await ProviderRegistry(
+            CredentialService(session, kek), SettingsService(session), allow_fake=ctx.allow_fake
+        ).stock(project.id)
+        project_id = project.id
+
+    # 2) por cena: busca, baixa, recorta e registra (uma transação por cena)
+    ctx.storage_root.mkdir(parents=True, exist_ok=True)
+    work_dir = Path(tempfile.mkdtemp(prefix="assets-", dir=ctx.storage_root))
+    failed: list[str] = []
+    resolved = 0
+    try:
+        for plan in plans:
+            chosen = await _find(provider, plan, used, profile.width)
+            if chosen is None:
+                failed.append(f"cena {plan.position + 1}: '{plan.query}'")
+                continue
+            candidate, loop = chosen
+            raw = work_dir / f"raw-{uuid.uuid4().hex}.mp4"
+            mezz = work_dir / f"mezz-{uuid.uuid4().hex}.mp4"
+            await provider.download(candidate, raw)
+            await build_mezzanine(
+                raw,
+                mezz,
+                scene_seconds=plan.target_s,
+                width=profile.width,
+                height=profile.height,
+            )
+            await asyncio.to_thread(raw.unlink, True)
+            async with ctx.session_factory() as session:
+                asset = await ingest(
+                    session,
+                    storage,
+                    project_id,
+                    mezz,
+                    "video",
+                    source={
+                        "provider": provider.name,
+                        "external_id": candidate.external_id,
+                        "url": candidate.page_url,
+                        "author": candidate.author,
+                        "license": candidate.license,
+                        "attribution_required": candidate.attribution_required,
+                        "loop": loop,
+                    },
+                    retention="until_published",
+                    delete_source=True,
+                )
+                scene = await session.get(Scene, plan.scene_id)
+                if scene is not None:
+                    scene.resolved_asset_id = asset.id
+                    scene.updated_at = utcnow()
+                await session.commit()
+            used.add(candidate.external_id)
+            resolved += 1
+    finally:
+        await asyncio.to_thread(shutil.rmtree, work_dir, True)
+
+    if failed:
+        raise PermanentError("assets.missing", "sem mídia para: " + "; ".join(failed))
+    return {"resolved": resolved, "already": already}

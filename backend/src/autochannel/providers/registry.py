@@ -11,6 +11,9 @@ from autochannel.providers.llm.fallback import FallbackLLMProvider
 from autochannel.providers.llm.gemini import GeminiProvider
 from autochannel.providers.llm.openai_compat import OpenAICompatProvider
 from autochannel.providers.llm.port import LLMProvider
+from autochannel.providers.stock.fake import FakeStockProvider
+from autochannel.providers.stock.pexels import PexelsProvider
+from autochannel.providers.stock.port import StockMediaProvider
 from autochannel.secrets.service import CredentialService, ScopeRef
 from autochannel.settings.service import SettingsService
 
@@ -48,6 +51,16 @@ class ProviderRegistry:
         primary = factory(await self._require_key(name, project_id), model)
         secondary = await self._fallback(project_id, values)
         return FallbackLLMProvider(primary, secondary) if secondary else primary
+
+    async def stock(self, project_id: uuid.UUID) -> StockMediaProvider:
+        """Pexels quando há chave cadastrada; o fake só no perfil dev."""
+        key = await self._find_key("pexels", project_id)
+        if key is not None:
+            LIMITS.setdefault("pexels", Limits(rpm=200))  # limite padrão da ficha (F1-T13)
+            return PexelsProvider(key)
+        if self._allow_fake:
+            return FakeStockProvider()
+        raise _not_configured("Nenhuma chave do Pexels cadastrada.")
 
     async def _fallback(self, project_id: uuid.UUID, values: dict[str, Any]) -> LLMProvider | None:
         base_url = str(values.get("fallback_base_url") or "")

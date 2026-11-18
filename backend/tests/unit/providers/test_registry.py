@@ -105,3 +105,22 @@ async def test_gemini_alone_without_fallback_url() -> None:
     creds._secrets = {c.id: "test-key-0000" for c in creds._creds["project"]}
     provider = await _registry(creds, FakeSettings(AI), allow_fake=False).llm(PROJECT)
     assert isinstance(provider, GeminiProvider)
+
+
+async def test_stock_uses_pexels_when_a_key_exists() -> None:
+    from autochannel.providers.stock.pexels import PexelsProvider
+
+    pexels_id = uuid.uuid4()
+    creds: Any = FakeCredentials({"project": [_Cred(pexels_id, "pexels")]}, {pexels_id: "k-0000"})
+    provider = await _registry(creds, FakeSettings(AI), allow_fake=False).stock(PROJECT)
+    assert isinstance(provider, PexelsProvider)
+
+
+async def test_stock_falls_back_to_fake_only_in_dev() -> None:
+    from autochannel.providers.stock.fake import FakeStockProvider
+
+    creds: Any = FakeCredentials({}, {})
+    dev = await _registry(creds, FakeSettings(AI), allow_fake=True).stock(PROJECT)
+    assert isinstance(dev, FakeStockProvider)
+    with pytest.raises(DomainError):
+        await _registry(creds, FakeSettings(AI), allow_fake=False).stock(PROJECT)

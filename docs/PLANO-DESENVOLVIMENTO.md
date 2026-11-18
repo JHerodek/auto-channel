@@ -156,7 +156,7 @@ Fichas passo a passo: [IA e roteiro](plano/F1-1-ia-e-roteiro.md) (T01–T07), [v
 - [ ] **F1-T10** · `voice_profiles` + jobs `voice.synthesize` e `voice.align` + `voiceovers` · P0 · 1d · F1-T08, F1-T09, F1-T11 · `pipeline/voice.py`
 - [x] **F1-T11** · Porta `StorageBackend` (local) + `assets` com dedupe por SHA-256 · P0 · 1d · F0-T07 · `storage/`
 - [x] **F1-T12** · Perfil de render: resolução, fps, preset, encoder (com fallback para `libx264`) e **parâmetros de normalização** de segmento (ADR-004) · P0 · 0,5d · F0-T02 · `render/profile.py`
-- [ ] **F1-T13** · Porta `StockMediaProvider` + Pexels: variante na resolução do perfil, recorte do trecho usado (*mezzanine*), atribuição; job `assets.resolve` · P0 · 1d · F1-T06, F1-T11, F1-T12 · `providers/stock/`
+- [x] **F1-T13** · Porta `StockMediaProvider` + Pexels: variante na resolução do perfil, recorte do trecho usado (*mezzanine*), atribuição; job `assets.resolve` · P0 · 1d · F1-T06, F1-T11, F1-T12 · `providers/stock/`
 - [ ] **F1-T14** · **Storyboard**: pôster por cena + legenda + narração sincronizada no navegador; trocar clipe sem render; portão opcional · P1 · 1d · F1-T10, F1-T13, F0-T17a · `frontend/src/features/production/storyboard/`
 - [ ] **F1-T15** · Spec da Timeline JSON + `timeline.build` (16:9) com grade de quadros cumulativa · P0 · 1d · F1-T10, F1-T13 · `render/timeline.py`, `docs/referencia-tecnica/timeline-render.md`
 - [ ] **F1-T16** · `audio.master`: concat da narração + trilha com ducking + `loudnorm`; mede as fronteiras reais das cenas · P0 · 1d · F1-T10, F1-T12 · `render/audio_master.py`

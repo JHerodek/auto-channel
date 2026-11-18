@@ -77,6 +77,7 @@ def create_app(
             if settings.deploy_profile == "dev":
                 import autochannel.jobs.handlers_dev
             # Handlers de pipeline da F1: registrados ao subir o worker.
+            import autochannel.pipeline.assets
             import autochannel.pipeline.guardrails
             import autochannel.pipeline.ideation
             import autochannel.pipeline.script
@@ -88,6 +89,7 @@ def create_app(
                 event_bus=app_.state.event_bus,
                 kek=kek,
                 allow_fake=settings.deploy_profile == "dev",
+                storage_root=Path(settings.storage_root),
             )
             app_.state.worker = worker
             worker_task = asyncio.create_task(worker.run())

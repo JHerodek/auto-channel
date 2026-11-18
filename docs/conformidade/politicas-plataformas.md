@@ -28,3 +28,9 @@ Outros nichos não têm regras fixas nesta versão.
 - Relatório `warning` ou `none`: a aprovação é permitida.
 
 Os padrões estão em `backend/src/autochannel/pipeline/guardrails.py`.
+
+## Atribuições de stock (F1-T13)
+
+Clipes baixados do Pexels entram com `attribution_required=true` e o autor e a página de origem
+ficam em `assets.source`. A descrição do vídeo deve citar essas atribuições (recomendação do
+Pexels; a inclusão automática na descrição é a F1-T22). Licença: "Pexels License".
