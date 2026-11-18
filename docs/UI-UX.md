@@ -332,6 +332,7 @@ Abas: **Palavras-chave** (clusters, volume relativo, concorrência, botão "vira
 - Na aba Cenas e no Editor, o botão `Gerar com IA` mostra o provedor e o **custo estimado** ("Veo · 5 s · ~US$ 0,25") e pede confirmação quando o provedor é pago.
 - Campos secretos mostram `••••a1b2` e as ações `Substituir` e `Testar conexão`. O valor nunca é exibido.
 - `Testar` em prompts abre um *playground* com variáveis do projeto e mostra o custo estimado.
+- **Contas conectadas** (`/p/:slug/settings/accounts`, implementado para o YouTube): estado da conta (`Conectada`/`Desconectada`, anunciado por `aria-live`), `Conectar o YouTube` (abre o consentimento do Google em nova aba; a tela consulta o estado a cada 2 s, por até 5 min, com `Cancelar` e `Tentar de novo`) e `Desconectar o YouTube` com confirmação. Erro de cliente OAuth ausente leva às credenciais. Os estados revogada/canal e as demais redes entram com o card de Plataformas abaixo.
 - **Plataformas:** um card por rede com status (conectado, expira em X dias, erro), conta conectada, escopos e os botões `Conectar` (OAuth), `Reconectar` e `Desconectar`, além do campo opcional "usar cliente OAuth próprio".
 
 ### 4.11 Diagnóstico e reparo (`/settings/about`)
@@ -475,6 +476,6 @@ Notificação "8 respostas rascunhadas" → Comentários → revisar, editar se 
 | Produção | Ação `Arquivar` → estado `ARCHIVED`; some do Kanban e fica na lista "Arquivadas", com `Restaurar` | Só a partir de "Arquivadas": `Excluir` apaga a produção, seus artefatos e arquivos locais. **Não remove** vídeos já publicados nas plataformas (avisado no diálogo) |
 | Projeto | `projects.status = archived`; para agendador, comentários e coletas | Config. do Projeto › Perigo: oferece `Exportar` (zip com configurações, roteiros e metadados, **sem credenciais**), exige digitar o nome e apaga o projeto em cascata. Credenciais do projeto são destruídas |
 | Ideia | `Rejeitar` (status `rejected`) | `Excluir` direto (sem artefatos) |
-| Conta do YouTube | `Desconectar` (Estúdio › Pronto para publicar, com confirmação): revoga o token no Google (falha de rede não bloqueia), apaga o segredo do cofre e marca a conta `disconnected`; reconectar o mesmo canal a reativa | Não há exclusão da linha (as publicações apontam para ela). Vídeos já agendados no YouTube seguem agendados; envios pendentes falham com aviso de reconexão. Grava `audit_logs` (`social_account.disconnect`) |
+| Conta do YouTube | `Desconectar` (Estúdio › Pronto para publicar ou Configurações do Projeto › Contas conectadas, com confirmação): revoga o token no Google (falha de rede não bloqueia), apaga o segredo do cofre e marca a conta `disconnected`; reconectar o mesmo canal a reativa | Não há exclusão da linha (as publicações apontam para ela). Vídeos já agendados no YouTube seguem agendados; envios pendentes falham com aviso de reconexão. Grava `audit_logs` (`social_account.disconnect`) |
 
 Não existe estado `DELETED`: a exclusão é física (com `audit_logs` registrando quem, quando e o quê, sem conteúdo). Uma produção em `SCHEDULED`/`PUBLISHING` precisa ser cancelada antes de arquivar.

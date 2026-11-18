@@ -4,13 +4,15 @@ import { useState } from 'react';
 
 import { api } from '@/api/client';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import {
+  usePublishingStatus,
+  useYoutubeDisconnect,
+} from '@/features/publishing/useYoutubeConnection';
 import { t } from '@/lib/i18n';
 
 import { zonedToUtc } from './zoned';
 
 const ACTION_PATH = '/api/v1/projects/{project_id}/productions/{production_id}/actions/{action}';
-const PUBLISHING_PATH = '/api/v1/projects/{project_id}/publishing-status';
-const DISCONNECT_PATH = '/api/v1/projects/{project_id}/oauth/youtube/actions/disconnect';
 const PRODUCTION_PATH = '/api/v1/projects/{project_id}/productions/{production_id}';
 
 interface FinalApprovalProps {
@@ -30,18 +32,11 @@ export function FinalApproval({
 }: FinalApprovalProps) {
   const path = { project_id: projectId, production_id: productionId };
   const queryClient = useQueryClient();
-  const publishing = api.useQuery(
-    'get',
-    PUBLISHING_PATH,
-    { params: { path: { project_id: projectId } } },
-    { enabled: projectId !== '', retry: false },
-  );
+  const publishing = usePublishingStatus(projectId);
   const act = api.useMutation('post', ACTION_PATH, {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['get', PRODUCTION_PATH] }),
   });
-  const disconnect = api.useMutation('post', DISCONNECT_PATH, {
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['get', PUBLISHING_PATH] }),
-  });
+  const disconnect = useYoutubeDisconnect();
   const [disconnecting, setDisconnecting] = useState(false);
   const [when, setWhen] = useState('');
   const [confirming, setConfirming] = useState(false);

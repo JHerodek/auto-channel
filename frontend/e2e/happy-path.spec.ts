@@ -243,8 +243,23 @@ test('ideia até o agendamento no YouTube fake, na interface', async ({
   // Sem conta conectada, nada de YouTube foi chamado até aqui.
   expect(youtubeCalls().length).toBe(callsBefore);
 
-  // Conectar o YouTube (OAuth fake, ADR-013). A tela de Configurações ainda não tem o botão
-  // Conectar; os mesmos endpoints que ela usará são chamados direto. O Google é simulado no servidor.
+  // Conectar o YouTube pela interface (Configurações › Contas conectadas, OAuth fake, ADR-013).
+  await page.goto(`/p/${reviewed.slug}/settings/accounts`);
+  await expect(page.getByRole('heading', { level: 1, name: 'Contas conectadas' })).toBeVisible();
+  await expect(page.getByRole('status').getByText('Desconectada', { exact: true })).toBeVisible();
+  await expectNoViolations(page, 'contas conectadas: desconectada');
+
+  // Sem o cliente OAuth do Google cadastrado, o Conectar explica e leva às credenciais.
+  await page.getByRole('button', { name: 'Conectar o YouTube' }).click();
+  const missing = page.getByRole('alert').filter({ hasText: 'cliente OAuth do Google' });
+  await expect(missing).toBeVisible();
+  await expect(missing.getByRole('link', { name: 'Ir para as credenciais' })).toHaveAttribute(
+    'href',
+    '/settings/providers',
+  );
+  await expectNoViolations(page, 'contas conectadas: cliente ausente');
+
+  // A tela de credenciais ainda não cadastra o cliente OAuth: ele entra pela API, como a UI fará.
   const client = await page.request.post(`${reviewed.projectApi}/credentials`, {
     data: {
       provider: 'google_oauth_client',
@@ -254,22 +269,40 @@ test('ideia até o agendamento no YouTube fake, na interface', async ({
     },
   });
   expect(client.status()).toBe(201);
-  const started = await jsonOf<{ authorize_url: string }>(
-    await page.request.post(`${reviewed.projectApi}/oauth/youtube/start`),
+
+  // O navegador não vai ao Google de verdade: a aba aberta recebe uma página simulada.
+  await page.context().route('https://accounts.google.com/**', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'text/html',
+      body: '<!doctype html><title>Google (simulado)</title><p>Consentimento simulado</p>',
+    }),
   );
-  expect(started.authorize_url).toContain('accounts.google.com');
-  const state = new URL(started.authorize_url).searchParams.get('state') ?? '';
+  const popupPromise = page.waitForEvent('popup');
+  await page.getByRole('button', { name: 'Conectar o YouTube' }).click();
+  const popup = await popupPromise;
+  await expect(page.getByText('Aguardando a autorização no Google…')).toBeVisible();
+  await expectNoViolations(page, 'contas conectadas: aguardando');
+  await popup.waitForURL(/accounts\.google\.com/);
+  const state = new URL(popup.url()).searchParams.get('state') ?? '';
   expect(state).not.toBe('');
-  // O retorno do consentimento: o navegador não vai ao Google; o callback local recebe o código.
+  expect(popup.url()).toContain('code_challenge=');
+  await popup.close();
+
+  // O retorno do consentimento: o callback local recebe o código, como o navegador faria.
   const callback = await page.request.get(`${API}/oauth/youtube/callback`, {
     params: { code: 'code-e2e', state },
   });
   expect(callback.status()).toBe(200);
   expect(await callback.text()).toContain('Conta conectada');
-  const publishingStatus = await jsonOf<{ youtube: { connected: boolean } }>(
-    await page.request.get(`${reviewed.projectApi}/publishing-status`),
-  );
-  expect(publishingStatus.youtube.connected).toBe(true);
+
+  // A tela confere sozinha (polling) e passa a mostrar a conta conectada, sem segredos.
+  await expect(page.getByRole('status').getByText('Conectada', { exact: true })).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(page.getByText('Conta do YouTube conectada.')).toBeVisible();
+  await expect(page.getByText(/sec-e2e|cid-e2e|at-e2e|rt-e2e/)).toHaveCount(0);
+  await expectNoViolations(page, 'contas conectadas: conectada');
 
   // Recarrega o Estúdio: o painel passa a conhecer a conta e avisa da auditoria pendente.
   await page.goto(`/p/${reviewed.slug}/production/${reviewed.productionId}`);
@@ -320,4 +353,16 @@ test('ideia até o agendamento no YouTube fake, na interface', async ({
   await expectNoViolations(page, 'esteira: publicado');
   await page.goto(`/p/${reviewed.slug}/production/${reviewed.productionId}`);
   await checkOtherScreens(page);
+
+  // Desconectar pela mesma seção, com confirmação.
+  await page.goto(`/p/${reviewed.slug}/settings/accounts`);
+  await page.getByRole('button', { name: 'Desconectar o YouTube' }).click();
+  const confirm = page.getByRole('dialog');
+  await expect(confirm.getByText('Desconectar a conta do YouTube?')).toBeVisible();
+  await expectNoViolations(page, 'contas conectadas: confirmar desconexão');
+  await confirm.getByRole('button', { name: 'Desconectar', exact: true }).click();
+  await expect(page.getByText('Conta do YouTube desconectada.')).toBeVisible();
+  await expect(page.getByRole('status').getByText('Desconectada', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Conectar o YouTube' })).toBeVisible();
+  await expectNoViolations(page, 'contas conectadas: desconectada de novo');
 });

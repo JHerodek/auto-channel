@@ -47,9 +47,18 @@ Se o horário de publicação marcado já tiver passado antes do novo envio, a p
 
 Para enviar ao YouTube é preciso conectar a conta do canal. Essa conexão depende das credenciais do Google configuradas no app. Sem a conexão, o agendamento não está disponível, e a exportação manual continua funcionando.
 
+### Conectar a conta
+
+1. Abra as configurações do projeto, na seção **Contas conectadas** (o endereço é `/p/<projeto>/settings/accounts`; há um link para ela entre as seções das configurações do projeto). O estado da conta aparece como **Desconectada** ou **Conectada**.
+2. Clique em **Conectar o YouTube**. O app abre a página de autorização do Google em uma nova aba; escolha o canal e autorize.
+3. Volte ao app. A tela confere sozinha, a cada poucos segundos, e passa a mostrar **Conectada** quando o Google concluir. Se a aba não abriu, use **Abrir a página do Google de novo**; para desistir, clique em **Cancelar**.
+4. Se a autorização não terminar em 5 minutos, a tela avisa e oferece **Tentar de novo**.
+
+Se aparecer "O cliente OAuth do Google ainda não foi cadastrado", falta cadastrar o cliente OAuth (tipo Desktop app) nas credenciais; o aviso traz um link para elas. A tela nunca mostra segredos nem tokens.
+
 ### Desconectar a conta
 
-No Estúdio, em **Pronto para publicar**, o botão **Desconectar o YouTube** remove a conexão. O app pede o fim do acesso ao Google, apaga o token guardado neste computador e pede sua confirmação antes. Se o computador estiver sem internet, a desconexão local conclui do mesmo jeito; nesse caso, remova o app também em sua conta do Google, em Segurança, Acesso de terceiros.
+No Estúdio, em **Pronto para publicar**, ou nas configurações do projeto, em **Contas conectadas**, o botão **Desconectar o YouTube** remove a conexão. O app pede o fim do acesso ao Google, apaga o token guardado neste computador e pede sua confirmação antes. Se o computador estiver sem internet, a desconexão local conclui do mesmo jeito; nesse caso, remova o app também em sua conta do Google, em Segurança, Acesso de terceiros.
 
 - Vídeos já enviados com data marcada continuam agendados no YouTube, que publica sozinho.
 - Envios que ainda não saíram falham com a mensagem "a conta do YouTube foi desconectada; reconecte o canal para publicar".

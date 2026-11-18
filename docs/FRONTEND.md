@@ -40,7 +40,7 @@ Dependência nova exige justificativa no PR (tamanho, licença, manutenção).
 frontend/src/
 ├── app/           Shell (layout, sidebar, topbar), providers, rotas, tema
 ├── components/    Componentes compartilhados (ui/ = shadcn; os demais são do projeto)
-├── features/      Uma pasta por área: pipeline, ideas, productions, settings, queue, help, auth, onboarding…
+├── features/      Uma pasta por área: pipeline, ideas, productions, settings, publishing (contas conectadas), queue, help, auth, onboarding…
 │   └── <feature>/ api/ (hooks do TanStack Query) · components/ · routes.tsx · __tests__/
 ├── api/           `client.ts` (openapi-fetch + openapi-react-query) e `schema.d.ts` gerado por `pnpm gen:api` (não editar)
 ├── lib/           Formatadores (datas, moeda, duração), `t()` de textos, utilitários
