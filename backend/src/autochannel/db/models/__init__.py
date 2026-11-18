@@ -15,6 +15,7 @@ from autochannel.db.models.project import Project
 from autochannel.db.models.prompt_template import PromptTemplate
 from autochannel.db.models.rate_bucket import RateBucket
 from autochannel.db.models.render import Render
+from autochannel.db.models.render_segment import RenderSegment
 from autochannel.db.models.scene import Scene
 from autochannel.db.models.script import Script
 from autochannel.db.models.seo_metadata import SeoMetadata
@@ -45,6 +46,7 @@ __all__ = [
     "PromptTemplate",
     "RateBucket",
     "Render",
+    "RenderSegment",
     "Scene",
     "Script",
     "SeoMetadata",

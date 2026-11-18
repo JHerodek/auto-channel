@@ -37,6 +37,16 @@ class VideoSettings(BaseModel):
 
     fps: int = 30
     resolution: Literal["720p", "1080p"] = "720p"
+    # Trilha opcional (asset kind=music) e volume dela sob a narração (F1-T16).
+    music_asset_id: str = ""
+    music_volume: float = Field(default=0.25, ge=0, le=1)
+
+
+class AudioSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # Alvo de loudness integrado (EBU R128) do áudio mestre (F1-T16).
+    loudness_lufs: float = Field(default=-14.0, ge=-30, le=-5)
 
 
 class VideoGenSettings(BaseModel):

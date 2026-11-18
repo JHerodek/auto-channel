@@ -1,0 +1,47 @@
+import json
+import os
+from pathlib import Path
+
+from autochannel.render.audio_master import build_mix_args
+
+GOLDEN = Path(__file__).resolve().parents[2] / "golden" / "audio_master_with_music.json"
+NARRATIONS = ["s0.wav", "s1.wav", "s2.wav"]
+
+
+def test_without_music_is_concat_then_loudnorm() -> None:
+    args = build_mix_args(NARRATIONS, "out.flac", total_s=3.0, loudness_lufs=-14.0)
+
+    graph = args[args.index("-filter_complex") + 1]
+    assert graph == (
+        "[0:a][1:a][2:a]concat=n=3:v=0:a=1[narr];[narr]loudnorm=I=-14:TP=-1.5:LRA=11[out]"
+    )
+    assert "sidechaincompress" not in graph
+
+
+def test_music_adds_ducking_under_the_narration() -> None:
+    args = build_mix_args(NARRATIONS, "out.flac", total_s=3.0, loudness_lufs=-14.0, music="m.mp3")
+
+    graph = args[args.index("-filter_complex") + 1]
+    assert "sidechaincompress=threshold=0.05:ratio=8:attack=20:release=400" in graph
+    assert "[3:a]aloop=loop=-1:size=2e9,volume=0.25[music]" in graph
+
+
+def test_output_is_flac_48k_stereo_trimmed_to_narration_length() -> None:
+    args = build_mix_args(NARRATIONS, "out.flac", total_s=3.5, loudness_lufs=-16.0)
+
+    assert args[args.index("-t") + 1] == "3.5"
+    assert args[args.index("-c:a") + 1] == "flac"
+    assert args[args.index("-ar") + 1] == "48000"
+    assert args[-1] == "out.flac"
+
+
+def test_with_music_matches_the_golden_file() -> None:
+    args = build_mix_args(
+        NARRATIONS, "out.flac", total_s=3.0, loudness_lufs=-14.0, music="m.mp3", music_volume=0.25
+    )
+    # Regerar só com UPDATE_GOLDEN=1 e revisão humana do diff.
+    if os.environ.get("UPDATE_GOLDEN") == "1" or not GOLDEN.exists():
+        GOLDEN.parent.mkdir(parents=True, exist_ok=True)
+        GOLDEN.write_text(json.dumps(args, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    expected = json.loads(GOLDEN.read_text(encoding="utf-8"))
+    assert args == expected
