@@ -67,7 +67,11 @@ _FIXED: dict[str, tuple[frozenset[ProductionStatus], ProductionStatus, tuple[Job
     "approve_script": (
         frozenset({S.SCRIPT_REVIEW}),
         S.PRODUCING,
-        (JobSpec("voice.synthesize"), JobSpec("assets.resolve")),
+        (
+            JobSpec("voice.synthesize"),
+            # Chamada ao Pexels: precisa de rate_key (igual a STOCK_RATE_KEY em providers/stock).
+            JobSpec("assets.resolve", rate_key="pexels:default"),
+        ),
     ),
     "approve_storyboard": (
         frozenset({S.STORYBOARD_REVIEW}),

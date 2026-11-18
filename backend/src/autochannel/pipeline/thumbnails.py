@@ -4,6 +4,7 @@ A variante 0 fica selecionada. Rodar de novo substitui as variantes da produçã
 continuam no storage e somem pela retenção).
 """
 
+import shutil
 import tempfile
 import uuid
 from pathlib import Path
@@ -120,6 +121,7 @@ async def generate_thumbnails(ctx: JobContext, payload: dict[str, Any]) -> dict[
         temperature = float(resolved.values["temperature"])
         rate_key = provider_rate_key(resolved.values)
         base_path = storage.local_path(base_asset.storage_key)
+        base_is_image = base_asset.kind == "image"
         logo_path = storage.local_path(logo_asset.storage_key) if logo_asset is not None else None
         project_id, timezone = project.id, project.timezone
 
@@ -128,44 +130,54 @@ async def generate_thumbnails(ctx: JobContext, payload: dict[str, Any]) -> dict[
     variants = [texts.variants[i % len(texts.variants)] for i in range(len(LAYOUTS))]
     ctx.storage_root.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix="thumbs-", dir=ctx.storage_root))
-    frame = await extract_frame(base_path, work / "frame.png")
-    base_img = Image.open(frame).convert("RGB")
-    logo_img = Image.open(logo_path) if logo_path is not None else None
-    rendered = [
-        render_thumbnail(layout, text, base_img, brand, logo=logo_img)
-        for layout, text in zip(LAYOUTS, variants, strict=True)
-    ]
+    try:
+        if base_is_image:  # cena de abertura com imagem: não há quadro para extrair
+            base_img = Image.open(base_path).convert("RGB")
+        else:
+            frame = await extract_frame(base_path, work / "frame.png")
+            base_img = Image.open(frame).convert("RGB")
+        logo_img = Image.open(logo_path) if logo_path is not None else None
+        rendered = [
+            render_thumbnail(layout, text, base_img, brand, logo=logo_img)
+            for layout, text in zip(LAYOUTS, variants, strict=True)
+        ]
 
-    # 3) escrita: substitui as variantes da produção
-    async with ctx.session_factory() as session:
-        await session.execute(delete(Thumbnail).where(Thumbnail.production_id == production_id))
-        for index, (layout, text, data) in enumerate(zip(LAYOUTS, variants, rendered, strict=True)):
-            path = work / f"thumb-{index}.jpg"
-            path.write_bytes(data)
-            asset = await ingest(
-                session,
-                storage,
-                project_id,
-                path,
-                "thumbnail",
-                source={"provider": "auto-channel", "layout": layout},
-                delete_source=True,
-            )
-            session.add(
-                Thumbnail(
-                    project_id=project_id,
-                    production_id=production_id,
-                    variant_index=index,
-                    text=text,
-                    base_asset_id=base_asset.id,
-                    asset_id=asset.id,
-                    is_selected=index == 0,
-                    layout=layout,
-                    created_at=utcnow(),
-                    updated_at=utcnow(),
+        # 3) escrita: substitui as variantes da produção
+        async with ctx.session_factory() as session:
+            await session.execute(delete(Thumbnail).where(Thumbnail.production_id == production_id))
+            for index, (layout, text, data) in enumerate(
+                zip(LAYOUTS, variants, rendered, strict=True)
+            ):
+                path = work / f"thumb-{index}.jpg"
+                path.write_bytes(data)
+                asset = await ingest(
+                    session,
+                    storage,
+                    project_id,
+                    path,
+                    "thumbnail",
+                    source={"provider": "auto-channel", "layout": layout},
+                    delete_source=True,
                 )
+                session.add(
+                    Thumbnail(
+                        project_id=project_id,
+                        production_id=production_id,
+                        variant_index=index,
+                        text=text,
+                        base_asset_id=base_asset.id,
+                        asset_id=asset.id,
+                        is_selected=index == 0,
+                        layout=layout,
+                        created_at=utcnow(),
+                        updated_at=utcnow(),
+                    )
+                )
+            used = getattr(provider, "last_used", None) or provider.name
+            await record_llm_usage(
+                session, project_id, used, result, ctx.job_id, today_in(timezone)
             )
-        used = getattr(provider, "last_used", None) or provider.name
-        await record_llm_usage(session, project_id, used, result, ctx.job_id, today_in(timezone))
-        await session.commit()
-    return {"variants": len(variants)}
+            await session.commit()
+        return {"variants": len(variants)}
+    finally:
+        shutil.rmtree(work, ignore_errors=True)

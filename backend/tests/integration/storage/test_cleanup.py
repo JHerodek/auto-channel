@@ -182,3 +182,47 @@ async def test_full_disk_defers_new_work(
 
     assert error.value.code == "storage.full"
     assert error.value.run_after > NOW
+
+
+async def test_stale_production_keeps_narration_that_has_no_role_in_source(
+    factory: async_sessionmaker[AsyncSession], tmp_path: Path
+) -> None:
+    """A narração real é gravada sem `source.role`; o vínculo com `voiceovers` a protege."""
+    async with factory() as session:
+        project = await projects.create(session, {"name": "Canal", "slug": "canal"})
+        production_id = uuid.uuid4()
+        session.add(
+            Production(
+                id=production_id,
+                project_id=project.id,
+                working_title="Parado",
+                status="REVIEW",
+                target_duration_s=480,
+                created_at=utcnow() - timedelta(days=40),
+                updated_at=utcnow() - timedelta(days=30),
+            )
+        )
+        voice = _asset(project.id, "voice/real.mp3", "audio", "", tmp_path)
+        stock = _asset(project.id, "stock/clip.mp4", "video", "", tmp_path)
+        session.add_all([voice, stock])
+        await session.flush()
+        session.add(
+            Voiceover(
+                id=uuid.uuid4(),
+                project_id=project.id,
+                production_id=production_id,
+                script_id=uuid.uuid4(),
+                provider="fake",
+                audio_asset_id=voice.id,
+                created_at=NOW,
+                updated_at=NOW,
+            )
+        )
+        await session.commit()
+        voice_id = voice.id
+
+    async with factory() as session:
+        assets, productions = await load_facts(session)
+        actions = plan_cleanup(assets, productions, utcnow())
+
+    assert voice_id not in {action.asset_id for action in actions}

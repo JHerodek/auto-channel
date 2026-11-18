@@ -120,26 +120,28 @@ async def edit_seo(
             errors=[{"field": "seo", "message": problem} for problem in problems],
         )
     current = await session.scalar(
-        select(SeoMetadata.version)
+        select(SeoMetadata)
         .where(SeoMetadata.production_id == production_id, SeoMetadata.platform == "youtube")
         .order_by(SeoMetadata.version.desc())
         .limit(1)
     )
     now = utcnow()
+    # Editar texto não desfaz as respostas de conformidade nem o idioma da versão anterior.
     row = SeoMetadata(
         project_id=context.project_id,
         production_id=production.id,
         platform="youtube",
-        version=int(current or 0) + 1,
+        version=(current.version if current else 0) + 1,
         title=body.title,
         description=body.description,
         tags=body.tags,
         hashtags=body.hashtags,
         category=body.category,
-        language="pt-BR",
-        made_for_kids=False,
-        synthetic_content=False,
-        affiliate_block=False,
+        language=current.language if current else "pt-BR",
+        made_for_kids=current.made_for_kids if current else False,
+        synthetic_content=current.synthetic_content if current else False,
+        affiliate_block=current.affiliate_block if current else False,
+        extra=dict(current.extra or {}) if current else {},
         created_at=now,
         updated_at=now,
     )

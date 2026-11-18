@@ -29,8 +29,9 @@ class SceneSpec:
 
     @property
     def loop(self) -> bool:
-        """Clipe mais curto que a cena: repete em loop (vídeo). Imagem não entra aqui."""
-        return self.motion == "fit" and self.clip_duration_s < self.frame_count / self.fps
+        """Trecho do clipe (do ponto de entrada ao fim) mais curto que a cena: repete em loop."""
+        remaining = self.clip_duration_s - self.in_s
+        return self.motion == "fit" and remaining < self.frame_count / self.fps
 
     @classmethod
     def from_entry(

@@ -27,6 +27,11 @@ def _fmt(value: float) -> str:
     return f"{value:g}"
 
 
+def _fmt_seconds(value: float) -> str:
+    """Segundos com µs de precisão: `:g` cortaria em 6 dígitos (5 ms de erro acima de 1000 s)."""
+    return f"{value:.6f}".rstrip("0").rstrip(".") or "0"
+
+
 def build_mix_args(
     narrations: list[str],
     output: str,
@@ -69,7 +74,7 @@ def build_mix_args(
         "-map",
         "[out]",
         "-t",
-        _fmt(total_s),
+        _fmt_seconds(total_s),
         "-ar",
         str(SAMPLE_RATE),
         "-ac",

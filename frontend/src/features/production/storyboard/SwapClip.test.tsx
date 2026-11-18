@@ -42,7 +42,7 @@ function renderSwap() {
 
 const CANDIDATE = {
   external_id: '123',
-  preview_url: 'https://cdn.example.test/preview.mp4',
+  preview_url: 'https://cdn.example.test/preview.jpg',
   author: 'Ana',
   page_url: 'https://example.test/clip/123',
   duration_s: 5,
@@ -78,6 +78,11 @@ describe('SwapClip', () => {
     await user.click(screen.getByRole('button', { name: /buscar/i }));
 
     expect(await screen.findByText(/Ana/)).toBeInTheDocument();
+    // a prévia do Pexels é uma imagem (`image` do vídeo), não um arquivo de vídeo
+    expect(screen.getByRole('img', { name: /prévia: ana/i })).toHaveAttribute(
+      'src',
+      CANDIDATE.preview_url,
+    );
     await user.click(screen.getByRole('button', { name: /usar este/i }));
 
     await waitFor(() => {
@@ -97,5 +102,20 @@ describe('SwapClip', () => {
     await user.click(screen.getByRole('button', { name: /buscar/i }));
 
     expect(await screen.findByText(/nenhum clipe encontrado/i)).toBeInTheDocument();
+  });
+
+  it('shows an error, not "no results", when the search job fails', async () => {
+    stubApi({
+      [`POST ${SEARCH}`]: { job_id: 'j1' },
+      'GET /api/v1/jobs/j1': { id: 'j1', status: 'failed', result: null },
+    });
+    renderSwap();
+    const user = userEvent.setup();
+
+    await user.type(screen.getByRole('textbox'), 'mar');
+    await user.click(screen.getByRole('button', { name: /buscar/i }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/busca falhou/i);
+    expect(screen.queryByText(/nenhum clipe encontrado/i)).not.toBeInTheDocument();
   });
 });

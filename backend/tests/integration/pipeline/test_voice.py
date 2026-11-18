@@ -23,7 +23,7 @@ from autochannel.pipeline import voice as voice_job
 from autochannel.providers.align.fake import FakeAlignmentProvider
 from autochannel.providers.registry import ProviderRegistry
 from autochannel.providers.tts.fake import FakeTTSProvider
-from autochannel.providers.tts.port import WordTiming
+from autochannel.providers.tts.port import TTSResult, WordTiming
 
 NOW = datetime(2026, 11, 18, 12, 0, tzinfo=UTC)
 NARRATIONS = ["Primeira cena do canal.", "Segunda cena, um pouco maior.", "Terceira e última."]
@@ -34,9 +34,19 @@ class CountingTTS(FakeTTSProvider):
         super().__init__(with_timings=with_timings)
         self.calls: list[str] = []
 
-    async def synthesize(self, text: str, **kwargs: object) -> object:
+    async def synthesize(
+        self,
+        text: str,
+        *,
+        voice_id: str,
+        rate: float = 1.0,
+        pitch: float = 0.0,
+        out_dir: Path,
+    ) -> TTSResult:
         self.calls.append(text)
-        return await super().synthesize(text, **kwargs)  # type: ignore[arg-type]
+        return await super().synthesize(
+            text, voice_id=voice_id, rate=rate, pitch=pitch, out_dir=out_dir
+        )
 
 
 @pytest.fixture
@@ -294,6 +304,28 @@ async def test_missing_native_timings_call_the_aligner_per_scene(
 
     assert aligner.calls == 3
     assert result["aligned_by_model"] == 3
+    async with factory() as session:
+        voiceover = await session.scalar(select(Voiceover))
+    assert voiceover is not None
+    assert len(voiceover.word_timings) == sum(len(t.split()) for t in NARRATIONS)
+
+
+async def test_regenerating_unchanged_voice_keeps_the_aligned_word_timings(
+    engine: AsyncEngine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """O `voice.align` é idempotente por hash: sem mudança ele não roda de novo, então a
+    síntese não pode apagar os tempos já calculados."""
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, production_id = await _setup(factory)
+    _patch_tts(monkeypatch, CountingTTS())
+    _patch_aligner(monkeypatch, CountingAligner())
+    ctx = _ctx(factory, project_id, tmp_path)
+    payload = {"production_id": str(production_id)}
+    await voice_job.synthesize_voice(ctx, payload)
+    await voice_job.align_voice(ctx, payload)
+
+    await voice_job.synthesize_voice(ctx, payload)
+
     async with factory() as session:
         voiceover = await session.scalar(select(Voiceover))
     assert voiceover is not None

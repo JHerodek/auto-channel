@@ -2,7 +2,13 @@ import pytest
 from PIL import Image, ImageDraw
 
 from autochannel.domain.errors import DomainError
-from autochannel.render.thumbnails.text import DEFAULT_FONT, MAX_SIZE, fit_text
+from autochannel.render.thumbnails.text import (
+    DEFAULT_FONT,
+    LINE_SPACING,
+    MAX_SIZE,
+    STROKE,
+    fit_text,
+)
 
 
 def _draw() -> ImageDraw.ImageDraw:
@@ -36,3 +42,15 @@ def test_a_word_bigger_than_the_box_does_not_fit() -> None:
 def test_empty_text_is_rejected() -> None:
     with pytest.raises(DomainError):
         fit_text(_draw(), "   ", DEFAULT_FONT, 600, 300)
+
+
+def test_drawn_block_with_stroke_and_line_spacing_stays_inside_the_box() -> None:
+    # Regressão: a altura vinha de `n x altura de "Ay"` e o texto real (métrica da fonte, espaço
+    # entre linhas e contorno) passava da caixa e até do quadro de 720 px.
+    draw = _draw()
+    font, lines = fit_text(draw, "Gg Gg Gg Gg Gg Gg Gg Gg Gg Gg Gg Gg", DEFAULT_FONT, 1160, 220, 2)
+    _, _, right, bottom = draw.multiline_textbbox(
+        (0, 0), "\n".join(lines), font=font, spacing=LINE_SPACING, stroke_width=STROKE
+    )
+    assert bottom <= 220
+    assert right <= 1160

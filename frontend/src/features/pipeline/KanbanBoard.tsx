@@ -39,7 +39,8 @@ export function KanbanBoard({ productions, slug, jobsByProduction, busy, onActio
           <section key={column} aria-labelledby={heading} className="min-w-[14rem] space-y-2">
             <h2 id={heading} className="flex items-center justify-between font-semibold">
               <span>{t(`pipeline.column.${column}`)}</span>
-              <span aria-label={t('pipeline.count')} className="text-sm text-muted">
+              <span className="text-sm text-muted">
+                <span className="sr-only">{t('pipeline.count')}: </span>
                 {items.length}
               </span>
             </h2>

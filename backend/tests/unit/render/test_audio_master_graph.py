@@ -45,3 +45,9 @@ def test_with_music_matches_the_golden_file() -> None:
         GOLDEN.write_text(json.dumps(args, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     expected = json.loads(GOLDEN.read_text(encoding="utf-8"))
     assert args == expected
+
+
+def test_total_duration_keeps_microsecond_precision_for_long_videos() -> None:
+    args = build_mix_args(NARRATIONS, "out.flac", total_s=1234.567891, loudness_lufs=-14.0)
+
+    assert args[args.index("-t") + 1] == "1234.567891"

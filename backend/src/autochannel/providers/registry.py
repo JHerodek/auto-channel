@@ -5,6 +5,10 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from autochannel.db.models.project import Project
 from autochannel.domain.errors import DomainError
 from autochannel.jobs.ratelimit import LIMITS, Limits
 from autochannel.providers.align.fake import FakeAlignmentProvider
@@ -35,6 +39,8 @@ LLM_FACTORIES: dict[str, Callable[[str, str], LLMProvider]] = {
 DEFAULT_PIPER_MODELS_DIR = Path("data/tools/piper")
 # Alinhamento: o faster-whisper baixa o modelo para cá na primeira vez (F1-T09).
 DEFAULT_WHISPER_MODELS_DIR = Path("data/tools/whisper")
+# Pexels: limite padrão da ficha (F1-T13). Vale desde o início do processo, não só após o 1º job.
+LIMITS.setdefault("pexels", Limits(rpm=200))
 
 
 class ProviderRegistry:
@@ -107,7 +113,6 @@ class ProviderRegistry:
         """Pexels quando há chave cadastrada; o fake só no perfil dev."""
         key = await self._find_key("pexels", project_id)
         if key is not None:
-            LIMITS.setdefault("pexels", Limits(rpm=200))  # limite padrão da ficha (F1-T13)
             return PexelsProvider(key)
         if self._allow_fake:
             return FakeStockProvider()
@@ -150,6 +155,24 @@ def provider_rate_key(values: Mapping[str, Any]) -> str:
 def apply_limits(values: Mapping[str, Any]) -> None:
     """Põe os limites das Configurações no limitador (que usa o prefixo do rate_key)."""
     LIMITS[str(values["provider"])] = Limits(rpm=values.get("rpm"), rpd=values.get("rpd"))
+
+
+async def llm_rate_key(session: AsyncSession, project_id: uuid.UUID) -> str:
+    """`rate_key` do LLM do projeto; também põe no limitador os rpm/rpd das Configurações."""
+    values = (await SettingsService(session).resolve_for("ai", project_id)).values
+    apply_limits(values)
+    return provider_rate_key(values)
+
+
+async def load_ai_limits(session: AsyncSession) -> None:
+    """No início do processo, `LIMITS` está vazio: carrega os limites de IA de cada projeto.
+
+    Sem isto, jobs já enfileirados antes de um reinício rodariam sem rpm/rpd até alguém chamar
+    `apply_limits`.
+    """
+    service = SettingsService(session)
+    for project_id in (await session.execute(select(Project.id))).scalars().all():
+        apply_limits((await service.resolve_for("ai", project_id)).values)
 
 
 def _not_configured(detail: str) -> DomainError:

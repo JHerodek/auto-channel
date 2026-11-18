@@ -9,6 +9,7 @@ import { t } from '@/lib/i18n';
 
 import { ComplianceTab } from './ComplianceTab';
 import { RenderPlayer } from './RenderPlayer';
+import { StoryboardPanel } from '../storyboard/StoryboardPanel';
 import { ScriptTab } from './ScriptTab';
 import { SeoTab } from './SeoTab';
 import { ThumbnailsTab } from './ThumbnailsTab';
@@ -29,7 +30,8 @@ const TRANSIENT_STATUSES = new Set([
   'SCHEDULED',
   'PUBLISHING',
 ]);
-const TAB_OWNED_ACTIONS = new Set(['approve-script', 'regenerate-script']);
+// `schedule` e `export` têm painel próprio (data, confirmação e conformidade) na aba Conformidade.
+const TAB_OWNED_ACTIONS = new Set(['approve-script', 'regenerate-script', 'schedule', 'export']);
 
 /** Estúdio da produção (F1-T26a): cabeçalho com ações permitidas e abas em `?tab=`. */
 export default function StudioPage() {
@@ -160,7 +162,14 @@ export default function StudioPage() {
             allowedActions={allowedActions}
           />
         ) : null}
-        {tab === 'storyboard' || tab === 'history' ? (
+        {tab === 'storyboard' ? (
+          <StoryboardPanel
+            projectId={projectId}
+            productionId={productionId}
+            gateRequired={data.status === 'STORYBOARD_REVIEW'}
+          />
+        ) : null}
+        {tab === 'history' ? (
           <EmptyState title={t(`studio.tabs.${tab}`)} description={t('studio.empty.soon')} />
         ) : null}
       </div>

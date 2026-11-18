@@ -2,6 +2,9 @@ import uuid
 from dataclasses import replace
 from pathlib import Path
 
+import pytest
+
+from autochannel.render import hashing
 from autochannel.render.hashing import segment_hash
 from autochannel.render.profile import RenderProfile
 from autochannel.render.scene_spec import CueSpec, SceneSpec
@@ -67,3 +70,23 @@ def test_cue_list_is_part_of_the_spec_identity() -> None:
     with_cue = replace(spec, captions=(CueSpec(0.0, 1.0, "x"),))
 
     assert segment_hash(spec, RenderProfile()) != segment_hash(with_cue, RenderProfile())
+
+
+def test_ken_burns_recipe_version_invalidates_cached_image_segments(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    profile = RenderProfile()
+    image = _spec(
+        _entry(
+            0,
+            0,
+            clip=Clip(asset_id=uuid.UUID(int=99), in_s=0.0, motion="ken_burns"),
+        )
+    )
+    video = _spec(_entry(0, 0))
+    before = (segment_hash(image, profile), segment_hash(video, profile))
+
+    monkeypatch.setattr(hashing, "KEN_BURNS_RECIPE_VERSION", 99)
+
+    assert segment_hash(image, profile) != before[0]
+    assert segment_hash(video, profile) == before[1]

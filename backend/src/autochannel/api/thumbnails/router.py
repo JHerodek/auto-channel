@@ -14,6 +14,7 @@ from autochannel.db.base import utcnow
 from autochannel.db.models.thumbnail import Thumbnail
 from autochannel.domain.errors import DomainError
 from autochannel.jobs.queue import enqueue
+from autochannel.providers.registry import llm_rate_key
 
 router = APIRouter(prefix="/projects/{project_id}/productions/{production_id}", tags=["thumbnails"])
 
@@ -62,6 +63,7 @@ async def regenerate_thumbnails(
         {"production_id": str(production_id)},
         now=utcnow(),
         project_id=context.project_id,
+        rate_key=await llm_rate_key(session, context.project_id),
     )
     await session.commit()
     return JSONResponse(status_code=202, content={"job_id": str(job.id)})

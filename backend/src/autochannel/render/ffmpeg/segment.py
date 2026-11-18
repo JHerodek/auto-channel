@@ -22,12 +22,19 @@ _QUIET = ["-y", "-hide_banner", "-loglevel", "error"]
 
 
 def escape_filter_path(path: str) -> str:
-    """Caminho dentro de um filtro: barras para frente e dois-pontos escapados."""
-    return path.replace("\\", "/").replace(":", "\\:")
+    """Caminho dentro de um filtro `-vf`, com os dois níveis de escape do FFmpeg.
+
+    Barras invertidas viram `/` (caminhos do Windows). Nível 1 (opção do filtro): `'`, `:` e `=`.
+    Nível 2 (grafo): `\\`, `'`, `[`, `]`, `,` e `;`. Assim `:` vira `\\:` e `'` vira `\\\'`.
+    """
+    level1 = path.replace("\\", "/")
+    for char in ("'", ":", "="):
+        level1 = level1.replace(char, "\\" + char)
+    return "".join("\\" + c if c in "\\'[],;" else c for c in level1)
 
 
 def _seconds(value: float) -> str:
-    return f"{value:g}"
+    return f"{value:.3f}".rstrip("0").rstrip(".") or "0"
 
 
 def build_segment_args(
@@ -47,7 +54,15 @@ def build_segment_args(
             "x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
             f"d=1:s={width}x{height}:fps={fps}"
         )
-        filters = [f"scale={KEN_BURNS_PRESCALE_WIDTH}:-2", f"zoompan={zoom}", "format=yuv420p"]
+        # Pré-escala já no formato do vídeo (corta o excesso): o zoompan não preserva a proporção.
+        pre_w = KEN_BURNS_PRESCALE_WIDTH
+        pre_h = round(pre_w * height / width / 2) * 2
+        filters = [
+            f"scale={pre_w}:{pre_h}:force_original_aspect_ratio=increase",
+            f"crop={pre_w}:{pre_h}",
+            f"zoompan={zoom}",
+            "format=yuv420p",
+        ]
     else:
         if scene.in_s > 0:
             args += ["-ss", _seconds(scene.in_s)]

@@ -37,7 +37,7 @@ em `renders.timeline`, ela é congelada: o render usa esta cópia, não o rascun
 | `scenes[].index` | Consecutivo, começando em 0. |
 | `scenes[].start_frame` | Igual ao fim (`start_frame + frame_count`) da cena anterior; a primeira começa em 0. |
 | `scenes[].frame_count` | Quadros da cena, pela grade abaixo. Sempre ≥ 1. |
-| `clip.motion` | `fit` para vídeo (encaixa na tela). `ken_burns` para imagem (zoom lento com parâmetros fixos: início 1.0, fim 1.12). |
+| `clip.motion` | `fit` para vídeo (encaixa na tela). `ken_burns` para imagem (zoom lento com parâmetros fixos: início 1.0, fim 1.12; a imagem é cortada na proporção do vídeo antes do zoom, sem achatar). |
 | `captions[]` | Tempos **locais à cena**, em segundos. |
 | `transition_in/out` | `null` ou `{"kind": "cut" | "fade", "duration_s": …}`. |
 | `total_frames` | Tem que ser igual à soma dos `frame_count`. |
@@ -61,3 +61,5 @@ Exemplo a 30 fps, com fronteiras `[0, 3.4, 7.1, 10.0]`: quadros acumulados `[0, 
 - O hash da timeline identifica a versão congelada em `renders.timeline_hash`.
 - O hash de **cada segmento** (`segment_hash`, F1-T17a) usa os insumos da cena (clipe, legendas locais,
   `frame_count`, transições e perfil), **sem** `start_frame`, para que mover ou inserir cenas não invalide o cache.
+  Imagens com Ken Burns também levam a versão da receita do zoom (`KEN_BURNS_RECIPE_VERSION`) e cenas com
+  legenda levam a versão do estilo (`CAPTION_STYLE_VERSION`).

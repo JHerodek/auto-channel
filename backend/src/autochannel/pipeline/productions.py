@@ -28,6 +28,10 @@ from autochannel.domain.production import (
 from autochannel.jobs.queue import enqueue
 from autochannel.jobs.types import Capability
 from autochannel.pipeline.approvals import APPROVAL_STAGES, record_approval
+from autochannel.providers.registry import llm_rate_key
+
+# Jobs que chamam o LLM: precisam de `rate_key` para o limitador valer na reserva (CLAUDE.md).
+LLM_JOB_TYPES = frozenset({"script.generate", "seo.generate", "thumbnail.generate"})
 
 
 def _input_hash(payload: dict[str, Any]) -> str:
@@ -35,10 +39,19 @@ def _input_hash(payload: dict[str, Any]) -> str:
 
 
 def _idempotency_key(
-    project_id: uuid.UUID, production_id: uuid.UUID, job_type: str, payload: dict[str, Any]
+    project_id: uuid.UUID,
+    production_id: uuid.UUID,
+    job_type: str,
+    payload: dict[str, Any],
+    transition_token: str,
 ) -> str:
+    """`transition_token` distingue transições que repetem o mesmo job (ex.: regenerar o roteiro).
+
+    Sem ele, o segundo `script.generate` (ou `voice.synthesize` após reaprovar) teria a mesma chave
+    do job já concluído e nada seria enfileirado.
+    """
     return hashlib.sha256(
-        f"{project_id}:{production_id}:{job_type}:{_input_hash(payload)}".encode()
+        f"{project_id}:{production_id}:{job_type}:{_input_hash(payload)}:{transition_token}".encode()
     ).hexdigest()
 
 
@@ -69,6 +82,7 @@ async def apply_event(
         await _assert_guardrails_allow(session, row)
     result = transition(state, event, now=now, **ctx)
     expected_updated_at = row.updated_at
+    transition_token = f"{event}:{row.current_script_id}:{expected_updated_at.isoformat()}"
 
     await _write_status(session, row, result, now, expected_updated_at)
     if event in APPROVAL_STAGES:
@@ -81,6 +95,9 @@ async def apply_event(
             user_id=None,
         )
     for job in result.jobs:
+        rate_key = job.rate_key
+        if rate_key is None and job.type in LLM_JOB_TYPES:
+            rate_key = await llm_rate_key(session, project_id)
         payload = {**job.payload, **(job_payload or {}), "production_id": str(production_id)}
         await enqueue(
             session,
@@ -88,9 +105,11 @@ async def apply_event(
             payload,
             now=now,
             project_id=project_id,
-            rate_key=job.rate_key,
+            rate_key=rate_key,
             required_capability=Capability(job.capability),
-            idempotency_key=_idempotency_key(project_id, production_id, job.type, payload),
+            idempotency_key=_idempotency_key(
+                project_id, production_id, job.type, payload, transition_token
+            ),
         )
     await record(
         session,

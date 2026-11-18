@@ -61,3 +61,12 @@ def test_model_is_loaded_once(tmp_path: Path) -> None:
     asyncio.run(aligner.align(tmp_path / "a.wav", "Olá", language="pt"))
 
     assert len(created) == 1
+
+
+def test_regional_language_code_is_reduced_to_the_whisper_code(tmp_path: Path) -> None:
+    model = _FakeModel()
+    aligner = WhisperAligner(model_dir=tmp_path, model_factory=lambda: model)
+
+    asyncio.run(aligner.align(tmp_path / "a.wav", "Olá", language="pt-BR"))
+
+    assert model.calls[0]["language"] == "pt"  # 'pt-BR' não é um código válido do Whisper

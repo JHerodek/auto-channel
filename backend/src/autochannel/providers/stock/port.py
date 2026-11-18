@@ -4,6 +4,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
+STOCK_RATE_KEY = "pexels:default"  # jobs que chamam o banco de mídia passam por este limitador
+
 
 @dataclass(frozen=True)
 class StockCandidate:

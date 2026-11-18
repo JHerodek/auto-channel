@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 from typing import Any
 
+import httpx
 import pytest
 from google.genai import errors as genai_errors
 from pydantic import BaseModel
@@ -101,5 +102,12 @@ async def test_401_is_auth_error_and_5xx_is_unavailable() -> None:
 
     server = genai_errors.APIError(503, {"error": {"message": "busy"}})
     provider, _ = _provider([server])
+    with pytest.raises(ProviderUnavailableError):
+        await _call(provider)
+
+
+@pytest.mark.parametrize("error", [httpx.ReadTimeout("lento"), TimeoutError()])
+async def test_timeout_and_network_errors_become_provider_unavailable(error: Exception) -> None:
+    provider, _ = _provider([error])
     with pytest.raises(ProviderUnavailableError):
         await _call(provider)

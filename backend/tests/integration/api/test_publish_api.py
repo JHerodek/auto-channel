@@ -47,6 +47,29 @@ def test_seo_validation_flags_a_title_over_100_characters(
     assert response.json()["title_chars"] == 101
 
 
+def test_editing_the_seo_keeps_the_compliance_answers(
+    api_client: TestClient, tmp_path: Path
+) -> None:
+    project_id = _project(api_client)
+    production_id = _seed_review(tmp_path, project_id)
+    base = _base(project_id, production_id)
+    answers = {
+        "synthetic_content": True,
+        "synthetic_reviewed": True,
+        "made_for_kids": False,
+        "kids_reviewed": True,
+    }
+    assert api_client.put(f"{base}/compliance/answers", json=answers).status_code == 200
+
+    edited = api_client.put(f"{base}/seo", json={**SEO, "title": "Outro título"})
+
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["synthetic_content"] is True
+    items = {i["code"]: i["status"] for i in api_client.get(f"{base}/compliance").json()["items"]}
+    assert items["made_for_kids"] == "ok"
+    assert items["synthetic_disclosure"] == "ok"
+
+
 def test_schedule_action_queues_the_publish_date_in_utc(
     api_client: TestClient, tmp_path: Path
 ) -> None:
@@ -121,3 +144,4 @@ def test_regenerate_thumbnails_queues_the_generation_job(
         job = session.scalar(select(Job).where(Job.type == "thumbnail.generate"))
     assert job is not None
     assert job.payload["production_id"] == production_id
+    assert job.rate_key is not None  # LLM calls always go through the rate limiter

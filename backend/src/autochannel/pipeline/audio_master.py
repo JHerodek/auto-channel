@@ -88,7 +88,11 @@ async def build_audio_master(ctx: JobContext, payload: dict[str, Any]) -> dict[s
             "fps": profile.fps,
         }
         digest = content_hash_of(
-            [asset.sha256 for asset in narration_assets],
+            # O id da cena entra: o mesmo áudio sob outra cena (roteiro refeito) muda as fronteiras.
+            [
+                f"{scene_id}:{asset.sha256}"
+                for scene_id, asset in zip(scene_ids, narration_assets, strict=True)
+            ],
             music.sha256 if music else None,
             mix,
         )

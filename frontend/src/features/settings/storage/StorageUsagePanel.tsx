@@ -132,6 +132,11 @@ export function StorageUsagePanel() {
         >
           {t('storage.usage.clean')}
         </button>
+        {preview.isError || clean.isError ? (
+          <p role="alert" className="text-sm text-danger-fg">
+            {t('storage.usage.failed')}
+          </p>
+        ) : null}
         {freed !== null ? (
           <p role="status" className="text-sm text-muted">
             {t('storage.usage.cleaned')}: {formatBytes(freed)}

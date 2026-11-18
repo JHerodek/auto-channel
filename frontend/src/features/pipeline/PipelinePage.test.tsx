@@ -118,6 +118,24 @@ describe('ProductionCard', () => {
     expect(onAction).toHaveBeenCalledWith('retry', expect.objectContaining({ id: 'p1' }));
   });
 
+  it('Enter em um botão do cartão aciona o botão, não abre o Estúdio', async () => {
+    const onAction = vi.fn();
+    render(
+      <MemoryRouter>
+        <ProductionCard
+          production={row({ status: 'REVIEW' })}
+          slug="canal"
+          job={null}
+          busy={false}
+          onAction={onAction}
+        />
+      </MemoryRouter>,
+    );
+    screen.getByRole('button', { name: 'Arquivar' }).focus();
+    await userEvent.keyboard('{Enter}');
+    expect(onAction).toHaveBeenCalledWith('archive', expect.objectContaining({ id: 'p1' }));
+  });
+
   it('Aprovar pauta só aparece na pauta (IDEA)', () => {
     const { rerender } = render(
       <MemoryRouter>

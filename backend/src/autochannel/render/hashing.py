@@ -11,6 +11,10 @@ from autochannel.render.captions import CAPTION_STYLE_VERSION
 from autochannel.render.profile import RenderProfile
 from autochannel.render.scene_spec import SceneSpec
 
+# Versão da receita do Ken Burns (zoom, pré-escala, corte). Mudou o filtro, muda aqui: o cache
+# antigo de imagens não pode ser servido. 2 = pré-escala cortada na proporção do vídeo.
+KEN_BURNS_RECIPE_VERSION = 2
+
 
 def sha256_json(data: Any) -> str:
     payload = json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
@@ -18,8 +22,10 @@ def sha256_json(data: Any) -> str:
 
 
 def segment_hash(scene: SceneSpec, profile: RenderProfile) -> str:
-    # A versão do estilo só entra quando há legenda: segmentos sem legenda mantêm o hash.
+    # As versões só entram quando se aplicam: segmentos sem legenda/imagem mantêm o hash.
     extra: dict[str, Any] = {"caption_style": CAPTION_STYLE_VERSION} if scene.captions else {}
+    if scene.motion == "ken_burns":
+        extra["ken_burns_recipe"] = KEN_BURNS_RECIPE_VERSION
     return sha256_json(
         {
             **extra,

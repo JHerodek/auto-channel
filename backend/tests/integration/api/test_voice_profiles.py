@@ -59,3 +59,17 @@ def test_delete_profile(api_client: TestClient) -> None:
 
     assert api_client.delete(f"{base}/{created['id']}").status_code == 204
     assert api_client.get(base).json() == []
+
+
+def test_patch_with_null_required_field_is_ignored_not_a_server_error(
+    api_client: TestClient,
+) -> None:
+    project = _project(api_client, "voz-null")
+    base = f"/api/v1/projects/{project}/voice-profiles"
+    created = api_client.post(base, json=_profile("Antônio")).json()
+
+    response = api_client.patch(f"{base}/{created['id']}", json={"name": None, "rate": 1.2})
+
+    assert response.status_code == 200
+    assert response.json()["name"] == "Antônio"
+    assert response.json()["rate"] == 1.2

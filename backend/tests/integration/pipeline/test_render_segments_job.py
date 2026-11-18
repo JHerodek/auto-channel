@@ -21,6 +21,7 @@ from autochannel.db.repositories import projects
 from autochannel.jobs.registry import JobContext
 from autochannel.pipeline import render_segments as segment_job
 from autochannel.render.ffmpeg.run import run_checked
+from autochannel.render.ffmpeg.segment import render_segment
 from autochannel.render.timeline import (
     Clip,
     SceneEntry,
@@ -207,7 +208,7 @@ def _ctx(
 
 def _count_renders(monkeypatch: pytest.MonkeyPatch) -> list[int]:
     calls: list[int] = []
-    original = segment_job.render_segment
+    original = render_segment
 
     async def counting(*args: object, **kwargs: object) -> None:
         calls.append(1)

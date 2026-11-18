@@ -41,7 +41,9 @@ A aba **Narração** toca o áudio de cada cena e permite **Regenerar narração
 
 ## Storyboard e histórico
 
-A aba **Storyboard** ainda não está disponível nesta versão, e a aba **Histórico** também não. A revisão das cenas é feita no Roteiro e no Render final.
+Na aba **Storyboard** você vê a prévia das cenas, com a narração tocando junto, antes do render. Para trocar o clipe de uma cena, escolha a cena e use **Trocar clipe**: não precisa esperar o render. Se o projeto exige aprovação do storyboard, o botão de aprovar aparece quando a produção chega a essa etapa.
+
+A aba **Histórico** ainda não está disponível nesta versão.
 
 ## O que pode dar errado
 

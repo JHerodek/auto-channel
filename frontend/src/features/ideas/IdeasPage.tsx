@@ -9,6 +9,7 @@ import { QueryError } from '@/components/QueryError';
 import { JOB_RULE, useEventStream } from '@/hooks/useEventStream';
 import type { InvalidationRule } from '@/hooks/useEventStream';
 import { t } from '@/lib/i18n';
+import { problemMessage } from '@/lib/problem';
 
 import { JobProgress } from '../queue/JobProgress';
 
@@ -56,8 +57,9 @@ export default function IdeasPage() {
   const [draftError, setDraftError] = useState<string | null>(null);
   const rows = (ideas.data?.items ?? []) as IdeaRow[];
   // Job de geração em andamento (o SSE atualiza a lista de jobs e este valor).
+  // Só `queued`/`leased` contam: job `failed`, `dead` ou `cancelled` não pode travar o botão.
   const runningJob = (jobs.data?.items ?? []).find(
-    (job) => job.id === jobId && job.status !== 'succeeded',
+    (job) => job.id === jobId && (job.status === 'queued' || job.status === 'leased'),
   ) as { progress: number | null; progress_message: string | null } | undefined;
   const jobRunning = runningJob !== undefined;
 
@@ -112,6 +114,8 @@ export default function IdeasPage() {
     }
   }
 
+  const actionError = generate.error ?? approve.error ?? reject.error ?? createManual.error ?? null;
+
   if (projects.isError) return <QueryError message={t('ideas.loadError')} />;
   if (ideas.isError) {
     return <QueryError message={t('ideas.loadError')} onRetry={() => void ideas.refetch()} />;
@@ -130,6 +134,12 @@ export default function IdeasPage() {
           {t('ideas.generate')}
         </button>
       </header>
+
+      {actionError ? (
+        <p role="alert" className="text-danger">
+          {problemMessage(actionError) ?? t('problem.generic')}
+        </p>
+      ) : null}
 
       {runningJob ? (
         <div className="space-y-1">

@@ -35,11 +35,11 @@ Enquanto a API do YouTube não tiver a auditoria aprovada pelo Google, o YouTube
 - `thumbnail.jpg`, a miniatura escolhida;
 - `metadados.txt`, com título, descrição, tags, hashtags e as respostas de conformidade.
 
-A pasta fica dentro da pasta de dados do app, em `exports`, com o nome do canal e a data da exportação. A produção passa para **Exportado**, e o Estúdio mostra o caminho da pasta.
+A pasta fica dentro da pasta de dados do app, em `exports`, com o nome do canal e a data da exportação. A produção passa para **Exportado**. O pacote fica pronto em instantes; a pasta é a do canal, dentro de `exports`.
 
 ## Cota diária
 
-O YouTube limita o trabalho que um aplicativo pode pedir por dia. Quando a cota do dia acaba, a publicação não é cancelada: o app reagenda o envio para o próximo dia e mostra o horário.
+O YouTube limita o trabalho que um aplicativo pode pedir por dia. Quando a cota do dia acaba, a publicação não é cancelada: o app reagenda o envio para o próximo dia (a cota do YouTube zera à meia-noite do Pacífico). O motivo fica registrado na publicação; a tela do Estúdio ainda não exibe esse aviso.
 
 Se o horário de publicação marcado já tiver passado antes do novo envio, a publicação falha com "agendamento perdido". Escolha outra data.
 

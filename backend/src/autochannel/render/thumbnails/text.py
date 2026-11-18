@@ -10,11 +10,8 @@ FONT_DIR = Path(__file__).resolve().parents[1] / "fonts"
 DEFAULT_FONT = FONT_DIR / "Inter-Bold.ttf"
 MIN_SIZE = 20
 MAX_SIZE = 220
-
-
-def _line_height(font: ImageFont.FreeTypeFont) -> int:
-    top, bottom = font.getbbox("Ay")[1], font.getbbox("Ay")[3]
-    return int(bottom - top)
+STROKE = 6  # contorno do texto (px); entra na medida da caixa
+LINE_SPACING = 8  # espaço extra entre linhas (px)
 
 
 def _wrap(
@@ -55,7 +52,12 @@ def _fits(
     lines = _wrap(draw, text, font, box_w)
     if lines is None or len(lines) > max_lines:
         return None
-    if len(lines) * _line_height(font) > box_h:
+    # Medida real do bloco como será desenhado (métrica da fonte, espaçamento e contorno), a
+    # partir da âncora (0, 0): o que passa de `box_h` ou `box_w` sairia da caixa.
+    _, _, right, bottom = draw.multiline_textbbox(
+        (0, 0), "\n".join(lines), font=font, spacing=LINE_SPACING, stroke_width=STROKE
+    )
+    if bottom > box_h or right > box_w:
         return None
     return lines
 

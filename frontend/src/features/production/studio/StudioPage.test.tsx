@@ -88,7 +88,7 @@ describe('StudioPage', () => {
     );
   });
 
-  it('offers the header actions the backend allows for this state', async () => {
+  it('keeps schedule and export out of the header (they have their own confirmed panel)', async () => {
     stubApi();
     renderStudio('/p/canal/production/prod1');
 
@@ -98,7 +98,7 @@ describe('StudioPage', () => {
     expect(header).not.toBeNull();
     const buttons = within(header as HTMLElement).getAllByRole('button');
     const names = buttons.map((button) => button.textContent);
-    expect(names).toEqual(['Agendar', 'Exportar', 'Arquivar']);
+    expect(names).toEqual(['Arquivar']);
   });
 
   it('shows the placeholder for tabs that are not built yet', async () => {

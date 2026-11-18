@@ -71,11 +71,20 @@ async def load_facts(session: AsyncSession) -> tuple[list[AssetFacts], list[Prod
         for asset_id, production_id in (await session.execute(statement)).all():
             if asset_id is not None and production_id is not None:
                 owners[asset_id].add(production_id)
+    # A narração é gravada sem `source.role`: o vínculo com `voiceovers` é que a identifica,
+    # e a política a mantém (roteiro, narração e metadados nunca saem por inatividade).
+    narration_ids = set(
+        (
+            await session.execute(
+                select(Voiceover.audio_asset_id).where(Voiceover.audio_asset_id.is_not(None))
+            )
+        ).scalars()
+    )
     assets = [
         AssetFacts(
             asset_id=asset.id,
             kind=asset.kind,
-            role=str(asset.source.get("role", "")),
+            role="narration" if asset.id in narration_ids else str(asset.source.get("role", "")),
             retention=asset.retention,
             size_bytes=int(asset.size_bytes),
             productions=frozenset(owners.get(asset.id, set())),
