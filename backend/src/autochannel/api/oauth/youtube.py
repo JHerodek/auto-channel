@@ -1,0 +1,171 @@
+"""OAuth do YouTube: início (autenticado) e retorno no loopback (isento do token, com `state`).
+
+O retorno chega ao navegador do sistema, que não tem o cookie do token da instância. Por isso a
+rota de callback é isenta do token, e a segurança fica no `state` de uso único (atômico), no
+PKCE e no prazo curto. Nenhuma outra rota é isentada.
+"""
+
+import html
+import secrets
+from datetime import timedelta
+from typing import Any, cast
+
+import httpx
+from fastapi import APIRouter, Query, Request
+from fastapi.responses import HTMLResponse
+from sqlalchemy import select, update
+from sqlalchemy.engine import CursorResult
+
+from autochannel.api.deps import ProjectContextDep, SessionDep
+from autochannel.audit.service import audit_request
+from autochannel.db.base import utcnow
+from autochannel.db.models.oauth_state import OAuthState
+from autochannel.db.models.social_account import SocialAccount
+from autochannel.providers.llm.errors import LLMError
+from autochannel.publishers.youtube.auth import (
+    SCOPES,
+    build_authorize_url,
+    exchange_code,
+    fetch_own_channel,
+    new_pkce,
+)
+from autochannel.publishers.youtube.tokens import load_client
+from autochannel.secrets.service import CredentialService, ScopeRef
+
+PLATFORM = "youtube"
+STATE_TTL = timedelta(minutes=10)
+CALLBACK_PATH = "/api/v1/oauth/youtube/callback"
+
+start_router = APIRouter(prefix="/projects/{project_id}/oauth/youtube", tags=["oauth"])
+callback_router = APIRouter(prefix="/oauth/youtube", tags=["oauth"])
+
+
+def _page(title: str, message: str, status: int = 200) -> HTMLResponse:
+    body = (
+        '<!doctype html><html lang="pt-BR"><meta charset="utf-8">'
+        f"<title>{html.escape(title)}</title>"
+        f"<h1>{html.escape(title)}</h1><p>{html.escape(message)}</p>"
+        "<p>Você pode fechar esta janela.</p></html>"
+    )
+    return HTMLResponse(body, status_code=status)
+
+
+@start_router.post("/start")
+async def start(
+    session: SessionDep, context: ProjectContextDep, request: Request
+) -> dict[str, Any]:
+    client_id, _ = await load_client(session, request.app.state.kek, context.project_id)
+    now = utcnow()
+    pkce = new_pkce()
+    state = secrets.token_urlsafe(32)
+    session.add(
+        OAuthState(
+            state=state,
+            project_id=context.project_id,
+            platform=PLATFORM,
+            code_verifier=pkce.verifier,
+            created_at=now,
+            expires_at=now + STATE_TTL,
+        )
+    )
+    await session.flush()
+    redirect_uri = f"{request.app.state.oauth_base_url}{CALLBACK_PATH}"
+    url = build_authorize_url(
+        client_id=client_id,
+        redirect_uri=redirect_uri,
+        state=state,
+        code_challenge=pkce.challenge,
+    )
+    return {
+        "authorize_url": url,
+        "scopes": list(SCOPES),
+        "expires_in_s": int(STATE_TTL.total_seconds()),
+    }
+
+
+@callback_router.get("/callback", response_class=HTMLResponse)
+async def callback(
+    request: Request,
+    session: SessionDep,
+    state: str = Query(default="", max_length=128),
+    code: str = Query(default="", max_length=2048),
+    error: str = Query(default="", max_length=128),
+) -> HTMLResponse:
+    if error:
+        return _page("Conexão não concluída", "O Google não autorizou a conexão.", 400)
+    if not state or not code:
+        return _page("Conexão inválida", "Pedido sem código ou sem estado.", 400)
+    row = await session.get(OAuthState, state)
+    if row is None:
+        return _page("Conexão inválida", "Este pedido não existe. Inicie a conexão de novo.", 400)
+    if row.used_at is not None:
+        return _page("Conexão já usada", "Este pedido já foi concluído.", 400)
+    if row.expires_at.replace(tzinfo=None) < utcnow().replace(tzinfo=None):
+        return _page("Conexão expirada", "Inicie a conexão de novo pelo app.", 400)
+    # Consumo atômico: só uma requisição vence, mesmo que o mesmo state chegue duas vezes.
+    consumed = await session.execute(
+        update(OAuthState)
+        .where(OAuthState.state == state, OAuthState.used_at.is_(None))
+        .values(used_at=utcnow())
+    )
+    if cast(CursorResult[Any], consumed).rowcount != 1:
+        return _page("Conexão já usada", "Este pedido já foi concluído.", 400)
+    project_id = row.project_id
+    client_id, client_secret = await load_client(session, request.app.state.kek, project_id)
+    redirect_uri = f"{request.app.state.oauth_base_url}{CALLBACK_PATH}"
+    transport = request.app.state.oauth_transport
+    try:
+        tokens = await exchange_code(
+            client_id=client_id,
+            client_secret=client_secret,
+            code=code,
+            code_verifier=row.code_verifier,
+            redirect_uri=redirect_uri,
+            transport=transport,
+        )
+        channel_id, title = await fetch_own_channel(tokens.access_token, transport=transport)
+    except (LLMError, httpx.HTTPError) as error_:
+        return _page("Conexão não concluída", f"Falha ao falar com o Google: {error_}", 502)
+
+    vault = CredentialService(session, request.app.state.kek)
+    view = await vault.store(
+        ScopeRef("project", project_id),
+        PLATFORM,
+        "oauth_token",
+        title or channel_id,
+        tokens.refresh_token,
+        scopes=list(SCOPES),
+    )
+    now = utcnow()
+    account = await session.scalar(
+        select(SocialAccount).where(
+            SocialAccount.project_id == project_id,
+            SocialAccount.platform == PLATFORM,
+            SocialAccount.external_id == channel_id,
+        )
+    )
+    if account is None:
+        account = SocialAccount(
+            project_id=project_id,
+            platform=PLATFORM,
+            external_id=channel_id,
+            connected_at=now,
+            created_at=now,
+            updated_at=now,
+        )
+        session.add(account)
+    account.display_name = title or channel_id
+    account.credential_id = view.id
+    account.scopes = list(SCOPES)
+    account.status = "connected"
+    account.updated_at = now
+    await audit_request(
+        session,
+        request,
+        action="social_account.connect",
+        entity="social_account",
+        entity_id=channel_id,
+        project_id=project_id,
+        after={"platform": PLATFORM},
+    )
+    return _page("Conta conectada", f"O canal '{title or channel_id}' foi conectado.")

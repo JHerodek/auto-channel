@@ -4,6 +4,7 @@ from autochannel.api.assets import router as assets
 from autochannel.api.auth.guard import require_session
 from autochannel.api.credentials import router as credentials
 from autochannel.api.ideas import router as ideas
+from autochannel.api.oauth import youtube as oauth_youtube
 from autochannel.api.productions import compliance as compliance
 from autochannel.api.productions import router as productions
 from autochannel.api.projects import router as projects
@@ -23,6 +24,8 @@ api_v1.include_router(scripts.router)
 api_v1.include_router(assets.router)
 api_v1.include_router(seo.router)
 api_v1.include_router(compliance.router)
+api_v1.include_router(oauth_youtube.start_router)
+api_v1.include_router(oauth_youtube.callback_router)
 api_v1.include_router(credentials.global_router)
 api_v1.include_router(credentials.project_router)
 api_v1.include_router(settings.global_router)

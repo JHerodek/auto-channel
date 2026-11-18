@@ -1,0 +1,195 @@
+import asyncio
+import uuid
+from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qs, urlparse
+
+import httpx
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine as create_sync_engine
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import async_sessionmaker
+from sqlalchemy.orm import sessionmaker
+
+from autochannel.db.engine import create_engine
+from autochannel.db.models.social_account import SocialAccount
+from autochannel.publishers.youtube.auth import client_secret_payload
+from autochannel.secrets.kek import StaticKekProvider
+from autochannel.secrets.service import CredentialService, ScopeRef
+
+KEK = StaticKekProvider(b"k" * 32)
+REFRESH_TOKEN = "rt-0000"  # noqa: S105 (valor de teste)
+CLIENT_SECRET = "sec-0000"  # noqa: S105 (valor de teste)
+
+
+def _fake_google(request: httpx.Request) -> httpx.Response:
+    if request.url.host == "oauth2.googleapis.com":
+        return httpx.Response(
+            200, json={"access_token": "at", "refresh_token": REFRESH_TOKEN, "scope": "x"}
+        )
+    if request.url.host == "www.googleapis.com":
+        return httpx.Response(
+            200, json={"items": [{"id": "UCabc", "snippet": {"title": "Canal Sono"}}]}
+        )
+    return httpx.Response(404)
+
+
+def _project(client: TestClient) -> str:
+    response = client.post("/api/v1/projects", json={"name": "Canal Sono", "slug": "canal-sono"})
+    assert response.status_code == 201, response.text
+    return str(response.json()["id"])
+
+
+def _store_client(tmp_path: Path, project_id: str) -> None:
+    async def run() -> None:
+        engine = create_engine(f"sqlite+aiosqlite:///{tmp_path / 'full.db'}")
+        maker = async_sessionmaker(engine, expire_on_commit=False)
+        async with maker() as session:
+            await CredentialService(session, KEK).store(
+                ScopeRef("project", uuid.UUID(project_id)),
+                "google_oauth_client",
+                "oauth_client",
+                "Cliente Desktop",
+                client_secret_payload("cid.apps", CLIENT_SECRET),
+            )
+            await session.commit()
+        await engine.dispose()
+
+    asyncio.run(run())
+
+
+def _accounts(tmp_path: Path) -> int:
+    engine = create_sync_engine(f"sqlite:///{tmp_path / 'full.db'}")
+    with sessionmaker(engine)() as session:
+        total = session.scalar(select(func.count()).select_from(SocialAccount))
+    engine.dispose()
+    return int(total or 0)
+
+
+def _state_from(authorize_url: str) -> str:
+    return parse_qs(urlparse(authorize_url).query)["state"][0]
+
+
+def _set_fake_google(client: TestClient) -> None:
+    app: Any = client.app
+    app.state.oauth_transport = httpx.MockTransport(_fake_google)
+
+
+def test_start_without_client_is_409(full_client: TestClient, tmp_path: Path) -> None:
+    project_id = _project(full_client)
+    response = full_client.post(f"/api/v1/projects/{project_id}/oauth/youtube/start")
+    assert response.status_code == 409
+    assert response.json()["code"] == "oauth.client_not_configured"
+
+
+def test_full_flow_connects_the_channel(full_client: TestClient, tmp_path: Path) -> None:
+    project_id = _project(full_client)
+    _store_client(tmp_path, project_id)
+    _set_fake_google(full_client)
+
+    started = full_client.post(f"/api/v1/projects/{project_id}/oauth/youtube/start")
+    assert started.status_code == 200, started.text
+    url = started.json()["authorize_url"]
+    assert "code_challenge_method=S256" in url
+    state = _state_from(url)
+
+    # O retorno chega ao navegador do sistema: sem o cookie do token da instância.
+    full_client.cookies.clear()
+    callback = full_client.get(
+        "/api/v1/oauth/youtube/callback", params={"code": "auth-code", "state": state}
+    )
+    assert callback.status_code == 200, callback.text
+    assert "Conta conectada" in callback.text
+    assert "Canal Sono" in callback.text
+    assert _accounts(tmp_path) == 1
+
+
+def test_state_is_single_use(full_client: TestClient, tmp_path: Path) -> None:
+    project_id = _project(full_client)
+    _store_client(tmp_path, project_id)
+    _set_fake_google(full_client)
+    url = full_client.post(f"/api/v1/projects/{project_id}/oauth/youtube/start").json()[
+        "authorize_url"
+    ]
+    state = _state_from(url)
+    full_client.cookies.clear()
+    first = full_client.get("/api/v1/oauth/youtube/callback", params={"code": "c", "state": state})
+    assert first.status_code == 200
+    second = full_client.get("/api/v1/oauth/youtube/callback", params={"code": "c", "state": state})
+    assert second.status_code == 400
+    assert "já usada" in second.text
+    assert _accounts(tmp_path) == 1
+
+
+def test_unknown_state_is_rejected(full_client: TestClient, tmp_path: Path) -> None:
+    full_client.cookies.clear()
+    response = full_client.get(
+        "/api/v1/oauth/youtube/callback", params={"code": "c", "state": "nao-existe"}
+    )
+    assert response.status_code == 400
+    assert _accounts(tmp_path) == 0
+
+
+def test_only_the_callback_is_exempt_from_the_token(full_client: TestClient) -> None:
+    full_client.cookies.clear()
+    protected = full_client.get("/api/v1/projects")
+    assert protected.status_code == 401
+    assert protected.json()["code"] == "security.missing_token"
+
+
+def test_user_denial_stores_nothing(full_client: TestClient, tmp_path: Path) -> None:
+    project_id = _project(full_client)
+    _store_client(tmp_path, project_id)
+    _set_fake_google(full_client)
+    url = full_client.post(f"/api/v1/projects/{project_id}/oauth/youtube/start").json()[
+        "authorize_url"
+    ]
+    full_client.cookies.clear()
+    response = full_client.get(
+        "/api/v1/oauth/youtube/callback",
+        params={"error": "access_denied", "state": _state_from(url)},
+    )
+    assert response.status_code == 400
+    assert _accounts(tmp_path) == 0
+
+
+def test_expired_state_is_rejected(full_client: TestClient, tmp_path: Path) -> None:
+    project_id = _project(full_client)
+    _store_client(tmp_path, project_id)
+    _set_fake_google(full_client)
+    url = full_client.post(f"/api/v1/projects/{project_id}/oauth/youtube/start").json()[
+        "authorize_url"
+    ]
+    state = _state_from(url)
+    engine = create_sync_engine(f"sqlite:///{tmp_path / 'full.db'}")
+    from datetime import UTC, datetime, timedelta
+
+    from autochannel.db.models.oauth_state import OAuthState
+
+    with sessionmaker(engine)() as session, session.begin():
+        row = session.get(OAuthState, state)
+        assert row is not None
+        row.expires_at = datetime.now(UTC) - timedelta(minutes=1)
+    engine.dispose()
+    full_client.cookies.clear()
+    response = full_client.get(
+        "/api/v1/oauth/youtube/callback", params={"code": "c", "state": state}
+    )
+    assert response.status_code == 400
+    assert "expirada" in response.text
+    assert _accounts(tmp_path) == 0
+
+
+def test_secrets_do_not_leave_in_the_callback_page(full_client: TestClient, tmp_path: Path) -> None:
+    project_id = _project(full_client)
+    _store_client(tmp_path, project_id)
+    _set_fake_google(full_client)
+    url = full_client.post(f"/api/v1/projects/{project_id}/oauth/youtube/start").json()[
+        "authorize_url"
+    ]
+    full_client.cookies.clear()
+    page = full_client.get(
+        "/api/v1/oauth/youtube/callback", params={"code": "c", "state": _state_from(url)}
+    ).text
+    assert REFRESH_TOKEN not in page
+    assert CLIENT_SECRET not in page

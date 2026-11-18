@@ -13,7 +13,11 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from autochannel.api.errors import problem_json
 
 COOKIE_NAME: Final = "ac_token"
-TOKEN_EXEMPT_PATHS: Final = frozenset({"/healthz", "/api/v1/session/bootstrap"})
+# O retorno do OAuth do YouTube chega ao navegador do sistema, sem o token da instância.
+# A segurança dessa rota é o `state` de uso único e o PKCE (ver api/oauth/youtube.py).
+TOKEN_EXEMPT_PATHS: Final = frozenset(
+    {"/healthz", "/api/v1/session/bootstrap", "/api/v1/oauth/youtube/callback"}
+)
 SECURITY_HEADERS: Final = (
     ("X-Content-Type-Options", "nosniff"),
     ("Referrer-Policy", "no-referrer"),

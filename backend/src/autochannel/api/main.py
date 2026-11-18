@@ -124,6 +124,8 @@ def create_app(
     app.state.deploy_profile = settings.deploy_profile
     app.state.event_bus = EventBus()
     app.state.storage_root = Path(settings.storage_root)
+    app.state.oauth_base_url = settings.oauth_base_url
+    app.state.oauth_transport = None  # testes injetam um Google simulado
     app.state.shutdown = ShutdownController()
 
     @app.get("/healthz", tags=["sistema"])

@@ -1,0 +1,150 @@
+"""OAuth do YouTube para app instalado (loopback + PKCE), conforme ADR-013.
+
+Escopos pedidos de uma vez na primeira conexão: upload, comentários, analytics e receita (o
+painel de receita da F4 não pede reconsentimento depois). Os endpoints e os parâmetros seguem a
+documentação do Google (OAuth 2.0 para apps instalados). Testes usam um Google simulado.
+"""
+
+import base64
+import hashlib
+import json
+import secrets
+from dataclasses import dataclass
+from typing import Any
+from urllib.parse import urlencode
+
+import httpx
+
+from autochannel.providers.llm.errors import (
+    ProviderAuthError,
+    ProviderUnavailableError,
+    RateLimitedError,
+)
+
+AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth"
+TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token"  # noqa: S105 (URL pública, não é segredo)
+CHANNELS_ENDPOINT = "https://www.googleapis.com/youtube/v3/channels"
+SCOPES: tuple[str, ...] = (
+    "https://www.googleapis.com/auth/youtube.upload",
+    "https://www.googleapis.com/auth/youtube.force-ssl",
+    "https://www.googleapis.com/auth/yt-analytics.readonly",
+    "https://www.googleapis.com/auth/yt-analytics-monetary.readonly",
+)
+
+
+@dataclass(frozen=True)
+class PkcePair:
+    verifier: str
+    challenge: str
+
+
+def challenge_of(verifier: str) -> str:
+    """Challenge S256 do verifier (RFC 7636): base64url do SHA-256, sem preenchimento."""
+    digest = hashlib.sha256(verifier.encode("ascii")).digest()
+    return base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
+
+
+def new_pkce() -> PkcePair:
+    """Verifier aleatório de 128 caracteres e o challenge correspondente."""
+    verifier = secrets.token_urlsafe(96)[:128]
+    return PkcePair(verifier, challenge_of(verifier))
+
+
+def build_authorize_url(
+    *, client_id: str, redirect_uri: str, state: str, code_challenge: str
+) -> str:
+    params = {
+        "client_id": client_id,
+        "redirect_uri": redirect_uri,
+        "response_type": "code",
+        "scope": " ".join(SCOPES),
+        "state": state,
+        "code_challenge": code_challenge,
+        "code_challenge_method": "S256",
+        "access_type": "offline",  # devolve refresh token
+        "prompt": "consent",  # garante o refresh token mesmo em reconexão
+        "include_granted_scopes": "true",
+    }
+    return f"{AUTH_ENDPOINT}?{urlencode(params)}"
+
+
+@dataclass(frozen=True)
+class TokenSet:
+    access_token: str
+    refresh_token: str
+    scope: str
+
+
+def _raise_for(response: httpx.Response) -> None:
+    if response.status_code == 429:
+        raise RateLimitedError(None)
+    if response.status_code in (400, 401, 403):
+        raise ProviderAuthError(str(response.status_code))
+    if response.status_code >= 500:
+        raise ProviderUnavailableError(str(response.status_code))
+    response.raise_for_status()
+
+
+async def exchange_code(
+    *,
+    client_id: str,
+    client_secret: str | None,
+    code: str,
+    code_verifier: str,
+    redirect_uri: str,
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> TokenSet:
+    data = {
+        "client_id": client_id,
+        "code": code,
+        "code_verifier": code_verifier,
+        "grant_type": "authorization_code",
+        "redirect_uri": redirect_uri,
+    }
+    if client_secret:  # opcional em app instalado; o Google aceita com ou sem
+        data["client_secret"] = client_secret
+    async with httpx.AsyncClient(timeout=30.0, transport=transport) as client:
+        try:
+            response = await client.post(TOKEN_ENDPOINT, data=data)
+        except httpx.TransportError as error:
+            raise ProviderUnavailableError(str(error)) from error
+    _raise_for(response)
+    body: dict[str, Any] = response.json()
+    refresh = body.get("refresh_token")
+    if not refresh:
+        # Sem refresh token a conexão não serve: a conta sairia do ar em 1 hora.
+        raise ProviderAuthError("sem refresh_token na resposta")
+    return TokenSet(str(body["access_token"]), str(refresh), str(body.get("scope", "")))
+
+
+async def fetch_own_channel(
+    access_token: str, transport: httpx.AsyncBaseTransport | None = None
+) -> tuple[str, str]:
+    """(id, título) do canal autenticado."""
+    async with httpx.AsyncClient(timeout=30.0, transport=transport) as client:
+        try:
+            response = await client.get(
+                CHANNELS_ENDPOINT,
+                params={"part": "snippet", "mine": "true"},
+                headers={"Authorization": f"Bearer {access_token}"},
+            )
+        except httpx.TransportError as error:
+            raise ProviderUnavailableError(str(error)) from error
+    _raise_for(response)
+    items = response.json().get("items") or []
+    if not items:
+        raise ProviderAuthError("a conta não tem canal do YouTube")
+    first = items[0]
+    return str(first["id"]), str(first.get("snippet", {}).get("title", ""))
+
+
+def client_secret_payload(client_id: str, client_secret: str) -> str:
+    """Formato guardado no cofre para o cliente OAuth do projeto."""
+    return json.dumps({"client_id": client_id, "client_secret": client_secret})
+
+
+def parse_client_payload(payload: str) -> tuple[str, str | None]:
+    data = json.loads(payload)
+    return str(data["client_id"]), (
+        str(data["client_secret"]) if data.get("client_secret") else None
+    )

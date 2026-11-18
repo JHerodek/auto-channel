@@ -7,6 +7,7 @@ from autochannel.db.models.credential import Credential
 from autochannel.db.models.idea import Idea
 from autochannel.db.models.job import Job
 from autochannel.db.models.job_event import JobEvent
+from autochannel.db.models.oauth_state import OAuthState
 from autochannel.db.models.production import Production
 from autochannel.db.models.project import Project
 from autochannel.db.models.prompt_template import PromptTemplate
@@ -17,6 +18,7 @@ from autochannel.db.models.seo_metadata import SeoMetadata
 from autochannel.db.models.series import Series
 from autochannel.db.models.session import AuthSession
 from autochannel.db.models.setting import Setting
+from autochannel.db.models.social_account import SocialAccount
 from autochannel.db.models.usage_record import UsageRecord
 from autochannel.db.models.user import User
 
@@ -29,6 +31,7 @@ __all__ = [
     "Idea",
     "Job",
     "JobEvent",
+    "OAuthState",
     "Production",
     "Project",
     "PromptTemplate",
@@ -38,6 +41,7 @@ __all__ = [
     "SeoMetadata",
     "Series",
     "Setting",
+    "SocialAccount",
     "UsageRecord",
     "User",
 ]
