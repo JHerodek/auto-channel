@@ -23,6 +23,8 @@ from autochannel.db.models.social_account import SocialAccount
 from autochannel.db.models.thumbnail import Thumbnail, ThumbnailTemplate
 from autochannel.db.models.usage_record import UsageRecord
 from autochannel.db.models.user import User
+from autochannel.db.models.voice_profile import VoiceProfile
+from autochannel.db.models.voiceover import Voiceover
 
 __all__ = [
     "Asset",
@@ -49,4 +51,6 @@ __all__ = [
     "ThumbnailTemplate",
     "UsageRecord",
     "User",
+    "VoiceProfile",
+    "Voiceover",
 ]
