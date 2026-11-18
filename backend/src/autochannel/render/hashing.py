@@ -7,6 +7,7 @@ import hashlib
 import json
 from typing import Any
 
+from autochannel.render.captions import CAPTION_STYLE_VERSION
 from autochannel.render.profile import RenderProfile
 from autochannel.render.scene_spec import SceneSpec
 
@@ -17,8 +18,11 @@ def sha256_json(data: Any) -> str:
 
 
 def segment_hash(scene: SceneSpec, profile: RenderProfile) -> str:
+    # A versão do estilo só entra quando há legenda: segmentos sem legenda mantêm o hash.
+    extra: dict[str, Any] = {"caption_style": CAPTION_STYLE_VERSION} if scene.captions else {}
     return sha256_json(
         {
+            **extra,
             "clip_asset_sha": scene.clip_sha256,
             "in_s": scene.in_s,
             "motion": scene.motion,

@@ -1,6 +1,7 @@
 """Erros que o worker pode levantar ao executar um job. A classe decide se há retry."""
 
 import re
+from datetime import datetime
 
 
 class RetryableError(Exception):
@@ -17,6 +18,15 @@ class PermanentError(Exception):
     def __init__(self, code: str, message: str = "") -> None:
         super().__init__(message or code)
         self.code = code
+
+
+class DeferredError(Exception):
+    """Adiar o job até `run_after` sem gastar tentativa (ex.: cota diária esgotada)."""
+
+    def __init__(self, code: str, run_after: datetime, message: str = "") -> None:
+        super().__init__(message or code)
+        self.code = code
+        self.run_after = run_after
 
 
 _SECRET_PARAM = re.compile(

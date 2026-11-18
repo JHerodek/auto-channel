@@ -1,0 +1,357 @@
+"""Jobs `publish.schedule` e `publish.upload` (F1-T24a).
+
+Fluxo: `schedule` (REVIEW→SCHEDULED) enfileira `publish.schedule`, que cria a publicação, confere
+a conformidade e aplica `start_publish` (→ PUBLISHING), que enfileira `publish.upload`. Esse envia
+o arquivo, grava `external_id` e aplica `published`. Um `external_id` já gravado faz o upload não
+repetir (idempotência). Sem auditoria aprovada da API, o YouTube trava o vídeo como privado: a
+publicação fica `private_unaudited` com aviso, e a exportação manual (F1-T25) continua disponível.
+"""
+
+import contextlib
+import uuid
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any, NoReturn
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from autochannel.db.base import utcnow
+from autochannel.db.models.asset import Asset
+from autochannel.db.models.production import Production
+from autochannel.db.models.project import Project
+from autochannel.db.models.publication import Publication
+from autochannel.db.models.render import Render
+from autochannel.db.models.social_account import SocialAccount
+from autochannel.db.models.thumbnail import Thumbnail
+from autochannel.domain.compliance import CheckStatus
+from autochannel.domain.errors import DomainError
+from autochannel.jobs.errors import (
+    DeferredError,
+    PermanentError,
+    RetryableError,
+    sanitize_error_message,
+)
+from autochannel.jobs.registry import JobContext, job_handler
+from autochannel.pipeline import productions as production_service
+from autochannel.pipeline.compliance import compliance_report, latest_seo
+from autochannel.publishers import quota
+from autochannel.publishers.base import PublicationInput, Publisher, UploadContext
+from autochannel.publishers.youtube.publisher import YouTubePublisher
+from autochannel.publishers.youtube.tokens import access_token_for
+from autochannel.storage.local import LocalStorage
+
+FORMAT = "long"
+PLATFORM = "youtube"
+RATE_KEY = "youtube:default"  # TODO(F1-T24b): chave por projeto do Google Cloud
+# TODO(F1-T30): a auditoria aprovada vira configuração real; por ora vem da conta (padrão: não).
+AUDIT_FLAG = "api_audit_approved"
+
+
+def publisher_for(platform: str) -> Publisher:
+    """Escolhe o publicador. Testes trocam esta função; o app usa o adaptador real."""
+    if platform != PLATFORM:
+        raise PermanentError("publish.platform", f"plataforma sem publicador: {platform}")
+    return YouTubePublisher()
+
+
+async def _access_token(session: AsyncSession, ctx: JobContext, account: SocialAccount) -> str:
+    """Token de acesso da conta. Testes trocam esta função para não tocar no cofre."""
+    if ctx.kek is None:
+        raise PermanentError("publish.no_kek", "cofre de credenciais não configurado")
+    return await access_token_for(session, ctx.kek, account)
+
+
+def _audited(account: SocialAccount) -> bool:
+    return bool(account.extra.get(AUDIT_FLAG, False))
+
+
+async def _connected_youtube_account(session: AsyncSession, project_id: uuid.UUID) -> SocialAccount:
+    account = await session.scalar(
+        select(SocialAccount)
+        .where(
+            SocialAccount.project_id == project_id,
+            SocialAccount.platform == PLATFORM,
+            SocialAccount.status == "connected",
+        )
+        .order_by(SocialAccount.connected_at)
+        .limit(1)
+    )
+    if account is None:
+        raise PermanentError("publish.no_account", "conecte uma conta do YouTube antes de publicar")
+    return account
+
+
+@job_handler("publish.schedule")
+async def schedule_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any]:
+    production_id = uuid.UUID(str(payload["production_id"]))
+    publish_at = (
+        datetime.fromisoformat(str(payload["publish_at"])) if payload.get("publish_at") else None
+    )
+    async with ctx.session_factory() as session:
+        production = await session.get(Production, production_id)
+        if production is None:
+            raise PermanentError("production.not_found", "produção não existe")
+        project = await session.get(Project, production.project_id)
+        if project is None:
+            raise PermanentError("project.not_found", "projeto não existe")
+        report = await compliance_report(session, production, project)
+        if report.blocking:
+            failing = [item.code for item in report.items if item.status is CheckStatus.FAIL]
+            raise PermanentError("compliance.blocking", f"conformidade reprovada: {failing}")
+        account = await _connected_youtube_account(session, project.id)
+
+        publication = await session.scalar(
+            select(Publication).where(
+                Publication.production_id == production_id,
+                Publication.social_account_id == account.id,
+                Publication.format == FORMAT,
+            )
+        )
+        now = utcnow()
+        if publication is None:
+            publication = Publication(
+                project_id=project.id,
+                production_id=production_id,
+                social_account_id=account.id,
+                platform=account.platform,
+                format=FORMAT,
+                status="queued",
+                scheduled_at=publish_at,
+                use_native_schedule=True,
+                created_at=now,
+                updated_at=now,
+            )
+            session.add(publication)
+            await session.flush()
+        publication_id = publication.id
+        project_id = project.id
+        # Já iniciada (reexecução): a publicação existente segue e nada é duplicado.
+        with contextlib.suppress(DomainError):
+            await production_service.apply_event(
+                session,
+                project_id=project_id,
+                production_id=production_id,
+                event="start_publish",
+                now=now,
+                actor_type="system",
+            )
+        await session.commit()
+    return {"publication_id": str(publication_id)}
+
+
+async def _thumbnail_path(
+    session: AsyncSession, storage: LocalStorage, production_id: uuid.UUID
+) -> Path | None:
+    thumbnail = await session.scalar(
+        select(Thumbnail).where(
+            Thumbnail.production_id == production_id,
+            Thumbnail.is_selected.is_(True),
+        )
+    )
+    if thumbnail is None or thumbnail.asset_id is None:
+        return None
+    asset = await session.get(Asset, thumbnail.asset_id)
+    return storage.local_path(asset.storage_key) if asset is not None else None
+
+
+@job_handler("publish.upload")
+async def upload_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any]:
+    publication_id = uuid.UUID(str(payload["publication_id"]))
+    if ctx.storage_root is None:
+        raise PermanentError("storage.not_configured", "raiz do storage não configurada")
+    storage = LocalStorage(ctx.storage_root)
+
+    # 1) leitura: idempotência, insumos e token
+    async with ctx.session_factory() as session:
+        publication = await session.get(Publication, publication_id)
+        if publication is None:
+            raise PermanentError("publication.not_found", "publicação não existe")
+        if publication.external_id:
+            return {"cached": True, "external_id": publication.external_id}
+        production = await session.get(Production, publication.production_id)
+        account = await session.get(SocialAccount, publication.social_account_id)
+        if production is None or account is None:
+            raise PermanentError("publish.stale", "produção ou conta sumiu")
+        render = await session.scalar(
+            select(Render)
+            .where(Render.production_id == production.id, Render.status == "done")
+            .order_by(Render.version.desc())
+            .limit(1)
+        )
+        if render is None or render.output_asset_id is None:
+            raise PermanentError("publish.no_render", "não há render pronto para publicar")
+        video = await session.get(Asset, render.output_asset_id)
+        if video is None:
+            raise PermanentError("publish.no_render", "o arquivo do render sumiu")
+        seo = await latest_seo(session, production.id)
+        if seo is None:
+            raise PermanentError("publish.no_seo", "gere o SEO antes de publicar")
+        thumbnail = await _thumbnail_path(session, storage, production.id)
+        audited = _audited(account)
+        scheduled = publication.scheduled_at
+        publish_at = (
+            _as_utc(scheduled)
+            if scheduled is not None and publication.use_native_schedule and audited
+            else None
+        )
+        if publish_at is not None and publish_at <= utcnow():
+            raise PermanentError("publish.schedule_in_past", "o horário agendado já passou")
+        resume_state = dict(publication.upload_state or {}) or None
+        if resume_state is None:
+            # Upload novo: a cota é reservada antes de enviar. Retomadas já a reservaram.
+            # O id do projeto é lido antes de qualquer rollback (que expira os objetos).
+            quota_project_id = production.project_id
+            operations = ["videos.insert"] + (["thumbnails.set"] if thumbnail else [])
+            for operation in operations:
+                decision = await quota.reserve(
+                    session,
+                    quota.YOUTUBE,
+                    operation,
+                    now=utcnow(),
+                    project_id=quota_project_id,
+                    job_id=ctx.job_id,
+                )
+                if not decision.allowed and decision.next_available_at is not None:
+                    await session.rollback()
+                    await _defer_for_quota(
+                        ctx, publication_id, quota_project_id, decision.next_available_at
+                    )
+                if not decision.allowed:
+                    raise PermanentError("quota.invalid_decision", "cota negada sem horário")
+        token = await _access_token(session, ctx, account)
+        account_id = account.id
+        publication.status = "uploading"
+        publication.updated_at = utcnow()
+        await session.commit()
+        pub_input = PublicationInput(
+            video_path=storage.local_path(video.storage_key),
+            title=seo.title,
+            description=seo.description,
+            tags=list(seo.tags),
+            thumbnail_path=thumbnail,
+            language=seo.language,
+            made_for_kids=seo.made_for_kids,
+            synthetic_content=seo.synthetic_content,
+            publish_at=publish_at,
+        )
+        production_id, project_id = production.id, production.project_id
+
+    async def save_state(state: dict[str, Any]) -> None:
+        async with ctx.session_factory() as session:
+            row = await session.get(Publication, publication_id)
+            if row is not None:
+                row.upload_state = dict(state)
+                row.updated_at = utcnow()
+                await session.commit()
+
+    async def renew() -> str:
+        async with ctx.session_factory() as session:
+            fresh = await session.get(SocialAccount, account_id)
+            if fresh is None:
+                raise PermanentError("publish.stale", "conta sumiu")
+            return await _access_token(session, ctx, fresh)
+
+    upload_ctx = UploadContext(
+        access_token=token,
+        save_state=save_state,
+        resume_state=resume_state,
+        refresh_access_token=renew,
+    )
+    publisher = publisher_for(PLATFORM)
+    try:
+        result = await publisher.upload(pub_input, upload_ctx)
+    except RetryableError as error:
+        await _mark(ctx, publication_id, status="queued", error=str(error))
+        raise
+    except PermanentError as error:
+        await _mark(ctx, publication_id, status="failed", error=str(error))
+        raise
+
+    # 2) grava o resultado e aplica `published`
+    async with ctx.session_factory() as session:
+        row = await session.get(Publication, publication_id)
+        if row is None:
+            raise PermanentError("publication.not_found", "publicação não existe")
+        row.external_id = result.external_id
+        row.url = result.url
+        row.quota_units_used = result.quota_units_used
+        row.upload_state = None
+        if publish_at is not None:
+            row.status = "scheduled_remote"  # o YouTube publica sozinho em `publishAt`
+        elif not audited:
+            row.status = "private_unaudited"  # sem auditoria da API o vídeo fica privado
+        else:
+            row.status = "uploaded"
+        warnings = []
+        if not audited:
+            warnings.append("sem auditoria da API: o vídeo fica privado no YouTube")
+        if result.thumbnail_error:
+            warnings.append(result.thumbnail_error)
+        row.last_error = sanitize_error_message("; ".join(warnings))
+        row.updated_at = utcnow()
+        now = utcnow()
+        applied = None
+        try:
+            applied = await production_service.apply_event(
+                session,
+                project_id=project_id,
+                production_id=production_id,
+                event="published",
+                now=now,
+                actor_type="system",
+            )
+        except DomainError:
+            applied = None
+        await session.commit()
+        if applied is not None and ctx.event_bus is not None:
+            production_service.publish_updated(ctx.event_bus, project_id, applied)
+    return {"cached": False, "external_id": result.external_id, "url": result.url}
+
+
+def _as_utc(value: datetime) -> datetime:
+    """SQLite devolve datas sem fuso; o banco guarda sempre UTC."""
+    return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
+
+
+async def _defer_for_quota(
+    ctx: JobContext, publication_id: uuid.UUID, project_id: uuid.UUID, next_at: datetime
+) -> NoReturn:
+    """Cota esgotada: adia o job até `next_at` ou falha se o `publishAt` ficou para trás."""
+    async with ctx.session_factory() as session:
+        row = await session.get(Publication, publication_id)
+        project = await session.get(Project, project_id)
+        zone = ZoneInfo(project.timezone if project is not None else "UTC")
+        if row is not None and row.scheduled_at is not None and _as_utc(row.scheduled_at) < next_at:
+            row.status = "failed"
+            row.last_error = "agendamento perdido: a cota só volta depois do horário marcado"
+            row.updated_at = utcnow()
+            await session.commit()
+            raise PermanentError("publish.schedule_lost", row.last_error)
+        message = (
+            "cota diária esgotada; reagendado para "
+            f"{next_at.astimezone(zone).strftime('%d/%m %H:%M')} (horário local)"
+        )
+        if row is not None:
+            row.status = "queued"
+            row.last_error = message
+            row.updated_at = utcnow()
+        await session.commit()
+    if ctx.event_bus is not None:
+        ctx.event_bus.publish(
+            "quota.exhausted",
+            {"publication_id": str(publication_id), "run_after": next_at.isoformat()},
+            project_id=project_id,
+        )
+    raise DeferredError("quota.exhausted", next_at, "cota diária esgotada")
+
+
+async def _mark(ctx: JobContext, publication_id: uuid.UUID, *, status: str, error: str) -> None:
+    async with ctx.session_factory() as session:
+        row = await session.get(Publication, publication_id)
+        if row is not None:
+            row.status = status
+            row.last_error = sanitize_error_message(error)
+            row.updated_at = utcnow()
+            await session.commit()

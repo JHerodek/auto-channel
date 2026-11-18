@@ -1,0 +1,186 @@
+"""Legendas ASS por segmento (ARQUITETURA §4.4, F1-T18).
+
+Três funções puras: `ass_time` formata o tempo, `chunk_cues` agrupa palavras com tempo em cues e
+`write_ass` gera o arquivo que o filtro `ass=` do FFmpeg queima no quadro. O chunker só vê as
+palavras da cena, então uma frase nunca atravessa a fronteira entre cenas.
+"""
+
+import math
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+from autochannel.render.profile import RenderProfile
+
+# Versão do estilo entra no hash do segmento: mudar `CAPTION_STYLE` sem mudar isto serviria cache
+# antigo com a legenda antiga.
+CAPTION_STYLE_VERSION = 1
+
+STRONG_PUNCTUATION = (".", "!", "?", "…")
+SOFT_PUNCTUATION = (",", ";", ":")
+ALL_PUNCTUATION = STRONG_PUNCTUATION + SOFT_PUNCTUATION
+
+
+@dataclass(frozen=True)
+class WordSpan:
+    """Uma palavra com tempo local à cena (segundos)."""
+
+    word: str
+    start_s: float
+    end_s: float
+
+
+@dataclass(frozen=True)
+class Cue:
+    start_s: float
+    end_s: float
+    text: str  # linhas separadas por "\n"
+
+
+@dataclass(frozen=True)
+class CaptionStyle:
+    font_name: str = "Inter"
+    # Tamanho proporcional à altura do vídeo: 0,058 x 720 ≈ 42 pontos.
+    font_ratio: float = 0.058
+    primary_colour: str = "&H00FFFFFF"
+    outline_colour: str = "&H00000000"
+    back_colour: str = "&H80000000"
+    outline: int = 3
+    margin_v_at_720: int = 48
+
+
+CAPTION_STYLE = CaptionStyle()
+
+
+def ass_time(seconds: float) -> str:
+    """Tempo no formato ASS `H:MM:SS.cc` (centésimos arredondados para cima na metade)."""
+    centis = max(0, math.floor(seconds * 100 + 0.5))
+    hours, rest = divmod(centis, 360_000)
+    minutes, rest = divmod(rest, 6_000)
+    secs, cs = divmod(rest, 100)
+    return f"{hours}:{minutes:02d}:{secs:02d}.{cs:02d}"
+
+
+def _is_punctuated(word: str, marks: tuple[str, ...]) -> bool:
+    return word.endswith(marks)
+
+
+def _wrap(words: Sequence[WordSpan], max_chars: int) -> list[str]:
+    """Quebra greedy em linhas de até `max_chars`. Palavra maior que a linha fica sozinha."""
+    lines: list[str] = []
+    line = ""
+    for item in words:
+        if not line:
+            line = item.word
+        elif len(line) + 1 + len(item.word) <= max_chars:
+            line = f"{line} {item.word}"
+        else:
+            lines.append(line)
+            line = item.word
+    if line:
+        lines.append(line)
+    return lines
+
+
+def _fits(
+    words: Sequence[WordSpan], *, max_chars: int, max_lines: int, max_duration_s: float
+) -> bool:
+    if not words:
+        return True
+    duration = words[-1].end_s - words[0].start_s
+    if duration > max_duration_s:
+        return False
+    return len(_wrap(words, max_chars)) <= max_lines
+
+
+def _break_before(current: list[WordSpan], groups: list[list[WordSpan]]) -> list[WordSpan]:
+    """Fecha um grupo para caber a próxima palavra. Prefere a última pontuação; devolve o resto."""
+    for index in range(len(current) - 2, -1, -1):
+        if _is_punctuated(current[index].word, ALL_PUNCTUATION):
+            groups.append(current[: index + 1])
+            return current[index + 1 :]
+    groups.append(current)
+    return []
+
+
+def chunk_cues(
+    words: Sequence[WordSpan],
+    *,
+    max_chars: int = 42,
+    max_lines: int = 2,
+    max_duration_s: float = 3.5,
+) -> list[Cue]:
+    """Agrupa palavras em cues legíveis.
+
+    Regras: fecha depois de ponto, exclamação ou interrogação; quando precisa quebrar por tamanho
+    ou duração, volta à última pontuação do grupo; no fim, uma palavra curta sozinha entra na cue
+    anterior se couber.
+    """
+    groups: list[list[WordSpan]] = []
+    current: list[WordSpan] = []
+    for item in words:
+        while current and not _fits(
+            [*current, item],
+            max_chars=max_chars,
+            max_lines=max_lines,
+            max_duration_s=max_duration_s,
+        ):
+            current = _break_before(current, groups)
+        current.append(item)
+        if _is_punctuated(item.word, STRONG_PUNCTUATION):
+            groups.append(current)
+            current = []
+    if current:
+        groups.append(current)
+
+    if len(groups) >= 2 and len(groups[-1]) == 1:
+        last = groups[-1][0]
+        if len(last.word.strip(".,;:!?…")) <= 4 and _fits(
+            [*groups[-2], last],
+            max_chars=max_chars,
+            max_lines=max_lines,
+            max_duration_s=max_duration_s,
+        ):
+            groups[-2] = [*groups[-2], last]
+            groups.pop()
+
+    return [
+        Cue(
+            start_s=group[0].start_s,
+            end_s=group[-1].end_s,
+            text="\n".join(_wrap(group, max_chars)),
+        )
+        for group in groups
+    ]
+
+
+def _escape(text: str) -> str:
+    return text.replace("\\", "\\\\").replace("{", "\\{").replace("}", "\\}").replace("\n", "\\N")
+
+
+def write_ass(
+    cues: Sequence[Cue], profile: RenderProfile, style: CaptionStyle = CAPTION_STYLE
+) -> str:
+    """Arquivo ASS com `PlayRes` igual à resolução do perfil e uma linha de evento por cue."""
+    font_size = round(profile.height * style.font_ratio)
+    margin_v = round(profile.height * style.margin_v_at_720 / 720)
+    header = [
+        "[Script Info]",
+        "ScriptType: v4.00+",
+        f"PlayResX: {profile.width}",
+        f"PlayResY: {profile.height}",
+        "",
+        "[V4+ Styles]",
+        "Format: Name, Fontname, Fontsize, PrimaryColour, OutlineColour, BackColour, Bold, "
+        "Outline, Shadow, Alignment, MarginV",
+        f"Style: Default,{style.font_name},{font_size},{style.primary_colour},"
+        f"{style.outline_colour},{style.back_colour},1,{style.outline},0,2,{margin_v}",
+        "",
+        "[Events]",
+        "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
+    ]
+    events = [
+        f"Dialogue: 0,{ass_time(cue.start_s)},{ass_time(cue.end_s)},Default,,0,0,0,,"
+        f"{_escape(cue.text)}"
+        for cue in cues
+    ]
+    return "\n".join([*header, *events]) + "\n"

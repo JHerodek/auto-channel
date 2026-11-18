@@ -14,9 +14,15 @@ from sqlalchemy import delete, select
 from autochannel.api.deps import ProjectContextDep, SessionDep
 from autochannel.api.pagination import Page, decode_cursor, encode_cursor
 from autochannel.api.productions.common import get_production_or_404
-from autochannel.api.productions.schemas import ProductionOut, SeriesCreate, SeriesOut
+from autochannel.api.productions.schemas import (
+    ExportOut,
+    ProductionOut,
+    SeriesCreate,
+    SeriesOut,
+)
 from autochannel.audit.service import audit_request
 from autochannel.db.base import utcnow
+from autochannel.db.models.job import Job
 from autochannel.db.models.production import Production
 from autochannel.db.models.project import Project
 from autochannel.db.models.series import Series
@@ -121,6 +127,36 @@ async def run_action(
     await session.commit()  # o evento só sai depois do commit
     service.publish_updated(request.app.state.event_bus, context.project_id, row)
     return ProductionOut.model_validate(row)
+
+
+@router.get("/productions/{production_id}/export", response_model=ExportOut)
+async def get_export(
+    production_id: ProductionId, session: SessionDep, context: ProjectContextDep
+) -> ExportOut:
+    """Pacote da última exportação concluída. O job guarda o caminho no `result`."""
+    await get_production_or_404(session, context.project_id, production_id)
+    jobs = (
+        await session.execute(
+            select(Job)
+            .where(
+                Job.project_id == context.project_id,
+                Job.type == "export.package",
+                Job.status == "succeeded",
+            )
+            .order_by(Job.finished_at.desc())
+            .limit(200)
+        )
+    ).scalars()
+    wanted = str(production_id)
+    for job in jobs:
+        if str(job.payload.get("production_id")) == wanted and job.result:
+            return ExportOut(path=str(job.result["path"]), files=list(job.result["files"]))
+    raise DomainError(
+        code="export.not_found",
+        title="Nenhuma exportação concluída",
+        status=404,
+        detail="Exporte a produção antes de consultar o pacote.",
+    )
 
 
 @router.delete("/productions/{production_id}", status_code=204)

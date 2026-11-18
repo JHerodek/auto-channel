@@ -2,8 +2,8 @@
 
 Os tempos vêm de `audio_masters.scene_boundaries` (medidos no áudio real), nunca do roteiro. A grade
 de quadros (ADR-004) define onde cada cena começa e quantos quadros ocupa. Cada cena vira um job
-`render.segment` na fila que exige capacidade `ffmpeg`. As legendas ficam vazias aqui: quem as gera
-é a F1-T18, depois da timeline.
+`render.segment` na fila que exige capacidade `ffmpeg`. As legendas saem dos tempos por palavra da
+narração, agrupados por cena com `chunk_cues` (F1-T18).
 """
 
 import uuid
@@ -18,13 +18,16 @@ from autochannel.db.models.production import Production
 from autochannel.db.models.project import Project
 from autochannel.db.models.render import Render
 from autochannel.db.models.scene import Scene
+from autochannel.db.models.voiceover import Voiceover
 from autochannel.jobs.errors import PermanentError
 from autochannel.jobs.queue import enqueue
 from autochannel.jobs.registry import JobContext, job_handler
 from autochannel.jobs.types import Capability
+from autochannel.render.captions import WordSpan, chunk_cues
 from autochannel.render.framegrid import build_frame_grid
 from autochannel.render.profile import profile_from_settings
 from autochannel.render.timeline import (
+    Caption,
     Clip,
     SceneEntry,
     Timeline,
@@ -36,6 +39,26 @@ from autochannel.settings.schemas import RenderSettings, VideoSettings
 from autochannel.settings.service import SettingsService
 
 VARIANT: Literal["long_16x9"] = "long_16x9"
+
+
+def _scene_captions(
+    word_rows: list[dict[str, Any]], scene_id: uuid.UUID, duration_s: float
+) -> list[Caption]:
+    """Cues da cena em tempo local. Tempos além da duração do segmento são cortados."""
+    words = [
+        WordSpan(str(row["w"]), float(row["start"]), float(row["end"]))
+        for row in word_rows
+        if str(row.get("scene")) == str(scene_id)
+    ]
+    return [
+        Caption(
+            start_s=min(cue.start_s, duration_s),
+            end_s=min(cue.end_s, duration_s),
+            text=cue.text,
+        )
+        for cue in chunk_cues(words)
+        if cue.start_s < duration_s
+    ]
 
 
 @job_handler("timeline.build")
@@ -109,6 +132,15 @@ async def build_timeline(ctx: JobContext, payload: dict[str, Any]) -> dict[str, 
         audio_asset_id = master.asset_id
         audio_duration = master.duration_s
         scene_ids = [uuid.UUID(str(b["scene_id"])) for b in boundaries]
+        word_rows = list(
+            await session.scalar(
+                select(Voiceover.word_timings).where(
+                    Voiceover.production_id == production_id,
+                    Voiceover.script_id == production.current_script_id,
+                )
+            )
+            or []
+        )
         project_id = project.id
 
     try:
@@ -123,7 +155,7 @@ async def build_timeline(ctx: JobContext, payload: dict[str, Any]) -> dict[str, 
             start_frame=start,
             frame_count=count,
             clip=clip,
-            captions=[],
+            captions=_scene_captions(word_rows, scene_id, count / profile.fps),
         )
         for index, ((start, count), scene_id, clip) in enumerate(
             zip(grid, scene_ids, clips, strict=True)

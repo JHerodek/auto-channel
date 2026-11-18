@@ -41,3 +41,10 @@ class SeriesOut(BaseModel):
     position: int
     created_at: datetime
     updated_at: datetime
+
+
+class ExportOut(BaseModel):
+    """Pacote de publicação manual (F1-T25): pasta e arquivos gerados."""
+
+    path: str
+    files: list[str]
