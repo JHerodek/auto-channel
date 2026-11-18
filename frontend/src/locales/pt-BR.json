@@ -359,5 +359,21 @@
   "studio.final.exported": "Exportação iniciada. O pacote aparece quando ficar pronto.",
   "studio.final.confirmTitle": "Agendar a publicação?",
   "studio.final.confirmDescription": "O vídeo será enviado ao YouTube para publicação em",
-  "studio.final.confirmLabel": "Agendar"
+  "studio.final.confirmLabel": "Agendar",
+  "storage.usage.loading": "Carregando uso de disco…",
+  "storage.usage.title": "Uso de disco",
+  "storage.usage.bar": "Uso da cota de disco",
+  "storage.usage.state.ok": "Espaço livre",
+  "storage.usage.state.alert": "Quase cheio (acima de 80%)",
+  "storage.usage.state.full": "Cheio: novas gerações estão adiadas",
+  "storage.usage.byProject": "Uso por projeto",
+  "storage.usage.byKind": "Uso por tipo",
+  "storage.usage.project": "Projeto",
+  "storage.usage.kind": "Tipo",
+  "storage.usage.size": "Tamanho",
+  "storage.usage.clean": "Limpar cache de mídia",
+  "storage.usage.cleaned": "Espaço liberado",
+  "storage.usage.confirmTitle": "Limpar o cache de mídia?",
+  "storage.usage.confirmDescription": "Serão apagados arquivos que se regeneram (arquivos e espaço):",
+  "storage.usage.confirmLabel": "Limpar"
 }

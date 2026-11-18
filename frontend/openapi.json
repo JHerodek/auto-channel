@@ -1642,6 +1642,67 @@
         }
       }
     },
+    "/api/v1/storage/usage": {
+      "get": {
+        "tags": ["storage"],
+        "summary": "Get Usage",
+        "operationId": "storage_get_usage",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageUsageOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/storage/actions/clean-cache": {
+      "post": {
+        "tags": ["storage"],
+        "summary": "Clean Cache",
+        "description": "Apaga o cache regenerável. Com `dry_run=true` só mostra o que sairia e quanto espaço.",
+        "operationId": "storage_clean_cache",
+        "parameters": [
+          {
+            "name": "dry_run",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Dry Run"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CleanCacheOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project_id}/assets/{asset_id}/content": {
       "get": {
         "tags": ["assets"],
@@ -4664,6 +4725,32 @@
         "required": ["old_password", "new_password"],
         "title": "ChangePasswordIn"
       },
+      "CleanCacheOut": {
+        "properties": {
+          "dry_run": {
+            "type": "boolean",
+            "title": "Dry Run"
+          },
+          "deleted": {
+            "type": "integer",
+            "title": "Deleted"
+          },
+          "bytes": {
+            "type": "integer",
+            "title": "Bytes"
+          },
+          "reasons": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Reasons"
+          }
+        },
+        "type": "object",
+        "required": ["dry_run", "deleted", "bytes", "reasons"],
+        "title": "CleanCacheOut"
+      },
       "ComplianceAnswers": {
         "properties": {
           "synthetic_content": {
@@ -6078,6 +6165,25 @@
         "type": "object",
         "title": "ProjectUpdate"
       },
+      "ProjectUsageOut": {
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "title": "Project Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "bytes": {
+            "type": "integer",
+            "title": "Bytes"
+          }
+        },
+        "type": "object",
+        "required": ["project_id", "name", "bytes"],
+        "title": "ProjectUsageOut"
+      },
       "ProviderSummary": {
         "properties": {
           "provider": {
@@ -6703,6 +6809,43 @@
           "updated_at"
         ],
         "title": "SeriesOut"
+      },
+      "StorageUsageOut": {
+        "properties": {
+          "total_bytes": {
+            "type": "integer",
+            "title": "Total Bytes"
+          },
+          "quota_bytes": {
+            "type": "integer",
+            "title": "Quota Bytes"
+          },
+          "percent": {
+            "type": "number",
+            "title": "Percent"
+          },
+          "state": {
+            "type": "string",
+            "title": "State"
+          },
+          "by_project": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectUsageOut"
+            },
+            "type": "array",
+            "title": "By Project"
+          },
+          "by_kind": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "By Kind"
+          }
+        },
+        "type": "object",
+        "required": ["total_bytes", "quota_bytes", "percent", "state", "by_project", "by_kind"],
+        "title": "StorageUsageOut"
       },
       "StoryboardSceneOut": {
         "properties": {

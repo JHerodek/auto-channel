@@ -486,6 +486,43 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/storage/usage': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Usage */
+    get: operations['storage_get_usage'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/storage/actions/clean-cache': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Clean Cache
+     * @description Apaga o cache regenerável. Com `dry_run=true` só mostra o que sairia e quanto espaço.
+     */
+    post: operations['storage_clean_cache'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/projects/{project_id}/assets/{asset_id}/content': {
     parameters: {
       query?: never;
@@ -1345,6 +1382,19 @@ export interface components {
       /** New Password */
       new_password: string;
     };
+    /** CleanCacheOut */
+    CleanCacheOut: {
+      /** Dry Run */
+      dry_run: boolean;
+      /** Deleted */
+      deleted: number;
+      /** Bytes */
+      bytes: number;
+      /** Reasons */
+      reasons: {
+        [key: string]: number;
+      };
+    };
     /** ComplianceAnswers */
     ComplianceAnswers: {
       /** Synthetic Content */
@@ -1854,6 +1904,15 @@ export interface components {
       /** Automation Level */
       automation_level?: number | null;
     };
+    /** ProjectUsageOut */
+    ProjectUsageOut: {
+      /** Project Id */
+      project_id: string;
+      /** Name */
+      name: string;
+      /** Bytes */
+      bytes: number;
+    };
     /** ProviderSummary */
     ProviderSummary: {
       /** Provider */
@@ -2117,6 +2176,23 @@ export interface components {
        * Format: date-time
        */
       updated_at: string;
+    };
+    /** StorageUsageOut */
+    StorageUsageOut: {
+      /** Total Bytes */
+      total_bytes: number;
+      /** Quota Bytes */
+      quota_bytes: number;
+      /** Percent */
+      percent: number;
+      /** State */
+      state: string;
+      /** By Project */
+      by_project: components['schemas']['ProjectUsageOut'][];
+      /** By Kind */
+      by_kind: {
+        [key: string]: number;
+      };
     };
     /** StoryboardSceneOut */
     StoryboardSceneOut: {
@@ -3332,6 +3408,57 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['PublishingStatusOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  storage_get_usage: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['StorageUsageOut'];
+        };
+      };
+    };
+  };
+  storage_clean_cache: {
+    parameters: {
+      query?: {
+        dry_run?: boolean;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CleanCacheOut'];
         };
       };
       /** @description Validation Error */

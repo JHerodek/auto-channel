@@ -14,6 +14,7 @@ from autochannel.api.projects import router as projects
 from autochannel.api.scripts import router as scripts
 from autochannel.api.seo import router as seo
 from autochannel.api.settings import router as settings
+from autochannel.api.storage import router as storage
 from autochannel.api.thumbnails import router as thumbnails
 from autochannel.api.usage import router as usage
 from autochannel.api.v1 import audit, auth, events, jobs, me, session, system
@@ -29,6 +30,7 @@ api_v1.include_router(scripts.router)
 api_v1.include_router(approvals.router)
 api_v1.include_router(media.router)
 api_v1.include_router(media.project_router)
+api_v1.include_router(storage.router)
 api_v1.include_router(assets.router)
 api_v1.include_router(brand_kit.router)
 api_v1.include_router(seo.router)

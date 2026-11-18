@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from autochannel.db.base import utcnow
 from autochannel.jobs.events import purge_old_events
+from autochannel.jobs.queue import enqueue
 from autochannel.jobs.reaper import reap_expired
 
 
@@ -20,6 +21,13 @@ async def run_purge(session_factory: async_sessionmaker[AsyncSession]) -> int:
         removed = await purge_old_events(session, now=utcnow())
         await session.commit()
         return removed
+
+
+async def run_storage_cleanup(session_factory: async_sessionmaker[AsyncSession]) -> None:
+    """Agenda a limpeza diária de disco (F1-T28): a execução fica com o worker, na fila."""
+    async with session_factory() as session:
+        await enqueue(session, "storage.cleanup", {}, now=utcnow(), idempotency_key=None)
+        await session.commit()
 
 
 def build_scheduler(session_factory: async_sessionmaker[AsyncSession]) -> AsyncIOScheduler:
@@ -40,6 +48,14 @@ def build_scheduler(session_factory: async_sessionmaker[AsyncSession]) -> AsyncI
         hour=3,
         args=[session_factory],
         id="purge_job_events",
+        replace_existing=True,
+    )
+    scheduler.add_job(
+        run_storage_cleanup,
+        "cron",
+        hour=4,
+        args=[session_factory],
+        id="storage_cleanup",
         replace_existing=True,
     )
     return scheduler

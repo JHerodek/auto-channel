@@ -1,3 +1,4 @@
+import { StorageUsagePanel } from './storage/StorageUsagePanel';
 import { t } from '@/lib/i18n';
 
 import { NamespaceForm } from './NamespaceForm';
@@ -15,5 +16,10 @@ export function RenderSettingsPage() {
 }
 
 export function StorageSettingsPage() {
-  return <NamespaceForm namespace="storage" title={t('settings.title.storage')} />;
+  return (
+    <div className="flex flex-col gap-10">
+      <NamespaceForm namespace="storage" title={t('settings.title.storage')} />
+      <StorageUsagePanel />
+    </div>
+  );
 }
