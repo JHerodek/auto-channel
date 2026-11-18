@@ -128,7 +128,7 @@ def test_delete_also_removes_the_project_settings_layers(api_client: TestClient)
     api_client.put(f"/api/v1/projects/{project['id']}/settings/ai", json={"model": "x"})
 
     deleted = api_client.delete(
-        f"/api/v1/projects/{project['id']}", params={"confirm": project["slug"]}
+        f"/api/v1/projects/{project['id']}", params={"confirm": str(project["slug"])}
     )
     (row,) = api_client.get("/api/v1/audit-logs", params={"action": "project.delete"}).json()[
         "items"
@@ -227,7 +227,7 @@ def test_delete_with_confirm_removes_project_and_cascades(
     api_client.post(f"/api/v1/projects/{project_id}/probe", params={"body": "nota"})
 
     response = api_client.delete(
-        f"/api/v1/projects/{project_id}", params={"confirm": project["slug"]}
+        f"/api/v1/projects/{project_id}", params={"confirm": str(project["slug"])}
     )
 
     assert response.status_code == 204

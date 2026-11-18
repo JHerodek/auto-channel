@@ -1,0 +1,84 @@
+import uuid
+from dataclasses import dataclass
+from typing import Any
+
+import pytest
+
+from autochannel.domain.errors import DomainError
+from autochannel.providers.llm.fake import FakeLLMProvider
+from autochannel.providers.llm.gemini import GeminiProvider
+from autochannel.providers.registry import ProviderRegistry
+from autochannel.secrets.service import ScopeRef
+from autochannel.settings.resolver import ResolvedSettings
+
+
+@dataclass
+class _Cred:
+    id: uuid.UUID
+    provider: str
+
+
+class FakeCredentials:
+    def __init__(self, creds: dict[str, list[_Cred]], secrets: dict[uuid.UUID, str]) -> None:
+        self._creds = creds  # chave: scope_type
+        self._secrets = secrets
+
+    async def list_for(self, scope: ScopeRef) -> list[_Cred]:
+        return self._creds.get(scope.scope_type, [])
+
+    async def reveal(self, credential_id: uuid.UUID) -> str:
+        return self._secrets[credential_id]
+
+
+class FakeSettings:
+    def __init__(self, values: dict[str, Any]) -> None:
+        self._values = values
+
+    async def resolve_for(
+        self, namespace: str, project_id: uuid.UUID | None = None, **_: Any
+    ) -> ResolvedSettings:
+        assert namespace == "ai"
+        return ResolvedSettings(values=self._values)
+
+
+def _registry(creds: Any, settings: Any, *, allow_fake: bool) -> ProviderRegistry:
+    """Os fakes imitam só os métodos usados; o registro os recebe como serviços reais."""
+    return ProviderRegistry(creds, settings, allow_fake=allow_fake)
+
+
+PROJECT = uuid.uuid4()
+AI = {"provider": "gemini", "model": "gemini-test", "temperature": 0.7}
+
+
+async def test_gemini_uses_project_key_first() -> None:
+    project_cred = uuid.uuid4()
+    creds = FakeCredentials(
+        {"project": [_Cred(project_cred, "gemini")], "global": [_Cred(uuid.uuid4(), "gemini")]},
+        {project_cred: "test-key-0000"},
+    )
+    registry = _registry(creds, FakeSettings(AI), allow_fake=False)
+    provider = await registry.llm(PROJECT)
+    assert isinstance(provider, GeminiProvider)
+    assert provider.model == "gemini-test"
+
+
+async def test_gemini_without_key_is_409() -> None:
+    registry = _registry(
+        FakeCredentials({}, {}),
+        FakeSettings(AI),
+        allow_fake=False,
+    )
+    with pytest.raises(DomainError) as info:
+        await registry.llm(PROJECT)
+    assert info.value.code == "provider.not_configured"
+    assert info.value.status == 409
+
+
+async def test_fake_provider_only_when_allowed() -> None:
+    settings = FakeSettings({**AI, "provider": "fake"})
+    allowed = _registry(FakeCredentials({}, {}), settings, allow_fake=True)
+    assert isinstance(await allowed.llm(PROJECT), FakeLLMProvider)
+
+    denied = _registry(FakeCredentials({}, {}), settings, allow_fake=False)
+    with pytest.raises(DomainError):
+        await denied.llm(PROJECT)

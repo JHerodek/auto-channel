@@ -2,15 +2,19 @@
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class AiSettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    provider: Literal["gemini", "openai_compat"] = "gemini"
+    provider: Literal["gemini", "openai_compat", "fake"] = "gemini"
     model: str = "gemini-flash-latest"
     temperature: float = 0.7
+    # Limites reais do provedor: conferir no AI Studio (o Google não publica valor fixo por modelo).
+    # Vazio = sem limite local.
+    rpm: int | None = Field(default=None, ge=1)
+    rpd: int | None = Field(default=None, ge=1)
 
 
 class VoiceSettings(BaseModel):
