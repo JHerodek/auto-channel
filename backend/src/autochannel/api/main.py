@@ -85,6 +85,7 @@ def create_app(
             import autochannel.pipeline.seo
             import autochannel.pipeline.storyboard
             import autochannel.pipeline.thumbnails
+            import autochannel.pipeline.timeline
             import autochannel.pipeline.voice  # noqa: F401
 
             worker = Worker(

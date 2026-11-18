@@ -1,6 +1,7 @@
 """Modelos registrados aqui para o Alembic enxergar as tabelas."""
 
 from autochannel.db.models.asset import Asset
+from autochannel.db.models.audio_master import AudioMaster
 from autochannel.db.models.audit_log import AuditLog
 from autochannel.db.models.brand_kit import BrandKit
 from autochannel.db.models.budget import Budget
@@ -13,6 +14,7 @@ from autochannel.db.models.production import Production
 from autochannel.db.models.project import Project
 from autochannel.db.models.prompt_template import PromptTemplate
 from autochannel.db.models.rate_bucket import RateBucket
+from autochannel.db.models.render import Render
 from autochannel.db.models.scene import Scene
 from autochannel.db.models.script import Script
 from autochannel.db.models.seo_metadata import SeoMetadata
@@ -28,6 +30,7 @@ from autochannel.db.models.voiceover import Voiceover
 
 __all__ = [
     "Asset",
+    "AudioMaster",
     "AuditLog",
     "AuthSession",
     "BrandKit",
@@ -41,6 +44,7 @@ __all__ = [
     "Project",
     "PromptTemplate",
     "RateBucket",
+    "Render",
     "Scene",
     "Script",
     "SeoMetadata",
