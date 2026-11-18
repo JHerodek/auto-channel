@@ -23,7 +23,7 @@ class AiSettings(BaseModel):
 class VoiceSettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    provider: Literal["edge", "piper"] = "edge"
+    provider: Literal["edge", "piper", "fake"] = "edge"
     voice: str = ""
     speed: float = 1.0
 

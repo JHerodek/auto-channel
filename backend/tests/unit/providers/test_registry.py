@@ -124,3 +124,36 @@ async def test_stock_falls_back_to_fake_only_in_dev() -> None:
     assert isinstance(dev, FakeStockProvider)
     with pytest.raises(DomainError):
         await _registry(creds, FakeSettings(AI), allow_fake=False).stock(PROJECT)
+
+
+class VoiceSettingsFake:
+    def __init__(self, provider: str) -> None:
+        self._provider = provider
+
+    async def resolve_for(
+        self, namespace: str, project_id: uuid.UUID | None = None, **_: Any
+    ) -> ResolvedSettings:
+        assert namespace == "voice"
+        return ResolvedSettings(values={"provider": self._provider, "voice": "", "speed": 1.0})
+
+
+@pytest.mark.parametrize(("name", "expected"), [("edge", "edge"), ("piper", "piper")])
+async def test_tts_resolves_provider_by_setting(name: str, expected: str) -> None:
+    registry = _registry(FakeCredentials({}, {}), VoiceSettingsFake(name), allow_fake=False)
+    assert (await registry.tts(PROJECT)).name == expected
+
+
+async def test_tts_fake_only_when_allowed() -> None:
+    settings = VoiceSettingsFake("fake")
+    assert (
+        await _registry(FakeCredentials({}, {}), settings, allow_fake=True).tts(PROJECT)
+    ).name == "fake"
+    with pytest.raises(DomainError):
+        await _registry(FakeCredentials({}, {}), settings, allow_fake=False).tts(PROJECT)
+
+
+async def test_tts_unknown_provider_is_409() -> None:
+    registry = _registry(FakeCredentials({}, {}), VoiceSettingsFake("nope"), allow_fake=True)
+    with pytest.raises(DomainError) as info:
+        await registry.tts(PROJECT)
+    assert info.value.status == 409
