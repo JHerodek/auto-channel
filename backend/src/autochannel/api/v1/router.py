@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends
 
+from autochannel.api.approvals import router as approvals
 from autochannel.api.assets import router as assets
 from autochannel.api.auth.guard import require_session
 from autochannel.api.brand_kit import router as brand_kit
@@ -7,8 +8,8 @@ from autochannel.api.credentials import router as credentials
 from autochannel.api.ideas import router as ideas
 from autochannel.api.oauth import youtube as oauth_youtube
 from autochannel.api.productions import compliance as compliance
+from autochannel.api.productions import media, storyboard
 from autochannel.api.productions import router as productions
-from autochannel.api.productions import storyboard
 from autochannel.api.projects import router as projects
 from autochannel.api.scripts import router as scripts
 from autochannel.api.seo import router as seo
@@ -25,6 +26,8 @@ api_v1.include_router(projects.router)
 api_v1.include_router(productions.router)
 api_v1.include_router(ideas.router)
 api_v1.include_router(scripts.router)
+api_v1.include_router(approvals.router)
+api_v1.include_router(media.router)
 api_v1.include_router(assets.router)
 api_v1.include_router(brand_kit.router)
 api_v1.include_router(seo.router)

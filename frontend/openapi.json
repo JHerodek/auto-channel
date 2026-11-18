@@ -783,6 +783,58 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/productions/{production_id}/export": {
+      "get": {
+        "tags": ["productions"],
+        "summary": "Get Export",
+        "description": "Pacote da última exportação concluída. O job guarda o caminho no `result`.",
+        "operationId": "productions_get_export",
+        "parameters": [
+          {
+            "name": "production_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Production Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project_id}/series": {
       "get": {
         "tags": ["productions"],
@@ -1241,9 +1293,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Scripts Get Current Script"
+                  "$ref": "#/components/schemas/ScriptDetailOut"
                 }
               }
             }
@@ -1302,9 +1352,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Scripts Edit Script"
+                  "$ref": "#/components/schemas/ScriptDetailOut"
                 }
               }
             }
@@ -1357,10 +1405,167 @@
                 "schema": {
                   "type": "array",
                   "items": {
+                    "$ref": "#/components/schemas/ScriptVersionOut"
+                  },
+                  "title": "Response Scripts List Script Versions"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/productions/{production_id}/approvals": {
+      "get": {
+        "tags": ["approvals"],
+        "summary": "List Approvals",
+        "operationId": "approvals_list_approvals",
+        "parameters": [
+          {
+            "name": "production_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Production Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
                     "type": "object",
                     "additionalProperties": true
                   },
-                  "title": "Response Scripts List Script Versions"
+                  "title": "Response Approvals List Approvals"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/productions/{production_id}/render": {
+      "get": {
+        "tags": ["productions"],
+        "summary": "Get Latest Render",
+        "operationId": "productions_get_latest_render",
+        "parameters": [
+          {
+            "name": "production_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Production Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RenderOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/productions/{production_id}/voice/actions/regenerate": {
+      "post": {
+        "tags": ["productions"],
+        "summary": "Regenerate Voice",
+        "operationId": "productions_regenerate_voice",
+        "parameters": [
+          {
+            "name": "production_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Production Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobAccepted"
                 }
               }
             }
@@ -4443,6 +4648,25 @@
         "title": "CredentialView",
         "description": "Forma pública: sem payload, só `last4`."
       },
+      "ExportOut": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "files": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Files"
+          }
+        },
+        "type": "object",
+        "required": ["path", "files"],
+        "title": "ExportOut",
+        "description": "Pacote de publicação manual (F1-T25): pasta e arquivos gerados."
+      },
       "GenerateIn": {
         "properties": {
           "count": {
@@ -5259,6 +5483,13 @@
             "type": "string",
             "format": "date-time",
             "title": "Updated At"
+          },
+          "allowed_actions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Allowed Actions"
           }
         },
         "type": "object",
@@ -5740,6 +5971,51 @@
         "required": ["recovery_code"],
         "title": "RecoveryCodeOut"
       },
+      "RenderOut": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          },
+          "duration_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration S"
+          },
+          "output_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Url"
+          }
+        },
+        "type": "object",
+        "required": ["status"],
+        "title": "RenderOut",
+        "description": "Render mais recente. `status=\"none\"` quando a produção ainda não tem render."
+      },
       "ResolvedOut": {
         "properties": {
           "namespace": {
@@ -5801,6 +6077,102 @@
         ],
         "title": "SceneOut"
       },
+      "SceneRowOut": {
+        "properties": {
+          "position": {
+            "type": "integer",
+            "title": "Position"
+          },
+          "section": {
+            "type": "string",
+            "enum": ["hook", "summary", "body", "cta"],
+            "title": "Section"
+          },
+          "narration_text": {
+            "type": "string",
+            "title": "Narration Text"
+          },
+          "caption_text": {
+            "type": "string",
+            "title": "Caption Text"
+          },
+          "visual_query_en": {
+            "type": "string",
+            "title": "Visual Query En"
+          },
+          "target_duration_s": {
+            "type": "number",
+            "title": "Target Duration S"
+          },
+          "content_hash": {
+            "type": "string",
+            "title": "Content Hash"
+          }
+        },
+        "type": "object",
+        "required": [
+          "position",
+          "section",
+          "narration_text",
+          "caption_text",
+          "visual_query_en",
+          "target_duration_s",
+          "content_hash"
+        ],
+        "title": "SceneRowOut"
+      },
+      "ScriptDetailOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "content": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Content"
+          },
+          "guardrail_report": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Guardrail Report"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "scenes": {
+            "items": {
+              "$ref": "#/components/schemas/SceneRowOut"
+            },
+            "type": "array",
+            "title": "Scenes"
+          }
+        },
+        "type": "object",
+        "required": ["id", "version", "kind", "content", "model", "created_at", "scenes"],
+        "title": "ScriptDetailOut",
+        "description": "Versão atual do roteiro com as cenas e o relatório de guardrails."
+      },
       "ScriptOut": {
         "properties": {
           "hook": {
@@ -5831,6 +6203,29 @@
         "type": "object",
         "required": ["hook", "summary", "cta", "disclaimer", "scenes"],
         "title": "ScriptOut"
+      },
+      "ScriptVersionOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": ["id", "version", "model", "created_at"],
+        "title": "ScriptVersionOut"
       },
       "SearchIn": {
         "properties": {

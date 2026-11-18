@@ -13,6 +13,7 @@ from sqlalchemy import delete, select
 
 from autochannel.api.deps import ProjectContextDep, SessionDep
 from autochannel.api.pagination import Page, decode_cursor, encode_cursor
+from autochannel.api.productions.actions import ACTIONS
 from autochannel.api.productions.common import get_production_or_404
 from autochannel.api.productions.schemas import (
     ExportOut,
@@ -32,18 +33,6 @@ from autochannel.pipeline.compliance import blocking_error, compliance_report
 
 router = APIRouter(prefix="/projects/{project_id}", tags=["productions"])
 
-# Ações públicas da API: nome na URL -> evento da máquina de estados.
-ACTIONS: dict[str, str] = {
-    "approve-idea": "approve_idea",
-    "approve-script": "approve_script",
-    "regenerate-script": "regenerate_script",
-    "approve-storyboard": "approve_storyboard",
-    "schedule": "schedule",
-    "export": "export",
-    "retry": "retry",
-    "archive": "archive",
-    "restore": "restore",
-}
 ActionName = Literal[
     "approve-idea",
     "approve-script",

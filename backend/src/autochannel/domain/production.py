@@ -185,3 +185,16 @@ def transition(
         status=400,
         detail=f"'{event}' não é um evento da máquina de estados.",
     )
+
+
+def can_apply(event: str, status: ProductionStatus) -> bool:
+    """Se `event` é aceito a partir de `status`. Mesma regra de `transition`, sem efeitos."""
+    if event in _FIXED:
+        return status in _FIXED[event][0]
+    if event == "archive":
+        return status in _ARCHIVABLE
+    if event == "restore":
+        return status is S.ARCHIVED
+    if event == "retry":
+        return status is S.FAILED
+    return False

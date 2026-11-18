@@ -27,6 +27,7 @@ from autochannel.domain.production import (
 )
 from autochannel.jobs.queue import enqueue
 from autochannel.jobs.types import Capability
+from autochannel.pipeline.approvals import APPROVAL_STAGES, record_approval
 
 
 def _input_hash(payload: dict[str, Any]) -> str:
@@ -69,6 +70,15 @@ async def apply_event(
     expected_updated_at = row.updated_at
 
     await _write_status(session, row, result, now, expected_updated_at)
+    if event in APPROVAL_STAGES:
+        await record_approval(
+            session,
+            project_id=project_id,
+            production_id=production_id,
+            stage=APPROVAL_STAGES[event],
+            snapshot=await _approval_snapshot(session, row, event, before_status),
+            user_id=None,
+        )
     for job in result.jobs:
         payload = {**job.payload, "production_id": str(production_id)}
         await enqueue(
@@ -94,6 +104,25 @@ async def apply_event(
         after={"status": result.new_status.value},
     )
     return row
+
+
+async def _approval_snapshot(
+    session: AsyncSession, row: Production, event: str, before_status: str
+) -> dict[str, Any]:
+    """O que foi aprovado: a versão do roteiro, a ideia ou o render no momento da decisão."""
+    snapshot: dict[str, Any] = {"event": event, "status_before": before_status}
+    if event == "approve_script" and row.current_script_id is not None:
+        script = await session.get(Script, row.current_script_id)
+        if script is not None:
+            snapshot["script_id"] = str(script.id)
+            snapshot["script_version"] = script.version
+    if event == "approve_idea" and row.idea_id is not None:
+        snapshot["idea_id"] = str(row.idea_id)
+    if event in {"schedule", "export"}:
+        snapshot["selected_thumbnail_id"] = (
+            str(row.selected_thumbnail_id) if row.selected_thumbnail_id else None
+        )
+    return snapshot
 
 
 async def _assert_guardrails_allow(session: AsyncSession, row: Production) -> None:

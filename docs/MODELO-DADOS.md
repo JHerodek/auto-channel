@@ -117,7 +117,7 @@ Arquivar = estado `ARCHIVED` (reversível). Excluir = remoção física, permiti
 
 **seo_metadata**: `production_id`, `platform`, `version`, `title`, `description`, `tags TEXT[]`, `hashtags TEXT[]`, `category`, `language`, `made_for_kids BOOL`, `synthetic_content BOOL` (divulgação de conteúdo alterado/sintético), `affiliate_block BOOL`, `extra JSONB`.
 
-**approvals**: `production_id`, `stage` (`idea`/`script`/`final`/`publication`/`comment_reply`), `decision` (`approved`/`rejected`/`changes_requested`), `user_id`, `comment`, `snapshot JSONB` (o que foi aprovado: versões de roteiro, render e thumbnail).
+**approvals** (F1-T26a): `project_id`, `production_id`, `stage` (`idea`/`script`/`final`/`publication`/`comment_reply`), `decision` (`approved`/`rejected`/`changes_requested`), `user_id NULL`, `comment`, `snapshot JSON` (o que foi aprovado: `script_id` e `script_version` no roteiro, `idea_id` na ideia). Gravada por `apply_event` na mesma transação da transição: `approve_idea`→`idea`, `approve_script`→`script`, `schedule`/`export`→`final`.
 
 ### 2.4 Distribuição e engajamento
 
