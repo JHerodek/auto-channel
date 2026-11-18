@@ -1,5 +1,6 @@
 """Modelos registrados aqui para o Alembic enxergar as tabelas."""
 
+from autochannel.db.models.approval import Approval
 from autochannel.db.models.asset import Asset
 from autochannel.db.models.audio_master import AudioMaster
 from autochannel.db.models.audit_log import AuditLog
@@ -31,6 +32,7 @@ from autochannel.db.models.voice_profile import VoiceProfile
 from autochannel.db.models.voiceover import Voiceover
 
 __all__ = [
+    "Approval",
     "Asset",
     "AudioMaster",
     "AuditLog",

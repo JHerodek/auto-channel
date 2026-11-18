@@ -4,9 +4,10 @@ Versões são imutáveis: `PUT` grava outra versão e reexecuta os guardrails.
 """
 
 import uuid
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Request
+from pydantic import BaseModel
 from sqlalchemy import select
 
 from autochannel.api.deps import ProjectContextDep, SessionDep
@@ -23,6 +24,36 @@ from autochannel.providers.llm.prompts.schemas import ScriptOut
 
 router = APIRouter(prefix="/projects/{project_id}/productions/{production_id}", tags=["scripts"])
 EDITABLE_STATUS = "SCRIPT_REVIEW"
+
+
+class SceneRowOut(BaseModel):
+    position: int
+    section: Literal["hook", "summary", "body", "cta"]
+    narration_text: str
+    caption_text: str
+    visual_query_en: str
+    target_duration_s: float
+    content_hash: str
+
+
+class ScriptDetailOut(BaseModel):
+    """Versão atual do roteiro com as cenas e o relatório de guardrails."""
+
+    id: str
+    version: int
+    kind: str
+    content: dict[str, Any]
+    guardrail_report: dict[str, Any] | None = None
+    model: str
+    created_at: str
+    scenes: list[SceneRowOut]
+
+
+class ScriptVersionOut(BaseModel):
+    id: str
+    version: int
+    model: str
+    created_at: str
 
 
 async def _scene_rows(session: SessionDep, script_id: uuid.UUID) -> list[dict[str, Any]]:
@@ -62,7 +93,7 @@ async def _current(session: SessionDep, production: Production) -> Script | None
     return await session.get(Script, production.current_script_id)
 
 
-@router.get("/script")
+@router.get("/script", response_model=ScriptDetailOut)
 async def get_current_script(
     production_id: uuid.UUID, session: SessionDep, context: ProjectContextDep
 ) -> dict[str, Any]:
@@ -73,7 +104,7 @@ async def get_current_script(
     return _script_out(script, await _scene_rows(session, script.id))
 
 
-@router.get("/scripts")
+@router.get("/scripts", response_model=list[ScriptVersionOut])
 async def list_script_versions(
     production_id: uuid.UUID, session: SessionDep, context: ProjectContextDep
 ) -> list[dict[str, Any]]:
@@ -92,7 +123,7 @@ async def list_script_versions(
     ]
 
 
-@router.put("/script")
+@router.put("/script", response_model=ScriptDetailOut)
 async def edit_script(
     production_id: uuid.UUID,
     body: ScriptOut,

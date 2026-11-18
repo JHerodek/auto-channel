@@ -759,6 +759,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ActionIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -766,6 +783,58 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProductionOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/productions/{production_id}/export": {
+      "get": {
+        "tags": ["productions"],
+        "summary": "Get Export",
+        "description": "Pacote da última exportação concluída. O job guarda o caminho no `result`.",
+        "operationId": "productions_get_export",
+        "parameters": [
+          {
+            "name": "production_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Production Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportOut"
                 }
               }
             }
@@ -1241,9 +1310,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Scripts Get Current Script"
+                  "$ref": "#/components/schemas/ScriptDetailOut"
                 }
               }
             }
@@ -1302,9 +1369,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Scripts Edit Script"
+                  "$ref": "#/components/schemas/ScriptDetailOut"
                 }
               }
             }
@@ -1357,10 +1422,270 @@
                 "schema": {
                   "type": "array",
                   "items": {
+                    "$ref": "#/components/schemas/ScriptVersionOut"
+                  },
+                  "title": "Response Scripts List Script Versions"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/productions/{production_id}/approvals": {
+      "get": {
+        "tags": ["approvals"],
+        "summary": "List Approvals",
+        "operationId": "approvals_list_approvals",
+        "parameters": [
+          {
+            "name": "production_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Production Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
                     "type": "object",
                     "additionalProperties": true
                   },
-                  "title": "Response Scripts List Script Versions"
+                  "title": "Response Approvals List Approvals"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/productions/{production_id}/render": {
+      "get": {
+        "tags": ["productions"],
+        "summary": "Get Latest Render",
+        "operationId": "productions_get_latest_render",
+        "parameters": [
+          {
+            "name": "production_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Production Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RenderOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/productions/{production_id}/voice/actions/regenerate": {
+      "post": {
+        "tags": ["productions"],
+        "summary": "Regenerate Voice",
+        "operationId": "productions_regenerate_voice",
+        "parameters": [
+          {
+            "name": "production_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Production Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobAccepted"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/publishing-status": {
+      "get": {
+        "tags": ["publishing"],
+        "summary": "Get Publishing Status",
+        "description": "Conta do YouTube conectada e se a auditoria da API já foi aprovada (sem auditoria, o vídeo\nfica privado; a UI avisa antes de agendar).",
+        "operationId": "publishing_get_publishing_status",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingStatusOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/storage/usage": {
+      "get": {
+        "tags": ["storage"],
+        "summary": "Get Usage",
+        "operationId": "storage_get_usage",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageUsageOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/storage/actions/clean-cache": {
+      "post": {
+        "tags": ["storage"],
+        "summary": "Clean Cache",
+        "description": "Apaga o cache regenerável. Com `dry_run=true` só mostra o que sairia e quanto espaço.",
+        "operationId": "storage_clean_cache",
+        "parameters": [
+          {
+            "name": "dry_run",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Dry Run"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CleanCacheOut"
                 }
               }
             }
@@ -1554,9 +1879,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Seo Get Seo"
+                  "$ref": "#/components/schemas/SeoOut"
                 }
               }
             }
@@ -1618,6 +1941,68 @@
                   "type": "object",
                   "additionalProperties": true,
                   "title": "Response Seo Edit Seo"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/productions/{production_id}/seo/validate": {
+      "post": {
+        "tags": ["seo"],
+        "summary": "Validate Seo",
+        "description": "Regras do YouTube aplicadas ao texto em edição: a UI mostra os contadores e os problemas.",
+        "operationId": "seo_validate_seo",
+        "parameters": [
+          {
+            "name": "production_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Production Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeoCheckOut"
                 }
               }
             }
@@ -2067,9 +2452,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Compliance Get Compliance"
+                  "$ref": "#/components/schemas/ComplianceOut"
                 }
               }
             }
@@ -2185,11 +2568,59 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "type": "object",
-                    "additionalProperties": true
+                    "$ref": "#/components/schemas/ThumbnailOut"
                   },
                   "title": "Response Thumbnails List Thumbnails"
                 }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/productions/{production_id}/thumbnails/actions/regenerate": {
+      "post": {
+        "tags": ["thumbnails"],
+        "summary": "Regenerate Thumbnails",
+        "operationId": "thumbnails_regenerate_thumbnails",
+        "parameters": [
+          {
+            "name": "production_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Production Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
               }
             }
           },
@@ -3984,6 +4415,25 @@
   },
   "components": {
     "schemas": {
+      "ActionIn": {
+        "properties": {
+          "scheduled_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduled At"
+          }
+        },
+        "type": "object",
+        "title": "ActionIn",
+        "description": "Corpo opcional de uma ação. Só `schedule` usa: a data da publicação, em UTC."
+      },
       "AttributionOut": {
         "properties": {
           "author": {
@@ -4275,6 +4725,32 @@
         "required": ["old_password", "new_password"],
         "title": "ChangePasswordIn"
       },
+      "CleanCacheOut": {
+        "properties": {
+          "dry_run": {
+            "type": "boolean",
+            "title": "Dry Run"
+          },
+          "deleted": {
+            "type": "integer",
+            "title": "Deleted"
+          },
+          "bytes": {
+            "type": "integer",
+            "title": "Bytes"
+          },
+          "reasons": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Reasons"
+          }
+        },
+        "type": "object",
+        "required": ["dry_run", "deleted", "bytes", "reasons"],
+        "title": "CleanCacheOut"
+      },
       "ComplianceAnswers": {
         "properties": {
           "synthetic_content": {
@@ -4297,6 +4773,44 @@
         "type": "object",
         "required": ["synthetic_content", "synthetic_reviewed", "made_for_kids", "kids_reviewed"],
         "title": "ComplianceAnswers"
+      },
+      "ComplianceItemOut": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": ["code", "status", "message"],
+        "title": "ComplianceItemOut"
+      },
+      "ComplianceOut": {
+        "properties": {
+          "blocking": {
+            "type": "boolean",
+            "title": "Blocking"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ComplianceItemOut"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": ["blocking", "items"],
+        "title": "ComplianceOut",
+        "description": "Relatório de conformidade: bloqueado quando algum item está em `fail`."
       },
       "CredentialCreate": {
         "properties": {
@@ -4442,6 +4956,25 @@
         ],
         "title": "CredentialView",
         "description": "Forma pública: sem payload, só `last4`."
+      },
+      "ExportOut": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "files": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Files"
+          }
+        },
+        "type": "object",
+        "required": ["path", "files"],
+        "title": "ExportOut",
+        "description": "Pacote de publicação manual (F1-T25): pasta e arquivos gerados."
       },
       "GenerateIn": {
         "properties": {
@@ -5259,6 +5792,13 @@
             "type": "string",
             "format": "date-time",
             "title": "Updated At"
+          },
+          "allowed_actions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Allowed Actions"
           }
         },
         "type": "object",
@@ -5625,6 +6165,25 @@
         "type": "object",
         "title": "ProjectUpdate"
       },
+      "ProjectUsageOut": {
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "title": "Project Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "bytes": {
+            "type": "integer",
+            "title": "Bytes"
+          }
+        },
+        "type": "object",
+        "required": ["project_id", "name", "bytes"],
+        "title": "ProjectUsageOut"
+      },
       "ProviderSummary": {
         "properties": {
           "provider": {
@@ -5661,6 +6220,16 @@
         "type": "object",
         "required": ["provider", "spent_usd", "limit_usd", "pct_used"],
         "title": "ProviderSummary"
+      },
+      "PublishingStatusOut": {
+        "properties": {
+          "youtube": {
+            "$ref": "#/components/schemas/YouTubePublishingOut"
+          }
+        },
+        "type": "object",
+        "required": ["youtube"],
+        "title": "PublishingStatusOut"
       },
       "RateBucketOut": {
         "properties": {
@@ -5740,6 +6309,51 @@
         "required": ["recovery_code"],
         "title": "RecoveryCodeOut"
       },
+      "RenderOut": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          },
+          "duration_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration S"
+          },
+          "output_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Url"
+          }
+        },
+        "type": "object",
+        "required": ["status"],
+        "title": "RenderOut",
+        "description": "Render mais recente. `status=\"none\"` quando a produção ainda não tem render."
+      },
       "ResolvedOut": {
         "properties": {
           "namespace": {
@@ -5801,6 +6415,102 @@
         ],
         "title": "SceneOut"
       },
+      "SceneRowOut": {
+        "properties": {
+          "position": {
+            "type": "integer",
+            "title": "Position"
+          },
+          "section": {
+            "type": "string",
+            "enum": ["hook", "summary", "body", "cta"],
+            "title": "Section"
+          },
+          "narration_text": {
+            "type": "string",
+            "title": "Narration Text"
+          },
+          "caption_text": {
+            "type": "string",
+            "title": "Caption Text"
+          },
+          "visual_query_en": {
+            "type": "string",
+            "title": "Visual Query En"
+          },
+          "target_duration_s": {
+            "type": "number",
+            "title": "Target Duration S"
+          },
+          "content_hash": {
+            "type": "string",
+            "title": "Content Hash"
+          }
+        },
+        "type": "object",
+        "required": [
+          "position",
+          "section",
+          "narration_text",
+          "caption_text",
+          "visual_query_en",
+          "target_duration_s",
+          "content_hash"
+        ],
+        "title": "SceneRowOut"
+      },
+      "ScriptDetailOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "content": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Content"
+          },
+          "guardrail_report": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Guardrail Report"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "scenes": {
+            "items": {
+              "$ref": "#/components/schemas/SceneRowOut"
+            },
+            "type": "array",
+            "title": "Scenes"
+          }
+        },
+        "type": "object",
+        "required": ["id", "version", "kind", "content", "model", "created_at", "scenes"],
+        "title": "ScriptDetailOut",
+        "description": "Versão atual do roteiro com as cenas e o relatório de guardrails."
+      },
       "ScriptOut": {
         "properties": {
           "hook": {
@@ -5832,6 +6542,29 @@
         "required": ["hook", "summary", "cta", "disclaimer", "scenes"],
         "title": "ScriptOut"
       },
+      "ScriptVersionOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": ["id", "version", "model", "created_at"],
+        "title": "ScriptVersionOut"
+      },
       "SearchIn": {
         "properties": {
           "query": {
@@ -5844,6 +6577,47 @@
         "type": "object",
         "required": ["query"],
         "title": "SearchIn"
+      },
+      "SeoCheckOut": {
+        "properties": {
+          "problems": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Problems"
+          },
+          "title_chars": {
+            "type": "integer",
+            "title": "Title Chars"
+          },
+          "title_max": {
+            "type": "integer",
+            "title": "Title Max"
+          },
+          "description_bytes": {
+            "type": "integer",
+            "title": "Description Bytes"
+          },
+          "tags_chars": {
+            "type": "integer",
+            "title": "Tags Chars"
+          },
+          "hashtags": {
+            "type": "integer",
+            "title": "Hashtags"
+          }
+        },
+        "type": "object",
+        "required": [
+          "problems",
+          "title_chars",
+          "title_max",
+          "description_bytes",
+          "tags_chars",
+          "hashtags"
+        ],
+        "title": "SeoCheckOut"
       },
       "SeoIn": {
         "properties": {
@@ -5884,6 +6658,85 @@
         "type": "object",
         "required": ["title", "description"],
         "title": "SeoIn"
+      },
+      "SeoOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "platform": {
+            "type": "string",
+            "title": "Platform"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags"
+          },
+          "hashtags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Hashtags"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "made_for_kids": {
+            "type": "boolean",
+            "title": "Made For Kids"
+          },
+          "synthetic_content": {
+            "type": "boolean",
+            "title": "Synthetic Content"
+          },
+          "affiliate_block": {
+            "type": "boolean",
+            "title": "Affiliate Block"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "version",
+          "platform",
+          "title",
+          "description",
+          "tags",
+          "hashtags",
+          "category",
+          "language",
+          "made_for_kids",
+          "synthetic_content",
+          "affiliate_block",
+          "created_at"
+        ],
+        "title": "SeoOut"
       },
       "SeriesCreate": {
         "properties": {
@@ -5956,6 +6809,43 @@
           "updated_at"
         ],
         "title": "SeriesOut"
+      },
+      "StorageUsageOut": {
+        "properties": {
+          "total_bytes": {
+            "type": "integer",
+            "title": "Total Bytes"
+          },
+          "quota_bytes": {
+            "type": "integer",
+            "title": "Quota Bytes"
+          },
+          "percent": {
+            "type": "number",
+            "title": "Percent"
+          },
+          "state": {
+            "type": "string",
+            "title": "State"
+          },
+          "by_project": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectUsageOut"
+            },
+            "type": "array",
+            "title": "By Project"
+          },
+          "by_kind": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "By Kind"
+          }
+        },
+        "type": "object",
+        "required": ["total_bytes", "quota_bytes", "percent", "state", "by_project", "by_kind"],
+        "title": "StorageUsageOut"
       },
       "StoryboardSceneOut": {
         "properties": {
@@ -6077,6 +6967,44 @@
         "type": "object",
         "required": ["job_ids"],
         "title": "TestJobsOut"
+      },
+      "ThumbnailOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "variant_index": {
+            "type": "integer",
+            "title": "Variant Index"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "layout": {
+            "type": "string",
+            "title": "Layout"
+          },
+          "asset_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asset Id"
+          },
+          "is_selected": {
+            "type": "boolean",
+            "title": "Is Selected"
+          }
+        },
+        "type": "object",
+        "required": ["id", "variant_index", "text", "layout", "asset_id", "is_selected"],
+        "title": "ThumbnailOut"
       },
       "UsageSummaryOut": {
         "properties": {
@@ -6322,6 +7250,21 @@
         },
         "type": "object",
         "title": "VoiceProfilePatch"
+      },
+      "YouTubePublishingOut": {
+        "properties": {
+          "connected": {
+            "type": "boolean",
+            "title": "Connected"
+          },
+          "audit_approved": {
+            "type": "boolean",
+            "title": "Audit Approved"
+          }
+        },
+        "type": "object",
+        "required": ["connected", "audit_approved"],
+        "title": "YouTubePublishingOut"
       }
     }
   }

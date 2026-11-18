@@ -4,6 +4,8 @@ import uuid
 from typing import Any
 
 from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 from sqlalchemy import select, update
 
 from autochannel.api.deps import ProjectContextDep, SessionDep
@@ -11,8 +13,18 @@ from autochannel.api.productions.common import get_production_or_404
 from autochannel.db.base import utcnow
 from autochannel.db.models.thumbnail import Thumbnail
 from autochannel.domain.errors import DomainError
+from autochannel.jobs.queue import enqueue
 
 router = APIRouter(prefix="/projects/{project_id}/productions/{production_id}", tags=["thumbnails"])
+
+
+class ThumbnailOut(BaseModel):
+    id: str
+    variant_index: int
+    text: str
+    layout: str
+    asset_id: str | None
+    is_selected: bool
 
 
 def _out(thumb: Thumbnail) -> dict[str, Any]:
@@ -26,7 +38,7 @@ def _out(thumb: Thumbnail) -> dict[str, Any]:
     }
 
 
-@router.get("/thumbnails")
+@router.get("/thumbnails", response_model=list[ThumbnailOut])
 async def list_thumbnails(
     production_id: uuid.UUID, session: SessionDep, context: ProjectContextDep
 ) -> list[dict[str, Any]]:
@@ -37,6 +49,22 @@ async def list_thumbnails(
         .order_by(Thumbnail.variant_index)
     )
     return [_out(t) for t in rows.scalars().all()]
+
+
+@router.post("/thumbnails/actions/regenerate", status_code=202)
+async def regenerate_thumbnails(
+    production_id: uuid.UUID, session: SessionDep, context: ProjectContextDep
+) -> JSONResponse:
+    await get_production_or_404(session, context.project_id, production_id)
+    job = await enqueue(
+        session,
+        "thumbnail.generate",
+        {"production_id": str(production_id)},
+        now=utcnow(),
+        project_id=context.project_id,
+    )
+    await session.commit()
+    return JSONResponse(status_code=202, content={"job_id": str(job.id)})
 
 
 @router.post("/thumbnails/{thumbnail_id}/actions/select")

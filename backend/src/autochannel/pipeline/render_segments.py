@@ -34,6 +34,7 @@ from autochannel.settings.schemas import RenderSettings, VideoSettings
 from autochannel.settings.service import SettingsService
 from autochannel.storage.assets import ingest
 from autochannel.storage.local import LocalStorage
+from autochannel.storage.usage import ensure_space
 
 FONTS_DIR = Path(__file__).resolve().parents[1] / "render" / "fonts"
 
@@ -104,6 +105,9 @@ async def render_scene_segment(ctx: JobContext, payload: dict[str, Any]) -> dict
     if ctx.storage_root is None:
         raise PermanentError("storage.not_configured", "raiz do storage não configurada")
     storage = LocalStorage(ctx.storage_root)
+    # Disco cheio: adia sem gastar tentativa, em vez de gerar mais arquivos (F1-T28).
+    async with ctx.session_factory() as session:
+        await ensure_space(session, utcnow())
 
     # 1) leitura: a cena congelada, o clipe e o perfil
     async with ctx.session_factory() as session:

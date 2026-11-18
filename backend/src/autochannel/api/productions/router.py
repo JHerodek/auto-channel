@@ -5,14 +5,16 @@ Eventos internos (script_ready, render_ready, fail…) não são expostos aqui.
 """
 
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Path, Query, Request, Response
+from pydantic import BaseModel
 from sqlalchemy import delete, select
 
 from autochannel.api.deps import ProjectContextDep, SessionDep
 from autochannel.api.pagination import Page, decode_cursor, encode_cursor
+from autochannel.api.productions.actions import ACTIONS
 from autochannel.api.productions.common import get_production_or_404
 from autochannel.api.productions.schemas import (
     ExportOut,
@@ -32,18 +34,6 @@ from autochannel.pipeline.compliance import blocking_error, compliance_report
 
 router = APIRouter(prefix="/projects/{project_id}", tags=["productions"])
 
-# Ações públicas da API: nome na URL -> evento da máquina de estados.
-ACTIONS: dict[str, str] = {
-    "approve-idea": "approve_idea",
-    "approve-script": "approve_script",
-    "regenerate-script": "regenerate_script",
-    "approve-storyboard": "approve_storyboard",
-    "schedule": "schedule",
-    "export": "export",
-    "retry": "retry",
-    "archive": "archive",
-    "restore": "restore",
-}
 ActionName = Literal[
     "approve-idea",
     "approve-script",
@@ -100,6 +90,12 @@ async def get_production(
     return ProductionOut.model_validate(row)
 
 
+class ActionIn(BaseModel):
+    """Corpo opcional de uma ação. Só `schedule` usa: a data da publicação, em UTC."""
+
+    scheduled_at: datetime | None = None
+
+
 @router.post("/productions/{production_id}/actions/{action}", response_model=ProductionOut)
 async def run_action(
     production_id: ProductionId,
@@ -107,6 +103,7 @@ async def run_action(
     session: SessionDep,
     context: ProjectContextDep,
     request: Request,
+    body: ActionIn | None = None,
 ) -> ProductionOut:
     if ACTIONS[action] in PUBLISHING_EVENTS:
         # Agendar e exportar exigem conformidade sem bloqueio (F1-T22).
@@ -116,6 +113,7 @@ async def run_action(
             report = await compliance_report(session, production, project)
             if report.blocking:
                 raise blocking_error(report)
+    job_payload = _schedule_payload(action, body)
     row = await service.apply_event(
         session,
         project_id=context.project_id,
@@ -123,6 +121,7 @@ async def run_action(
         event=ACTIONS[action],
         now=utcnow(),
         actor_id="local",
+        job_payload=job_payload,
     )
     await session.commit()  # o evento só sai depois do commit
     service.publish_updated(request.app.state.event_bus, context.project_id, row)
@@ -157,6 +156,29 @@ async def get_export(
         status=404,
         detail="Exporte a produção antes de consultar o pacote.",
     )
+
+
+def _schedule_payload(action: str, body: ActionIn | None) -> dict[str, str] | None:
+    """Data do agendamento validada: com fuso e no futuro. Vai para o job `publish.schedule`."""
+    if action != "schedule" or body is None or body.scheduled_at is None:
+        return None
+    when = body.scheduled_at
+    if when.tzinfo is None:
+        raise DomainError(
+            code="schedule.naive_datetime",
+            title="Data sem fuso",
+            status=422,
+            detail="Envie a data com fuso (ISO 8601 com Z ou deslocamento).",
+        )
+    when_utc = when.astimezone(UTC)
+    if when_utc <= utcnow():
+        raise DomainError(
+            code="schedule.in_past",
+            title="A data de publicação já passou",
+            status=422,
+            detail="Escolha um horário futuro.",
+        )
+    return {"publish_at": when_utc.isoformat()}
 
 
 @router.delete("/productions/{production_id}", status_code=204)

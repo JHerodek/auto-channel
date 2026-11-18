@@ -4,7 +4,10 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from autochannel.api.productions.actions import ACTIONS
+from autochannel.domain.production import ProductionStatus, can_apply
 
 
 class ProductionOut(BaseModel):
@@ -23,6 +26,14 @@ class ProductionOut(BaseModel):
     archived_at: datetime | None
     created_at: datetime
     updated_at: datetime
+    allowed_actions: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _fill_allowed_actions(self) -> "ProductionOut":
+        """Ações que a UI pode oferecer agora, pela máquina de estados (nome na URL)."""
+        status = ProductionStatus(self.status)
+        self.allowed_actions = [name for name, event in ACTIONS.items() if can_apply(event, status)]
+        return self
 
 
 class SeriesCreate(BaseModel):
