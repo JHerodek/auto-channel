@@ -123,8 +123,8 @@ Arquivar = estado `ARCHIVED` (reversível). Excluir = remoção física, permiti
 
 **social_accounts**: `project_id`, `platform` (`youtube`/`tiktok`/`instagram`/`facebook`/`x`), `external_account_id`, `handle`, `display_name`, `credential_id`, `oauth_client_credential_id NULL` (cliente OAuth próprio do projeto), `capabilities JSONB` (ex.: `{public_post:false, native_schedule:true}`), `status` (`connected`/`expiring`/`error`/`revoked`), `quota JSONB`.
 
-**publications**: `production_id`, `social_account_id`, `platform`, `format` (`long`/`short`/`reel`/`post`), `render_id`, `thumbnail_id`, `seo_metadata_id`, `scheduled_at`, `use_native_schedule BOOL`, `status` (`queued`/`uploading`/`processing`/`scheduled_remote`/`published`/`failed`/`cancelled`), `comments_disabled BOOL` (F3-T07a), `external_id`, `url`, `published_at`, `attempts`, `last_error`, `quota_units_used`, `upload_state JSON NULL` (`session_uri`, `bytes_sent` para retomar o upload).
-`UNIQUE(production_id, social_account_id, format)`.
+**publications** (F1-T24a): `project_id`, `production_id`, `social_account_id`, `platform`, `format` (hoje só `long`), `status` (`queued`/`uploading`/`scheduled_remote`/`private_unaudited`/`uploaded`/`failed`), `scheduled_at`, `use_native_schedule BOOL`, `external_id NULL` (id do vídeo na plataforma), `url`, `last_error` (aviso ou erro, sem segredos), `quota_units_used`, `upload_state JSON NULL` (`{"session_uri", "bytes_sent"}`: sessão de upload retomável, apagada após o envio), `UNIQUE(production_id, social_account_id, format)`.
+> **Pendência:** o desenho previa `render_id`, `thumbnail_id` e `seo_metadata_id` congelados na publicação. Hoje o job usa o render, o SEO e a thumbnail mais recentes no momento do upload. Congelar esses ids vem numa tarefa própria.
 
 **comments**: `project_id`, `publication_id`, `platform`, `external_id UNIQUE per platform`, `parent_external_id`, `author_name`, `author_external_id`, `text`, `published_at`, `like_count`, `risk_flags TEXT[]` (`health`, `crisis`, `abuse`, `spam`), `status` (`new`/`drafted`/`approved`/`replied`/`ignored`/`flagged`).
 

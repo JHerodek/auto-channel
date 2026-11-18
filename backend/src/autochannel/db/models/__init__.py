@@ -13,6 +13,7 @@ from autochannel.db.models.oauth_state import OAuthState
 from autochannel.db.models.production import Production
 from autochannel.db.models.project import Project
 from autochannel.db.models.prompt_template import PromptTemplate
+from autochannel.db.models.publication import Publication
 from autochannel.db.models.rate_bucket import RateBucket
 from autochannel.db.models.render import Render
 from autochannel.db.models.render_segment import RenderSegment
@@ -44,6 +45,7 @@ __all__ = [
     "Production",
     "Project",
     "PromptTemplate",
+    "Publication",
     "RateBucket",
     "Render",
     "RenderSegment",
