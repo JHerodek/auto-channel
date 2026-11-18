@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     extra_hosts: str = Field(default="", validation_alias="AUTOCHANNEL_EXTRA_HOSTS")
     dev_origins: str = Field(default="", validation_alias="AUTOCHANNEL_DEV_ORIGINS")
     run_worker: bool = Field(default=True, validation_alias="AUTOCHANNEL_RUN_WORKER")
+    storage_root: str = Field(default="data/storage", validation_alias="STORAGE_ROOT")
 
 
 @lru_cache

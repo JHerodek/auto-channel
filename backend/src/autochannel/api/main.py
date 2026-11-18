@@ -3,6 +3,7 @@
 import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import structlog
 from fastapi import FastAPI
@@ -119,6 +120,7 @@ def create_app(
     app.state.session_factory = session_factory
     app.state.deploy_profile = settings.deploy_profile
     app.state.event_bus = EventBus()
+    app.state.storage_root = Path(settings.storage_root)
     app.state.shutdown = ShutdownController()
 
     @app.get("/healthz", tags=["sistema"])

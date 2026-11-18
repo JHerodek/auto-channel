@@ -1,4 +1,4 @@
-"""Cenas de um roteiro (MODELO-DADOS). `resolved_asset_id` sem FK até a F1-T11 (tabela assets)."""
+"""Cenas de um roteiro (MODELO-DADOS). `resolved_asset_id` aponta para `assets` (F1-T11)."""
 
 import uuid
 
@@ -24,6 +24,8 @@ class Scene(IdMixin, ProjectScopedMixin, TimestampMixin, Base):
     video_gen_provider: Mapped[str | None] = mapped_column(String(16), default=None)
     target_duration_s: Mapped[float] = mapped_column(Float)
     asset_override_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, default=None)
-    resolved_asset_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, default=None)
+    resolved_asset_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("assets.id", ondelete="SET NULL"), default=None
+    )
     locked: Mapped[bool] = mapped_column(Boolean, default=False)
     content_hash: Mapped[str] = mapped_column(String(64), default="")
