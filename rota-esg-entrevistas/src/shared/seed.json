@@ -1,0 +1,725 @@
+{
+ "questions": [
+  {
+   "id": "P1",
+   "profile": "Gestor ou administrativo de transportadora",
+   "block": "Perfil",
+   "text": "Qual é a sua função na empresa e há quanto tempo está nela? Que outras tarefas você acumula?",
+   "purpose": "Quem cuidaria do tema e quanto tempo tem",
+   "hypothesis": "Capacidade da equipe",
+   "indicator": "",
+   "weight": 2
+  },
+  {
+   "id": "P2",
+   "profile": "Gestor ou administrativo de transportadora",
+   "block": "Perfil",
+   "text": "Quantos veículos são próprios e quantos são de agregados? Quantas pessoas trabalham na empresa, mais ou menos? Que tipo de carga levam e para que tipo de cliente?",
+   "purpose": "Porte, peso dos agregados e exposição a clientes grandes",
+   "hypothesis": "Perfil",
+   "indicator": "",
+   "weight": 1
+  },
+  {
+   "id": "P3",
+   "profile": "Gestor ou administrativo de transportadora",
+   "block": "Perfil",
+   "text": "No administrativo, onde as informações ficam hoje: em sistema de gestão (qual), planilha ou papel?",
+   "purpose": "Maturidade digital real",
+   "hypothesis": "Controles existem",
+   "indicator": "",
+   "weight": 2
+  },
+  {
+   "id": "D1",
+   "profile": "Gestor ou administrativo de transportadora",
+   "block": "Pedidos de clientes",
+   "text": "Nos últimos 12 meses, algum cliente, seguradora, banco ou licitação pediu informação sobre combustível, emissões, segurança dos motoristas ou documentação? Me conte o último caso.",
+   "purpose": "Se a dor existe, com que frequência e de onde vem",
+   "hypothesis": "Dor existe",
+   "indicator": "",
+   "weight": 3
+  },
+  {
+   "id": "D2",
+   "profile": "Gestor ou administrativo de transportadora",
+   "block": "Pedidos de clientes",
+   "text": "O que exatamente foi pedido: números, um questionário, um certificado ou um selo? Vocês podem nos mostrar uma cópia, sem dados pessoais?",
+   "purpose": "Evidência física do pedido e do que se pede",
+   "hypothesis": "Dor existe",
+   "indicator": "",
+   "weight": 3
+  },
+  {
+   "id": "D3",
+   "profile": "Gestor ou administrativo de transportadora",
+   "block": "Pedidos de clientes",
+   "text": "Quem respondeu, de onde tirou as informações e quanto tempo levou?",
+   "purpose": "Esforço atual e origem dos dados",
+   "hypothesis": "Capacidade da equipe",
+   "indicator": "",
+   "weight": 3
+  },
+  {
+   "id": "D4",
+   "profile": "Gestor ou administrativo de transportadora",
+   "block": "Pedidos de clientes",
+   "text": "Qual parte deu mais trabalho: achar a informação, entender o que estava sendo pedido, fazer as contas ou escrever a resposta?",
+   "purpose": "Onde está o esforço; base para decidir o que automatizar",
+   "hypothesis": "Capacidade da equipe",
+   "indicator": "",
+   "weight": 3
+  },
+  {
+   "id": "D5",
+   "profile": "Gestor ou administrativo de transportadora",
+   "block": "Pedidos de clientes",
+   "text": "O que aconteceu depois: o cliente aceitou, voltou a cobrar, mudou a avaliação do fornecedor ou nada aconteceu?",
+   "purpose": "Consequência real de não responder bem",
+   "hypothesis": "Dor existe",
+   "indicator": "",
+   "weight": 3
+  },
+  {
+   "id": "D6",
+   "profile": "Gestor ou administrativo de transportadora",
+   "block": "Pedidos de clientes",
+   "text": "Algum cliente pediu emissões por viagem, por tonelada transportada ou por contrato? Em que unidade?",
+   "purpose": "Se a demanda segue a lógica da ISO 14083 (t·km)",
+   "hypothesis": "Selo e referenciais externos",
+   "indicator": "E3",
+   "weight": 2
+  },
+  {
+   "id": "D7",
+   "profile": "Gestor ou administrativo de transportadora",
+   "block": "Pedidos de clientes",
+   "text": "Vocês já ouviram falar do Selo ESG Cargas da ANTT? Por quem?",
+   "purpose": "Conhecimento do selo e canal que informa",
+   "hypothesis": "Selo e referenciais externos",
+   "indicator": "",
+   "weight": 2
+  },
+  {
+   "id": "D8",
+   "profile": "Gestor ou administrativo de transportadora",
+   "block": "Pedidos de clientes",
+   "text": "(Só empresas de SP) Vocês responderam ao questionário do Panorama ESG da FETCESP? Quanto tempo levou e tiveram retorno?",
+   "purpose": "Experiência real com uma abordagem concorrente",
+   "hypothesis": "Canal setorial",
+   "indicator": "",
+   "weight": 3
+  },
+  {
+   "id": "C1",
+   "profile": "Gestor ou administrativo de transportadora",
+   "block": "Controles",
+   "text": "Combustível: onde abastecem (tanque próprio, postos, cartão frota)? Quem recebe as notas? Existe controle do tanque? Usam algo além do diesel comum (diesel verde, GNV, biometano, elétrico)?",
+   "purpose": "Origem do dado de consumo e de renováveis",
+   "hypothesis": "Mapa controles → indicadores",
+   "indicator": "E1",
+   "weight": 3
+  },
+  {
+   "id": "C2",
+   "profile": "Gestor ou administrativo de transportadora",
+   "block": "Controles",
+   "text": "Quilometragem e consumo por veículo: anotam odômetro, usam tacógrafo, rastreador ou telemetria? Quem acessa os relatórios?",
+   "purpose": "Origem do dado de km e eficiência",
+   "hypothesis": "Mapa controles → indicadores",
+   "indicator": "E2, E3",
+   "weight": 3
+  },
+  {
+   "id": "C3",
+   "profile": "Gestor ou administrativo de transportadora",
+   "block": "Controles",
+   "text": "Viagens e carga: quem emite CT-e e MDF-e? Dá para saber o peso de cada viagem e quantas voltam vazias?",
+   "purpose": "Viabilidade de intensidade por t·km",
+   "hypothesis": "Mapa controles → indicadores",
+   "indicator": "E3",
+   "weight": 2
+  },
+  {
+   "id": "C4",
+   "profile": "Gestor ou administrativo de transportadora",
+   "block": "Controles",
+   "text": "Frota: existe cadastro com ano, modelo e se o veículo é próprio ou agregado?",
+   "purpose": "Origem do perfil da frota",
+   "hypothesis": "Mapa controles → indicadores",
+   "indicator": "E5",
+   "weight": 2
+  },
+  {
+   "id": "C5",
+   "profile": "Gestor ou administrativo de transportadora",
+   "block": "Controles",
+   "text": "Aferição de fumaça: participam do Despoluir ou de outra aferição? Onde ficam os laudos?",
+   "purpose": "Origem do dado de opacidade",
+   "hypothesis": "Mapa controles → indicadores",
+   "indicator": "E4",
+   "weight": 2
+  },
+  {
+   "id": "C6",
+   "profile": "Gestor ou administrativo de transportadora",
+   "block": "Controles",
+   "text": "Jornada: como é controlada (sistema, rastreador, papel)? Existe algum registro de horas dos agregados?",
+   "purpose": "Origem das horas e da jornada",
+   "hypothesis": "Mapa controles → indicadores",
+   "indicator": "S4, S1",
+   "weight": 3
+  },
+  {
+   "id": "C7",
+   "profile": "Gestor ou administrativo de transportadora",
+   "block": "Controles",
+   "text": "Acidentes de trabalho: quem lança a CAT no eSocial, vocês ou o contador? Existe registro de acidentes que não geraram afastamento? (só o processo, nunca casos ou nomes)",
+   "purpose": "Origem do dado de acidentes sem tocar em dado de saúde",
+   "hypothesis": "Mapa controles → indicadores",
+   "indicator": "S1",
+   "weight": 3
+  },
+  {
+   "id": "C8",
+   "profile": "Gestor ou administrativo de transportadora",
+   "block": "Controles",
+   "text": "Sinistros de trânsito: como são registrados (planilha, seguradora, boletim)?",
+   "purpose": "Origem do dado de sinistros",
+   "hypothesis": "Mapa controles → indicadores",
+   "indicator": "S2",
+   "weight": 2
+  },
+  {
+   "id": "C9",
+   "profile": "Gestor ou administrativo de transportadora",
+   "block": "Controles",
+   "text": "Treinamentos: quais os motoristas fazem (MOPP, NRs, direção defensiva, SEST SENAT) e onde ficam os certificados?",
+   "purpose": "Origem do dado de capacitação",
+   "hypothesis": "Mapa controles → indicadores",
+   "indicator": "S3",
+   "weight": 2
+  },
+  {
+   "id": "C10",
+   "profile": "Gestor ou administrativo de transportadora",
+   "block": "Controles",
+   "text": "Rotatividade: vocês sabem quantos motoristas entraram e saíram no último ano? Onde está essa informação?",
+   "purpose": "Retenção, tema forte na materialidade setorial",
+   "hypothesis": "Mapa controles → indicadores",
+   "indicator": "Rotatividade",
+   "weight": 3
+  },
+  {
+   "id": "C11",
+   "profile": "Gestor ou administrativo de transportadora",
+   "block": "Controles",
+   "text": "PGR: foi atualizado neste ano? Inclui riscos psicossociais? Quem fez?",
+   "purpose": "Adequação à NR-1",
+   "hypothesis": "Mapa controles → indicadores",
+   "indicator": "NR-1",
+   "weight": 2
+  },
+  {
+   "id": "C12",
+   "profile": "Gestor ou administrativo de transportadora",
+   "block": "Controles",
+   "text": "Documentos da empresa: quem controla RNTRC, licenças e certidões, e como acompanha os vencimentos?",
+   "purpose": "Origem da regularidade cadastral",
+   "hypothesis": "Mapa controles → indicadores",
+   "indicator": "G1",
+   "weight": 2
+  },
+  {
+   "id": "C13",
+   "profile": "Gestor ou administrativo de transportadora",
+   "block": "Controles",
+   "text": "Agregados e terceiros: como são cadastrados? Alguém confere RNTRC e documentos antes de contratar?",
+   "purpose": "Origem da gestão de terceiros",
+   "hypothesis": "Mapa controles → indicadores",
+   "indicator": "G3",
+   "weight": 2
+  },
+  {
+   "id": "C14",
+   "profile": "Gestor ou administrativo de transportadora",
+   "block": "Controles",
+   "text": "Responsáveis e regras: há alguém designado para a documentação, um código de conduta ou um canal para os motoristas relatarem problemas?",
+   "purpose": "Existência de governança básica",
+   "hypothesis": "Mapa controles → indicadores",
+   "indicator": "G2",
+   "weight": 2
+  },
+  {
+   "id": "C15",
+   "profile": "Gestor ou administrativo de transportadora",
+   "block": "Controles",
+   "text": "Outros registros: óleo usado, pneus, baterias, contas de energia e água, vazamentos de carga perigosa. Que outros controles vocês mantêm?",
+   "purpose": "Controles fora da lista",
+   "hypothesis": "Mapa controles → indicadores",
+   "indicator": "Outros",
+   "weight": 1
+  },
+  {
+   "id": "R1",
+   "profile": "Gestor ou administrativo de transportadora",
+   "block": "Rotina e ajuda",
+   "text": "Se fosse preciso juntar essas informações a cada três meses, quem faria? Quanto tempo essa pessoa teria, de verdade?",
+   "purpose": "Esforço aceitável e dono da tarefa",
+   "hypothesis": "Capacidade da equipe",
+   "indicator": "",
+   "weight": 3
+  },
+  {
+   "id": "R2",
+   "profile": "Gestor ou administrativo de transportadora",
+   "block": "Rotina e ajuda",
+   "text": "Quando a pessoa que cuida desses controles sai da empresa ou entra de férias, o que acontece com eles?",
+   "purpose": "Risco de continuidade",
+   "hypothesis": "Capacidade da equipe",
+   "indicator": "",
+   "weight": 2
+  },
+  {
+   "id": "R3",
+   "profile": "Gestor ou administrativo de transportadora",
+   "block": "Rotina e ajuda",
+   "text": "Hoje vocês já mostram algum desses controles a alguém de fora (contador, cliente, seguradora, federação)? Quais e para quem?",
+   "purpose": "Compartilhamento que já acontece",
+   "hypothesis": "Disposição a compartilhar",
+   "indicator": "",
+   "weight": 3
+  },
+  {
+   "id": "R4",
+   "profile": "Gestor ou administrativo de transportadora",
+   "block": "Rotina e ajuda",
+   "text": "Vocês mostrariam esses registros à federação, a um cliente ou a alguém contratado para organizá-los? O que precisaria ser garantido?",
+   "purpose": "Barreiras ao compartilhamento",
+   "hypothesis": "Disposição a compartilhar",
+   "indicator": "",
+   "weight": 3
+  },
+  {
+   "id": "R5",
+   "profile": "Gestor ou administrativo de transportadora",
+   "block": "Rotina e ajuda",
+   "text": "Quando precisam de ajuda com documentação, segurança ou meio ambiente, a quem recorrem? O que funcionou e o que não funcionou?",
+   "purpose": "Canal real de ajuda",
+   "hypothesis": "Canal setorial",
+   "indicator": "",
+   "weight": 3
+  },
+  {
+   "id": "R6",
+   "profile": "Gestor ou administrativo de transportadora",
+   "block": "Rotina e ajuda",
+   "text": "Vocês participam ou já participaram de algum programa do SEST SENAT ou da CNT (Despoluir, cursos, orientação ambiental)? Como foi?",
+   "purpose": "Vínculo com o canal setorial",
+   "hypothesis": "Canal setorial",
+   "indicator": "",
+   "weight": 3
+  },
+  {
+   "id": "V1",
+   "profile": "Gestor ou administrativo de transportadora",
+   "block": "Valor e pagamento",
+   "text": "Se esses pedidos de clientes estivessem resolvidos sem esforço para vocês, o que mudaria na empresa?",
+   "purpose": "Valor percebido da solução",
+   "hypothesis": "Valor e forma de pagamento",
+   "indicator": "",
+   "weight": 3
+  },
+  {
+   "id": "V2",
+   "profile": "Gestor ou administrativo de transportadora",
+   "block": "Valor e pagamento",
+   "text": "No último ano, quanto isso custou, em dinheiro e em horas da equipe (consultor, contador, retrabalho)?",
+   "purpose": "Gasto real, para comparar com o valor declarado",
+   "hypothesis": "Valor e forma de pagamento",
+   "indicator": "",
+   "weight": 3
+  },
+  {
+   "id": "V3",
+   "profile": "Gestor ou administrativo de transportadora",
+   "block": "Valor e pagamento",
+   "text": "Quanto seria justo pagar por mês para ter esse problema resolvido? A partir de que valor ficaria caro demais?",
+   "purpose": "Faixa de valor justo e teto",
+   "hypothesis": "Valor e forma de pagamento",
+   "indicator": "",
+   "weight": 3
+  },
+  {
+   "id": "V4",
+   "profile": "Gestor ou administrativo de transportadora",
+   "block": "Valor e pagamento",
+   "text": "Como preferiria pagar: mensalidade, valor por relatório entregue, incluído na contribuição à federação ou sindicato, ou pago pelo cliente que pede os dados?",
+   "purpose": "Forma de pagamento aceita",
+   "hypothesis": "Valor e forma de pagamento",
+   "indicator": "",
+   "weight": 3
+  },
+  {
+   "id": "V5",
+   "profile": "Gestor ou administrativo de transportadora",
+   "block": "Valor e pagamento",
+   "text": "Quem aprova esse tipo de gasto na empresa? A partir de que valor precisa falar com o dono?",
+   "purpose": "Processo de decisão de compra",
+   "hypothesis": "Valor e forma de pagamento",
+   "indicator": "",
+   "weight": 2
+  },
+  {
+   "id": "Z1",
+   "profile": "Gestor ou administrativo de transportadora",
+   "block": "Fechamento",
+   "text": "Tem algo importante sobre esse assunto que eu não perguntei?",
+   "purpose": "Pontos cegos do roteiro",
+   "hypothesis": "Mapa controles → indicadores",
+   "indicator": "",
+   "weight": 1
+  },
+  {
+   "id": "Z2",
+   "profile": "Gestor ou administrativo de transportadora",
+   "block": "Fechamento",
+   "text": "Podemos voltar entre dezembro e fevereiro para tentar organizar esses controles numa planilha junto com vocês?",
+   "purpose": "Recrutamento para o campo",
+   "hypothesis": "Campo",
+   "indicator": "",
+   "weight": 3
+  },
+  {
+   "id": "Z3",
+   "profile": "Gestor ou administrativo de transportadora",
+   "block": "Fechamento",
+   "text": "Quem mais deveríamos ouvir? Você pode nos apresentar?",
+   "purpose": "Ampliar a amostra",
+   "hypothesis": "Campo",
+   "indicator": "",
+   "weight": 2
+  },
+  {
+   "id": "T1",
+   "profile": "Técnico do Despoluir ou da federação",
+   "block": "Técnicos do setor",
+   "text": "Pelo atendimento de vocês, que controles as pequenas transportadoras costumam manter organizados e quais ficam em papel ou espalhados? Pode citar casos?",
+   "purpose": "Visão transversal dos controles",
+   "hypothesis": "Controles existem",
+   "indicator": "",
+   "weight": 2
+  },
+  {
+   "id": "T2",
+   "profile": "Técnico do Despoluir ou da federação",
+   "block": "Técnicos do setor",
+   "text": "Como funciona hoje um diagnóstico do Serviço de Orientação Ambiental: o que é feito, quanto tempo leva, quem faz? Quantos foram feitos e em que período?",
+   "purpose": "Confirmar a evidência central do Relatório",
+   "hypothesis": "Canal setorial",
+   "indicator": "",
+   "weight": 3
+  },
+  {
+   "id": "T3",
+   "profile": "Técnico do Despoluir ou da federação",
+   "block": "Técnicos do setor",
+   "text": "O que limita o número de diagnósticos: equipe, procura, custo ou deslocamento?",
+   "purpose": "Se o gargalo é mesmo escala",
+   "hypothesis": "Canal setorial",
+   "indicator": "",
+   "weight": 3
+  },
+  {
+   "id": "T4",
+   "profile": "Técnico do Despoluir ou da federação",
+   "block": "Técnicos do setor",
+   "text": "Quando vocês atendem uma transportadora, em que etapa gastam mais tempo: levantar os dados, explicar as regras, fazer as contas ou escrever o relatório?",
+   "purpose": "Onde está o esforço do atendimento; base para decidir o que automatizar",
+   "hypothesis": "Capacidade da equipe",
+   "indicator": "",
+   "weight": 3
+  },
+  {
+   "id": "T5",
+   "profile": "Técnico do Despoluir ou da federação",
+   "block": "Técnicos do setor",
+   "text": "Que dados as aferições do Despoluir registram e a transportadora recebe? Os laudos vão servir para o Selo MelhorAR?",
+   "purpose": "Papel do E4 no fator ambiental do Selo ESG Cargas",
+   "hypothesis": "Selo e referenciais externos",
+   "indicator": "E4",
+   "weight": 3
+  },
+  {
+   "id": "T6",
+   "profile": "Técnico do Despoluir ou da federação",
+   "block": "Técnicos do setor",
+   "text": "Que pedidos ou dúvidas sobre ESG as transportadoras levam hoje à federação?",
+   "purpose": "Dor vista pelo canal",
+   "hypothesis": "Dor existe",
+   "indicator": "",
+   "weight": 2
+  },
+  {
+   "id": "T7",
+   "profile": "Técnico do Despoluir ou da federação",
+   "block": "Técnicos do setor",
+   "text": "A CNT ou a federação participa da elaboração dos editais do Selo ESG Cargas? Há previsão de data e critérios?",
+   "purpose": "Critérios que o Kit precisa abastecer",
+   "hypothesis": "Selo e referenciais externos",
+   "indicator": "",
+   "weight": 3
+  },
+  {
+   "id": "T8",
+   "profile": "Técnico do Despoluir ou da federação",
+   "block": "Técnicos do setor",
+   "text": "Quantas empresas responderam ao Panorama ESG e quantas concluíram a auditoria? O que a federação fará com o resultado? Haverá continuidade com a Easy ESG?",
+   "purpose": "Sobreposição ou parceria",
+   "hypothesis": "Canal setorial",
+   "indicator": "",
+   "weight": 3
+  },
+  {
+   "id": "T9",
+   "profile": "Técnico do Despoluir ou da federação",
+   "block": "Técnicos do setor",
+   "text": "A federação já oferece algum serviço pago ou subsidiado às associadas? Como é cobrado e quem paga?",
+   "purpose": "Formas de pagamento que o canal já usa",
+   "hypothesis": "Valor e forma de pagamento",
+   "indicator": "",
+   "weight": 3
+  },
+  {
+   "id": "T10",
+   "profile": "Técnico do Despoluir ou da federação",
+   "block": "Técnicos do setor",
+   "text": "Podemos ter acesso à lista completa e ao método do Estudo de Materialidade do SEST SENAT?",
+   "purpose": "Validar a materialidade do Kit",
+   "hypothesis": "Mapa controles → indicadores",
+   "indicator": "",
+   "weight": 2
+  },
+  {
+   "id": "T11",
+   "profile": "Técnico do Despoluir ou da federação",
+   "block": "Técnicos do setor",
+   "text": "Quais transportadoras atendidas poderiam participar do diagnóstico de campo (3 a 5)? Que perfil vocês sugerem?",
+   "purpose": "Recrutamento para o campo",
+   "hypothesis": "Campo",
+   "indicator": "",
+   "weight": 3
+  },
+  {
+   "id": "M1",
+   "profile": "Especialista (emissões, SST ou ESG)",
+   "block": "Revisão do mapa",
+   "text": "Para cada controle do rascunho do mapa, que indicador reconhecido (GHG Protocol, GRI, legislação) ele pode alimentar, e com que limitação?",
+   "purpose": "Correspondência controle → indicador",
+   "hypothesis": "Mapa controles → indicadores",
+   "indicator": "",
+   "weight": 3
+  },
+  {
+   "id": "M2",
+   "profile": "Especialista (emissões, SST ou ESG)",
+   "block": "Revisão do mapa",
+   "text": "Que controle obrigatório do transporte de cargas, ou que tema do SASB e da ABNT PR 2030, falta no rascunho e é barato de coletar?",
+   "purpose": "Completude do mapa",
+   "hypothesis": "Mapa controles → indicadores",
+   "indicator": "",
+   "weight": 3
+  },
+  {
+   "id": "M3",
+   "profile": "Especialista (emissões, SST ou ESG)",
+   "block": "Revisão do mapa",
+   "text": "Que tema relevante para o setor não tem nenhum controle obrigatório por trás e exigiria um dado novo?",
+   "purpose": "Lacunas que o mapa não cobre",
+   "hypothesis": "Mapa controles → indicadores",
+   "indicator": "",
+   "weight": 2
+  },
+  {
+   "id": "M4",
+   "profile": "Especialista (emissões, SST ou ESG)",
+   "block": "Revisão do mapa",
+   "text": "Em quais controles a qualidade do dado costuma ser fraca demais nas empresas pequenas para sustentar um indicador?",
+   "purpose": "Risco de qualidade por controle",
+   "hypothesis": "Controles existem",
+   "indicator": "",
+   "weight": 3
+  },
+  {
+   "id": "M5",
+   "profile": "Especialista (emissões, SST ou ESG)",
+   "block": "Revisão do mapa",
+   "text": "Os dados entregues a embarcadores devem seguir a ISO 14083 / GLEC (well-to-wheel, t·km, tipo de dado)? Qual é o mínimo viável para uma empresa pequena?",
+   "purpose": "Define a saída de E1 e E3",
+   "hypothesis": "Selo e referenciais externos",
+   "indicator": "E1, E3",
+   "weight": 3
+  },
+  {
+   "id": "M6",
+   "profile": "Especialista (emissões, SST ou ESG)",
+   "block": "Revisão do mapa",
+   "text": "Riscos psicossociais da NR-1 devem entrar entre os indicadores sociais? Como medir sem tratar dado de saúde?",
+   "purpose": "Lacuna no eixo social",
+   "hypothesis": "Mapa controles → indicadores",
+   "indicator": "NR-1",
+   "weight": 2
+  },
+  {
+   "id": "M7",
+   "profile": "Especialista (emissões, SST ou ESG)",
+   "block": "Revisão do mapa",
+   "text": "A escala de maturidade do diagnóstico deve ser compatível com a da ABNT PR 2030 usada no Panorama da FETCESP?",
+   "purpose": "Comparabilidade com o canal",
+   "hypothesis": "Selo e referenciais externos",
+   "indicator": "",
+   "weight": 2
+  },
+  {
+   "id": "M8",
+   "profile": "Especialista (emissões, SST ou ESG)",
+   "block": "Revisão do mapa",
+   "text": "Que cuidados de LGPD e de saúde do trabalhador a equipe deve ter no campo ao olhar CATs, jornada e afastamentos?",
+   "purpose": "Protocolo ético do campo",
+   "hypothesis": "Campo",
+   "indicator": "",
+   "weight": 2
+  },
+  {
+   "id": "M9",
+   "profile": "Especialista (emissões, SST ou ESG)",
+   "block": "Revisão do mapa",
+   "text": "Quem mais deveríamos ouvir para revisar o mapa?",
+   "purpose": "Ampliar o painel",
+   "hypothesis": "Campo",
+   "indicator": "",
+   "weight": 1
+  }
+ ],
+ "areas": [
+  {
+   "name": "Combustível",
+   "indicator": "E1"
+  },
+  {
+   "name": "Km e consumo por veículo",
+   "indicator": "E2, E3"
+  },
+  {
+   "name": "Viagens e carga",
+   "indicator": "E3"
+  },
+  {
+   "name": "Cadastro da frota",
+   "indicator": "E5"
+  },
+  {
+   "name": "Aferição de fumaça",
+   "indicator": "E4"
+  },
+  {
+   "name": "Jornada e horas",
+   "indicator": "S4, S1"
+  },
+  {
+   "name": "Acidentes de trabalho (processo)",
+   "indicator": "S1"
+  },
+  {
+   "name": "Sinistros de trânsito",
+   "indicator": "S2"
+  },
+  {
+   "name": "Treinamentos",
+   "indicator": "S3"
+  },
+  {
+   "name": "Rotatividade",
+   "indicator": "Rotatividade"
+  },
+  {
+   "name": "PGR e riscos psicossociais",
+   "indicator": "NR-1"
+  },
+  {
+   "name": "Documentos da empresa",
+   "indicator": "G1"
+  },
+  {
+   "name": "Agregados e terceiros",
+   "indicator": "G3"
+  },
+  {
+   "name": "Responsáveis e regras",
+   "indicator": "G2"
+  },
+  {
+   "name": "Outros registros",
+   "indicator": "Outros"
+  }
+ ],
+ "hypotheses": [
+  "Dor existe",
+  "Controles existem",
+  "Capacidade da equipe",
+  "Disposição a compartilhar",
+  "Canal setorial",
+  "Selo e referenciais externos",
+  "Valor e forma de pagamento",
+  "Mapa controles → indicadores"
+ ],
+ "later": [
+  {
+   "theme": "Fichas dos indicadores: fórmulas, Escopo 1 e 3, diesel de agregados, t·km, GRI 403-9, regras de conferência",
+   "when": "Ao escrever as fichas, depois do mapa (fev/2027)",
+   "who": "Especialistas em emissões e SST"
+  },
+  {
+   "theme": "Critérios do Selo ESG Cargas, item a item, e a evidência de cada um",
+   "when": "Quando a ANTT publicar o edital",
+   "who": "Técnicos e especialistas"
+  },
+  {
+   "theme": "Fatores de emissão well-to-wheel e nível de confiabilidade de cada dado",
+   "when": "Ao escrever as fichas",
+   "who": "Especialista em emissões"
+  },
+  {
+   "theme": "O que os embarcadores exigem e em que formato",
+   "when": "Antes de fechar o modelo de distribuição",
+   "who": "Compradores e analistas de embarcadores"
+  },
+  {
+   "theme": "Se e onde usar inteligência artificial",
+   "when": "Depois das entrevistas, a partir de D4, T4 e do formato real dos documentos levantado no bloco de controles",
+   "who": "Equipe"
+  },
+  {
+   "theme": "Integrações com sistemas (NF-e, eSocial, telemetria, cartão combustível)",
+   "when": "Depois de conhecer os formatos reais dos dados",
+   "who": "Equipe e fornecedores"
+  },
+  {
+   "theme": "Telas, mensagens e tempo de uso",
+   "when": "Teste com protótipo (abr–mai/2027)",
+   "who": "Usuários"
+  },
+  {
+   "theme": "Dados de saúde, consentimento e contratos (LGPD)",
+   "when": "Revisão jurídica antes do piloto",
+   "who": "Jurídico"
+  }
+ ],
+ "companies": [
+  "EMP01",
+  "EMP02",
+  "EMP03",
+  "EMP04",
+  "EMP05"
+ ]
+}

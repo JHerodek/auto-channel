@@ -1,0 +1,19 @@
+{
+  "name": "rota-esg-entrevistas",
+  "version": "0.1.0",
+  "description": "Entrevistas da Rota ESG do Transportador: entrevistado preenche, entrevistador acompanha e exporta Excel.",
+  "private": true,
+  "main": "src/main/main.js",
+  "license": "Apache-2.0",
+  "scripts": {
+    "start": "electron .",
+    "test": "node scripts/smoke.js",
+    "dist": "electron-builder --win"
+  },
+  "dependencies": {
+    "exceljs": "^4.4.0"
+  },
+  "devDependencies": {
+    "electron": "^45.3.4"
+  }
+}
