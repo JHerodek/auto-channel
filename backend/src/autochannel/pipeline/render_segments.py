@@ -22,6 +22,7 @@ from autochannel.db.models.render import Render
 from autochannel.db.models.render_segment import RenderSegment
 from autochannel.jobs.errors import PermanentError
 from autochannel.jobs.registry import JobContext, job_handler
+from autochannel.render.captions import Cue, write_ass
 from autochannel.render.ffmpeg.segment import render_segment
 from autochannel.render.hashing import segment_hash
 from autochannel.render.profile import profile_from_settings
@@ -31,6 +32,8 @@ from autochannel.settings.schemas import RenderSettings, VideoSettings
 from autochannel.settings.service import SettingsService
 from autochannel.storage.assets import ingest
 from autochannel.storage.local import LocalStorage
+
+FONTS_DIR = Path(__file__).resolve().parents[1] / "render" / "fonts"
 
 
 async def _upsert_segment(
@@ -157,7 +160,12 @@ async def render_scene_segment(ctx: JobContext, payload: dict[str, Any]) -> dict
     work_dir = Path(tempfile.mkdtemp(prefix="segment-", dir=ctx.storage_root))
     try:
         out = work_dir / f"segment-{uuid.uuid4().hex}.mp4"
-        await render_segment(spec, profile, out)
+        ass_path: Path | None = None
+        if spec.captions:
+            ass_path = work_dir / f"captions-{uuid.uuid4().hex}.ass"
+            cues = [Cue(c.start_s, c.end_s, c.text) for c in spec.captions]
+            ass_path.write_text(write_ass(cues, profile), encoding="utf-8")
+        await render_segment(spec, profile, out, ass=ass_path, fonts_dir=FONTS_DIR)
         async with ctx.session_factory() as session:
             asset = await ingest(
                 session,

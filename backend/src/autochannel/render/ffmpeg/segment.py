@@ -31,7 +31,11 @@ def _seconds(value: float) -> str:
 
 
 def build_segment_args(
-    scene: SceneSpec, profile: RenderProfile, output: str, ass: str | None = None
+    scene: SceneSpec,
+    profile: RenderProfile,
+    output: str,
+    ass: str | None = None,
+    fonts_dir: str | None = None,
 ) -> list[str]:
     width, height, fps = profile.width, profile.height, profile.fps
     count = scene.frame_count
@@ -58,7 +62,10 @@ def build_segment_args(
             "format=yuv420p",
         ]
     if ass is not None:
-        filters.append(f"ass={escape_filter_path(ass)}")
+        ass_filter = f"ass={escape_filter_path(ass)}"
+        if fonts_dir is not None:
+            ass_filter += f":fontsdir={escape_filter_path(fonts_dir)}"
+        filters.append(ass_filter)
     args += ["-vf", ",".join(filters), "-frames:v", str(count)]
     args += profile.normalization_args()
     args.append(output)
@@ -90,10 +97,20 @@ async def count_frames(path: Path) -> int:
 
 
 async def render_segment(
-    scene: SceneSpec, profile: RenderProfile, output: Path, ass: Path | None = None
+    scene: SceneSpec,
+    profile: RenderProfile,
+    output: Path,
+    ass: Path | None = None,
+    fonts_dir: Path | None = None,
 ) -> None:
     """Renderiza a cena e confere que o arquivo tem exatamente `frame_count` quadros."""
-    args = build_segment_args(scene, profile, str(output), str(ass) if ass is not None else None)
+    args = build_segment_args(
+        scene,
+        profile,
+        str(output),
+        str(ass) if ass is not None else None,
+        str(fonts_dir) if fonts_dir is not None else None,
+    )
     await run_checked(args, timeout_s=SEGMENT_TIMEOUT_S, binary=ffmpeg_path())
     frames = await count_frames(output)
     if frames != scene.frame_count:
