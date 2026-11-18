@@ -1,0 +1,43 @@
+// Pendência de geração (SEO/thumbnails) em REVIEW: derivada do último job do tipo, sem estado novo.
+import { api } from '@/api/client';
+import { useEventStream } from '@/hooks/useEventStream';
+
+const JOBS_PATH = '/api/v1/jobs';
+const JOBS_LIMIT = 100;
+const FAILED_STATUSES = new Set(['failed', 'dead']);
+const ACTIVE_STATUSES = new Set(['queued', 'leased']);
+
+export type GenerationJobType = 'seo.generate' | 'thumbnail.generate';
+
+interface GenerationFailure {
+  /** O job mais recente deste tipo para a produção terminou em `failed`/`dead`. */
+  failed: boolean;
+  /** Quando o job que falhou foi criado (para comparar com versões geradas depois). */
+  failedAt: string | null;
+  /** O job mais recente deste tipo para a produção está na fila ou em execução. */
+  active: boolean;
+}
+
+/**
+ * A API de produção não guarda "geração falhou" porque REVIEW não aceita `fail`. A pendência sai do
+ * job mais recente do tipo (`GET /api/v1/jobs`, já filtrado por projeto e ordenado do mais novo):
+ * uma nova geração enfileirada ou concluída vira o último job e o aviso some sozinho.
+ */
+export function useGenerationFailure(
+  projectId: string,
+  productionId: string,
+  jobType: GenerationJobType,
+): GenerationFailure {
+  useEventStream();
+  const jobs = api.useQuery(
+    'get',
+    JOBS_PATH,
+    { params: { query: { type: jobType, project_id: projectId, limit: JOBS_LIMIT } } },
+    { enabled: projectId !== '' && productionId !== '', retry: false },
+  );
+  const latest = jobs.data?.items.find((job) => job.production_id === productionId);
+  if (latest && FAILED_STATUSES.has(latest.status)) {
+    return { failed: true, failedAt: latest.created_at, active: false };
+  }
+  return { failed: false, failedAt: null, active: !!latest && ACTIVE_STATUSES.has(latest.status) };
+}

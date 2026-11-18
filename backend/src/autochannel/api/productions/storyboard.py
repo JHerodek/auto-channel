@@ -20,6 +20,7 @@ from autochannel.db.models.scene import Scene
 from autochannel.db.models.voiceover import Voiceover
 from autochannel.domain.errors import DomainError
 from autochannel.jobs.queue import enqueue
+from autochannel.providers.stock.port import STOCK_RATE_KEY
 
 router = APIRouter(prefix="/projects/{project_id}/productions/{production_id}", tags=["storyboard"])
 
@@ -151,6 +152,7 @@ async def search_scene_clip(
         },
         now=utcnow(),
         project_id=context.project_id,
+        rate_key=STOCK_RATE_KEY,
     )
     await session.commit()
     return JSONResponse(status_code=202, content={"job_id": str(job.id)})
@@ -176,6 +178,7 @@ async def pick_scene_clip(
         },
         now=utcnow(),
         project_id=context.project_id,
+        rate_key=STOCK_RATE_KEY,
     )
     await session.commit()
     return JSONResponse(status_code=202, content={"job_id": str(job.id)})

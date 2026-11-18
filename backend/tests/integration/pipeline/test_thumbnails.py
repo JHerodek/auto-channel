@@ -176,3 +176,43 @@ async def test_too_many_words_is_retried(
     )
     await thumbs_job.generate_thumbnails(ctx, {"production_id": str(production_id)})
     assert len(fake.calls) == 2
+
+
+async def test_image_hook_is_used_directly_and_the_work_folder_is_removed(
+    engine: AsyncEngine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, production_id = await _setup(factory)
+    storage_root = tmp_path / "storage"
+    async with factory() as session:
+        asset = await session.scalar(select(Asset).where(Asset.kind == "video"))
+        assert asset is not None
+        asset.kind = "image"
+        asset.storage_key = "projects/x/image/ab/base.png"
+        await session.commit()
+    image = storage_root / "projects/x/image/ab/base.png"
+    image.parent.mkdir(parents=True)
+    Image.new("RGB", (640, 360), (20, 80, 160)).save(image)
+    fake = FakeLLMProvider([{"variants": ["Dorme mal?", "Sono profundo", "7 dicas"]}])
+
+    async def fake_llm(self: ProviderRegistry, _project_id: uuid.UUID) -> FakeLLMProvider:
+        return fake
+
+    async def no_extract(*_args: object, **_kwargs: object) -> Path:
+        raise AssertionError("imagem não passa pelo ffmpeg")
+
+    monkeypatch.setattr(ProviderRegistry, "llm", fake_llm)
+    monkeypatch.setattr(thumbs_job, "extract_frame", no_extract)
+    ctx = JobContext(
+        uuid.uuid4(),
+        "thumbnail.generate",
+        "test",
+        factory,
+        project_id=project_id,
+        storage_root=storage_root,
+    )
+
+    result = await thumbs_job.generate_thumbnails(ctx, {"production_id": str(production_id)})
+
+    assert result == {"variants": 3}
+    assert not list(storage_root.glob("thumbs-*"))

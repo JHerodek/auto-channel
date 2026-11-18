@@ -17,7 +17,9 @@ export default function OnboardingPage() {
   const [step, setStep] = useState<Step>('gemini');
 
   if (status.isPending) return <p className="p-4 text-sm text-muted">{t('app.loading')}</p>;
-  if (status.data?.completed) return <Navigate to="/" replace />;
+  // No último passo o projeto acaba de ser criado e o status vira "concluído": quem leva ao projeto
+  // é o próprio passo, então aqui o redirecionamento para a Visão Geral não pode disputar a rota.
+  if (status.data?.completed && step !== 'project') return <Navigate to="/" replace />;
 
   const index = STEPS.indexOf(step);
   const advance = () => {

@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from autochannel.db.models.job import Job
 from autochannel.jobs.events import record_event
 from autochannel.jobs.types import JobStatus
+from autochannel.pipeline.productions import fail_for_job
 
 
 async def reap_expired(session: AsyncSession, *, now: datetime) -> int:
@@ -25,6 +26,13 @@ async def reap_expired(session: AsyncSession, *, now: datetime) -> int:
             job.status = JobStatus.DEAD.value
             job.error = {"code": "jobs.lease_expired"}
             job.finished_at = now
+            await fail_for_job(
+                session,
+                project_id=job.project_id,
+                job_type=job.type,
+                payload=job.payload,
+                now=now,
+            )
         else:
             job.status = JobStatus.QUEUED.value
     await session.flush()

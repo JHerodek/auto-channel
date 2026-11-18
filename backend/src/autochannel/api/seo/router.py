@@ -4,6 +4,7 @@ import uuid
 from typing import Any
 
 from fastapi import APIRouter
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
@@ -12,7 +13,9 @@ from autochannel.api.productions.common import get_production_or_404
 from autochannel.db.base import utcnow
 from autochannel.db.models.seo_metadata import SeoMetadata
 from autochannel.domain.errors import DomainError
+from autochannel.jobs.queue import enqueue
 from autochannel.pipeline.seo_rules import MAX_TITLE_CHARS, tags_cost, validate_youtube_seo
+from autochannel.providers.registry import llm_rate_key
 
 router = APIRouter(prefix="/projects/{project_id}/productions/{production_id}", tags=["seo"])
 
@@ -120,29 +123,59 @@ async def edit_seo(
             errors=[{"field": "seo", "message": problem} for problem in problems],
         )
     current = await session.scalar(
-        select(SeoMetadata.version)
+        select(SeoMetadata)
         .where(SeoMetadata.production_id == production_id, SeoMetadata.platform == "youtube")
         .order_by(SeoMetadata.version.desc())
         .limit(1)
     )
     now = utcnow()
+    # Editar texto não desfaz as respostas de conformidade nem o idioma da versão anterior.
     row = SeoMetadata(
         project_id=context.project_id,
         production_id=production.id,
         platform="youtube",
-        version=int(current or 0) + 1,
+        version=(current.version if current else 0) + 1,
         title=body.title,
         description=body.description,
         tags=body.tags,
         hashtags=body.hashtags,
         category=body.category,
-        language="pt-BR",
-        made_for_kids=False,
-        synthetic_content=False,
-        affiliate_block=False,
+        language=current.language if current else "pt-BR",
+        made_for_kids=current.made_for_kids if current else False,
+        synthetic_content=current.synthetic_content if current else False,
+        affiliate_block=current.affiliate_block if current else False,
+        extra=dict(current.extra or {}) if current else {},
         created_at=now,
         updated_at=now,
     )
     session.add(row)
     await session.flush()
     return _out(row)
+
+
+@router.post("/seo/actions/regenerate", status_code=202)
+async def regenerate_seo(
+    production_id: uuid.UUID, session: SessionDep, context: ProjectContextDep
+) -> JSONResponse:
+    """Enfileira `seo.generate` de novo (nova versão; as anteriores ficam no histórico).
+
+    Sem `idempotency_key` de propósito: a chave devolveria o job anterior já `succeeded` e nada
+    seria regenerado. O handler relê roteiro, guardrails e conformidade do banco.
+    """
+    production = await get_production_or_404(session, context.project_id, production_id)
+    if production.status != "REVIEW":
+        raise DomainError(
+            code="seo.regenerate_invalid_state",
+            title="O SEO só pode ser gerado de novo com a produção em revisão",
+            status=409,
+        )
+    job = await enqueue(
+        session,
+        "seo.generate",
+        {"production_id": str(production_id)},
+        now=utcnow(),
+        project_id=context.project_id,
+        rate_key=await llm_rate_key(session, context.project_id),
+    )
+    await session.commit()
+    return JSONResponse(status_code=202, content={"job_id": str(job.id)})

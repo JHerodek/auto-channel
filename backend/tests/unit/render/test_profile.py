@@ -1,7 +1,22 @@
+import re
+from collections.abc import Iterator
+from pathlib import Path
+
 import pytest
 
+from autochannel.render import profile as profile_module
+from autochannel.render.errors import RenderError
 from autochannel.render.ffmpeg.binaries import ffmpeg_version
-from autochannel.render.profile import RenderProfile, profile_from_settings, resolve_encoder
+from autochannel.render.ffmpeg.run import Completed
+from autochannel.render.profile import (
+    RenderProfile,
+    available_encoders,
+    build_profile,
+    parse_encoders,
+    profile_from_settings,
+    resolve_encoder,
+    verify_hardware_encoders,
+)
 from autochannel.settings.schemas import RenderSettings, VideoSettings
 
 
@@ -46,3 +61,131 @@ def test_1080p_profile_from_settings() -> None:
     profile = profile_from_settings(RenderSettings(), VideoSettings(resolution="1080p", fps=30))
     assert (profile.width, profile.height) == (1920, 1080)
     assert profile.gop == 60
+
+
+ENCODERS_OUTPUT = """Encoders:
+ V..... = Video
+ ------
+ V....D libx264              libx264 H.264 (codec h264)
+ V....D h264_nvenc           NVIDIA NVENC H.264 encoder (codec h264)
+ A....D aac                  AAC (Advanced Audio Coding)
+"""
+
+
+@pytest.fixture(autouse=True)
+def _fresh_encoder_cache() -> Iterator[None]:
+    profile_module.clear_encoder_cache()
+    yield
+    profile_module.clear_encoder_cache()
+
+
+def _fake_probe(monkeypatch: pytest.MonkeyPatch, encoders: frozenset[str]) -> list[int]:
+    calls: list[int] = []
+
+    async def probe() -> frozenset[str]:
+        calls.append(1)
+        return encoders
+
+    monkeypatch.setattr(profile_module, "_probe_encoders", probe)
+    return calls
+
+
+def test_parse_encoders_keeps_only_video_encoders() -> None:
+    assert parse_encoders(ENCODERS_OUTPUT) == {"libx264", "h264_nvenc"}
+
+
+async def test_encoders_are_detected_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = _fake_probe(monkeypatch, frozenset({"libx264", "h264_nvenc"}))
+
+    assert await available_encoders() == {"libx264", "h264_nvenc"}
+    assert await available_encoders() == {"libx264", "h264_nvenc"}
+    assert len(calls) == 1
+
+
+async def test_failed_detection_falls_back_to_libx264_without_caching(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def broken() -> frozenset[str]:
+        raise RenderError("ffmpeg quebrou")
+
+    monkeypatch.setattr(profile_module, "_probe_encoders", broken)
+    assert await available_encoders() == {"libx264"}
+
+    calls = _fake_probe(monkeypatch, frozenset({"libx264", "h264_nvenc"}))
+    assert "h264_nvenc" in await available_encoders()
+    assert len(calls) == 1
+
+
+async def test_build_profile_uses_the_configured_encoder_when_available(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _fake_probe(monkeypatch, frozenset({"libx264", "h264_nvenc"}))
+
+    profile = await build_profile(RenderSettings(encoder="h264_nvenc"), VideoSettings())
+
+    assert profile.encoder == "h264_nvenc"
+
+
+async def test_build_profile_falls_back_to_libx264_when_encoder_is_missing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _fake_probe(monkeypatch, frozenset({"libx264"}))
+
+    profile = await build_profile(RenderSettings(encoder="h264_nvenc"), VideoSettings())
+
+    assert profile.encoder == "libx264"
+
+
+async def test_profile_hash_is_the_same_for_timeline_and_segments(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Timeline e segmentos montam o perfil pelo mesmo caminho: mesma máquina, mesmo hash."""
+    _fake_probe(monkeypatch, frozenset({"libx264", "h264_nvenc"}))
+    render, video = RenderSettings(encoder="h264_nvenc"), VideoSettings()
+
+    for_timeline = await build_profile(render, video)
+    for_segments = await build_profile(render, video)
+
+    assert for_timeline.hash() == for_segments.hash()
+    assert for_timeline.hash() != profile_from_settings(render, video).hash()
+
+
+def test_pipeline_modules_never_build_profiles_without_detected_encoders() -> None:
+    root = Path(profile_module.__file__).resolve().parents[1]
+    offenders = [
+        path.name
+        for path in (root / "pipeline").glob("*.py")
+        if re.search(r"\bprofile_from_settings\b", path.read_text(encoding="utf-8"))
+    ]
+    assert offenders == []
+
+
+async def test_hardware_encoders_are_kept_only_when_the_test_encode_works() -> None:
+    tried: list[str] = []
+
+    async def runner(args: list[str], *, timeout_s: float) -> Completed:
+        encoder = args[args.index("-c:v") + 1]
+        tried.append(encoder)
+        assert timeout_s <= 15
+        if encoder == "h264_nvenc":
+            raise RenderError("Cannot load libcuda.so.1")
+        return Completed(0, b"", "")
+
+    listed = frozenset({"libx264", "h264_nvenc", "h264_qsv", "libvpx"})
+    usable = await verify_hardware_encoders(listed, runner=runner)
+
+    assert usable == {"libx264", "h264_qsv", "libvpx"}
+    assert tried == ["h264_nvenc", "h264_qsv"]  # libx264 não é testado
+
+
+async def test_probe_drops_hardware_encoders_without_gpu(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def fake_list(args: list[str], *, timeout_s: float) -> Completed:
+        if "-encoders" in args:
+            return Completed(0, ENCODERS_OUTPUT.encode(), "")
+        raise RenderError("sem GPU")
+
+    monkeypatch.setattr(profile_module, "run_checked", fake_list)
+    monkeypatch.setattr(profile_module, "ffmpeg_path", lambda: Path("/fake/ffmpeg"))
+    assert await available_encoders() == {"libx264"}
+    profile = await build_profile(RenderSettings(encoder="h264_nvenc"), VideoSettings())
+    assert profile.encoder == "libx264"

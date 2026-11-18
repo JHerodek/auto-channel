@@ -6,14 +6,17 @@ palavras da cena, então uma frase nunca atravessa a fronteira entre cenas.
 """
 
 import math
-from collections.abc import Sequence
-from dataclasses import dataclass
+import re
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
+from typing import Any
 
 from autochannel.render.profile import RenderProfile
 
-# Versão do estilo entra no hash do segmento: mudar `CAPTION_STYLE` sem mudar isto serviria cache
-# antigo com a legenda antiga.
-CAPTION_STYLE_VERSION = 1
+# Versão do estilo entra no hash do segmento, junto com o estilo efetivo (cor e fonte do brand kit):
+# mudar a receita da legenda sem mudar isto serviria cache antigo com a legenda antiga.
+# 2 = estilo efetivo no hash (brand kit); segmentos em cache da versão 1 são refeitos uma vez.
+CAPTION_STYLE_VERSION = 2
 
 STRONG_PUNCTUATION = (".", "!", "?", "…")
 SOFT_PUNCTUATION = (",", ";", ":")
@@ -49,6 +52,37 @@ class CaptionStyle:
 
 
 CAPTION_STYLE = CaptionStyle()
+
+HEX_COLOR = re.compile(r"^#([0-9a-fA-F]{6})$")
+# Nome de fonte vai numa linha ASS separada por vírgulas: só letras, dígitos, espaço, `-`, `_`, `.`.
+FONT_NAME = re.compile(r"^[\w][\w .-]{0,63}$")
+
+
+def ass_colour(hex_colour: object) -> str | None:
+    """`#RRGGBB` vira `&H00BBGGRR` (ASS usa BGR e alfa 00 = opaco). Inválida: `None`."""
+    match = HEX_COLOR.match(hex_colour.strip()) if isinstance(hex_colour, str) else None
+    if match is None:
+        return None
+    rgb = match.group(1).upper()
+    return f"&H00{rgb[4:6]}{rgb[2:4]}{rgb[0:2]}"
+
+
+def caption_style_from_brand(
+    colors: Mapping[str, Any] | None, fonts: Mapping[str, Any] | None
+) -> CaptionStyle:
+    """Estilo efetivo: cor do texto (`colors.text`) e fonte (`fonts.caption`) do brand kit.
+
+    Valor ausente ou inválido cai no estilo padrão, campo a campo. Uma fonte bem formada mas que
+    não está instalada passa: o libass troca por uma fonte padrão e o FFmpeg não falha.
+    """
+    style = CAPTION_STYLE
+    colour = ass_colour((colors or {}).get("text", ""))
+    if colour is not None:
+        style = replace(style, primary_colour=colour)
+    font = (fonts or {}).get("caption")
+    if isinstance(font, str) and FONT_NAME.match(font.strip()):
+        style = replace(style, font_name=font.strip())
+    return style
 
 
 def ass_time(seconds: float) -> str:

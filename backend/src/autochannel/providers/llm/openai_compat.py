@@ -34,12 +34,15 @@ class OpenAICompatProvider:
         api_key: str,
         model: str,
         *,
+        name: str = "openai_compat",
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
+        """`api_key` vazio = acesso anônimo (sem cabeçalho Authorization)."""
         self.model = model
+        self.name = name
         self._client = httpx.AsyncClient(
             base_url=base_url.rstrip("/"),
-            headers={"Authorization": f"Bearer {api_key}"},
+            headers={"Authorization": f"Bearer {api_key}"} if api_key else {},
             timeout=60.0,
             transport=transport,
         )

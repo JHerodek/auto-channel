@@ -248,3 +248,77 @@ def test_exempt_set_is_exactly_the_expected_one() -> None:
         "/api/v1/oauth/youtube/callback",
     } == TOKEN_EXEMPT_PATHS
     assert "/api/v1/oauth/youtube/callback" in EXEMPT_PATHS
+
+
+class _FakeRevoker:
+    def __init__(self, error: Exception | None = None) -> None:
+        self.tokens: list[str] = []
+        self._error = error
+
+    async def revoke(self, token: str) -> bool:
+        self.tokens.append(token)
+        if self._error is not None:
+            raise self._error
+        return True
+
+
+def _connect(client: TestClient, project_id: str) -> None:
+    url = client.post(f"/api/v1/projects/{project_id}/oauth/youtube/start").json()["authorize_url"]
+    saved = dict(client.cookies)
+    client.cookies.clear()  # o retorno do Google chega sem o cookie da instância
+    callback = client.get(
+        "/api/v1/oauth/youtube/callback", params={"code": "c", "state": _state_from(url)}
+    )
+    assert callback.status_code == 200, callback.text
+    for name, value in saved.items():
+        client.cookies.set(name, value)
+
+
+def test_reconnect_revokes_the_previous_token_at_google(
+    full_client: TestClient, tmp_path: Path
+) -> None:
+    project_id = _project(full_client)
+    _store_client(tmp_path, project_id)
+    _set_fake_google(full_client)
+    revoker = _FakeRevoker()
+    app: Any = full_client.app
+    app.state.token_revoker = revoker
+    _connect(full_client, project_id)
+    assert revoker.tokens == []  # primeira conexão: nada a revogar
+    _connect(full_client, project_id)
+    assert revoker.tokens == [REFRESH_TOKEN]
+    assert _accounts(tmp_path) == 1
+
+
+def test_revoke_network_failure_does_not_block_reconnect(
+    full_client: TestClient, tmp_path: Path
+) -> None:
+    project_id = _project(full_client)
+    _store_client(tmp_path, project_id)
+    _set_fake_google(full_client)
+    revoker = _FakeRevoker(error=httpx.ConnectError("sem rede"))
+    app: Any = full_client.app
+    app.state.token_revoker = revoker
+    _connect(full_client, project_id)
+    _connect(full_client, project_id)  # falha ao revogar, mas reconecta
+    assert len(revoker.tokens) == 1
+    assert _accounts(tmp_path) == 1
+
+
+async def test_google_token_revoker_posts_token_in_form_body() -> None:
+    from autochannel.publishers.youtube.auth import GoogleTokenRevoker, revoke_quietly
+
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200 if b"good" in request.content else 400)
+
+    revoker = GoogleTokenRevoker(transport=httpx.MockTransport(handler))
+    assert await revoke_quietly(revoker, "good-token") is True
+    assert await revoke_quietly(revoker, "bad-token") is False
+    request = seen[0]
+    assert request.method == "POST"
+    assert str(request.url) == "https://oauth2.googleapis.com/revoke"
+    assert request.content == b"token=good-token"
+    assert "token" not in request.url.query.decode()

@@ -11,6 +11,7 @@ from sqlalchemy.orm import sessionmaker
 
 from autochannel.db.base import utcnow
 from autochannel.db.models.job import Job
+from autochannel.db.models.production import Production
 from autochannel.db.models.social_account import SocialAccount
 from tests.integration.api.test_compliance import _project, _seed_review
 
@@ -45,6 +46,29 @@ def test_seo_validation_flags_a_title_over_100_characters(
     assert response.status_code == 200, response.text
     assert "title_too_long" in response.json()["problems"]
     assert response.json()["title_chars"] == 101
+
+
+def test_editing_the_seo_keeps_the_compliance_answers(
+    api_client: TestClient, tmp_path: Path
+) -> None:
+    project_id = _project(api_client)
+    production_id = _seed_review(tmp_path, project_id)
+    base = _base(project_id, production_id)
+    answers = {
+        "synthetic_content": True,
+        "synthetic_reviewed": True,
+        "made_for_kids": False,
+        "kids_reviewed": True,
+    }
+    assert api_client.put(f"{base}/compliance/answers", json=answers).status_code == 200
+
+    edited = api_client.put(f"{base}/seo", json={**SEO, "title": "Outro título"})
+
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["synthetic_content"] is True
+    items = {i["code"]: i["status"] for i in api_client.get(f"{base}/compliance").json()["items"]}
+    assert items["made_for_kids"] == "ok"
+    assert items["synthetic_disclosure"] == "ok"
 
 
 def test_schedule_action_queues_the_publish_date_in_utc(
@@ -121,3 +145,68 @@ def test_regenerate_thumbnails_queues_the_generation_job(
         job = session.scalar(select(Job).where(Job.type == "thumbnail.generate"))
     assert job is not None
     assert job.payload["production_id"] == production_id
+    assert job.rate_key is not None  # LLM calls always go through the rate limiter
+
+
+def _seo_jobs(tmp_path: Path) -> list[Job]:
+    factory = sessionmaker(create_sync_engine(f"sqlite:///{tmp_path / 'api.db'}"))
+    with factory() as session:
+        return list(session.scalars(select(Job).where(Job.type == "seo.generate")))
+
+
+def test_regenerate_seo_queues_the_generation_job(api_client: TestClient, tmp_path: Path) -> None:
+    project_id = _project(api_client)
+    production_id = _seed_review(tmp_path, project_id)
+
+    response = api_client.post(f"{_base(project_id, production_id)}/seo/actions/regenerate")
+
+    assert response.status_code == 202, response.text
+    jobs = _seo_jobs(tmp_path)
+    assert len(jobs) == 1
+    assert response.json() == {"job_id": str(jobs[0].id)}
+    assert jobs[0].payload["production_id"] == production_id
+    assert str(jobs[0].project_id).replace("-", "") == project_id.replace("-", "")
+    assert jobs[0].rate_key is not None  # LLM calls always go through the rate limiter
+
+
+def test_regenerate_seo_twice_queues_two_jobs(api_client: TestClient, tmp_path: Path) -> None:
+    project_id = _project(api_client)
+    production_id = _seed_review(tmp_path, project_id)
+    url = f"{_base(project_id, production_id)}/seo/actions/regenerate"
+
+    first = api_client.post(url)
+    second = api_client.post(url)
+
+    assert first.status_code == second.status_code == 202
+    assert first.json()["job_id"] != second.json()["job_id"]
+    assert len(_seo_jobs(tmp_path)) == 2
+
+
+def test_regenerate_seo_of_another_project_is_404(api_client: TestClient, tmp_path: Path) -> None:
+    project_id = _project(api_client)
+    production_id = _seed_review(tmp_path, project_id)
+    created = api_client.post("/api/v1/projects", json={"name": "Outro", "slug": "outro"})
+    assert created.status_code == 201, created.text
+    other = created.json()["id"]
+
+    response = api_client.post(f"{_base(other, production_id)}/seo/actions/regenerate")
+
+    assert response.status_code == 404
+    assert response.json()["code"] == "production.not_found"
+    assert _seo_jobs(tmp_path) == []
+
+
+def test_regenerate_seo_outside_review_is_409(api_client: TestClient, tmp_path: Path) -> None:
+    project_id = _project(api_client)
+    production_id = _seed_review(tmp_path, project_id)
+    factory = sessionmaker(create_sync_engine(f"sqlite:///{tmp_path / 'api.db'}"))
+    with factory() as session, session.begin():
+        production = session.get(Production, uuid.UUID(production_id))
+        assert production is not None
+        production.status = "PRODUCING"
+
+    response = api_client.post(f"{_base(project_id, production_id)}/seo/actions/regenerate")
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "seo.regenerate_invalid_state"
+    assert _seo_jobs(tmp_path) == []

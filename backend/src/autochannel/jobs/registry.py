@@ -29,10 +29,14 @@ class JobHandler(Protocol):
 HANDLERS: dict[str, JobHandler] = {}
 
 
-def job_handler(job_type: str) -> Callable[[JobHandler], JobHandler]:
-    """Decorador que registra um handler. Dois handlers para o mesmo tipo são erro."""
+def job_handler[F: JobHandler](job_type: str) -> Callable[[F], F]:
+    """Decorador que registra um handler. Dois handlers para o mesmo tipo são erro.
 
-    def decorator(fn: JobHandler) -> JobHandler:
+    Devolve a função com o tipo original (e não `JobHandler`), para o retorno de cada handler
+    continuar tipado onde ele é chamado direto (testes).
+    """
+
+    def decorator(fn: F) -> F:
         if job_type in HANDLERS:
             raise ValueError(f"handler já registrado para o tipo {job_type!r}")
         HANDLERS[job_type] = fn

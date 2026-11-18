@@ -10,10 +10,11 @@ import hashlib
 import json
 import secrets
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Protocol
 from urllib.parse import urlencode
 
 import httpx
+import structlog
 
 from autochannel.providers.llm.errors import (
     ProviderAuthError,
@@ -23,6 +24,9 @@ from autochannel.providers.llm.errors import (
 
 AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token"  # noqa: S105 (URL pública, não é segredo)
+# Revogação (https://developers.google.com/identity/protocols/oauth2/native-app, "Token
+# revocation"): POST com o parâmetro `token` (access ou refresh); 200 = revogado, 400 = erro.
+REVOKE_ENDPOINT = "https://oauth2.googleapis.com/revoke"
 CHANNELS_ENDPOINT = "https://www.googleapis.com/youtube/v3/channels"
 SCOPES: tuple[str, ...] = (
     "https://www.googleapis.com/auth/youtube.upload",
@@ -30,6 +34,47 @@ SCOPES: tuple[str, ...] = (
     "https://www.googleapis.com/auth/yt-analytics.readonly",
     "https://www.googleapis.com/auth/yt-analytics-monetary.readonly",
 )
+
+
+logger = structlog.get_logger()
+
+
+class TokenRevoker(Protocol):
+    """Porta de revogação de token no Google; os testes injetam um fake."""
+
+    async def revoke(self, token: str) -> bool:
+        """True se o Google confirmou a revogação (HTTP 200)."""
+        ...
+
+
+class GoogleTokenRevoker:
+    def __init__(self, transport: httpx.AsyncBaseTransport | None = None) -> None:
+        self._transport = transport
+
+    async def revoke(self, token: str) -> bool:
+        # O token vai no corpo do formulário (não na URL), para não aparecer em logs.
+        async with httpx.AsyncClient(timeout=15.0, transport=self._transport) as client:
+            response = await client.post(
+                REVOKE_ENDPOINT,
+                data={"token": token},
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
+            )
+        return response.status_code == 200
+
+
+async def revoke_quietly(revoker: TokenRevoker, token: str) -> bool:
+    """Revoga no Google sem nunca falhar: erro de rede ou resposta != 200 só é registrado.
+
+    A desconexão local não pode depender do Google estar acessível.
+    """
+    try:
+        revoked = await revoker.revoke(token)
+    except Exception as error:
+        logger.warning("oauth.youtube.revoke_failed", error_type=type(error).__name__)
+        return False
+    if not revoked:
+        logger.warning("oauth.youtube.revoke_rejected")
+    return revoked
 
 
 @dataclass(frozen=True)

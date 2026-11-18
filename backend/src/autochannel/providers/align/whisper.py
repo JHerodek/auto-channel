@@ -11,6 +11,11 @@ from autochannel.providers.tts.port import WordTiming
 DEFAULT_MODEL_SIZE = "small"
 
 
+def whisper_language(language: str) -> str:
+    """Código de idioma do Whisper: só o primário ('pt-BR' e 'pt_BR' viram 'pt')."""
+    return language.replace("_", "-").split("-", 1)[0].lower()
+
+
 class WhisperAligner:
     name = "whisper"
 
@@ -51,7 +56,7 @@ class WhisperAligner:
         model = self._ensure_model()
         segments, info = model.transcribe(
             str(audio_path),
-            language=language,
+            language=whisper_language(language),
             word_timestamps=True,
             vad_filter=False,
         )

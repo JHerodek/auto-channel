@@ -322,6 +322,8 @@ Tudo aqui exige conta, console ou serviço real do usuário (Google Cloud, GitHu
 |---|---|---|
 | Spike do tipo de login do Instagram (Facebook Login for Business × Business Login for Instagram), com conta e app Meta | F5-T05, passo 1 | O adaptador recebe `login_type` explícito, sem padrão assumido; o guia registra "Resultado do spike: pendente" |
 | Escolha e adaptador real do túnel (`cloudflared` ou outro) | F5-T06, passos 1 e 3 | Só a porta, o `FakeTunnelProvider` e o servidor de um arquivo; fallback desligado |
+| Revogação real do refresh token anterior no Google (`POST https://oauth2.googleapis.com/revoke`) ao reconectar o YouTube | F1-T23 | Revogação atrás da porta `TokenRevoker`, validada com fake e `MockTransport`; a chamada real só roda com o cliente OAuth real (F0-T22) |
+| Reservas de IA reais (OVHcloud AI Endpoints anônimo e Kilo Gateway): confirmar o `json_schema` estrito, o modelo e o limite, e se o Kilo aceita chamada sem chave | F1-T02 | Adaptador OpenAI compatível testado com `MockTransport`; Kilo desligado por padrão |
 | Registro do app Meta, Página do Facebook e app review | F5-T07 | Publisher testado com a Meta simulada |
 | Criar tag, `GH_TOKEN` e primeiro *release* (rascunho) no GitHub | F2-T09, passo 6 | `release.yml` escrito e validado como YAML; `pnpm dist` roda local, sem `--publish` |
 | `tofu plan`/`apply`, `docker push` ao ECR, primeira invocação real do Lambda, domínio e primeiro `setup` do painel (**só se a F6 for usada**) | F6-T03b, F6-T04a (passo 7), F6-T04b (passo 6), F6-T05 | IaC validada com `tofu validate`; testes com `moto` e `FakeLambdaClient` |

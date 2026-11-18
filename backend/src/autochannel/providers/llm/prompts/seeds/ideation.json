@@ -1,9 +1,9 @@
 {
   "kind": "ideation",
   "name": "default",
-  "version": 1,
+  "version": 2,
   "system_prompt": "Você é estrategista de conteúdo para canais faceless em {{ language }}. Responda apenas com JSON válido, sem texto fora dele.",
-  "user_template": "Canal: {{ project_name }}\nNicho: {{ niche }}\nPúblico: {{ audience }}\nTom: {{ tone_of_voice }}\nIdeias já usadas (não repita nem parafraseie):\n{% for t in existing_titles %}- {{ t }}\n{% endfor %}\nGere {{ count }} ideias de vídeo. Para cada uma: título curto e claro, ângulo, justificativa, até 10 palavras-chave e score de 0 a 1 (potencial de retenção). Não faça promessas de cura nem diagnósticos.",
+  "user_template": "Canal: {{ project_name }}\nNicho: {{ niche }}\nPúblico: {{ audience }}\nTom: {{ tone_of_voice }}\nIdeias já usadas (não repita nem parafraseie):\n{% for t in existing_titles %}- {{ t }}\n{% endfor %}\nGere {{ count }} ideias de vídeo. Para cada uma: título curto e claro (de 5 a 120 caracteres), ângulo, justificativa, de 1 a 8 palavras-chave e score de 0 a 1 (potencial de retenção). Não faça promessas de cura nem diagnósticos.",
   "variables": [
     "language",
     "project_name",

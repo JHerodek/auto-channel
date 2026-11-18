@@ -52,7 +52,8 @@ export function ProductionCard({ production, slug, job, busy, onAction }: Props)
   const open = () => void navigate(`/p/${slug}/production/${production.id}`);
 
   function onKey(event: KeyboardEvent<HTMLElement>) {
-    if (event.key === 'Enter') {
+    // Enter nos botões do cartão aciona o botão; só o cartão em si abre o Estúdio.
+    if (event.key === 'Enter' && event.target === event.currentTarget) {
       event.preventDefault();
       open();
     }

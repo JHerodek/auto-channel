@@ -8,7 +8,7 @@
   "-i",
   "foto.jpg",
   "-vf",
-  "scale=2560:-2,zoompan=z='min(1.0+0.12*on/47,1.12)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=1280x720:fps=30,format=yuv420p",
+  "scale=2560:1440:force_original_aspect_ratio=increase,crop=2560:1440,zoompan=z='min(1.0+0.12*on/47,1.12)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=1280x720:fps=30,format=yuv420p",
   "-frames:v",
   "47",
   "-c:v",

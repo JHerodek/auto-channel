@@ -55,7 +55,7 @@ class PiperProvider:
             path.unlink(missing_ok=True)
             detail = stderr.decode("utf-8", errors="replace")[:200]
             raise ProviderUnavailableError(f"piper exited with {proc.returncode}: {detail}")
-        # TODO(F1-T12): trocar pela duração do ffprobe.
+        # A saída é WAV PCM: o cabeçalho dá a duração exata, sem precisar do ffprobe.
         with wave.open(str(path), "rb") as wav:
             duration_s = wav.getnframes() / wav.getframerate()
         return TTSResult(

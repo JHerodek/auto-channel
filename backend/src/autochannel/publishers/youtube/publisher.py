@@ -5,6 +5,7 @@ Recebe o token pronto e uma forma de renová-lo; não toca no banco. O job é qu
 
 import httpx
 
+from autochannel.jobs.errors import PermanentError, RetryableError
 from autochannel.publishers.base import PublicationInput, UploadContext, UploadResult
 from autochannel.publishers.youtube.upload import (
     PLATFORM,
@@ -39,8 +40,9 @@ class YouTubePublisher:
                 try:
                     await set_thumbnail(client, auth, video_id, pub.thumbnail_path)
                     quota += THUMBNAIL_SET_UNITS
-                except ThumbnailError as error:
-                    # Falha na thumbnail não invalida o vídeo: o job registra e segue.
+                except (ThumbnailError, RetryableError, PermanentError) as error:
+                    # Falha na thumbnail (inclusive de rede ou de token) não invalida o vídeo
+                    # já enviado: o job registra e segue, sem perder o id do vídeo.
                     thumbnail_error = str(error)
         return UploadResult(
             external_id=video_id,

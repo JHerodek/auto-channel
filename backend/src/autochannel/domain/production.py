@@ -67,7 +67,11 @@ _FIXED: dict[str, tuple[frozenset[ProductionStatus], ProductionStatus, tuple[Job
     "approve_script": (
         frozenset({S.SCRIPT_REVIEW}),
         S.PRODUCING,
-        (JobSpec("voice.synthesize"), JobSpec("assets.resolve")),
+        (
+            JobSpec("voice.synthesize"),
+            # Chamada ao Pexels: precisa de rate_key (igual a STOCK_RATE_KEY em providers/stock).
+            JobSpec("assets.resolve", rate_key="pexels:default"),
+        ),
     ),
     "approve_storyboard": (
         frozenset({S.STORYBOARD_REVIEW}),
@@ -191,6 +195,8 @@ def can_apply(event: str, status: ProductionStatus) -> bool:
     """Se `event` é aceito a partir de `status`. Mesma regra de `transition`, sem efeitos."""
     if event in _FIXED:
         return status in _FIXED[event][0]
+    if event == "fail":
+        return status in _FAILABLE
     if event == "archive":
         return status in _ARCHIVABLE
     if event == "restore":

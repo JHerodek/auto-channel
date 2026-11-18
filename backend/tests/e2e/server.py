@@ -38,8 +38,9 @@ def main() -> None:
     import autochannel.providers.registry as registry_module
 
     llm = ScriptedLLM()
-    registry_module.FakeLLMProvider = lambda model: llm
-    script_module.DEFAULT_TARGET_S = 24.0
+    # O registro instancia o fake pelo nome do módulo: troca por um LLM com respostas roteirizadas.
+    vars(registry_module)["FakeLLMProvider"] = lambda model: llm
+    vars(script_module)["DEFAULT_TARGET_S"] = 24.0
 
     security = build_security_settings(
         PORT,

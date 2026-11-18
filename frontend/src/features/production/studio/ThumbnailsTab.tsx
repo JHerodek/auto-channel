@@ -6,9 +6,12 @@ import { api } from '@/api/client';
 import { EmptyState } from '@/components/EmptyState';
 import { t } from '@/lib/i18n';
 
+import { useGenerationFailure } from './useGenerationFailure';
+
 const THUMBS_PATH = '/api/v1/projects/{project_id}/productions/{production_id}/thumbnails';
 const SELECT_PATH =
   '/api/v1/projects/{project_id}/productions/{production_id}/thumbnails/{thumbnail_id}/actions/select';
+const JOBS_PATH = '/api/v1/jobs';
 const REGENERATE_PATH =
   '/api/v1/projects/{project_id}/productions/{production_id}/thumbnails/actions/regenerate';
 
@@ -28,7 +31,11 @@ export function ThumbnailsTab({ projectId, productionId }: ThumbnailsTabProps) {
   );
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['get', THUMBS_PATH] });
   const select = api.useMutation('post', SELECT_PATH, { onSuccess: refresh });
-  const regenerate = api.useMutation('post', REGENERATE_PATH);
+  const regenerate = api.useMutation('post', REGENERATE_PATH, {
+    // O novo job vira o mais recente: o aviso de falha anterior some.
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['get', JOBS_PATH] }),
+  });
+  const generation = useGenerationFailure(projectId, productionId, 'thumbnail.generate');
   const [queued, setQueued] = useState(false);
 
   const thumbs = list.data ?? [];
@@ -57,6 +64,11 @@ export function ThumbnailsTab({ projectId, productionId }: ThumbnailsTabProps) {
           {t('studio.thumbs.regenerate')}
         </button>
       </div>
+      {generation.failed ? (
+        <p role="alert" className="text-sm text-danger-fg">
+          {t('studio.thumbs.generationFailed')}
+        </p>
+      ) : null}
       {queued ? (
         <p role="status" className="text-sm text-muted">
           {t('studio.thumbs.queued')}

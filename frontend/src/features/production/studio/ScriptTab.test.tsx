@@ -112,4 +112,16 @@ describe('ScriptTab', () => {
     expect(sent.hook).toBe('Gancho');
     expect(await screen.findByRole('status')).toHaveTextContent('Nova versão salva.');
   });
+
+  it('does not approve a script while there are unsaved edits', async () => {
+    stubScript({ ...SCRIPT, guardrail_report: { severity: 'none', findings: [] } });
+    renderTab(['approve-script']);
+    const user = userEvent.setup();
+
+    const approve = await screen.findByRole('button', { name: 'Aprovar roteiro' });
+    expect(approve).toBeEnabled();
+    await user.type(await screen.findByLabelText('Narração'), ' extra');
+    expect(approve).toBeDisabled();
+    expect(screen.getByText('Salve as edições antes de aprovar o roteiro.')).toBeInTheDocument();
+  });
 });

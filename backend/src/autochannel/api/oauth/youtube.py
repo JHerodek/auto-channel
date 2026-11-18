@@ -25,10 +25,12 @@ from autochannel.db.models.social_account import SocialAccount
 from autochannel.providers.llm.errors import LLMError
 from autochannel.publishers.youtube.auth import (
     SCOPES,
+    GoogleTokenRevoker,
     build_authorize_url,
     exchange_code,
     fetch_own_channel,
     new_pkce,
+    revoke_quietly,
 )
 from autochannel.publishers.youtube.tokens import load_client
 from autochannel.secrets.service import CredentialService, ScopeRef
@@ -171,8 +173,15 @@ async def callback(
     account.status = "connected"
     account.updated_at = now
     if previous_credential is not None and previous_credential != view.id:
-        # Reconexão: o refresh token anterior não serve mais e sai do cofre.
-        # TODO(F1-T23): revogar também no Google (POST oauth2.googleapis.com/revoke), via job.
+        # Reconexão: o refresh token anterior não serve mais; revoga no Google (falha de rede
+        # não bloqueia) e remove do cofre.
+        revoker = request.app.state.token_revoker or GoogleTokenRevoker(transport=transport)
+        try:
+            old_token = await vault.reveal(previous_credential)
+        except Exception as error:
+            logger.warning("oauth.youtube.reveal_failed", error_type=type(error).__name__)
+        else:
+            await revoke_quietly(revoker, old_token)
         await vault.delete(previous_credential)
     await audit_request(
         session,

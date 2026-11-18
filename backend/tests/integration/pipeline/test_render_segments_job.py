@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from autochannel.db.base import Base
 from autochannel.db.engine import create_engine
 from autochannel.db.models.asset import Asset
+from autochannel.db.models.brand_kit import BrandKit
 from autochannel.db.models.production import Production
 from autochannel.db.models.render import Render
 from autochannel.db.models.render_segment import RenderSegment
@@ -20,8 +21,11 @@ from autochannel.db.models.script import Script
 from autochannel.db.repositories import projects
 from autochannel.jobs.registry import JobContext
 from autochannel.pipeline import render_segments as segment_job
+from autochannel.render.captions import write_ass
 from autochannel.render.ffmpeg.run import run_checked
+from autochannel.render.ffmpeg.segment import render_segment
 from autochannel.render.timeline import (
+    Caption,
     Clip,
     SceneEntry,
     Timeline,
@@ -171,7 +175,9 @@ async def _setup(
         return project.id, render_id, scene_ids, clip_ids
 
 
-def _timeline(scene_ids: list[uuid.UUID], clip_ids: list[uuid.UUID]) -> Timeline:
+def _timeline(
+    scene_ids: list[uuid.UUID], clip_ids: list[uuid.UUID], *, caption: str | None = None
+) -> Timeline:
     entries = [
         SceneEntry(
             scene_id=scene_id,
@@ -179,7 +185,7 @@ def _timeline(scene_ids: list[uuid.UUID], clip_ids: list[uuid.UUID]) -> Timeline
             start_frame=index * FRAMES,
             frame_count=FRAMES,
             clip=Clip(asset_id=clip_id, in_s=0.0, motion="fit"),
-            captions=[],
+            captions=[Caption(start_s=0.0, end_s=1.0, text=caption)] if caption else [],
         )
         for index, (scene_id, clip_id) in enumerate(zip(scene_ids, clip_ids, strict=True))
     ]
@@ -207,7 +213,7 @@ def _ctx(
 
 def _count_renders(monkeypatch: pytest.MonkeyPatch) -> list[int]:
     calls: list[int] = []
-    original = segment_job.render_segment
+    original = render_segment
 
     async def counting(*args: object, **kwargs: object) -> None:
         calls.append(1)
@@ -321,3 +327,73 @@ async def test_a_new_version_only_renders_the_changed_scene(
 
     assert [r["cached"] for r in results] == [True, False, True]
     assert len(calls) == before + 1
+
+
+async def _set_brand(
+    factory: async_sessionmaker[AsyncSession],
+    project_id: uuid.UUID,
+    colors: dict[str, str],
+    fonts: dict[str, str],
+) -> None:
+    async with factory() as session:
+        kit = await session.scalar(select(BrandKit).where(BrandKit.project_id == project_id))
+        if kit is None:
+            kit = BrandKit(project_id=project_id, created_at=NOW, updated_at=NOW)
+            session.add(kit)
+        kit.colors = colors
+        kit.fonts = fonts
+        await session.commit()
+
+
+async def test_brand_kit_style_is_burned_in_and_versions_the_segment_hash(
+    engine: AsyncEngine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, render_id, scene_ids, clip_ids = await _setup(factory, tmp_path)
+    async with factory() as session:
+        render = await session.get(Render, render_id)
+        assert render is not None
+        render.timeline = _timeline(scene_ids, clip_ids, caption="Olá {mundo}").model_dump(
+            mode="json"
+        )
+        await session.commit()
+    written: list[str] = []
+    original_write = write_ass
+
+    def spy(*args: object, **kwargs: object) -> str:
+        text = original_write(*args, **kwargs)  # type: ignore[arg-type]
+        written.append(text)
+        return text
+
+    monkeypatch.setattr(segment_job, "write_ass", spy)
+    calls = _count_renders(monkeypatch)
+    ctx = _ctx(factory, project_id, tmp_path)
+    payload = {"render_id": str(render_id), "scene_id": str(scene_ids[0])}
+
+    # sem brand kit: estilo padrão
+    first = await segment_job.render_scene_segment(ctx, payload)
+    assert first["cached"] is False
+    assert "Style: Default,Inter,42,&H00FFFFFF," in written[-1]
+
+    # mesma entrada: cache
+    assert (await segment_job.render_scene_segment(ctx, payload))["cached"] is True
+
+    # brand kit com cor e fonte inexistente: hash novo, renderiza, FFmpeg não quebra
+    await _set_brand(
+        factory, project_id, {"text": "#ff0000"}, {"caption": "Fonte Que Nao Existe 123"}
+    )
+    second = await segment_job.render_scene_segment(ctx, payload)
+    assert second["cached"] is False
+    assert second["segment_hash"] != first["segment_hash"]
+    assert "Style: Default,Fonte Que Nao Existe 123,42,&H000000FF," in written[-1]
+    assert "Olá \\{mundo\\}" in written[-1]
+    assert len(calls) == 2
+
+    # brand kit repetido: cache do segmento com o estilo da marca
+    assert (await segment_job.render_scene_segment(ctx, payload))["cached"] is True
+
+    # voltar ao padrão (cor inválida e fonte com sintaxe ASS): cai no hash do estilo padrão
+    # (a linha do segmento da cena foi sobrescrita pela da marca, então renderiza de novo)
+    await _set_brand(factory, project_id, {"text": "red"}, {"caption": "A,1,&H0"})
+    back = await segment_job.render_scene_segment(ctx, payload)
+    assert back["segment_hash"] == first["segment_hash"]

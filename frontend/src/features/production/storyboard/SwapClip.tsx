@@ -36,6 +36,9 @@ export function SwapClip({ projectId, productionId, sceneId }: SwapClipProps) {
     ? readCandidates(searchJob.data?.result)
     : [];
   const searching = searchJobId !== null && !isTerminal(searchJob.data?.status);
+  const searchStatus = searchJob.data?.status;
+  const searchFailed =
+    searchStatus === 'failed' || searchStatus === 'dead' || searchStatus === 'cancelled';
   const picking = pickJobId !== null && !isTerminal(pickJob.data?.status);
 
   const pickStatus = pickJob.data?.status;
@@ -89,7 +92,12 @@ export function SwapClip({ projectId, productionId, sceneId }: SwapClipProps) {
       {searching ? <p role="status">{t('storyboard.swap.searching')}</p> : null}
       {picking ? <p role="status">{t('storyboard.swap.applying')}</p> : null}
 
-      {isTerminal(searchJob.data?.status) && candidates.length === 0 ? (
+      {searchFailed ? (
+        <p role="alert" className="text-sm text-danger-fg">
+          {t('storyboard.swap.failed')}
+        </p>
+      ) : null}
+      {searchStatus === 'succeeded' && candidates.length === 0 ? (
         <p>{t('storyboard.swap.noResults')}</p>
       ) : null}
 
@@ -97,13 +105,16 @@ export function SwapClip({ projectId, productionId, sceneId }: SwapClipProps) {
         <ul className="grid grid-cols-2 gap-2 md:grid-cols-3">
           {candidates.map((candidate) => (
             <li key={candidate.external_id} className="flex flex-col gap-1">
-              <video
-                src={candidate.preview_url}
-                muted
-                preload="metadata"
-                className="aspect-video w-full rounded-md bg-surface"
-                aria-label={`${t('storyboard.swap.preview')}: ${candidate.author}`}
-              />
+              {candidate.preview_url !== '' ? (
+                <img
+                  src={candidate.preview_url}
+                  alt={`${t('storyboard.swap.preview')}: ${candidate.author}`}
+                  loading="lazy"
+                  className="aspect-video w-full rounded-md bg-surface object-cover"
+                />
+              ) : (
+                <div className="aspect-video w-full rounded-md bg-surface" />
+              )}
               <span className="text-xs text-muted">
                 {candidate.author} · {candidate.duration_s.toFixed(1)} s
               </span>

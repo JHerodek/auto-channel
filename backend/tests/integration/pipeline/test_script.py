@@ -148,3 +148,34 @@ async def test_regenerate_creates_version_two_and_keeps_version_one(
         ).scalar_one()
     assert versions == [1, 2]
     assert first_scenes == 16  # a versão 1 continua com as suas cenas
+
+
+async def test_first_generation_failure_leaves_production_in_scripting(
+    engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`start_script` vem no início: a falha definitiva aceita o evento `fail` depois."""
+    from autochannel.jobs.errors import PermanentError
+
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, production_id = await _setup(factory)
+    _patch_llm(monkeypatch, FakeLLMProvider([_script(first_section="body")] * 2))
+    ctx = JobContext(uuid.uuid4(), "script.generate", "test", factory, project_id=project_id)
+
+    with pytest.raises(PermanentError):
+        await script_job.generate_script(ctx, {"production_id": str(production_id)})
+
+    async with factory() as session:
+        production = await session.get(Production, production_id)
+        assert production is not None
+        assert production.status == "SCRIPTING"
+        failed = await production_service.fail_for_job(
+            session,
+            project_id=project_id,
+            job_type="script.generate",
+            payload={"production_id": str(production_id)},
+            now=NOW_UTC,
+        )
+        await session.commit()
+    assert failed is not None
+    assert failed.status == "FAILED"
+    assert failed.failed_step == "script.generate"

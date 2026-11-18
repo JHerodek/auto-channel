@@ -26,6 +26,7 @@ from autochannel.db.session import create_session_factory
 from autochannel.jobs.worker import Worker
 from autochannel.logging import configure_logging
 from autochannel.providers.llm.prompts.loader import seed_prompts
+from autochannel.providers.registry import load_ai_limits
 from autochannel.scheduler.runner import build_scheduler
 from autochannel.secrets.kek import KekProvider, kek_from_env
 
@@ -67,6 +68,8 @@ def create_app(
             # Seeds globais de prompts: idempotente (F1-T03).
             await seed_prompts(seed_session)
             await seed_session.commit()
+            # Limites rpm/rpd de IA das Configurações (o limitador começa vazio) (F1-T01).
+            await load_ai_limits(seed_session)
         if settings.deploy_profile == "dev":
             # Só no perfil dev o token aparece no log, e uma vez por início (ADR-012).
             structlog.get_logger().info("instance_token", token=cfg.token)
@@ -137,6 +140,7 @@ def create_app(
     # O redirect do OAuth é o loopback na porta efetiva (o Google exige correspondência exata).
     app.state.oauth_base_url = f"http://127.0.0.1:{settings.port}"
     app.state.oauth_transport = None  # testes injetam um Google simulado
+    app.state.token_revoker = None  # None = revogador real do Google; testes injetam um fake
     app.state.shutdown = ShutdownController()
 
     @app.get("/healthz", tags=["sistema"])

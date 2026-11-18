@@ -28,6 +28,18 @@ describe('AppearancePage', () => {
     });
     vi.unstubAllGlobals();
   });
+
+  it('o título da tela é o h1 da página (axe: page-has-heading-one)', () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <ThemeProvider>
+          <AppearancePage />
+        </ThemeProvider>
+      </QueryClientProvider>,
+    );
+    expect(screen.getByRole('heading', { level: 1, name: 'Aparência' })).toBeInTheDocument();
+  });
 });
 
 describe('SecretField, caminhos de erro', () => {

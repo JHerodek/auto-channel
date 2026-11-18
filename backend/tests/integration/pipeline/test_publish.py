@@ -292,6 +292,39 @@ async def test_revoked_token_marks_the_publication_failed(
     assert row.external_id is None
 
 
+async def test_revoked_token_persists_the_revoked_status_of_the_account(
+    engine: AsyncEngine,  # noqa: F811
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, _, publication_id = await _seed(
+        factory, tmp_path, status="PUBLISHING", audited=True
+    )
+
+    async def revoked(session: AsyncSession, kek: object, account: SocialAccount) -> str:
+        account.status = "revoked"
+        await session.flush()
+        raise PermanentError("youtube.token_revoked", "revogado")
+
+    sent: list[object] = []
+    monkeypatch.setattr(publish, "publisher_for", lambda platform: sent.append(platform))
+    monkeypatch.setattr(publish, "access_token_for", revoked)
+    ctx = _ctx(factory, project_id, tmp_path)
+    ctx.kek = object()  # type: ignore[assignment]
+
+    with pytest.raises(PermanentError):
+        await publish.upload_publication(ctx, {"publication_id": str(publication_id)})
+
+    async with factory() as session:
+        row = await session.get(Publication, publication_id)
+        assert row is not None
+        account = await session.get(SocialAccount, row.social_account_id)
+    assert account is not None
+    assert account.status == "revoked"  # a UI precisa pedir a reconexão
+    assert sent == []
+
+
 async def test_exhausted_quota_defers_the_job_without_sending_or_spending_an_attempt(
     engine: AsyncEngine,  # noqa: F811
     tmp_path: Path,

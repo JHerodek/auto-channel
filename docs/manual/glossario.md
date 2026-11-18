@@ -13,7 +13,7 @@ order: 60
 - **Roteiro.** O texto do vídeo, dividido em cenas. Cada versão salva fica no histórico.
 - **Cena.** Um trecho do roteiro, com narração, legenda e a imagem ou vídeo que a acompanha.
 - **Narração.** O áudio de voz de cada cena.
-- **Storyboard.** A sequência das cenas com as imagens escolhidas. Ainda não disponível no Estúdio desta versão.
+- **Storyboard.** A prévia das cenas com as imagens escolhidas e a narração, antes do render. Fica na aba Storyboard do Estúdio.
 - **Segmento.** O trecho de vídeo de uma cena, já montado. Os segmentos se juntam no render final.
 - **Render.** O vídeo final, com todos os segmentos e o áudio.
 - **Thumbnail.** A miniatura do vídeo. Há variantes para escolher.

@@ -157,3 +157,36 @@ async def test_tts_unknown_provider_is_409() -> None:
     with pytest.raises(DomainError) as info:
         await registry.tts(PROJECT)
     assert info.value.status == 409
+
+
+async def test_default_reserves_ovh_anonymous_then_kilo_only_when_enabled() -> None:
+    from autochannel.providers.llm.openai_compat import OpenAICompatProvider
+    from autochannel.settings.schemas import AiSettings
+
+    creds: Any = FakeCredentials({"project": [_Cred(uuid.uuid4(), "gemini")]}, {})
+    creds._secrets = {c.id: "test-key-0000" for c in creds._creds["project"]}
+    defaults = AiSettings().model_dump()
+
+    provider = await _registry(creds, FakeSettings({**AI, **defaults}), allow_fake=False).llm(
+        PROJECT
+    )
+    assert isinstance(provider, FallbackLLMProvider)
+    assert [r.name for r in provider._reserves] == ["ovh_ai_endpoints"]  # Kilo vem desligado
+    ovh = provider._reserves[0]
+    assert isinstance(ovh, OpenAICompatProvider)
+    assert "authorization" not in {k.lower() for k in ovh._client.headers}  # anônimo
+
+    kilo_on = {**AI, **defaults, "reserve_kilo_enabled": True, "reserve_kilo_model": "m:free"}
+    provider = await _registry(creds, FakeSettings(kilo_on), allow_fake=False).llm(PROJECT)
+    assert isinstance(provider, FallbackLLMProvider)
+    assert [r.name for r in provider._reserves] == ["ovh_ai_endpoints", "kilo"]
+
+
+def test_ai_defaults_have_conservative_local_limits() -> None:
+    from autochannel.settings.schemas import AiSettings
+
+    defaults = AiSettings()
+    assert defaults.rpm == 5
+    assert defaults.rpd == 100
+    assert defaults.reserve_ovh_enabled is True
+    assert defaults.reserve_kilo_enabled is False

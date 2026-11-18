@@ -1,8 +1,9 @@
 """Storyboard: pôster por cena (frame do meio do clipe) e o evento `storyboard_ready`.
 
 `storyboard.build` é enfileirado pelo `assets.resolve` e pelo `voice.align`. Cada disparo só age
-quando as duas partes estão prontas; a máquina de estados rejeita o evento fora de PRODUCING, e
-o áudio mestre sai com chave de idempotência, então rodar duas vezes não duplica nada.
+quando as duas partes estão prontas. Se a produção já saiu de PRODUCING (o outro job falhou e ela
+foi a FAILED, foi arquivada, ou o disparo irmão já avançou), o job conclui sem aplicar o evento e
+registra no log; qualquer outro erro da máquina de estados propaga e falha o job.
 """
 
 import shutil
@@ -11,6 +12,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+import structlog
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -20,7 +22,6 @@ from autochannel.db.models.production import Production
 from autochannel.db.models.project import Project
 from autochannel.db.models.scene import Scene
 from autochannel.db.models.voiceover import Voiceover
-from autochannel.domain.errors import DomainError
 from autochannel.jobs.errors import PermanentError
 from autochannel.jobs.registry import JobContext, job_handler
 from autochannel.pipeline import productions as production_service
@@ -28,6 +29,12 @@ from autochannel.render.ffmpeg.run import run_checked
 from autochannel.settings.service import SettingsService
 from autochannel.storage.assets import ingest
 from autochannel.storage.local import LocalStorage
+
+log = structlog.get_logger()
+
+# Estados em que o `storyboard_ready` perdeu o sentido: o outro job paralelo falhou ou o usuário
+# arquivou. Nada a avançar, e isso não é erro deste job.
+_DEAD_STATUSES = frozenset({"FAILED", "ARCHIVED"})
 
 POSTER_WIDTH = 640
 POSTER_TIMEOUT_S = 60
@@ -78,6 +85,9 @@ async def build_storyboard(ctx: JobContext, payload: dict[str, Any]) -> dict[str
         project = await session.get(Project, production.project_id)
         if project is None:
             raise PermanentError("project.not_found", "projeto não existe")
+        if production.status in _DEAD_STATUSES:
+            _log_skip(ctx, production, "production_not_active")
+            return {"ready": False, "posters": 0, "skipped": production.status}
         if production.current_script_id is None:
             return {"ready": False, "posters": 0}
         scenes = (
@@ -147,24 +157,40 @@ async def build_storyboard(ctx: JobContext, payload: dict[str, Any]) -> dict[str
     finally:
         shutil.rmtree(work_dir, ignore_errors=True)
 
-    # 3) aplica storyboard_ready; fora de PRODUCING a máquina de estados recusa e nada muda
-    applied = False
+    # 3) aplica storyboard_ready. FAILED/ARCHIVED (job irmão falhou) e estados já adiante (disparo
+    # irmão já aplicou) concluem sem aplicar; erros reais da máquina de estados propagam.
     async with ctx.session_factory() as session:
-        try:
-            row = await production_service.apply_event(
-                session,
-                project_id=project_id_value,
-                production_id=production_id,
-                event="storyboard_ready",
-                now=utcnow(),
-                actor_type="system",
-                storyboard_gate=gate,
+        current = await session.get(Production, production_id)
+        if current is None:
+            raise PermanentError("production.not_found", "produção não existe")
+        if current.status != "PRODUCING":
+            _log_skip(
+                ctx,
+                current,
+                "production_not_active" if current.status in _DEAD_STATUSES else "already_advanced",
             )
-            await session.commit()
-            applied = True
-        except DomainError:
-            await session.rollback()
-            row = None
-    if applied and row is not None and ctx.event_bus is not None:
+            return {"ready": True, "posters": made, "applied": False, "gate": gate}
+        row = await production_service.apply_event(
+            session,
+            project_id=project_id_value,
+            production_id=production_id,
+            event="storyboard_ready",
+            now=utcnow(),
+            actor_type="system",
+            storyboard_gate=gate,
+        )
+        await session.commit()
+    if ctx.event_bus is not None:
         production_service.publish_updated(ctx.event_bus, project_id_value, row)
-    return {"ready": True, "posters": made, "applied": applied, "gate": gate}
+    return {"ready": True, "posters": made, "applied": True, "gate": gate}
+
+
+def _log_skip(ctx: JobContext, production: Production, reason: str) -> None:
+    log.warning(
+        "storyboard_ready_skipped",
+        reason=reason,
+        status=production.status,
+        project_id=str(production.project_id),
+        production_id=str(production.id),
+        job_id=str(ctx.job_id),
+    )

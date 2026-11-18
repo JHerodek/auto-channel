@@ -205,7 +205,10 @@ async def synthesize_voice(ctx: JobContext, payload: dict[str, Any]) -> dict[str
         voiceover.voice_profile_id = profile_id
         voiceover.provider = provider.name
         voiceover.scene_audio = entries
-        voiceover.word_timings = []
+        if voiceover.content_hash != content_hash:
+            # Só zera os tempos quando a narração mudou: o `voice.align` é idempotente por hash,
+            # então regenerar sem mudança não o enfileira de novo e perderia os tempos.
+            voiceover.word_timings = []
         voiceover.duration_s = total_s
         voiceover.characters = total_chars
         voiceover.content_hash = content_hash

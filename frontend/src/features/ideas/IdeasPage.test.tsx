@@ -36,7 +36,7 @@ interface Call {
 }
 
 /** fetch falso: devolve as ideias dadas e registra cada chamada feita pela tela. */
-function stubApi(ideas: unknown[]) {
+function stubApi(ideas: unknown[], approveStatus = 200) {
   const calls: Call[] = [];
   const respond = (input: RequestInfo | URL, init?: RequestInit): Response => {
     const path = new URL(urlOf(input), 'http://localhost').pathname;
@@ -50,7 +50,9 @@ function stubApi(ideas: unknown[]) {
       return json({ items: ideas, next_cursor: null });
     }
     if (path === '/api/v1/projects/p1/ideas/i1/actions/approve') {
-      return json({ ...IDEA, status: 'approved' });
+      return approveStatus === 200
+        ? json({ ...IDEA, status: 'approved' })
+        : json({ title: 'Ideia não pode ser aprovada', status: approveStatus }, approveStatus);
     }
     return json({ code: 'not_found' }, 404);
   };
@@ -121,5 +123,14 @@ describe('IdeasPage', () => {
       'O título precisa ter pelo menos 5 caracteres.',
     );
     expect(calls.some((call) => call.method === 'POST')).toBe(false);
+  });
+
+  it('shows the problem title when an action fails', async () => {
+    stubApi([IDEA], 409);
+    renderIdeas();
+    const row = (await screen.findByText(IDEA.title)).closest('tr');
+    if (!row) throw new Error('linha da ideia não encontrada');
+    await userEvent.click(within(row).getByRole('button', { name: 'Aprovar' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Ideia não pode ser aprovada');
   });
 });

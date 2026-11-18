@@ -88,8 +88,8 @@ async def test_fifteen_segments_concatenate_to_exactly_790_frames(
     assert await count_frames(output) == TOTAL
     probe = await ffprobe_json(output)
     assert abs(float(probe["format"]["duration"]) - TOTAL / FPS) <= 1 / FPS
-    assert "non monotonically" not in stderr.lower()
-    assert "non-monotonic" not in stderr.lower()
+    # "Non-monotonous DTS" e "non monotonically increasing dts": ambos contêm "monoton".
+    assert "monoton" not in stderr.lower()
 
 
 async def test_rerendering_one_segment_keeps_the_frames_identical(

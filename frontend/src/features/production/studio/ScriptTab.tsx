@@ -66,8 +66,18 @@ export function ScriptTab({ projectId, productionId, allowedActions }: ScriptTab
     },
   );
   const history = api.useQuery('get', SCRIPTS_PATH, { params: { path } }, { enabled });
-  const save = api.useMutation('put', SCRIPT_PATH);
   const queryClient = useQueryClient();
+  const save = api.useMutation('put', SCRIPT_PATH, {
+    onSuccess: async () => {
+      // A nova versão vira a atual: recarrega roteiro, histórico e ações da produção.
+      setDrafts({});
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['get', SCRIPT_PATH] }),
+        queryClient.invalidateQueries({ queryKey: ['get', SCRIPTS_PATH] }),
+        queryClient.invalidateQueries({ queryKey: ['get', PRODUCTION_PATH] }),
+      ]);
+    },
+  });
   // Aprovar ou regenerar muda o estado da produção: o cabeçalho e as ações precisam se atualizar.
   const act = api.useMutation('post', ACTION_PATH, {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['get', PRODUCTION_PATH] }),
@@ -84,13 +94,17 @@ export function ScriptTab({ projectId, productionId, allowedActions }: ScriptTab
   const findings: Finding[] = Array.isArray(report.findings) ? (report.findings as Finding[]) : [];
   const blocking = severity === 'blocking';
   const approvable = allowedActions.includes('approve-script');
-  const approveDisabledReason = blocking
-    ? t('studio.script.blocked')
-    : data.guardrail_report == null
-      ? t('studio.script.pending')
-      : !approvable
-        ? t('studio.script.notApprovable')
-        : null;
+  // Aprovar com edição não salva aprovaria a versão antiga e perderia o texto na tela.
+  const dirty = Object.keys(drafts).length > 0;
+  const approveDisabledReason = dirty
+    ? t('studio.script.unsaved')
+    : blocking
+      ? t('studio.script.blocked')
+      : data.guardrail_report == null
+        ? t('studio.script.pending')
+        : !approvable
+          ? t('studio.script.notApprovable')
+          : null;
   const content = data.content as Record<string, unknown>;
   const textOf = (key: string): string => (typeof content[key] === 'string' ? content[key] : '');
 
@@ -250,6 +264,7 @@ export function ScriptTab({ projectId, productionId, allowedActions }: ScriptTab
         }}
         onConfirm={() => {
           setConfirmRegenerate(false);
+          setDrafts({});
           act.mutate({ params: { path: { ...path, action: 'regenerate-script' } } });
         }}
       />

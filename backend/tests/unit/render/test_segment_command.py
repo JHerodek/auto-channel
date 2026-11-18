@@ -73,11 +73,31 @@ def test_subtitles_are_appended_with_an_escaped_windows_path() -> None:
     args = build_segment_args(_spec(), RenderProfile(), "out.mp4", ass=r"C:\dados\seg.ass")
 
     graph = args[args.index("-vf") + 1]
-    assert graph.endswith("ass=C\\:/dados/seg.ass")
+    assert graph.endswith("ass=C\\\\:/dados/seg.ass")
 
 
 def test_escape_filter_path_handles_backslashes_and_colons() -> None:
-    assert escape_filter_path(r"C:\dados\seg.ass") == "C\\:/dados/seg.ass"
+    assert escape_filter_path(r"C:\dados\seg.ass") == "C\\\\:/dados/seg.ass"
+
+
+def test_escape_filter_path_covers_graph_and_option_separators() -> None:
+    assert escape_filter_path("/a,b;c[d]/x.ass") == "/a\\,b\\;c\\[d\\]/x.ass"
+    assert escape_filter_path("/a'b=c/x.ass") == "/a\\\\\\'b\\\\=c/x.ass"
+
+
+def test_clip_remaining_after_the_in_point_decides_the_loop() -> None:
+    # 3 s de clipe, entrada em 2 s: sobra 1 s, a cena de 3 s (90 quadros) precisa de loop.
+    args = build_segment_args(
+        _spec(clip_duration_s=3.0, in_s=2.0, frame_count=90), RenderProfile(), "o.mp4"
+    )
+    assert "-stream_loop" in args
+
+
+def test_ken_burns_crops_the_prescale_to_the_video_aspect() -> None:
+    spec = _spec(motion="ken_burns", clip_path=Path("foto.jpg"))
+    graph = build_segment_args(spec, RenderProfile(), "out.mp4")
+    vf = graph[graph.index("-vf") + 1]
+    assert vf.startswith("scale=2560:1440:force_original_aspect_ratio=increase,crop=2560:1440,")
 
 
 def test_fit_segment_matches_the_golden_file() -> None:

@@ -75,7 +75,7 @@ function GeneralForm({
         save.mutate();
       }}
     >
-      <h2 className="text-lg font-semibold">{t('settings.project.general')}</h2>
+      <h1 className="text-lg font-semibold">{t('settings.project.general')}</h1>
       <label className="block text-sm">
         <span>{t('onboarding.project.name')}</span>
         <input

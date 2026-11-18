@@ -18,6 +18,7 @@ def _asset(
     role: str = "",
     retention: str = "until_published",
     productions: frozenset[uuid.UUID] = frozenset({PROD}),
+    created_at: datetime | None = None,
 ) -> AssetFacts:
     return AssetFacts(
         asset_id=uuid.uuid4(),
@@ -26,6 +27,7 @@ def _asset(
         retention=retention,
         size_bytes=1000,
         productions=productions,
+        created_at=created_at if created_at is not None else NOW - timedelta(days=3),
     )
 
 
@@ -97,3 +99,39 @@ def test_orphan_intermediate_is_planned_but_orphan_media_is_kept() -> None:
 
     assert orphan_segment.asset_id in reasons
     assert orphan_video.asset_id not in reasons
+
+
+def test_orphan_intermediate_inside_grace_is_kept_and_old_one_is_deleted() -> None:
+    fresh = _asset("segment", productions=frozenset(), created_at=NOW - timedelta(hours=1))
+    almost = _asset("segment", productions=frozenset(), created_at=NOW - timedelta(hours=23))
+    old = _asset("segment", productions=frozenset(), created_at=NOW - timedelta(hours=25))
+
+    reasons = _reasons([fresh, almost, old], [])
+
+    assert fresh.asset_id not in reasons
+    assert almost.asset_id not in reasons
+    assert reasons[old.asset_id] == "órfão intermediário"
+
+
+def test_orphan_grace_is_configurable_and_unknown_age_is_kept() -> None:
+    from dataclasses import replace
+
+    fresh = _asset("segment", productions=frozenset(), created_at=NOW - timedelta(hours=1))
+    unknown = replace(_asset("segment", productions=frozenset()), created_at=None)
+
+    short = plan_cleanup([fresh], [], NOW, orphan_grace=timedelta(minutes=30))
+    default = plan_cleanup([fresh, unknown], [], NOW)
+
+    assert [a.asset_id for a in short] == [fresh.asset_id]
+    assert default == []
+
+
+def test_clean_cache_respects_orphan_grace() -> None:
+    from autochannel.storage.retention import plan_clean_cache
+
+    fresh = _asset("segment", productions=frozenset(), created_at=NOW - timedelta(hours=2))
+    old = _asset("segment", productions=frozenset(), created_at=NOW - timedelta(hours=30))
+
+    planned = {a.asset_id for a in plan_clean_cache([fresh, old], [], NOW)}
+
+    assert planned == {old.asset_id}

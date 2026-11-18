@@ -64,6 +64,7 @@ class FakeServer:
         self.requests: list[httpx.Request] = []
         self.authorizations: list[str] = []
         self.thumbnail_status = 200
+        self.thumbnail_network_error = False
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
@@ -73,6 +74,8 @@ class FakeServer:
                 return httpx.Response(self.start_status, json=self.start_body or {})
             return httpx.Response(200, headers={"Location": SESSION})
         if request.method == "POST" and "thumbnails/set" in str(request.url):
+            if self.thumbnail_network_error:
+                raise httpx.ConnectError("queda de rede")
             if self.thumbnail_status != 200:
                 reason = "forbidden"
                 return httpx.Response(
@@ -240,6 +243,18 @@ async def test_thumbnail_failure_keeps_the_video_and_records_the_error(tmp_path:
     assert result.external_id == "vid123"
     assert result.thumbnail_error is not None
     assert result.quota_units_used == 1600  # só o videos.insert contou
+
+
+async def test_thumbnail_network_failure_keeps_the_video_id(tmp_path: Path) -> None:
+    server = FakeServer()
+    server.thumbnail_network_error = True
+    thumb = tmp_path / "thumb.jpg"
+    thumb.write_bytes(b"\xff\xd8fake-jpeg")
+
+    result = await YouTubePublisher().upload(_pub(_video(tmp_path), thumb), _ctx(server, []))
+
+    assert result.external_id == "vid123"  # o id não pode se perder: senão o vídeo duplicaria
+    assert result.thumbnail_error is not None
 
 
 async def test_thumbnail_success_counts_its_quota_units(tmp_path: Path) -> None:

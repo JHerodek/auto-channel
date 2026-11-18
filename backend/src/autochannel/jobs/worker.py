@@ -22,7 +22,10 @@ from autochannel.jobs.errors import PermanentError
 from autochannel.jobs.queue import complete, extend_lease, fail_job, reserve
 from autochannel.jobs.registry import JobContext, get_handler
 from autochannel.jobs.types import Capability, JobStatus
-from autochannel.secrets.kek import KekProvider
+from autochannel.pipeline.productions import fail_for_job, publish_updated
+from autochannel.providers.overflow import ReserveOverflow
+from autochannel.providers.registry import forced_reserve
+from autochannel.secrets.kek import KekProvider, kek_from_env
 
 DEFAULT_CAPABILITIES = frozenset({Capability.IO, Capability.FFMPEG})
 MAX_BACKOFF_SECONDS = 5.0
@@ -57,6 +60,9 @@ class Worker:
         self._poll_seconds = poll_seconds
         self._lease_seconds = lease_seconds
         self._job_timeout = job_timeout_seconds
+        # Transbordo para a reserva de LLM quando o limite local do principal estoura.
+        self._overflow = ReserveOverflow(kek or kek_from_env(""), allow_fake=allow_fake)
+        self._overflowed: dict[uuid.UUID, str] = {}
         self._stopping = asyncio.Event()
         self._tasks: set[asyncio.Task[None]] = set()
 
@@ -84,6 +90,7 @@ class Worker:
                 continue
             if self._stopping.is_set():
                 # Parada pedida enquanto reservava: devolve o job e a tentativa, sem executá-lo.
+                self._overflowed.pop(job.id, None)
                 await self._release(job.id)
                 break
             task = asyncio.create_task(self._execute(job))
@@ -116,6 +123,8 @@ class Worker:
                 {Capability(c) for c in self._capabilities},
                 now=utcnow(),
                 lease_seconds=self._lease_seconds,
+                overflow=self._overflow,
+                overflowed=self._overflowed,
             )
             await session.commit()
         if job is not None:
@@ -150,6 +159,8 @@ class Worker:
         job_project: uuid.UUID | None = job.project_id
         payload: dict[str, Any] = dict(job.payload or {})
         heartbeat = asyncio.create_task(self._heartbeat(job_id))
+        # Contexto desta tarefa: o handler usa só a reserva autorizada (ver ReserveOverflow).
+        forced_reserve.set(self._overflowed.pop(job_id, None))
         try:
             handler = get_handler(job_type)
             if handler is None:
@@ -192,8 +203,21 @@ class Worker:
     async def _fail(self, job_id: uuid.UUID, exc: Exception) -> None:
         async with self._session_factory() as session:
             failed = await fail_job(session, job_id, self._worker_id, exc, now=utcnow())
+            production = None
+            if failed.status in (JobStatus.FAILED.value, JobStatus.DEAD.value):
+                # Só na falha definitiva (não a cada tentativa): tira a produção de
+                # SCRIPTING/PRODUCING/... para a ação `retry` ficar disponível.
+                production = await fail_for_job(
+                    session,
+                    project_id=failed.project_id,
+                    job_type=failed.type,
+                    payload=failed.payload,
+                    now=utcnow(),
+                )
             await session.commit()
         self._announce(failed)
+        if production is not None and self._event_bus is not None and failed.project_id:
+            publish_updated(self._event_bus, failed.project_id, production)
 
     async def _heartbeat(self, job_id: uuid.UUID) -> None:
         interval = max(0.05, self._lease_seconds / 3)

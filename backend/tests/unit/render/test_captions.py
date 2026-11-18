@@ -5,9 +5,12 @@ from pathlib import Path
 import pytest
 
 from autochannel.render.captions import (
+    CAPTION_STYLE,
     Cue,
     WordSpan,
+    ass_colour,
     ass_time,
+    caption_style_from_brand,
     chunk_cues,
     write_ass,
 )
@@ -104,3 +107,48 @@ def test_write_ass_uses_profile_resolution_and_scaled_font() -> None:
     assert "PlayResX: 1920" in text
     assert "PlayResY: 1080" in text
     assert ",63," in text  # 0,058 x 1080 ≈ 63
+
+
+def test_ass_colour_converts_rgb_to_bgr_and_rejects_invalid() -> None:
+    assert ass_colour("#6c9bcf") == "&H00CF9B6C"
+    assert ass_colour("#FFFFFF") == "&H00FFFFFF"
+    for invalid in ("", "fff", "#12345", "#12345G", "red", "#ffffff,", None, 7):
+        assert ass_colour(invalid) is None
+
+
+def test_brand_style_uses_text_colour_and_caption_font() -> None:
+    style = caption_style_from_brand({"text": "#ffcc00"}, {"caption": "Roboto Slab"})
+
+    assert style.primary_colour == "&H0000CCFF"
+    assert style.font_name == "Roboto Slab"
+    assert style.outline_colour == CAPTION_STYLE.outline_colour
+
+
+@pytest.mark.parametrize(
+    ("colors", "fonts"),
+    [
+        (None, None),
+        ({}, {}),
+        ({"text": "azul"}, {"caption": ""}),
+        ({"text": 3}, {"caption": 3}),
+        ({"primary": "#ffffff"}, {"body": "Arial"}),
+    ],
+)
+def test_brand_style_falls_back_to_the_default(
+    colors: dict[str, object] | None, fonts: dict[str, object] | None
+) -> None:
+    assert caption_style_from_brand(colors, fonts) == CAPTION_STYLE
+
+
+@pytest.mark.parametrize("font", ["Arial,1,&H0", "Foo\nBar", "Foo{b1}", "a" * 80, " ", "Foo;Bar"])
+def test_brand_font_with_ass_syntax_is_rejected(font: str) -> None:
+    assert caption_style_from_brand(None, {"caption": font}).font_name == CAPTION_STYLE.font_name
+
+
+def test_write_ass_applies_the_brand_style_to_the_style_line() -> None:
+    style = caption_style_from_brand({"text": "#ff0000"}, {"caption": "Roboto Slab"})
+
+    text = write_ass([Cue(0.0, 1.0, "x")], RenderProfile(), style)
+
+    style_line = next(line for line in text.splitlines() if line.startswith("Style:"))
+    assert style_line.startswith("Style: Default,Roboto Slab,42,&H000000FF,")

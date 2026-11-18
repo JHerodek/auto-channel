@@ -275,3 +275,25 @@ async def test_adding_a_music_track_changes_the_mix_and_the_hash(
     assert with_music is not None
     assert with_music.music_asset_id == music_id
     assert with_music.content_hash != hash_without
+
+
+async def test_same_audio_under_new_scene_ids_is_not_served_from_cache(
+    engine: AsyncEngine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, production_id, _ = await _setup(factory, tmp_path)
+    calls = _count_mixes(monkeypatch)
+    ctx = _ctx(factory, project_id, tmp_path)
+    await audio_job.build_audio_master(ctx, {"production_id": str(production_id)})
+    async with factory() as session:
+        voiceover = await session.scalar(select(Voiceover))
+        assert voiceover is not None
+        voiceover.scene_audio = [
+            {**entry, "scene_id": str(uuid.uuid4())} for entry in voiceover.scene_audio
+        ]
+        await session.commit()
+
+    result = await audio_job.build_audio_master(ctx, {"production_id": str(production_id)})
+
+    assert result["cached"] is False  # as fronteiras guardadas apontariam para cenas antigas
+    assert len(calls) == 2

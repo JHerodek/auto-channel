@@ -130,7 +130,7 @@ export default function SecurityPage() {
 
   return (
     <section className="max-w-xl space-y-8">
-      <h2 className="text-lg font-semibold">{t('security.title')}</h2>
+      <h1 className="text-lg font-semibold">{t('security.title')}</h1>
       <p
         role={note?.kind === 'error' ? 'alert' : 'status'}
         aria-live="polite"

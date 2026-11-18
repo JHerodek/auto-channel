@@ -122,7 +122,8 @@ async def update_profile(
     context: ProjectContextDep,
 ) -> dict[str, Any]:
     row = await _get_or_404(session, context.project_id, profile_id)
-    changes = body.model_dump(exclude_unset=True)
+    # `null` explícito em campo obrigatório seria erro de banco (500): ignora, como se ausente.
+    changes = {k: v for k, v in body.model_dump(exclude_unset=True).items() if v is not None}
     for field, value in changes.items():
         if field == "is_default":
             continue

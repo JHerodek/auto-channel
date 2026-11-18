@@ -1,9 +1,17 @@
 import { t } from '@/lib/i18n';
 
+import { LIMIT_FIELDS } from './draft';
+
 /** Rótulo traduzido de um campo de configuração; sem tradução, usa o nome técnico. */
 export function fieldLabel(key: string): string {
   const label = t(`settings.field.${key}`);
   return label === `settings.field.${key}` ? key : label;
+}
+
+/** Ajuda curta de um campo, quando existe tradução `settings.help.<campo>`. */
+function fieldHelp(key: string): string | null {
+  const help = t(`settings.help.${key}`);
+  return help === `settings.help.${key}` ? null : help;
 }
 
 interface FieldInputProps {
@@ -37,7 +45,11 @@ export function FieldInput({
   options,
 }: FieldInputProps) {
   const label = fieldLabel(name);
-  const describedBy = error ? `${id}-error` : undefined;
+  const isLimit = LIMIT_FIELDS.has(name);
+  const help = fieldHelp(name);
+  const describedBy =
+    [error ? `${id}-error` : null, help ? `${id}-help` : null].filter(Boolean).join(' ') ||
+    undefined;
   const errorText = error ? (
     <p id={`${id}-error`} role="alert" className="text-xs text-danger-fg">
       {error}
@@ -98,8 +110,10 @@ export function FieldInput({
       )}
       <input
         id={id}
-        type={typeof reference === 'number' ? 'number' : 'text'}
-        step={typeof reference === 'number' ? 'any' : undefined}
+        type={isLimit || typeof reference === 'number' ? 'number' : 'text'}
+        step={isLimit ? 1 : typeof reference === 'number' ? 'any' : undefined}
+        min={isLimit ? 1 : undefined}
+        placeholder={isLimit ? t('settings.noLimit') : undefined}
         value={String(value)}
         disabled={disabled}
         aria-label={showLabel ? undefined : label}
@@ -110,6 +124,11 @@ export function FieldInput({
         }}
         className={CONTROL}
       />
+      {help && (
+        <p id={`${id}-help`} className="text-xs text-muted">
+          {help}
+        </p>
+      )}
       {errorText}
     </div>
   );

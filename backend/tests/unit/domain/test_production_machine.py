@@ -5,6 +5,7 @@ import pytest
 
 from autochannel.domain.errors import DomainError
 from autochannel.domain.production import ProductionState, ProductionStatus, transition
+from autochannel.providers.stock.port import STOCK_RATE_KEY
 
 S = ProductionStatus
 NOW = datetime(2026, 11, 18, 12, 0, tzinfo=UTC)
@@ -114,3 +115,11 @@ def test_case_counts_meet_the_plan() -> None:
     """Somando as tabelas e as parametrizações: 14 + 3 + 3 + 5 + 1 = 26 válidas; 7 inválidas."""
     assert len(VALID) + 3 + 3 + 5 + 1 >= 16
     assert len(INVALID) >= 5
+
+
+def test_stock_job_carries_the_stock_rate_key() -> None:
+    """`assets.resolve` chama o Pexels: sem `rate_key` o limitador nunca valeria para ele."""
+    result = transition(ProductionState(S.SCRIPT_REVIEW), "approve_script", now=NOW)
+
+    jobs = {job.type: job for job in result.jobs}
+    assert jobs["assets.resolve"].rate_key == STOCK_RATE_KEY

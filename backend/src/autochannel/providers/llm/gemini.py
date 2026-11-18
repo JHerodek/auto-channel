@@ -4,6 +4,7 @@ import re
 from collections.abc import Callable
 from typing import Any
 
+import httpx
 from google import genai
 from google.genai import errors as genai_errors
 from google.genai import types
@@ -83,6 +84,9 @@ class GeminiProvider:
                 if mapped is error:
                     raise
                 raise mapped from error
+            except (httpx.TransportError, TimeoutError) as error:
+                # Timeout e falha de rede não chegam como APIError: também são transitórios.
+                raise ProviderUnavailableError(str(error) or type(error).__name__) from error
 
             usage = response.usage_metadata
             tokens_in += (usage.prompt_token_count or 0) if usage else 0

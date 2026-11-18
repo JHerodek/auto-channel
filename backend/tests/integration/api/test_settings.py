@@ -61,3 +61,23 @@ def test_render_is_global_only(api_client: TestClient) -> None:
 
     assert response.status_code == 422
     assert response.json()["code"] == "setting.scope_not_allowed"
+
+
+def test_ai_local_limits_are_editable_and_null_means_no_limit(api_client: TestClient) -> None:
+    put = api_client.put("/api/v1/settings/ai", json={"rpm": 12, "rpd": None})
+    resolved = api_client.get("/api/v1/settings/ai", params={"resolved": "true"}).json()
+
+    assert put.status_code == 200
+    assert resolved["values"]["rpm"] == 12
+    assert resolved["values"]["rpd"] is None  # vazio = sem limite local
+    assert resolved["origins"]["rpd"] == "global"
+
+
+def test_ai_local_limits_below_one_are_rejected(api_client: TestClient) -> None:
+    for field in ("rpm", "rpd"):
+        response = api_client.put("/api/v1/settings/ai", json={field: 0})
+
+        assert response.status_code == 422
+        body = response.json()
+        assert body["code"] == "setting.invalid_value"
+        assert body["errors"][0]["field"] == field

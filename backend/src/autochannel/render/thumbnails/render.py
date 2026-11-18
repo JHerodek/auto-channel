@@ -12,7 +12,7 @@ from typing import Any
 from PIL import Image, ImageDraw, ImageEnhance
 
 from autochannel.domain.errors import DomainError
-from autochannel.render.thumbnails.text import DEFAULT_FONT, fit_text
+from autochannel.render.thumbnails.text import DEFAULT_FONT, LINE_SPACING, STROKE, fit_text
 
 WIDTH, HEIGHT = 1280, 720
 MAX_BYTES = 2 * 1024 * 1024
@@ -20,7 +20,6 @@ START_QUALITY = 88
 MIN_QUALITY = 40
 LAYOUTS = ("text_left", "text_bottom", "big_number")
 NUMBER = re.compile(r"\d")
-STROKE = 6
 LOGO_BOX = 160
 
 
@@ -50,7 +49,7 @@ def _outlined(
         align=align,
         stroke_width=STROKE,
         stroke_fill=(0, 0, 0),
-        spacing=8,
+        spacing=LINE_SPACING,
     )
 
 

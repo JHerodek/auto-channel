@@ -28,7 +28,7 @@ from autochannel.jobs.registry import JobContext, job_handler
 from autochannel.providers.registry import ProviderRegistry
 from autochannel.providers.stock.port import StockCandidate, StockMediaProvider
 from autochannel.render.ffmpeg.mezzanine import build_mezzanine
-from autochannel.render.profile import profile_from_settings
+from autochannel.render.profile import build_profile
 from autochannel.secrets.kek import kek_from_env
 from autochannel.secrets.service import CredentialService
 from autochannel.settings.schemas import RenderSettings, VideoSettings
@@ -130,7 +130,7 @@ async def resolve_assets(ctx: JobContext, payload: dict[str, Any]) -> dict[str, 
         used = await _used_external_ids(session, production_id)
         render_values = (await SettingsService(session).resolve_for("render")).values
         video_values = (await SettingsService(session).resolve_for("video", project.id)).values
-        profile = profile_from_settings(
+        profile = await build_profile(
             RenderSettings.model_validate(render_values),
             VideoSettings.model_validate(video_values),
         )

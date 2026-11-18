@@ -76,7 +76,9 @@ Exemplo do namespace `video_gen`: `{"enabled": false, "preferred": ["comfyui", "
 
 **thumbnail_templates**: `scope_type`, `scope_id`, `name`, `layers JSONB` (fundo, overlay, textos, logo; fontes e cores via tokens do brand kit).
 
-**brand_kits**: `project_id UNIQUE`, `colors JSONB`, `fonts JSONB` (refs a assets), `logo_asset_id`, `watermark_asset_id`, `intro_asset_id`, `outro_asset_id`, `guidelines TEXT` (injetado nos prompts).
+**brand_kits**: `project_id UNIQUE`, `colors JSONB`, `fonts JSONB` (ver abaixo), `logo_asset_id`, `watermark_asset_id`, `intro_asset_id`, `outro_asset_id`, `guidelines TEXT` (injetado nos prompts).
+
+**brand_kits.fonts, chave `caption`** (fonte da legenda, lida em `render/captions.py`): texto com o **nome da família** da fonte (ex.: `"Montserrat"`), de 1 a 64 caracteres: letras, dígitos, espaço, `-`, `_` e `.`, começando por letra ou dígito (espaços nas pontas são removidos). Não é ref a asset. Ausente, vazia, não texto ou fora desse formato: usa a fonte padrão da legenda, campo a campo (as cores seguem a própria regra). Nome bem formado de fonte não instalada passa na validação e o libass troca por uma fonte padrão do sistema, sem falhar o render. O brand kit não instala a fonte. `colors.text` (`#RRGGBB`) é a cor da legenda, com o mesmo fallback.
 
 **voice_profiles**: `project_id`, `name`, `provider`, `voice_id`, `language`, `rate`, `pitch`, `style`, `is_default`.
 
@@ -122,6 +124,8 @@ Arquivar = estado `ARCHIVED` (reversível). Excluir = remoção física, permiti
 ### 2.4 Distribuição e engajamento
 
 **social_accounts**: `project_id`, `platform` (`youtube`/`tiktok`/`instagram`/`facebook`/`x`), `external_account_id`, `handle`, `display_name`, `credential_id`, `oauth_client_credential_id NULL` (cliente OAuth próprio do projeto), `capabilities JSONB` (ex.: `{public_post:false, native_schedule:true}`), `status` (`connected`/`expiring`/`error`/`revoked`), `quota JSONB`.
+
+**oauth_states** (F1-T23): `state` (PK, aleatório de uso único), `project_id`, `platform`, `code_verifier` (PKCE), `created_at`, `expires_at` (10 min), `used_at NULL`. Fluxo OAuth pendente; o callback consome o `state` de forma atômica e linhas usadas ou vencidas são apagadas no próximo início de conexão.
 
 **publications** (F1-T24a): `project_id`, `production_id`, `social_account_id`, `platform`, `format` (hoje só `long`), `status` (`queued`/`uploading`/`scheduled_remote`/`private_unaudited`/`uploaded`/`failed`), `scheduled_at`, `use_native_schedule BOOL`, `external_id NULL` (id do vídeo na plataforma), `url`, `last_error` (aviso ou erro, sem segredos), `quota_units_used`, `upload_state JSON NULL` (`{"session_uri", "bytes_sent"}`: sessão de upload retomável, apagada após o envio), `UNIQUE(production_id, social_account_id, format)`.
 > **Pendência:** o desenho previa `render_id`, `thumbnail_id` e `seo_metadata_id` congelados na publicação. Hoje o job usa o render, o SEO e a thumbnail mais recentes no momento do upload. Congelar esses ids vem numa tarefa própria.

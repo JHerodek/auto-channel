@@ -60,7 +60,14 @@ async def _access_token(session: AsyncSession, ctx: JobContext, account: SocialA
     """Token de acesso da conta. Testes trocam esta função para não tocar no cofre."""
     if ctx.kek is None:
         raise PermanentError("publish.no_kek", "cofre de credenciais não configurado")
-    return await access_token_for(session, ctx.kek, account)
+    try:
+        return await access_token_for(session, ctx.kek, account)
+    except PermanentError as error:
+        if error.code == "youtube.token_revoked":
+            # A conta foi marcada como revogada: grava antes de o erro desfazer a sessão,
+            # para a UI pedir a reconexão.
+            await session.commit()
+        raise
 
 
 def _audited(account: SocialAccount) -> bool:
@@ -201,6 +208,8 @@ async def upload_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[s
         if publish_at is not None and publish_at <= utcnow():
             raise PermanentError("publish.schedule_in_past", "o horário agendado já passou")
         resume_state = dict(publication.upload_state or {}) or None
+        # O token vem antes da cota: se o acesso foi revogado, nada é reservado.
+        token = await _access_token(session, ctx, account)
         if resume_state is None:
             # Upload novo: a cota é reservada antes de enviar. Retomadas já a reservaram.
             # O id do projeto é lido antes de qualquer rollback (que expira os objetos).
@@ -222,7 +231,6 @@ async def upload_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[s
                     )
                 if not decision.allowed:
                     raise PermanentError("quota.invalid_decision", "cota negada sem horário")
-        token = await _access_token(session, ctx, account)
         account_id = account.id
         publication.status = "uploading"
         publication.updated_at = utcnow()
