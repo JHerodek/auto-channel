@@ -33,7 +33,9 @@ function validInterview(obj) {
     typeof obj.codigo === 'string' &&
     typeof obj.empresa === 'string' &&
     typeof obj.perfil === 'string' &&
-    obj.answers && typeof obj.answers === 'object'
+    obj.answers && typeof obj.answers === 'object' && !Array.isArray(obj.answers) &&
+    (obj.controls === undefined || Array.isArray(obj.controls)) &&
+    (obj.review === undefined || (obj.review && typeof obj.review === 'object' && !Array.isArray(obj.review)))
   );
 }
 

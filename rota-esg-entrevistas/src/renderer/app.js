@@ -356,7 +356,13 @@
 
   document.addEventListener('input', (e) => {
     if (state.view === 'entrevistado') onEntrevistadoInput(e);
-    if (e.target.dataset.filtro === 'busca') { state.busca = e.target.value; renderTab(); }
+    if (e.target.dataset.filtro === 'busca') {
+      state.busca = e.target.value;
+      renderTab();
+      // A aba é redesenhada; devolve o foco ao campo para a pessoa continuar digitando.
+      const busca = document.getElementById('flt-busca');
+      if (busca) { busca.focus(); busca.setSelectionRange(busca.value.length, busca.value.length); }
+    }
   });
 
   document.addEventListener('change', async (e) => {

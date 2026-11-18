@@ -7,7 +7,15 @@ App desktop para as entrevistas da Rota ESG do Transportador. Dois perfis de uso
 
 Fluxo entre as duas pessoas: o entrevistado envia o `.json` (e-mail, pasta compartilhada, pendrive). O entrevistador importa no app. Não há servidor: cada computador tem seus próprios dados.
 
-## Rodar
+## Instalar (Windows)
+
+Execute `Rota-ESG-Entrevistas-Setup-<versão>.exe`. O instalador não pede administrador: instala para o usuário atual em `%LOCALAPPDATA%\Programs\Rota ESG Entrevistas` e cria atalhos na área de trabalho e no menu Iniciar.
+
+O instalador não é assinado digitalmente. Na primeira execução o Windows SmartScreen pode mostrar "O Windows protegeu o computador": clique em **Mais informações** e depois em **Executar assim mesmo**.
+
+Para desinstalar, use "Aplicativos instalados" do Windows ou o atalho no menu Iniciar. As entrevistas importadas ficam preservadas em `%APPDATA%\rota-esg-entrevistas`; apague essa pasta manualmente se quiser removê-las.
+
+## Rodar em desenvolvimento
 
 ```bash
 npm install
@@ -15,7 +23,15 @@ npm start      # abre o app
 npm test       # regras + geração da planilha (sem abrir a janela)
 ```
 
-Os dados do entrevistador ficam em `entrevistas.json` na pasta de dados do app (Windows: `%APPDATA%\rota-esg-entrevistas`).
+Os dados do entrevistador ficam em `entrevistas.json` na pasta de dados do app (Windows: `%APPDATA%\rota-esg-entrevistas`), a mesma no app instalado e em desenvolvimento.
+
+## Gerar o instalador
+
+```bash
+npm run dist
+```
+
+Gera `dist/win-unpacked` com o electron-builder e compila `build/installer.nsi` com o `makensis` nativo (`scripts/build-installer.sh`). No Linux e no macOS não precisa de Wine. O executável usa o ícone padrão do Electron.
 
 ## Estrutura
 

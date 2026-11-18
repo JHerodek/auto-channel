@@ -41,5 +41,35 @@ assert.equal(combustivel['não levantado'], 0);
   assert.equal(wb.getWorksheet('Inventário').getRow(5).getCell(4).value, 'informal');
   const out = path.join(process.env.SMOKE_OUT || os.tmpdir(), 'smoke-rota-esg.xlsx');
   await wb.xlsx.writeFile(out);
+
+  // 3) Regressão: mais de 300 respostas e 75 controles não podem ficar fora das fórmulas.
+  const qsGestor = L.questionsFor(seed, gestor);
+  const muitas = Array.from({ length: 8 }, (_, n) => ({
+    id: `g${n}`, codigo: `ENT${n}`, empresa: `EMP0${(n % 5) + 1}`, data: '2026-12-02', perfil: gestor,
+    answers: Object.fromEntries(qsGestor.map((q) => [q.id, 'resposta'])),
+    controls: seed.areas.map((a) => ({ area: a.name, indicador: a.indicator, situacao: 'organizado' })),
+    review: {},
+  }));
+  const regMuitas = L.registroRows(seed, muitas);
+  assert.equal(regMuitas.length, 8 * qsGestor.length);
+  assert.ok(regMuitas.length > 300, 'o caso de teste precisa passar de 300 respostas');
+  const wb2 = await buildWorkbook(seed, muitas);
+  const lastReg = 4 + regMuitas.length;
+  const lastInv = 4 + L.inventarioRows(muitas).length;
+  const rangeEnd = (f, col, sheet) => Number(new RegExp(`${sheet}!\\$${col}\\$5:\\$${col}\\$(\\d+)`).exec(f)[1]);
+  const pa2 = wb2.getWorksheet('Painel');
+  assert.ok(rangeEnd(pa2.getCell('B5').value.formula, 'E', 'Registro') >= lastReg, 'KPI cobre todo o Registro');
+  assert.ok(rangeEnd(pa2.getCell('B13').value.formula, 'G', 'Registro') >= lastReg, 'hipóteses cobrem todo o Registro');
+  assert.ok(rangeEnd(pa2.getCell('B24').value.formula, 'B', 'Inventário') >= lastInv, 'áreas cobrem todo o Inventário');
+  const pe2 = wb2.getWorksheet('Perguntas');
+  assert.ok(rangeEnd(pe2.getCell('I5').value.formula, 'E', 'Registro') >= lastReg, 'Perguntas cobre todo o Registro');
+
+  // 4) Importação rejeita arquivos com estrutura errada.
+  const { validInterview } = require('../src/main/store.js');
+  const base = { id: 'a', codigo: 'ENT01', empresa: 'EMP01', perfil: gestor, answers: {} };
+  assert.ok(validInterview(base));
+  assert.ok(!validInterview({ ...base, controls: 'x' }), 'controls precisa ser lista');
+  assert.ok(!validInterview({ ...base, review: [] }), 'review precisa ser objeto');
+  assert.ok(!validInterview({ ...base, answers: [] }), 'answers precisa ser objeto');
   console.log('OK: regras e planilha. Arquivo de teste:', out);
 })().catch((e) => { console.error(e); process.exit(1); });

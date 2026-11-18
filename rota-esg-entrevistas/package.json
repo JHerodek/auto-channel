@@ -8,12 +8,29 @@
   "scripts": {
     "start": "electron .",
     "test": "node scripts/smoke.js",
-    "dist": "electron-builder --win"
+    "dist": "electron-builder --win --dir && bash scripts/build-installer.sh"
   },
   "dependencies": {
     "exceljs": "^4.4.0"
   },
   "devDependencies": {
-    "electron": "^45.3.4"
+    "electron": "^45.3.4",
+    "electron-builder": "^26.18.0"
+  },
+  "author": "jherodek",
+  "build": {
+    "appId": "br.com.rotaesg.entrevistas",
+    "productName": "Rota ESG Entrevistas",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": "dir",
+      "signAndEditExecutable": false
+    }
   }
 }

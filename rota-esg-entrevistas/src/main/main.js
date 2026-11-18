@@ -7,6 +7,10 @@ const { buildWorkbook } = require('./excel');
 const SEED = require('../shared/seed.json');
 const Logic = require('../shared/logic.js');
 
+// Pasta de dados fixa, igual em desenvolvimento e no app instalado
+// (senão o nome do produto mudaria a pasta e as entrevistas importadas "sumiriam").
+app.setPath('userData', path.join(app.getPath('appData'), 'rota-esg-entrevistas'));
+
 function createWindow() {
   const win = new BrowserWindow({
     width: 1280,

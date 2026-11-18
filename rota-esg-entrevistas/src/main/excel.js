@@ -28,6 +28,14 @@ async function buildWorkbook(seed, interviews) {
   // Excel recalcula todas as fórmulas ao abrir, sem depender do valor em cache.
   wb.calcProperties = { fullCalcOnLoad: true };
 
+  // Última linha dos intervalos das fórmulas: no mínimo o tamanho da planilha original
+  // (300 respostas, 75 controles), com folga para o entrevistador incluir linhas no Excel.
+  const reg = Logic.registroRows(seed, interviews);
+  const inv = Logic.inventarioRows(interviews);
+  const R = Math.max(304, 4 + reg.length + 50);
+  const I = Math.max(79, 4 + inv.length + 15);
+  const Q = 4 + seed.questions.length;
+
   // --- Como usar
   const cu = wb.addWorksheet('Como usar');
   cu.getColumn(1).width = 22; cu.getColumn(2).width = 100;
@@ -64,7 +72,7 @@ async function buildWorkbook(seed, interviews) {
     pe.getCell(r, 6).value = q.hypothesis;
     pe.getCell(r, 7).value = q.indicator;
     pe.getCell(r, 8).value = q.weight;
-    pe.getCell(r, 9).value = { formula: `COUNTIF(Registro!$E$5:$E$304,A${r})`, result: 0 };
+    pe.getCell(r, 9).value = { formula: `COUNTIF(Registro!$E$5:$E$${R},A${r})`, result: 0 };
     pe.getCell(r, 10).value = { formula: `IF(I${r}=0,"sem resposta","respondida")`, result: 'sem resposta' };
     for (const c of [4, 5]) pe.getCell(r, c).alignment = { wrapText: true, vertical: 'top' };
   });
@@ -76,7 +84,6 @@ async function buildWorkbook(seed, interviews) {
   re.getCell('A1').value = 'REGISTRO DAS RESPOSTAS';
   re.getCell('A1').font = { bold: true, size: 14 };
   header(re, 4, ['DATA', 'ENTREVISTADO', 'PERFIL', 'EMPRESA', 'Nº DA PERGUNTA', 'PERGUNTA', 'HIPÓTESE', 'RESPOSTA RESUMIDA', 'EVIDÊNCIA VISTA?', 'EFEITO NA HIPÓTESE', 'OBSERVAÇÃO OU AÇÃO']);
-  const reg = Logic.registroRows(seed, interviews);
   reg.forEach((r, i) => {
     const row = re.getRow(5 + i);
     [r.data, r.entrevistado, r.perfil, r.empresa, r.qid, r.pergunta, r.hipotese, r.resposta, r.evidencia, r.efeito, r.obs]
@@ -84,9 +91,8 @@ async function buildWorkbook(seed, interviews) {
     row.getCell(8).alignment = { wrapText: true, vertical: 'top' };
     row.getCell(6).alignment = { wrapText: true, vertical: 'top' };
   });
-  const regLast = Math.max(304, 4 + reg.length);
-  re.dataValidations.add(`I5:I${regLast}`, { type: 'list', allowBlank: true, formulae: ['"sim,não"'] });
-  re.dataValidations.add(`J5:J${regLast}`, { type: 'list', allowBlank: true, formulae: ['"confirma,contradiz,neutro"'] });
+  re.dataValidations.add(`I5:I${R}`, { type: 'list', allowBlank: true, formulae: ['"sim,não"'] });
+  re.dataValidations.add(`J5:J${R}`, { type: 'list', allowBlank: true, formulae: ['"confirma,contradiz,neutro"'] });
   widths(re, [12, 14, 30, 11, 10, 50, 24, 60, 12, 16, 40]);
   re.views = [{ state: 'frozen', ySplit: 4 }];
 
@@ -95,15 +101,13 @@ async function buildWorkbook(seed, interviews) {
   iv.getCell('A1').value = 'INVENTÁRIO DE CONTROLES';
   iv.getCell('A1').font = { bold: true, size: 14 };
   header(iv, 4, ['EMPRESA', 'ÁREA DE CONTROLE', 'INDICADOR CANDIDATO', 'SITUAÇÃO', 'FORMATO', 'ONDE FICA', 'QUEM MANTÉM', 'FREQUÊNCIA', 'EVIDÊNCIA VISTA?', 'OBSERVAÇÕES']);
-  const inv = Logic.inventarioRows(interviews);
   inv.forEach((c, i) => {
     const row = iv.getRow(5 + i);
     [c.empresa, c.area, c.indicador, c.situacao, c.formato, c.onde, c.quem, c.freq, c.evidencia, c.obs]
       .forEach((v, j) => { row.getCell(j + 1).value = v || null; });
   });
-  const invLast = Math.max(79, 4 + inv.length);
-  iv.dataValidations.add(`D5:D${invLast}`, { type: 'list', allowBlank: true, formulae: ['"não tem,informal,organizado,integrado"'] });
-  iv.dataValidations.add(`I5:I${invLast}`, { type: 'list', allowBlank: true, formulae: ['"sim,não"'] });
+  iv.dataValidations.add(`D5:D${I}`, { type: 'list', allowBlank: true, formulae: ['"não tem,informal,organizado,integrado"'] });
+  iv.dataValidations.add(`I5:I${I}`, { type: 'list', allowBlank: true, formulae: ['"sim,não"'] });
   widths(iv, [11, 28, 18, 14, 18, 22, 20, 16, 14, 40]);
   iv.views = [{ state: 'frozen', ySplit: 4 }];
 
@@ -113,11 +117,11 @@ async function buildWorkbook(seed, interviews) {
   pa.getCell('A1').value = 'PAINEL DA RODADA';
   pa.getCell('A1').font = { bold: true, size: 14 };
   const kpi = [
-    ['RESPOSTAS REGISTRADAS', '=COUNTIF(Registro!$E$5:$E$304,"?*")', P.respostas],
-    ['ENTREVISTADOS', '=SUMPRODUCT((Registro!$B$5:$B$304<>"")/COUNTIF(Registro!$B$5:$B$304,Registro!$B$5:$B$304&""))', P.entrevistados],
-    ['EMPRESAS', '=SUMPRODUCT((Registro!$D$5:$D$304<>"")/COUNTIF(Registro!$D$5:$D$304,Registro!$D$5:$D$304&""))', P.empresas],
-    ['PERGUNTAS COM RESPOSTA', '=COUNTIF(Perguntas!$I$5:$I$64,">0")&" de "&COUNTA(Perguntas!$A$5:$A$64)', P.perguntasComResposta],
-    ['RESPOSTAS COM EVIDÊNCIA VISTA', '=COUNTIF(Registro!$I$5:$I$304,"sim")', P.evidenciaVista],
+    ['RESPOSTAS REGISTRADAS', `=COUNTIF(Registro!$E$5:$E$${R},"?*")`, P.respostas],
+    ['ENTREVISTADOS', `=SUMPRODUCT((Registro!$B$5:$B$${R}<>"")/COUNTIF(Registro!$B$5:$B$${R},Registro!$B$5:$B$${R}&""))`, P.entrevistados],
+    ['EMPRESAS', `=SUMPRODUCT((Registro!$D$5:$D$${R}<>"")/COUNTIF(Registro!$D$5:$D$${R},Registro!$D$5:$D$${R}&""))`, P.empresas],
+    ['PERGUNTAS COM RESPOSTA', `=COUNTIF(Perguntas!$I$5:$I$${Q},">0")&" de "&COUNTA(Perguntas!$A$5:$A$${Q})`, P.perguntasComResposta],
+    ['RESPOSTAS COM EVIDÊNCIA VISTA', `=COUNTIF(Registro!$I$5:$I$${R},"sim")`, P.evidenciaVista],
   ];
   kpi.forEach((k, i) => {
     pa.getCell(5 + i, 1).value = k[0];
@@ -128,7 +132,7 @@ async function buildWorkbook(seed, interviews) {
   P.hipoteses.forEach((h, i) => {
     const r = 13 + i;
     pa.getCell(r, 1).value = h.hipotese;
-    const f = (efeito) => `COUNTIFS(Registro!$G$5:$G$304,$A${r},Registro!$J$5:$J$304,"${efeito}")`;
+    const f = (efeito) => `COUNTIFS(Registro!$G$5:$G$${R},$A${r},Registro!$J$5:$J$${R},"${efeito}")`;
     pa.getCell(r, 2).value = { formula: f('confirma'), result: h.confirma };
     pa.getCell(r, 3).value = { formula: f('contradiz'), result: h.contradiz };
     pa.getCell(r, 4).value = { formula: f('neutro'), result: h.neutro };
@@ -138,12 +142,12 @@ async function buildWorkbook(seed, interviews) {
   P.areas.forEach((a, i) => {
     const r = 24 + i;
     pa.getCell(r, 1).value = a.area;
-    const cnt = (s) => `COUNTIFS(Inventário!$B$5:$B$79,$A${r},Inventário!$D$5:$D$79,"${s}")`;
+    const cnt = (s) => `COUNTIFS(Inventário!$B$5:$B$${I},$A${r},Inventário!$D$5:$D$${I},"${s}")`;
     pa.getCell(r, 2).value = { formula: cnt('não tem'), result: a['não tem'] };
     pa.getCell(r, 3).value = { formula: cnt('informal'), result: a.informal };
     pa.getCell(r, 4).value = { formula: cnt('organizado'), result: a.organizado };
     pa.getCell(r, 5).value = { formula: cnt('integrado'), result: a.integrado };
-    pa.getCell(r, 6).value = { formula: `COUNTIF(Inventário!$B$5:$B$79,$A${r})-SUM(B${r}:E${r})`, result: a['não levantado'] };
+    pa.getCell(r, 6).value = { formula: `COUNTIF(Inventário!$B$5:$B$${I},$A${r})-SUM(B${r}:E${r})`, result: a['não levantado'] };
   });
   widths(pa, [34, 16, 16, 16, 16, 18]);
 
