@@ -1,0 +1,96 @@
+"""Timeline JSON (versão 1), o documento que o render consome.
+
+A timeline é congelada no `renders` antes de qualquer segmento ser compilado. O hash é o SHA-256
+do JSON canônico (chaves ordenadas, sem espaços), então a mesma timeline sempre dá o mesmo hash.
+"""
+
+import hashlib
+import json
+import uuid
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+
+class _Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class TimelineProfile(_Strict):
+    width: int = Field(gt=0)
+    height: int = Field(gt=0)
+    fps: int = Field(gt=0)
+
+
+class TimelineAudio(_Strict):
+    asset_id: uuid.UUID
+    duration_s: float = Field(ge=0)
+
+
+class Caption(_Strict):
+    start_s: float = Field(ge=0)
+    end_s: float = Field(ge=0)
+    text: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _ends_after_start(self) -> "Caption":
+        if self.end_s < self.start_s:
+            raise ValueError("a legenda termina antes de começar")
+        return self
+
+
+class Clip(_Strict):
+    asset_id: uuid.UUID
+    in_s: float = Field(ge=0)
+    # `fit` para vídeo (encaixa na tela); `ken_burns` para imagem (zoom lento, parâmetros fixos).
+    motion: Literal["fit", "ken_burns"]
+
+
+class Transition(_Strict):
+    kind: Literal["cut", "fade"]
+    duration_s: float = Field(ge=0)
+
+
+class SceneEntry(_Strict):
+    scene_id: uuid.UUID
+    index: int = Field(ge=0)
+    start_frame: int = Field(ge=0)
+    frame_count: int = Field(ge=1)
+    clip: Clip
+    captions: list[Caption] = Field(default_factory=list)
+    transition_in: Transition | None = None
+    transition_out: Transition | None = None
+
+
+class Timeline(_Strict):
+    version: Literal[1] = 1
+    variant: Literal["long_16x9"] = "long_16x9"
+    profile: TimelineProfile
+    audio: TimelineAudio
+    scenes: list[SceneEntry]
+    total_frames: int = Field(ge=0)
+
+    @model_validator(mode="after")
+    def _scenes_are_contiguous(self) -> "Timeline":
+        expected_start = 0
+        for expected_index, scene in enumerate(self.scenes):
+            if scene.index != expected_index:
+                raise ValueError(f"cena com índice {scene.index} fora de ordem")
+            if scene.start_frame != expected_start:
+                raise ValueError(f"cena {expected_index} começa no quadro errado")
+            expected_start += scene.frame_count
+        if self.total_frames != expected_start:
+            raise ValueError(
+                f"total_frames={self.total_frames} difere da soma das cenas ({expected_start})"
+            )
+        return self
+
+
+def canonical_json(timeline: Timeline) -> str:
+    """JSON canônico: chaves ordenadas e sem espaços. Base do hash da timeline."""
+    data = timeline.model_dump(mode="json")
+    return json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+
+
+def timeline_hash(timeline: Timeline) -> str:
+    return hashlib.sha256(canonical_json(timeline).encode("utf-8")).hexdigest()
