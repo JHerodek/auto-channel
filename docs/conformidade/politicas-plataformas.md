@@ -34,3 +34,20 @@ Os padrões estão em `backend/src/autochannel/pipeline/guardrails.py`.
 Clipes baixados do Pexels entram com `attribution_required=true` e o autor e a página de origem
 ficam em `assets.source`. A descrição do vídeo deve citar essas atribuições (recomendação do
 Pexels; a inclusão automática na descrição é a F1-T22). Licença: "Pexels License".
+
+## Checagens mínimas antes do upload (F1-T22)
+
+Verificação de dados: 2026-11-18. A conferência das políticas atuais do YouTube (conteúdo
+sintético, público infantil) pelo agente `platform-compliance` **ainda não foi feita**.
+
+| Código | Bloqueia quando |
+|---|---|
+| `synthetic_disclosure` | há imagem ou vídeo de IA e o conteúdo sintético não foi declarado |
+| `made_for_kids` | o usuário não respondeu se o vídeo é para crianças |
+| `disclaimer` | o nicho exige aviso e ele não está na descrição |
+| `stock_attribution` | há clipes que exigem crédito e o crédito não está na descrição |
+| `guardrails` | o relatório do roteiro é bloqueante |
+| `seo_limits` | os metadados passam dos limites do YouTube |
+
+Agendar e exportar retornam 409 `compliance.blocking` enquanto houver algum item de bloqueio.
+A voz sintética gera só um aviso (`WARN`) enquanto não for confirmada.

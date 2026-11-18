@@ -13,13 +13,16 @@ from sqlalchemy import delete, select
 
 from autochannel.api.deps import ProjectContextDep, SessionDep
 from autochannel.api.pagination import Page, decode_cursor, encode_cursor
+from autochannel.api.productions.common import get_production_or_404
 from autochannel.api.productions.schemas import ProductionOut, SeriesCreate, SeriesOut
 from autochannel.audit.service import audit_request
 from autochannel.db.base import utcnow
 from autochannel.db.models.production import Production
+from autochannel.db.models.project import Project
 from autochannel.db.models.series import Series
 from autochannel.domain.errors import DomainError
 from autochannel.pipeline import productions as service
+from autochannel.pipeline.compliance import blocking_error, compliance_report
 
 router = APIRouter(prefix="/projects/{project_id}", tags=["productions"])
 
@@ -47,6 +50,7 @@ ActionName = Literal[
     "restore",
 ]
 ProductionId = Annotated[uuid.UUID, Path()]
+PUBLISHING_EVENTS = frozenset({"schedule", "export"})
 
 
 @router.get("/productions", response_model=Page[ProductionOut])
@@ -82,15 +86,6 @@ async def list_productions(
     )
 
 
-async def get_production_or_404(
-    session: SessionDep, project_id: uuid.UUID, production_id: uuid.UUID
-) -> Production:
-    row = await session.get(Production, production_id)
-    if row is None or row.project_id != project_id:
-        raise DomainError(code="production.not_found", title="Produção não encontrada", status=404)
-    return row
-
-
 @router.get("/productions/{production_id}", response_model=ProductionOut)
 async def get_production(
     production_id: ProductionId, session: SessionDep, context: ProjectContextDep
@@ -107,6 +102,14 @@ async def run_action(
     context: ProjectContextDep,
     request: Request,
 ) -> ProductionOut:
+    if ACTIONS[action] in PUBLISHING_EVENTS:
+        # Agendar e exportar exigem conformidade sem bloqueio (F1-T22).
+        production = await get_production_or_404(session, context.project_id, production_id)
+        project = await session.get(Project, production.project_id)
+        if project is not None:
+            report = await compliance_report(session, production, project)
+            if report.blocking:
+                raise blocking_error(report)
     row = await service.apply_event(
         session,
         project_id=context.project_id,

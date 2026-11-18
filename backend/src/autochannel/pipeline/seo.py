@@ -8,10 +8,13 @@ import uuid
 from typing import Any
 
 from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from autochannel.db.base import utcnow
+from autochannel.db.models.asset import Asset
 from autochannel.db.models.production import Production
 from autochannel.db.models.project import Project
+from autochannel.db.models.scene import Scene
 from autochannel.db.models.script import Script
 from autochannel.db.models.seo_metadata import SeoMetadata
 from autochannel.jobs.errors import PermanentError
@@ -32,16 +35,50 @@ MAX_ATTEMPTS = 2
 PLATFORM = "youtube"
 
 
+PROVIDER_LABELS = {"pexels": "Pexels"}
+
+
+def build_attribution_block(credits: list[tuple[str, str]]) -> str:
+    """Créditos de stock: `(autor, provedor)` → "Vídeos: A, B (Pexels)", sem repetir autor."""
+    by_provider: dict[str, list[str]] = {}
+    for author, provider in credits:
+        names = by_provider.setdefault(provider, [])
+        if author and author not in names:
+            names.append(author)
+    lines = [
+        f"Vídeos: {', '.join(names)} ({PROVIDER_LABELS.get(provider, provider.title())})"
+        for provider, names in by_provider.items()
+        if names
+    ]
+    return "\n".join(lines)
+
+
 def assemble_description(
     intro: str,
     sections: list[tuple[float, str]],
     total_s: float | None,
     disclaimer: str,
     hashtags: list[str],
+    attribution: str = "",
 ) -> str:
     chapters = build_chapters(sections, total_s) if sections else ""
-    parts = [intro.strip(), chapters, disclaimer.strip(), " ".join(hashtags)]
+    parts = [intro.strip(), chapters, disclaimer.strip(), attribution, " ".join(hashtags)]
     return "\n\n".join(part for part in parts if part)
+
+
+async def script_credits(session: AsyncSession, script_id: uuid.UUID) -> list[tuple[str, str]]:
+    """Créditos dos assets de stock usados pelas cenas do roteiro que exigem atribuição."""
+    rows = await session.execute(
+        select(Asset.source)
+        .join(Scene, Scene.resolved_asset_id == Asset.id)
+        .where(Scene.script_id == script_id)
+    )
+    credits: list[tuple[str, str]] = []
+    for (source,) in rows.all():
+        data = source or {}
+        if data.get("attribution_required"):
+            credits.append((str(data.get("author", "")), str(data.get("provider", ""))))
+    return credits
 
 
 @job_handler("seo.generate")
@@ -80,6 +117,7 @@ async def generate_seo(ctx: JobContext, payload: dict[str, Any]) -> dict[str, An
         system = render(template.system_prompt, variables)
         user = render(template.user_template, variables)
         disclaimer = str(script.content.get("disclaimer", ""))
+        credits = await script_credits(session, script.id)
         temperature = float(resolved.values["temperature"])
         rate_key = provider_rate_key(resolved.values)
         language, timezone, project_id = project.language, project.timezone, project.id
@@ -99,7 +137,12 @@ async def generate_seo(ctx: JobContext, payload: dict[str, Any]) -> dict[str, An
         )
         out = result.parsed
         description = assemble_description(
-            out.description_intro, sections, total_s, disclaimer, out.hashtags
+            out.description_intro,
+            sections,
+            total_s,
+            disclaimer,
+            out.hashtags,
+            build_attribution_block(credits),
         )
         problems = validate_youtube_seo(out.title, description, out.tags, out.hashtags)
         if not problems:

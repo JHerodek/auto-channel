@@ -10,7 +10,7 @@ from fastapi import APIRouter, Request
 from sqlalchemy import select
 
 from autochannel.api.deps import ProjectContextDep, SessionDep
-from autochannel.api.productions.router import get_production_or_404
+from autochannel.api.productions.common import get_production_or_404
 from autochannel.db.base import utcnow
 from autochannel.db.models.production import Production
 from autochannel.db.models.scene import Scene
