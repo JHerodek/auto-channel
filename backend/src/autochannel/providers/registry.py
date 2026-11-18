@@ -2,6 +2,7 @@
 
 import uuid
 from collections.abc import Callable, Mapping
+from pathlib import Path
 from typing import Any
 
 from autochannel.domain.errors import DomainError
@@ -14,6 +15,10 @@ from autochannel.providers.llm.port import LLMProvider
 from autochannel.providers.stock.fake import FakeStockProvider
 from autochannel.providers.stock.pexels import PexelsProvider
 from autochannel.providers.stock.port import StockMediaProvider
+from autochannel.providers.tts.edge import EdgeTTSProvider
+from autochannel.providers.tts.fake import FakeTTSProvider
+from autochannel.providers.tts.piper import PiperProvider
+from autochannel.providers.tts.port import TTSProvider
 from autochannel.secrets.service import CredentialService, ScopeRef
 from autochannel.settings.service import SettingsService
 
@@ -23,13 +28,27 @@ LLM_FACTORIES: dict[str, Callable[[str, str], LLMProvider]] = {
 }
 
 
+# Vozes: sem chave. O Piper precisa da pasta dos modelos (baixados sob demanda, F2-T15).
+DEFAULT_PIPER_MODELS_DIR = Path("data/tools/piper")
+
+
 class ProviderRegistry:
     def __init__(
-        self, credentials: CredentialService, settings: SettingsService, *, allow_fake: bool
+        self,
+        credentials: CredentialService,
+        settings: SettingsService,
+        *,
+        allow_fake: bool,
+        piper_models_dir: Path = DEFAULT_PIPER_MODELS_DIR,
     ) -> None:
         self._credentials = credentials
         self._settings = settings
         self._allow_fake = allow_fake  # True só no perfil dev e nos testes
+        self._tts_factories: dict[str, Callable[[], TTSProvider]] = {
+            "edge": EdgeTTSProvider,
+            "piper": lambda: PiperProvider(piper_models_dir),
+            "fake": FakeTTSProvider,
+        }
 
     async def llm(self, project_id: uuid.UUID) -> LLMProvider:
         resolved = await self._settings.resolve_for("ai", project_id)
@@ -51,6 +70,19 @@ class ProviderRegistry:
         primary = factory(await self._require_key(name, project_id), model)
         secondary = await self._fallback(project_id, values)
         return FallbackLLMProvider(primary, secondary) if secondary else primary
+
+    async def tts(self, project_id: uuid.UUID) -> TTSProvider:
+        """Resolve `voice.provider` (edge|piper|fake) pelo mapa de fábricas; o fake só em dev."""
+        resolved = await self._settings.resolve_for("voice", project_id)
+        name = str(resolved.values["provider"])
+        if name == "fake" and not self._allow_fake:
+            raise _not_configured(
+                "O provedor de voz 'fake' só existe no perfil de desenvolvimento."
+            )
+        factory = self._tts_factories.get(name)
+        if factory is None:
+            raise _not_configured(f"O provedor de voz '{name}' ainda não está disponível.")
+        return factory()
 
     async def stock(self, project_id: uuid.UUID) -> StockMediaProvider:
         """Pexels quando há chave cadastrada; o fake só no perfil dev."""
