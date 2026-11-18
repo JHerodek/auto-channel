@@ -7,6 +7,7 @@ from pydantic import BaseModel
 
 from autochannel.settings.schemas import (
     AiSettings,
+    AudioSettings,
     RenderSettings,
     ScheduleSettings,
     StorageSettings,
@@ -48,3 +49,4 @@ register(NamespaceSpec("video_gen", VideoGenSettings, _GLOBAL_PROJECT))
 register(NamespaceSpec("render", RenderSettings, frozenset({Scope.GLOBAL})))
 register(NamespaceSpec("storage", StorageSettings, frozenset({Scope.GLOBAL})))
 register(NamespaceSpec("schedule", ScheduleSettings, _GLOBAL_PROJECT))
+register(NamespaceSpec("audio", AudioSettings, _GLOBAL_PROJECT))

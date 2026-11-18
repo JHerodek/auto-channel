@@ -1,0 +1,142 @@
+"""Áudio mestre (ADR-004): normaliza a narração de cada cena, mede as fronteiras e mixa tudo.
+
+As fronteiras saem do número de amostras (não do texto nem do MP3), então a soma bate com o áudio
+real. O grafo de filtros é uma função pura: a lista de argumentos é testável por golden. Sem trilha,
+é `concat → loudnorm`. Com trilha, a música entra com `sidechaincompress` (ducking pela narração).
+A saída é FLAC (sem perda); o AAC só é gerado uma vez, na montagem final (F1-T19).
+"""
+
+import asyncio
+from fractions import Fraction
+from pathlib import Path
+
+from autochannel.render.errors import RenderError
+from autochannel.render.ffmpeg.binaries import ffmpeg_path
+from autochannel.render.ffmpeg.run import ffprobe_json, run_checked
+
+SAMPLE_RATE = 48_000
+MIX_TIMEOUT_S = 600
+NORMALIZE_TIMEOUT_S = 300
+TRUE_PEAK_DBTP = -1.5
+LOUDNESS_RANGE = 11
+
+_QUIET = ["-hide_banner", "-loglevel", "error", "-y"]
+
+
+def _fmt(value: float) -> str:
+    return f"{value:g}"
+
+
+def build_mix_args(
+    narrations: list[str],
+    output: str,
+    *,
+    total_s: float,
+    loudness_lufs: float,
+    music: str | None = None,
+    music_volume: float = 0.25,
+) -> list[str]:
+    """Argumentos completos do ffmpeg para o áudio mestre (sem executar nada)."""
+    if not narrations:
+        raise RenderError("o áudio mestre precisa de pelo menos uma narração")
+    args = list(_QUIET)
+    for path in narrations:
+        args += ["-i", path]
+    count = len(narrations)
+    if music is None:
+        concat_inputs = "".join(f"[{i}:a]" for i in range(count))
+        graph = (
+            f"{concat_inputs}concat=n={count}:v=0:a=1[narr];"
+            f"[narr]loudnorm=I={_fmt(loudness_lufs)}:TP={_fmt(TRUE_PEAK_DBTP)}:"
+            f"LRA={LOUDNESS_RANGE}[out]"
+        )
+    else:
+        args += ["-i", music]
+        concat_inputs = "".join(f"[{i}:a]" for i in range(count))
+        graph = (
+            f"{concat_inputs}concat=n={count}:v=0:a=1[narr];"
+            "[narr]asplit=2[narr_a][narr_b];"
+            f"[{count}:a]aloop=loop=-1:size=2e9,volume={_fmt(music_volume)}[music];"
+            "[music][narr_a]sidechaincompress=threshold=0.05:ratio=8:attack=20:release=400"
+            "[ducked];"
+            "[narr_b][ducked]amix=inputs=2:duration=first:normalize=0[mix];"
+            f"[mix]loudnorm=I={_fmt(loudness_lufs)}:TP={_fmt(TRUE_PEAK_DBTP)}:"
+            f"LRA={LOUDNESS_RANGE}[out]"
+        )
+    args += [
+        "-filter_complex",
+        graph,
+        "-map",
+        "[out]",
+        "-t",
+        _fmt(total_s),
+        "-ar",
+        str(SAMPLE_RATE),
+        "-ac",
+        "2",
+        "-c:a",
+        "flac",
+        output,
+    ]
+    return args
+
+
+async def normalize_to_wav(src: Path, dest: Path) -> None:
+    """Narração de uma cena para WAV 48 kHz estéreo 16 bits (formato único da mixagem)."""
+    await run_checked(
+        [
+            *_QUIET,
+            "-i",
+            str(src),
+            "-ar",
+            str(SAMPLE_RATE),
+            "-ac",
+            "2",
+            "-c:a",
+            "pcm_s16le",
+            str(dest),
+        ],
+        timeout_s=NORMALIZE_TIMEOUT_S,
+    )
+
+
+async def _sample_count(path: Path) -> int:
+    data = await ffprobe_json(path)
+    stream = next((s for s in data.get("streams", []) if s.get("codec_type") == "audio"), None)
+    if stream is None:
+        raise RenderError(f"{path.name} não tem trilha de áudio")
+    time_base = Fraction(str(stream["time_base"]))
+    if time_base != Fraction(1, SAMPLE_RATE):
+        raise RenderError(f"{path.name} não está normalizado a {SAMPLE_RATE} Hz")
+    return int(stream["duration_ts"])
+
+
+async def measure_scene_boundaries(wav_paths: list[Path]) -> list[float]:
+    """Fronteiras acumuladas em segundos: [0, fim da cena 1, ...]. Exatas, por amostra."""
+    counts = await asyncio.gather(*(_sample_count(path) for path in wav_paths))
+    boundaries = [0.0]
+    total = 0
+    for count in counts:
+        total += count
+        boundaries.append(total / SAMPLE_RATE)
+    return boundaries
+
+
+async def mix_master(
+    narrations: list[Path],
+    output: Path,
+    *,
+    total_s: float,
+    loudness_lufs: float,
+    music: Path | None = None,
+    music_volume: float = 0.25,
+) -> None:
+    args = build_mix_args(
+        [str(p) for p in narrations],
+        str(output),
+        total_s=total_s,
+        loudness_lufs=loudness_lufs,
+        music=str(music) if music is not None else None,
+        music_volume=music_volume,
+    )
+    await run_checked(args, timeout_s=MIX_TIMEOUT_S, binary=ffmpeg_path())

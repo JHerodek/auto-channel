@@ -14,4 +14,13 @@ def test_ai_accepts_all_scopes() -> None:
 
 
 def test_all_namespaces_are_registered() -> None:
-    assert set(REGISTRY) == {"ai", "voice", "video", "video_gen", "render", "storage", "schedule"}
+    assert set(REGISTRY) == {
+        "ai",
+        "voice",
+        "video",
+        "video_gen",
+        "render",
+        "storage",
+        "schedule",
+        "audio",
+    }
