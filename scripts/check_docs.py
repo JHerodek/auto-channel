@@ -19,7 +19,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SKIP_DIRS = {"node_modules", ".git", "referencia"}
+SKIP_DIRS = {"node_modules", ".git", ".venv", "referencia"}
 
 TABLE_DEF = re.compile(r"^\*\*([a-z][a-z0-9_]*)\*\*", re.MULTILINE)
 ER_ENTITY = re.compile(r"^\s+([A-Z][A-Z0-9_]+)\s+[|}o]{2}--[|}o]{2}\s+([A-Z][A-Z0-9_]+)", re.MULTILINE)

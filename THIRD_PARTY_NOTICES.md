@@ -32,6 +32,12 @@ O usuário pode substituir o FFmpeg instalado por outra versão compatível. Par
 - **Licença:** SIL Open Font License, Version 1.1. O texto completo está em `backend/src/autochannel/render/fonts/OFL.txt`, que acompanha o binário.
 - **Copyright:** © 2016 The Inter Project Authors (<https://github.com/rsms/inter>).
 
+## faster-whisper e modelo Whisper (MIT)
+
+- **Componente:** biblioteca `faster-whisper` (Python), usada para alinhar a narração com o roteiro (`providers/align/whisper.py`, F1-T09, ADR-016).
+- **Licença da biblioteca:** MIT, <https://github.com/SYSTRAN/faster-whisper/blob/master/LICENSE>.
+- **Modelo:** Whisper `small`, baixado sob demanda para `data/tools/whisper` na primeira vez (não vem no instalador). Os pesos originais do Whisper são da OpenAI sob licença MIT (<https://github.com/openai/whisper/blob/main/LICENSE>); a conversão para CTranslate2 usada pelo faster-whisper também é MIT. Confirme a licença da variante exata no repositório do modelo antes de empacotá-la (F2-T15).
+
 ## Dependências de software
 
 As dependências de Python, Node e Electron são listadas em `backend/pyproject.toml`, `frontend/package.json` e `desktop/package.json` (a serem criados nas tarefas F0-T03, F0-T04 e F2-T01). Cada uma mantém a própria licença, que deve ser reproduzida na distribuição quando exigido. Este arquivo será atualizado com a lista completa quando o empacotamento do desktop estiver pronto (F2-T03).
