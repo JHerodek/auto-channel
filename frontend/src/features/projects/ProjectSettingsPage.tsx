@@ -1,9 +1,10 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { NavLink, useParams } from 'react-router-dom';
 
 import { api, fetchClient } from '@/api/client';
 import { QueryError } from '@/components/QueryError';
+import { ConnectedAccounts } from '@/features/publishing/ConnectedAccounts';
 import { ProjectNamespaceForm } from '@/features/settings/ProjectNamespaceForm';
 import { t } from '@/lib/i18n';
 import { problemMessage, throwIfProblem } from '@/lib/problem';
@@ -24,17 +25,41 @@ export default function ProjectSettingsPage({ section }: { section: string }) {
   }
   if (projects.isPending) return <p className="text-sm text-muted">{t('app.loading')}</p>;
   if (!project) return <QueryError message={t('settings.project.notFound')} />;
-  if (section === 'general') {
-    return <GeneralForm projectId={project.id} name={project.name} niche={project.niche ?? ''} />;
-  }
   return (
-    <ProjectNamespaceForm
-      projectId={project.id}
-      namespace={section}
-      title={t(`settings.project.${section}`)}
-    />
+    <div className="space-y-4">
+      <nav aria-label={t('settings.project.nav')} className="flex flex-wrap gap-3 text-sm">
+        {PROJECT_SECTION_LINKS.map((key) => (
+          <NavLink
+            key={key}
+            to={`/p/${project.slug}/settings/${key}`}
+            className={({ isActive }) =>
+              `rounded-[var(--radius-control)] px-2 py-1 focus-visible:outline focus-visible:outline-2 ${
+                isActive
+                  ? 'bg-surface-2 font-semibold text-accent-fg'
+                  : 'text-muted hover:text-text'
+              }`
+            }
+          >
+            {t(`settings.project.${key}`)}
+          </NavLink>
+        ))}
+      </nav>
+      {section === 'general' ? (
+        <GeneralForm projectId={project.id} name={project.name} niche={project.niche ?? ''} />
+      ) : section === 'accounts' ? (
+        <ConnectedAccounts projectId={project.id} />
+      ) : (
+        <ProjectNamespaceForm
+          projectId={project.id}
+          namespace={section}
+          title={t(`settings.project.${section}`)}
+        />
+      )}
+    </div>
   );
 }
+
+const PROJECT_SECTION_LINKS = ['general', 'voice', 'ai', 'video', 'schedule', 'accounts'] as const;
 
 function GeneralForm({
   projectId,

@@ -18,10 +18,10 @@ jobs:
   backend:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: backend } }
-    env:
-      DATABASE_URL: sqlite+aiosqlite:///${{ runner.temp }}/ci.db
     steps:
       - uses: actions/checkout@v4
+      # `runner` não existe no `env` do job (só nos passos): a variável vai por GITHUB_ENV.
+      - run: echo "DATABASE_URL=sqlite+aiosqlite:///${RUNNER_TEMP}/ci.db" >> "$GITHUB_ENV"
       - uses: astral-sh/setup-uv@v5
         with: { enable-cache: true }
       - uses: actions/setup-python@v5
@@ -54,6 +54,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
+        with: { package_json_file: frontend/package.json }
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: pnpm, cache-dependency-path: frontend/pnpm-lock.yaml }
       - run: pnpm install --frozen-lockfile
