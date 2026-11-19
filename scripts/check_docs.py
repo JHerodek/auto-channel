@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SKIP_DIRS = {"node_modules", ".git", ".venv", "referencia"}
 # Cópias geradas por scripts/build-desktop-resources.sh (fora do git): os links relativos delas
 # apontam para a raiz do repositório e não resolvem de dentro de desktop/resources.
-SKIP_PATHS = ("desktop/resources",)
+SKIP_PATHS = ("desktop/resources", "desktop/release")
 
 TABLE_DEF = re.compile(r"^\*\*([a-z][a-z0-9_]*)\*\*", re.MULTILINE)
 ER_ENTITY = re.compile(r"^\s+([A-Z][A-Z0-9_]+)\s+[|}o]{2}--[|}o]{2}\s+([A-Z][A-Z0-9_]+)", re.MULTILINE)

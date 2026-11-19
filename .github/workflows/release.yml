@@ -1,0 +1,30 @@
+name: Release
+# Gera o instalador do Windows quando uma tag v* é enviada (F2-T09, passo 6).
+# O release nasce como rascunho (desktop/electron-builder.yml: releaseType: draft); publicar é manual.
+on:
+  push:
+    tags: ["v*"]
+permissions: { contents: write }
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: pnpm/action-setup@v4
+        with: { package_json_file: frontend/package.json }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: pnpm -C frontend install --frozen-lockfile
+        shell: pwsh
+      - run: pnpm -C desktop install --frozen-lockfile
+        shell: pwsh
+      - run: powershell -ExecutionPolicy Bypass -File scripts/build-all.ps1
+        shell: pwsh
+      - run: pnpm exec electron-builder --win nsis --publish always
+        working-directory: desktop
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

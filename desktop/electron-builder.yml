@@ -1,0 +1,40 @@
+appId: com.jherodek.autochannel
+productName: Auto-Channel
+copyright: Copyright © jherodek — Apache-2.0
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**
+  - package.json
+extraResources:
+  - from: ../backend/dist/autochannel-server
+    to: backend
+  - from: resources/ffmpeg
+    to: ffmpeg
+  - from: resources/legal
+    to: legal
+  - from: ../frontend/dist
+    to: web
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  requestedExecutionLevel: asInvoker # sem administrador
+  icon: build/icon.ico
+nsis:
+  oneClick: false
+  perMachine: false # instalação por usuário (ADR-011)
+  allowToChangeInstallationDirectory: true
+  license: build/license.txt
+  language: "1046" # pt-BR
+  installerLanguages:
+    - pt_BR
+  deleteAppDataOnUninstall: false
+  artifactName: Auto-Channel-Setup-${version}.${ext}
+publish:
+  provider: github
+  owner: JHerodek
+  repo: auto-channel
+  releaseType: draft # o release nasce como rascunho; publicar é ação manual

@@ -501,11 +501,13 @@ Fluxo: ao iniciar (após 30 s) e a cada 6 h → `checkForUpdates()`; `update-ava
 Teste com `autoUpdater` simulado (EventEmitter): evento `update-available` → notificação; `update-downloaded` → chama `supervisor.stop()` **antes** de `quitAndInstall`.
 **Verifique:** `pnpm test -- updater` → verde.
 
-**Passo 5 — Instalar e abrir (manual local; ~40 min)**
+**Passo 5 — Instalar e abrir (Etapa final) (manual; ~40 min)**
+> **Etapa final.** Exige rodar o instalador na sua máquina, então fica para o fim, junto com a trilha externa. O código deste passo (`electron-builder --dir` e `pnpm dist`) já foi verificado.
 Rode `Auto-Channel-Setup-0.1.0.exe` **na sua máquina**: o instalador **não** pede administrador (sem o escudo do UAC), mostra a licença e a pasta, instala em `%LOCALAPPDATA%\Programs\Auto-Channel`, cria atalhos, e o app abre e passa pelo onboarding. Confirme em **Configurações › Aplicativos** a entrada "Auto-Channel". (A fumaça completa em VM limpa é o T17.)
 **Verifique:** `Get-ChildItem "$env:LOCALAPPDATA\Programs\Auto-Channel\resources"` → lista `backend`, `ffmpeg`, `legal`, `web`.
 
 **Passo 6 — Fluxo de release no CI (arquivo: `.github/workflows/release.yml`; ~60 min)**
+> O workflow foi escrito e validado como YAML. A tag e a publicação são da Etapa final.
 ```yaml
 name: Release
 on:
