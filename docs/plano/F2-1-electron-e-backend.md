@@ -328,10 +328,12 @@ Arquivo `%APPDATA%\Auto-Channel\desktop-config.json` (validado com `zod`; `pnpm 
 **Verifique:** `pnpm test -- desktop-config` → verde.
 
 **Passo 2 — Bandeja (arquivos: `desktop/src/main/tray.ts`, `desktop/resources/icons/tray.png`; ~60 min)**
+> **Etapa final (verificação manual e ícone).** O menu e a regra de fechar no `X` estão testados. Fechar no `X` e clicar no ícone exigem a sua máquina, e o ícone definitivo é seu. O ícone atual é provisório. Para o pacote, `desktop/resources/icons` precisa entrar no `extraResources` do electron-builder (F2-T09).
 `new Tray(icon)`; menu: **Abrir Auto-Channel**, **Fila** (abre `/queue`), separador, **Sair do Auto-Channel**. Clique simples alterna mostrar/ocultar. Ícone 16×16 e 32×32 (peça ao usuário o ícone definitivo; use um quadrado com a cor `--accent` provisório). Evento da janela `close`: se `closeToTray` e **não** está saindo, `event.preventDefault(); win.hide()`.
 **Verifique:** com o app aberto, fechar no `X` esconde a janela e o ícone continua; clicar no ícone mostra.
 
 **Passo 3 — Sair com confirmação (arquivo: `desktop/src/main/quit.ts`; ~90 min)**
+> **Etapa final (verificação manual).** A lógica (com e sem trabalho, cancelar, segundo plano, falha de rede) está testada. Gerar jobs de teste na Fila e pedir Sair é uma checagem manual na sua máquina.
 `requestQuit()`: (1) consulta `GET /api/v1/jobs?status=leased&limit=1` e `GET /api/v1/jobs?type=publish.upload&status=queued&limit=1` com `Authorization: Bearer <token>` (o token vive só no main); (2) se há trabalho, `dialog.showMessageBox` ("Há um render ou envio em andamento. Sair agora vai interrompê-lo; ele será retomado na próxima abertura." botões **Continuar em segundo plano** / **Sair mesmo assim** / **Cancelar**); (3) em "Sair": `isQuitting = true`, `supervisor.stop()` (graceful, T04), destrói a `Tray`, `app.quit()`. Ligue ao IPC `IPC.quit` (T01) — é o que a SPA chama via `window.autochannel.quit()` (F0-T26). Estado de erro de rede na consulta → **trata como "há trabalho"** (pergunta).
 Testes com `fetch` falso: sem trabalho → sai direto; com trabalho → mostra o diálogo; "Cancelar" → não sai; falha de rede → pergunta.
 **Verifique:** `pnpm test -- quit` → verde; manual: gere jobs de teste (tela da Fila), peça Sair → o diálogo aparece.
