@@ -1,6 +1,7 @@
 """Segurança da API local (ADR-012): Host, Origin, token por instância e cabeçalhos."""
 
 import hmac
+import os
 import secrets
 from dataclasses import dataclass
 from typing import Final
@@ -41,11 +42,32 @@ def _split_csv(value: str) -> list[str]:
     return [item.strip() for item in value.split(",") if item.strip()]
 
 
+INSTANCE_TOKEN_ENV: Final = "AUTOCHANNEL_INSTANCE_TOKEN"  # noqa: S105 (nome da variável, não segredo)
+MIN_DESKTOP_TOKEN_LENGTH: Final = 32
+
+
 def build_security_settings(
-    port: int, extra_hosts: str = "", dev_origins: str = ""
+    port: int,
+    extra_hosts: str = "",
+    dev_origins: str = "",
+    deploy_profile: str = "dev",
+    instance_token: str | None = None,
 ) -> SecuritySettings:
-    """Gera o token da instância e as allowlists de Host e Origin."""
-    token = secrets.token_urlsafe(32)
+    """Define o token da instância e as allowlists de Host e Origin.
+
+    O token vem de `AUTOCHANNEL_INSTANCE_TOKEN` (o Electron o gera e entrega) ou é gerado
+    agora. Fora do perfil dev, um token entregue por variável precisa ter ao menos 32 caracteres.
+    """
+    supplied = os.environ.get(INSTANCE_TOKEN_ENV, "") if instance_token is None else instance_token
+    if supplied:
+        if deploy_profile != "dev" and len(supplied) < MIN_DESKTOP_TOKEN_LENGTH:
+            raise SystemExit(
+                f"{INSTANCE_TOKEN_ENV} precisa ter pelo menos {MIN_DESKTOP_TOKEN_LENGTH} "
+                "caracteres fora do perfil dev."
+            )
+        token = supplied
+    else:
+        token = secrets.token_urlsafe(32)
     hosts = (f"127.0.0.1:{port}", f"localhost:{port}", *_split_csv(extra_hosts))
     origins = (
         f"http://127.0.0.1:{port}",

@@ -1,8 +1,10 @@
 """Aplica as migrações Alembic até `head` no banco configurado (DATABASE_URL).
 
-Roda na subida (`autochannel serve`, container) para um banco novo já nascer com o schema.
+Roda na subida (`autochannel serve`, container e desktop) para um banco novo já nascer com o
+schema. No executável empacotado (PyInstaller), os recursos ficam em `sys._MEIPASS`.
 """
 
+import sys
 from pathlib import Path
 
 from alembic import command
@@ -11,9 +13,16 @@ from alembic.config import Config
 BACKEND_DIR = Path(__file__).resolve().parents[3]
 
 
+def resource_path(relative: str) -> Path:
+    """Caminho de um recurso do backend: na fonte, em `backend/`; empacotado, em `_MEIPASS`."""
+    if getattr(sys, "frozen", False):
+        return Path(sys._MEIPASS) / relative  # type: ignore[attr-defined]
+    return BACKEND_DIR / relative
+
+
 def upgrade_to_head() -> None:
-    cfg = Config(str(BACKEND_DIR / "alembic.ini"))
-    cfg.set_main_option("script_location", str(BACKEND_DIR / "migrations"))
+    cfg = Config(str(resource_path("alembic.ini")))
+    cfg.set_main_option("script_location", str(resource_path("migrations")))
     command.upgrade(cfg, "head")
 
 

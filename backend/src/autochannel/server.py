@@ -39,6 +39,7 @@ def serve(host: str = LOCAL_HOST, port: int = 8000, reload: bool = False) -> Non
         port=port,
         extra_hosts=settings.extra_hosts,
         dev_origins=settings.dev_origins,
+        deploy_profile=settings.deploy_profile,
     )
     app = create_app(cfg)
     logging.getLogger("uvicorn.access").addFilter(RedactOAuthQuery())

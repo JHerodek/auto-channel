@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from autochannel.api.auth.service import reset_login
 from autochannel.audit.service import record
-from autochannel.config import get_settings
+from autochannel.config import data_paths, ensure_dirs, get_settings
 from autochannel.db.engine import create_engine
 from autochannel.db.migrate import upgrade_to_head
 from autochannel.dev_seed import seed_dev
@@ -43,17 +43,37 @@ def reset_login_command(database_url: str) -> int:
     return 0
 
 
+def repair_command() -> int:
+    # O reparo completo (integridade do banco, locks, atalhos) entra na F2-T11.
+    print("reparo: nada a fazer (T11)")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="autochannel")
-    subparsers = parser.add_subparsers(dest="command", required=True)
+    parser.add_argument(
+        "--repair", action="store_true", help="repara a instalação (igual a `repair`)"
+    )
+    subparsers = parser.add_subparsers(dest="command")
     serve_parser = subparsers.add_parser("serve", help="inicia a API local")
     serve_parser.add_argument("--host", default=LOCAL_HOST)
     serve_parser.add_argument("--port", type=int, default=8000)
     serve_parser.add_argument("--reload", action="store_true", help="recarrega ao salvar (dev)")
+    serve_parser.add_argument(
+        "--no-listen",
+        action="store_true",
+        help="só prepara pastas e banco e sai (testes)",
+    )
+    subparsers.add_parser("repair", help="repara a instalação (nunca toca dados)")
     subparsers.add_parser("reset-login", help="desliga o login local (sem senha)")
     subparsers.add_parser("migrate", help="aplica as migrações do banco (alembic upgrade head)")
     subparsers.add_parser("seed-dev", help="cria dados FAKE de gasto (só perfil dev)")
     args = parser.parse_args(argv)
+    if args.repair or args.command == "repair":
+        return repair_command()
+    if args.command is None:
+        parser.print_help()
+        return 2
     if args.command == "reset-login":
         return reset_login_command(get_settings().database_url)
     if args.command == "migrate":
@@ -69,6 +89,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Dados FAKE criados no projeto {project_id}.")
         if isinstance(kek, _MissingKekProvider):
             print("Aviso: APP_MASTER_KEY vazia; chaves FAKE não foram gravadas.")
+        return 0
+    # serve: cria as pastas da instalação e aplica as migrações antes de abrir a porta.
+    ensure_dirs(data_paths(get_settings()))
+    if args.no_listen:
+        upgrade_to_head()
         return 0
     serve(host=args.host, port=args.port, reload=args.reload)
     return 0
