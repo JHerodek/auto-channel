@@ -395,7 +395,7 @@ Gates do backend, do frontend e do desktop · `# TODO(F2-T18)` manual (Configura
 ---
 
 ### F2-T08 · Backup e restauração (SQLite + storage + configurações em `.zip`)
-**Branch:** `feat/f2-t08-backup-restore` · **Tempo:** ~8 h (7 passos) · **Depende de:** F2-T04
+**Branch:** `feat/f2-t08-backup-restore` · **Tempo:** ~8 h (7 passos; passos 5 e 7 na Etapa final) · **Depende de:** F2-T04
 **Leia antes:** `docs/ARQUITETURA.md` §4.7 e §8.1, `docs/MODELO-DADOS.md` (retenção de assets). Documentação do SQLite: *Online Backup API* (`sqlite3.Connection.backup`). Peça revisão ao `security-auditor` (zip e caminhos).
 **Resultado observável:** gerar um backup `.zip` com a API (banco consistente com o app rodando) e restaurá-lo em uma pasta limpa; o app abre com os mesmos projetos.
 
@@ -425,7 +425,8 @@ Teste: backup do projeto de teste contém `manifest.json`, `autochannel.db` e os
 Testes: restauração feliz; zip com entrada `../evil.txt` → rejeitado e nada extraído; SHA-256 adulterado → rejeitado; banco corrompido no zip → rejeitado; versão futura → erro; dados atuais intactos em todos os casos de falha.
 **Verifique:** `uv run pytest tests/integration/backup/test_restore.py -q` → todos passam.
 
-**Passo 5 — Fluxo no desktop (arquivo: `desktop/src/main/backup.ts`; ~90 min)**
+**Passo 5 — Fluxo no desktop (Etapa final) (arquivo: `desktop/src/main/backup.ts`; ~90 min)**
+> **Etapa final.** Depende de `runTool()` em `desktop/src/main/sidecar/exec.ts`, que a F2-T07 (passo 4) cria e ainda não existe. Não implemente este passo antes dela. O restante da tarefa (backend, API e tela) já está pronto e testado.
 Exportar: a SPA chama IPC `IPC.backupCreate` → o main chama `POST /api/v1/system/backup`, espera o job e abre `dialog.showSaveDialog` (padrão `Documentos\Auto-Channel\`) e **copia** o zip gerado para o destino escolhido (o backend nunca escreve fora de `backups/`). Restaurar: `dialog.showOpenDialog` (filtro `.zip`) → `ConfirmDialog` da SPA já confirmou → main: `supervisor.stop()` → executa `autochannel-server.exe restore <zip> --data-dir <dados>` (via `runTool`, T07) → mostra o resultado → `supervisor.start()` e recarrega a janela. Se a restauração falhar, a pasta antiga continua intacta e o app reinicia com ela.
 Teste com `runTool` falso: falha na restauração → o supervisor é reiniciado com os dados antigos; sucesso → reinicia.
 **Verifique:** `pnpm test -- backup` → verde.
@@ -434,7 +435,8 @@ Teste com `runTool` falso: falha na restauração → o supervisor é reiniciado
 Rota `/settings/backup`: lista de backups, **Criar backup agora** (escolha "Essencial" = `data` ou "Completo" = `full`, com o tamanho estimado), **Restaurar de um arquivo…** (diálogo de confirmação em duas etapas, com o aviso das credenciais e "uma cópia dos dados atuais será mantida"), pasta dos backups. Sem `window.autochannel` (navegador): mostra só a lista e a criação em `backups/`.
 **Verifique:** `pnpm lint && pnpm typecheck && pnpm test` (frontend) → verde.
 
-**Passo 7 — Fechamento (~25 min)**
+**Passo 7 — Fechamento (Etapa final) (~25 min)**
+> **Etapa final.** Fica junto com o passo 5: gates do desktop, revisão do `security-auditor` (zip slip, destino do arquivo, IPC) e `TODO(F2-T18)`. Os gates do backend e do frontend já passaram nos passos 1 a 4 e 6.
 Gates do backend, do frontend e do desktop · revisão do `security-auditor` (zip slip, destino do arquivo, IPC) · `# TODO(F2-T18)` manual (Backup) · marcar `- [x] **F2-T08**` · commit: `feat(backup): backup online do SQLite com manifesto, restauração segura e telas`.
 
 ---

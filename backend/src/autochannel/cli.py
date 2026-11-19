@@ -3,11 +3,14 @@
 import argparse
 import asyncio
 from datetime import UTC, datetime
+from pathlib import Path
 
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from autochannel import __version__
 from autochannel.api.auth.service import reset_login
 from autochannel.audit.service import record
+from autochannel.backup.restore import RestoreError, restore_backup
 from autochannel.config import data_paths, ensure_dirs, get_settings
 from autochannel.db.engine import create_engine
 from autochannel.db.migrate import upgrade_to_head
@@ -49,6 +52,20 @@ def repair_command() -> int:
     return 0
 
 
+def restore_command(archive: Path, data_dir: Path | None) -> int:
+    """Restaura um backup offline (F2-T08). O desktop para o backend antes de chamar isto."""
+    target = data_dir or data_paths(get_settings()).db.parent
+    try:
+        kept = restore_backup(archive, target, current_version=__version__, now=datetime.now(UTC))
+    except RestoreError as exc:
+        print(f"Restauração recusada: {exc}. Os dados atuais não foram alterados.")
+        return 1
+    print("Backup restaurado.")
+    if kept is not None:
+        print(f"Dados anteriores guardados em: {kept}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="autochannel")
     parser.add_argument(
@@ -68,6 +85,9 @@ def main(argv: list[str] | None = None) -> int:
     subparsers.add_parser("reset-login", help="desliga o login local (sem senha)")
     subparsers.add_parser("migrate", help="aplica as migrações do banco (alembic upgrade head)")
     subparsers.add_parser("seed-dev", help="cria dados FAKE de gasto (só perfil dev)")
+    restore_parser = subparsers.add_parser("restore", help="restaura um backup .zip (offline)")
+    restore_parser.add_argument("archive", type=Path)
+    restore_parser.add_argument("--data-dir", type=Path, default=None)
     args = parser.parse_args(argv)
     if args.repair or args.command == "repair":
         return repair_command()
@@ -76,6 +96,8 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     if args.command == "reset-login":
         return reset_login_command(get_settings().database_url)
+    if args.command == "restore":
+        return restore_command(args.archive, args.data_dir)
     if args.command == "migrate":
         upgrade_to_head()
         print("Banco atualizado.")
