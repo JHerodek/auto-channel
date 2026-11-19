@@ -38,6 +38,48 @@ O usuário pode substituir o FFmpeg instalado por outra versão compatível. Par
 - **Licença da biblioteca:** MIT, <https://github.com/SYSTRAN/faster-whisper/blob/master/LICENSE>.
 - **Modelo:** Whisper `small`, baixado sob demanda para `data/tools/whisper` na primeira vez (não vem no instalador). Os pesos originais do Whisper são da OpenAI sob licença MIT (<https://github.com/openai/whisper/blob/main/LICENSE>); a conversão para CTranslate2 usada pelo faster-whisper também é MIT. Confirme a licença da variante exata no repositório do modelo antes de empacotá-la (F2-T15).
 
-## Dependências de software
+## edge-tts (LGPL-3.0)
 
-As dependências de Python, Node e Electron são listadas em `backend/pyproject.toml`, `frontend/package.json` e `desktop/package.json` (a serem criados nas tarefas F0-T03, F0-T04 e F2-T01). Cada uma mantém a própria licença, que deve ser reproduzida na distribuição quando exigido. Este arquivo será atualizado com a lista completa quando o empacotamento do desktop estiver pronto (F2-T03).
+- **Componente:** biblioteca `edge-tts` (Python), usada para a narração com vozes do Edge (`providers/tts/edge.py`, F1-T08).
+- **Licença:** GNU Lesser General Public License v3 (LGPLv3), segundo os metadados do pacote (versão `7.3.1`). O texto está em <https://www.gnu.org/licenses/lgpl-3.0.html>.
+- **Uso:** o Auto-Channel importa a biblioteca sem modificá-la. A LGPL permite o uso em software sob outra licença, mas exige que o usuário possa **substituir a biblioteca por uma versão modificada** e receba o texto da licença junto com o aplicativo.
+- **No pacote do desktop (PyInstaller):** o backend é empacotado em modo `onedir` (F2-T02), com as dependências em arquivos dentro da pasta do backend, o que mantém a biblioteca separável. Falta confirmar na prática, no instalador final (F2-T09 e F2-T17), que ela pode ser trocada e que o texto da LGPL acompanha o pacote.
+- **Atenção:** este ponto foi levantado por análise técnica, não por parecer jurídico. **Validar com quem entende de licenças antes da primeira distribuição.**
+
+## No aplicativo instalado
+
+No aplicativo instalado, os avisos ficam em dois lugares:
+
+- **Na pasta do aplicativo:** `resources/legal/` (`LICENSE`, `NOTICE` e este arquivo) e `resources/ffmpeg/LICENSE.txt` (a GPL do FFmpeg). Essas pastas são geradas por `scripts/build-desktop-resources.sh` (F2-T03).
+- **Na tela:** Configurações › Sobre mostrará os avisos e o pedido do código-fonte (F2-T12, ainda não implementada).
+
+O FFmpeg do pacote é o mesmo de `ffmpeg.lock`, em `resources/ffmpeg/bin`. O backend o encontra ao lado de sua pasta, e a variável `FFMPEG_PATH` tem prioridade.
+
+## Componentes Python do backend distribuídos
+
+Dependências diretas de execução de `backend/pyproject.toml`, com a licença declarada nos metadados de cada pacote instalado (conferidos em 19/11/2026). A licença de cada uma deve acompanhar a distribuição quando exigido.
+
+| Componente | Versão | Licença declarada |
+|---|---|---|
+| aiosqlite | 0.22.1 | MIT |
+| alembic | 1.20.1 | MIT |
+| apscheduler | 3.11.3 | MIT |
+| argon2-cffi | 25.1.0 | MIT |
+| cryptography | 50.0.2 | Apache-2.0 OR BSD-3-Clause |
+| edge-tts | 7.3.1 | LGPL-3.0 (ver seção acima) |
+| fastapi | 0.163.1 | MIT |
+| faster-whisper | 1.2.1 | MIT |
+| google-genai | 3.5.0 | Apache-2.0 |
+| jinja2 | 3.1.6 | BSD |
+| pillow | 13.0.0 | MIT-CMU |
+| pydantic-settings | 2.16.3 | MIT |
+| sqlalchemy | 2.1.9 | MIT |
+| structlog | 26.1.0 | MIT OR Apache-2.0 |
+| tzdata | 2026.6 | Apache-2.0 |
+| uvicorn | 0.54.0 | BSD-3-Clause |
+
+As dependências **indiretas** (de cada uma dessas) não estão listadas aqui. A lista completa por pacote, com as licenças, deve ser gerada no build do instalador (F2-T09).
+
+## Componentes do desktop (Electron e Node)
+
+O aplicativo desktop usa o **Electron** (`desktop/package.json`). O Electron e o Chromium que ele embute têm licenças próprias, e os arquivos de licença do Electron (inclusive os avisos do Chromium) devem acompanhar o pacote. **Confirmar no empacotamento (F2-T09)** que o electron-builder os inclui. As demais dependências do `desktop/` e do `frontend/` são de desenvolvimento e de compilação; o que entra no pacote do frontend é o resultado compilado, e as licenças das bibliotecas incluídas nele devem ser reproduzidas quando exigido.

@@ -3,7 +3,6 @@ de encoders disponíveis, que roda o FFmpeg fixado."""
 
 import hashlib
 import json
-from collections.abc import Awaitable, Callable
 from dataclasses import asdict, dataclass
 
 import structlog
@@ -11,7 +10,8 @@ import structlog
 from autochannel.domain.errors import DomainError
 from autochannel.render.errors import RenderError
 from autochannel.render.ffmpeg.binaries import ffmpeg_path, ffmpeg_version
-from autochannel.render.ffmpeg.run import Completed, run_checked
+from autochannel.render.ffmpeg.encoders import Runner, probe_encoder
+from autochannel.render.ffmpeg.run import run_checked
 from autochannel.settings.schemas import RenderSettings, VideoSettings
 
 RESOLUTIONS: dict[str, tuple[int, int]] = {"720p": (1280, 720), "1080p": (1920, 1080)}
@@ -117,29 +117,6 @@ def parse_encoders(output: str) -> frozenset[str]:
     return frozenset(names)
 
 
-Runner = Callable[..., Awaitable[Completed]]
-
-# Encode de teste: 1 quadro de fonte sintética, saída descartada (256x256 atende o mínimo do NVENC).
-TEST_ENCODE_TIMEOUT_S = 10
-
-
-def _test_encode_args(encoder: str) -> list[str]:
-    return [
-        "-hide_banner",
-        "-f",
-        "lavfi",
-        "-i",
-        "color=c=black:s=256x256:r=30:d=0.1",
-        "-frames:v",
-        "1",
-        "-c:v",
-        encoder,
-        "-f",
-        "null",
-        "-",
-    ]
-
-
 async def verify_hardware_encoders(
     listed: frozenset[str], *, runner: Runner = run_checked
 ) -> frozenset[str]:
@@ -150,13 +127,7 @@ async def verify_hardware_encoders(
     """
     usable = set(listed - HARDWARE_ENCODERS)
     for encoder in sorted(listed & HARDWARE_ENCODERS):
-        try:
-            await runner(_test_encode_args(encoder), timeout_s=TEST_ENCODE_TIMEOUT_S)
-        except (RenderError, DomainError) as error:
-            structlog.get_logger().warning(
-                "render.hardware_encoder_unusable", encoder=encoder, error=str(error)[:300]
-            )
-        else:
+        if await probe_encoder(encoder, runner=runner):
             usable.add(encoder)
     return frozenset(usable)
 
