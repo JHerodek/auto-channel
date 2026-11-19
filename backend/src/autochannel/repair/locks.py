@@ -16,6 +16,7 @@ from autochannel.repair.report import Status, StepResult
 
 PID_FILE_NAME = "autochannel.pid"
 SERVER_EXECUTABLES = frozenset({"autochannel-server", "autochannel-server.exe"})
+PROGRAM_NAMES = frozenset({"autochannel", "autochannel.exe", *SERVER_EXECUTABLES})
 ORPHAN_SUFFIXES = (".tmp",)
 # Processo criado bem depois da gravação do PID = PID reaproveitado por outro programa.
 START_TOLERANCE = timedelta(seconds=120)
@@ -50,6 +51,12 @@ def _read_pid_file(path: Path) -> tuple[int | None, datetime | None]:
     return pid, started if started.tzinfo else started.replace(tzinfo=UTC)
 
 
+def _is_program_arg(arg: str) -> bool:
+    """Um argumento que é o próprio programa (`autochannel`, `autochannel-server`), não uma opção
+    como `--cov=autochannel`."""
+    return Path(arg).name.lower() in PROGRAM_NAMES
+
+
 def _process_state(pid: int, started_at: datetime | None) -> ProcessState:
     try:
         proc = psutil.Process(pid)
@@ -62,7 +69,7 @@ def _process_state(pid: int, started_at: datetime | None) -> ProcessState:
         return "unknown"
     if started_at is not None and created > started_at + START_TOLERANCE:
         return "other"  # o PID foi reaproveitado por um processo que começou depois do servidor
-    if exe_name in SERVER_EXECUTABLES or any("autochannel" in part.lower() for part in cmdline):
+    if exe_name in SERVER_EXECUTABLES or any(_is_program_arg(part) for part in cmdline):
         return "ours"  # inclui `python -m autochannel` / `autochannel serve` no desenvolvimento
     return "other"
 
