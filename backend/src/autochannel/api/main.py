@@ -54,6 +54,7 @@ def create_app(
         port=settings.port,
         extra_hosts=settings.extra_hosts,
         dev_origins=settings.dev_origins,
+        deploy_profile=settings.deploy_profile,
     )
     db_engine = engine or create_engine(settings.database_url)
     kek = kek_provider or kek_from_env(settings.app_master_key.get_secret_value())

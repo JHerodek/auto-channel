@@ -78,7 +78,8 @@ def no_external_network(monkeypatch: pytest.MonkeyPatch) -> None:
 
     def guarded(self: socket.socket, address: Any) -> None:
         host = address[0] if isinstance(address, tuple) else str(address)
-        if self.family == socket.AF_UNIX or host in {"127.0.0.1", "::1", "localhost"}:
+        # AF_UNIX does not exist on Windows, so compare by name to keep mypy happy there.
+        if self.family.name == "AF_UNIX" or host in {"127.0.0.1", "::1", "localhost"}:
             return real_connect(self, address)
         raise AssertionError(f"conexão externa bloqueada no E2E: {host}")
 

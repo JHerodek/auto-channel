@@ -1,6 +1,8 @@
+from dataclasses import dataclass
 from functools import lru_cache
+from pathlib import Path
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -15,6 +17,63 @@ class Settings(BaseSettings):
     dev_origins: str = Field(default="", validation_alias="AUTOCHANNEL_DEV_ORIGINS")
     run_worker: bool = Field(default=True, validation_alias="AUTOCHANNEL_RUN_WORKER")
     storage_root: str = Field(default="data/storage", validation_alias="STORAGE_ROOT")
+    # Pasta de dados da instalação (desktop: %APPDATA%\Auto-Channel\data). Quando definida,
+    # banco e storage saem dela, a menos que venham explícitos.
+    data_dir: str = Field(default="", validation_alias="AUTOCHANNEL_DATA_DIR")
+
+    @model_validator(mode="after")
+    def _derive_from_data_dir(self) -> "Settings":
+        if not self.data_dir:
+            return self
+        base = Path(self.data_dir)
+        if "database_url" not in self.model_fields_set:
+            self.database_url = f"sqlite+aiosqlite:///{(base / 'autochannel.db').as_posix()}"
+        if "storage_root" not in self.model_fields_set:
+            self.storage_root = (base / "storage").as_posix()
+        return self
+
+
+@dataclass(frozen=True)
+class DataPaths:
+    """Pastas da instalação. Logs e backups ficam ao lado da pasta de dados."""
+
+    db: Path
+    storage: Path
+    logs: Path
+    backups: Path
+    exports: Path
+    cache: Path
+
+
+def data_paths(settings: Settings) -> DataPaths:
+    base = Path(settings.data_dir) if settings.data_dir else Path("data")
+    url = settings.database_url
+    db = (
+        Path(url.split("///", 1)[1])
+        if url.startswith("sqlite") and "///" in url
+        else base / "autochannel.db"
+    )
+    return DataPaths(
+        db=db,
+        storage=Path(settings.storage_root),
+        logs=base.parent / "logs",
+        backups=base.parent / "backups",
+        exports=base / "exports",
+        cache=base / "cache",
+    )
+
+
+def ensure_dirs(paths: DataPaths) -> None:
+    """Cria as pastas da instalação (idempotente)."""
+    for folder in (
+        paths.db.parent,
+        paths.storage,
+        paths.logs,
+        paths.backups,
+        paths.exports,
+        paths.cache,
+    ):
+        folder.mkdir(parents=True, exist_ok=True)
 
 
 @lru_cache
