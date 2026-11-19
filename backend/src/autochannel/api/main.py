@@ -1,12 +1,15 @@
 """Aplicação FastAPI da instalação local (processo único, ADR-011)."""
 
 import asyncio
+import hashlib
+import hmac
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Annotated
 
 import structlog
-from fastapi import FastAPI
+from fastapi import FastAPI, Query
 from fastapi.routing import APIRoute
 from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -19,8 +22,9 @@ from autochannel.api.security import (
     build_security_settings,
 )
 from autochannel.api.shutdown import ShutdownController
+from autochannel.api.static import mount_spa
 from autochannel.api.v1.router import api_v1
-from autochannel.config import get_settings
+from autochannel.config import Settings, get_settings
 from autochannel.db.engine import create_engine
 from autochannel.db.session import create_session_factory
 from autochannel.jobs.worker import Worker
@@ -48,8 +52,9 @@ def create_app(
     engine: AsyncEngine | None = None,
     kek_provider: KekProvider | None = None,
     run_worker: bool | None = None,
+    settings: Settings | None = None,
 ) -> FastAPI:
-    settings = get_settings()
+    settings = settings or get_settings()
     cfg = security or build_security_settings(
         port=settings.port,
         extra_hosts=settings.extra_hosts,
@@ -146,11 +151,25 @@ def create_app(
     app.state.shutdown = ShutdownController()
 
     @app.get("/healthz", tags=["sistema"])
-    async def healthz() -> dict[str, str]:
-        return {"status": "ok", "version": __version__}
+    async def healthz(
+        challenge: Annotated[str | None, Query(max_length=128)] = None,
+    ) -> dict[str, str]:
+        """Saúde da instância. Com `?challenge=<texto>`, devolve também `proof`.
+
+        `proof` é o HMAC-SHA256 do desafio com o token da instância. O Electron confere antes de
+        entregar o cookie: um processo que ocupou a porta no lugar do backend não conhece o token
+        e não consegue provar nada. O token em si nunca sai por aqui.
+        """
+        body = {"status": "ok", "version": __version__}
+        if challenge is not None:
+            mac = hmac.new(cfg.token.encode(), challenge.encode(), hashlib.sha256)
+            body["proof"] = mac.hexdigest()
+        return body
 
     register_error_handlers(app)
     app.include_router(api_v1)
+    if settings.static_dir:
+        mount_spa(app, Path(settings.static_dir))  # por último: o fallback só vê o que sobrou
     app.add_middleware(LocalSecurityMiddleware, cfg=cfg)
 
     return app

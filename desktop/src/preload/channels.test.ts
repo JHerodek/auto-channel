@@ -10,5 +10,7 @@ describe("canais IPC do preload", () => {
     const source = readFileSync(path.join(__dirname, "index.ts"), "utf8");
     expect(source).toContain(`const CHANNEL_QUIT = "${IPC.quit}";`);
     expect(source).toContain(`const CHANNEL_VERSION = "${IPC.version}";`);
+    expect(source).toContain(`const CHANNEL_RETRY_BACKEND = "${IPC.retryBackend}";`);
+    expect(source).toContain(`const CHANNEL_OPEN_LOGS = "${IPC.openLogs}";`);
   });
 });

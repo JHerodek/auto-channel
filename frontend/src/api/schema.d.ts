@@ -11,7 +11,14 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Healthz */
+    /**
+     * Healthz
+     * @description Saúde da instância. Com `?challenge=<texto>`, devolve também `proof`.
+     *
+     *     `proof` é o HMAC-SHA256 do desafio com o token da instância. O Electron confere antes de
+     *     entregar o cookie: um processo que ocupou a porta no lugar do backend não conhece o token
+     *     e não consegue provar nada. O token em si nunca sai por aqui.
+     */
     get: operations['sistema_healthz'];
     put?: never;
     post?: never;
@@ -2500,7 +2507,9 @@ export type $defs = Record<string, never>;
 export interface operations {
   sistema_healthz: {
     parameters: {
-      query?: never;
+      query?: {
+        challenge?: string | null;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -2516,6 +2525,15 @@ export interface operations {
           'application/json': {
             [key: string]: string;
           };
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
         };
       };
     };

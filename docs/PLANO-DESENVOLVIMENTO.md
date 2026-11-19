@@ -186,7 +186,7 @@ Fichas passo a passo: [Electron e backend](plano/F2-1-electron-e-backend.md) (T0
 - [x] **F2-T01** · Projeto Electron + TS em `desktop/` (`contextIsolation`, sem `nodeIntegration`); ESLint, Prettier, `typecheck`, Vitest; job `desktop` no CI · P0 · 1d · F1-T29 · `desktop/`, `.github/workflows/ci.yml`
 - [x] **F2-T02** · Empacotar o backend (PyInstaller) como processo único com entrypoints `serve` e `--repair` · P0 · 1d · F2-T01 · `backend/packaging/`
 - [x] **F2-T03** · Embutir o FFmpeg do `ffmpeg.lock` + `THIRD_PARTY_NOTICES` no pacote + detecção de encoders de hardware · P0 · 0,5d · F2-T02, F0-T02 · `desktop/resources/`
-- [ ] **F2-T04** · Supervisor: porta aleatória em `127.0.0.1`, token por instância como cookie na sessão, health check, reinício, logs com rotação · P0 · 1d · F2-T02, F0-T09 · `desktop/src/main/supervisor.ts`
+- [x] **F2-T04** · Supervisor: porta aleatória em `127.0.0.1`, token por instância como cookie na sessão, health check, reinício, logs com rotação · P0 · 1d · F2-T02, F0-T09 · `desktop/src/main/supervisor.ts`
 - [ ] **F2-T05** · KEK no `safeStorage` (DPAPI do usuário) · P0 · 0,5d · F2-T04, F0-T11 · `desktop/src/main/secrets.ts`
 - [ ] **F2-T06** · Bandeja, auto-início, notificações nativas; **Sair do Auto-Channel** (menu `⏻` e bandeja) encerra o sidecar e a bandeja, perguntando antes se há render ou upload em andamento; fechar no `X` só minimiza (configurável) · P1 · 1d · F2-T04 · `desktop/src/main/tray.ts`
 - [ ] **F2-T07** · Primeira execução: benchmark, escolha do perfil de render e detecção de GPU/VRAM · P1 · 1d · F2-T03, F2-T04 · `desktop/`, `frontend/src/features/onboarding/`

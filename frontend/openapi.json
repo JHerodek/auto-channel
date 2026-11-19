@@ -9,18 +9,48 @@
       "get": {
         "tags": ["sistema"],
         "summary": "Healthz",
+        "description": "Saúde da instância. Com `?challenge=<texto>`, devolve também `proof`.\n\n`proof` é o HMAC-SHA256 do desafio com o token da instância. O Electron confere antes de\nentregar o cookie: um processo que ocupou a porta no lugar do backend não conhece o token\ne não consegue provar nada. O token em si nunca sai por aqui.",
         "operationId": "sistema_healthz",
+        "parameters": [
+          {
+            "name": "challenge",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 128
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Challenge"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
+                  "type": "object",
                   "additionalProperties": {
                     "type": "string"
                   },
-                  "type": "object",
                   "title": "Response Sistema Healthz"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }

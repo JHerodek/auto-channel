@@ -1,3 +1,4 @@
+import os
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -20,6 +21,8 @@ class Settings(BaseSettings):
     # Pasta de dados da instalação (desktop: %APPDATA%\Auto-Channel\data). Quando definida,
     # banco e storage saem dela, a menos que venham explícitos.
     data_dir: str = Field(default="", validation_alias="AUTOCHANNEL_DATA_DIR")
+    # Pasta do build do frontend. Quando definida, o backend serve a SPA (desktop, F2-T04).
+    static_dir: str = Field(default="", validation_alias="AUTOCHANNEL_STATIC_DIR")
 
     @model_validator(mode="after")
     def _derive_from_data_dir(self) -> "Settings":
@@ -31,6 +34,12 @@ class Settings(BaseSettings):
         if "storage_root" not in self.model_fields_set:
             self.storage_root = (base / "storage").as_posix()
         return self
+
+
+class _SettingsWithoutDotenv(Settings):
+    """Mesmas configurações, sem ler `.env` (perfil desktop, ver `get_settings`)."""
+
+    model_config = SettingsConfigDict(env_file=None, extra="ignore")
 
 
 @dataclass(frozen=True)
@@ -78,4 +87,9 @@ def ensure_dirs(paths: DataPaths) -> None:
 
 @lru_cache
 def get_settings() -> Settings:
+    # O Electron define DEPLOY_PROFILE=desktop no ambiente do backend. Nesse caso o app instalado
+    # não lê nenhum `.env` (o do diretório atual poderia ser plantado para afrouxar Host/Origin
+    # ou trocar o banco). No desenvolvimento, sem a variável no ambiente, o `.env` continua valendo.
+    if os.environ.get("DEPLOY_PROFILE") == "desktop":
+        return _SettingsWithoutDotenv()
     return Settings()
