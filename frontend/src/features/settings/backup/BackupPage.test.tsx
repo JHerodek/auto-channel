@@ -1,0 +1,114 @@
+import { urlOf } from '@/lib/text';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { BackupPage } from './BackupPage';
+
+const LIST = [
+  {
+    name: 'autochannel-20261119-100000.zip',
+    size_bytes: 2 * 1024 * 1024,
+    created_at: '2026-11-19T10:00:00Z',
+  },
+];
+
+interface Call {
+  method: string;
+  path: string;
+  body: string;
+}
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  });
+}
+
+function stubApi(calls: Call[]): void {
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(urlOf(input), 'http://localhost');
+    const method = (
+      input instanceof Request ? input.method : (init?.method ?? 'GET')
+    ).toUpperCase();
+    const rawBody = typeof init?.body === 'string' ? init.body : '';
+    const body = input instanceof Request ? await input.clone().text() : rawBody;
+    calls.push({ method, path: url.pathname, body });
+    if (url.pathname === '/api/v1/system/backups') return json(LIST);
+    if (url.pathname === '/api/v1/system/backup') return json({ job_id: 'job-1' }, 202);
+    return json({}, 404);
+  });
+}
+
+function renderPage() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <BackupPage />
+    </QueryClientProvider>,
+  );
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  delete (window as unknown as { autochannel?: unknown }).autochannel;
+});
+
+describe('BackupPage', () => {
+  it('lista os backups existentes com nome e tamanho', async () => {
+    stubApi([]);
+    renderPage();
+    expect(await screen.findByText('autochannel-20261119-100000.zip')).toBeInTheDocument();
+    expect(screen.getByText('2,0 MB')).toBeInTheDocument();
+  });
+
+  it('sem o aplicativo desktop, a restauração fica desativada com aviso', async () => {
+    stubApi([]);
+    renderPage();
+    const button = await screen.findByRole('button', { name: 'Restaurar de um arquivo…' });
+    expect(button).toBeDisabled();
+    expect(screen.getByText('A restauração está disponível no aplicativo desktop.')).toBeVisible();
+  });
+
+  it('criar com o escopo completo envia scope "full"', async () => {
+    const calls: Call[] = [];
+    stubApi(calls);
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('autochannel-20261119-100000.zip');
+
+    await user.click(screen.getByRole('radio', { name: /Completo/ }));
+    await user.click(screen.getByRole('button', { name: 'Criar backup agora' }));
+
+    await waitFor(() => {
+      expect(calls.some((c) => c.method === 'POST' && c.path === '/api/v1/system/backup')).toBe(
+        true,
+      );
+    });
+    const post = calls.find((c) => c.method === 'POST');
+    expect(JSON.parse(post?.body ?? '{}')).toEqual({ scope: 'full' });
+    expect(await screen.findByRole('status')).toHaveTextContent('Backup enfileirado');
+  });
+
+  it('com a ponte do desktop, a restauração pede duas confirmações antes de agir', async () => {
+    stubApi([]);
+    const restoreBackup = vi.fn().mockResolvedValue({ ok: true });
+    (window as unknown as { autochannel: unknown }).autochannel = { restoreBackup };
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(await screen.findByRole('button', { name: 'Restaurar de um arquivo…' }));
+    await user.click(await screen.findByRole('button', { name: 'Continuar' }));
+    expect(restoreBackup).not.toHaveBeenCalled();
+
+    await user.type(await screen.findByRole('textbox'), 'RESTAURAR');
+    await user.click(screen.getByRole('button', { name: 'Restaurar agora' }));
+
+    await waitFor(() => {
+      expect(restoreBackup).toHaveBeenCalledTimes(1);
+    });
+    expect(await screen.findByRole('status')).toHaveTextContent('Backup restaurado');
+  });
+});

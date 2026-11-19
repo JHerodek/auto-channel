@@ -145,6 +145,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/system/backup': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Create Backup */
+    post: operations['system_create_backup'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/system/backups': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Backups */
+    get: operations['system_list_backups'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/projects': {
     parameters: {
       query?: never;
@@ -1404,6 +1438,32 @@ export interface components {
       login_enabled: boolean;
       /** Authenticated */
       authenticated: boolean;
+    };
+    /** BackupIn */
+    BackupIn: {
+      /**
+       * Scope
+       * @default data
+       * @enum {string}
+       */
+      scope: 'data' | 'full';
+    };
+    /** BackupItemOut */
+    BackupItemOut: {
+      /** Name */
+      name: string;
+      /** Size Bytes */
+      size_bytes: number;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+    };
+    /** BackupJobOut */
+    BackupJobOut: {
+      /** Job Id */
+      job_id: string;
     };
     /** BootstrapIn */
     BootstrapIn: {
@@ -2698,6 +2758,59 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  system_create_backup: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['BackupIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BackupJobOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  system_list_backups: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BackupItemOut'][];
         };
       };
     };

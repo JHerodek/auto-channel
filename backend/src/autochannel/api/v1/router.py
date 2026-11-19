@@ -17,12 +17,13 @@ from autochannel.api.settings import router as settings
 from autochannel.api.storage import router as storage
 from autochannel.api.thumbnails import router as thumbnails
 from autochannel.api.usage import router as usage
-from autochannel.api.v1 import audit, auth, events, jobs, me, onboarding, session, system
+from autochannel.api.v1 import audit, auth, backup, events, jobs, me, onboarding, session, system
 from autochannel.api.voice_profiles import router as voice_profiles
 
 api_v1 = APIRouter(prefix="/api/v1", dependencies=[Depends(require_session)])
 api_v1.include_router(session.router)
 api_v1.include_router(system.router)
+api_v1.include_router(backup.router)
 api_v1.include_router(projects.router)
 api_v1.include_router(productions.router)
 api_v1.include_router(ideas.router)

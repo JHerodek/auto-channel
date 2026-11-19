@@ -238,6 +238,68 @@
         }
       }
     },
+    "/api/v1/system/backup": {
+      "post": {
+        "tags": ["system"],
+        "summary": "Create Backup",
+        "operationId": "system_create_backup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupJobOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/system/backups": {
+      "get": {
+        "tags": ["system"],
+        "summary": "List Backups",
+        "operationId": "system_list_backups",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BackupItemOut"
+                  },
+                  "type": "array",
+                  "title": "Response System List Backups"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects": {
       "post": {
         "tags": ["projects"],
@@ -4766,6 +4828,49 @@
         "type": "object",
         "required": ["login_enabled", "authenticated"],
         "title": "AuthStatusOut"
+      },
+      "BackupIn": {
+        "properties": {
+          "scope": {
+            "type": "string",
+            "enum": ["data", "full"],
+            "title": "Scope",
+            "default": "data"
+          }
+        },
+        "type": "object",
+        "title": "BackupIn"
+      },
+      "BackupItemOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": ["name", "size_bytes", "created_at"],
+        "title": "BackupItemOut"
+      },
+      "BackupJobOut": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          }
+        },
+        "type": "object",
+        "required": ["job_id"],
+        "title": "BackupJobOut"
       },
       "BootstrapIn": {
         "properties": {
