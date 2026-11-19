@@ -11,6 +11,8 @@ import { buildEnv, generateToken } from "./sidecar/env";
 import { setTokenCookie } from "./sidecar/cookie";
 import { parseDevBackend } from "./sidecar/devBackend";
 import { Supervisor } from "./sidecar/supervisor";
+import { loadOrCreateKek } from "./secrets";
+import { SafeStorageVault } from "./vault";
 
 // Antes de whenReady: a pasta de dados fica sempre em %APPDATA%\Auto-Channel.
 app.setName("Auto-Channel");
@@ -22,6 +24,8 @@ let mainWindow: BrowserWindow | undefined;
 let supervisor: Supervisor | undefined;
 let logs: Logs | undefined;
 let quitting = false;
+// KEK do cofre do sistema (F2-T05), entregue ao backend como APP_MASTER_KEY a cada início.
+let kekB64 = "";
 
 function trusted(event: IpcMainInvokeEvent): void {
   assertTrustedSender(event.senderFrame?.url ?? "", currentUrl);
@@ -53,6 +57,16 @@ async function useDevBackend(raw: string): Promise<void> {
   show(dev.url);
 }
 
+/** Lê (ou cria, na 1ª vez) a KEK e a registra como segredo do log antes de qualquer uso. */
+async function loadKek(): Promise<string> {
+  const key = await loadOrCreateKek(
+    new SafeStorageVault(),
+    path.join(app.getPath("userData"), "kek.bin"),
+  );
+  logs?.addSecret(key);
+  return key;
+}
+
 async function startBackend(): Promise<void> {
   show(loadingScreenUrl());
   try {
@@ -64,6 +78,8 @@ async function startBackend(): Promise<void> {
     if (!supervisor) {
       throw new Error("Supervisor não inicializado.");
     }
+    // Sem KEK o backend não sobe: a mensagem do erro vai para a tela de erro.
+    kekB64 = await loadKek();
     const { port, token } = await supervisor.start();
     // Antes de carregar a página: o cookie precisa existir na primeira requisição.
     await setTokenCookie(session.defaultSession, port, token);
@@ -143,9 +159,7 @@ if (!app.requestSingleInstanceLock()) {
         buildEnv({
           token: instanceToken,
           dataDir: paths.dataDir,
-          // TODO(F2-T05): a KEK vem do safeStorage. Sem ela, o backend avisa que o cofre
-          // de credenciais não está pronto (não se inventa uma chave que não sobrevive ao reinício).
-          kekB64: "",
+          kekB64,
           resourcesDir: paths.resourcesDir,
           staticDir: paths.staticDir,
         }),
