@@ -94,6 +94,7 @@ def backup_command(data_dir: Path, out: Path, scope: Scope) -> int:
         assets=refs,
         scope=scope,
         now=datetime.now(UTC),
+        prune=False,  # a pasta é do usuário: nunca apagar backups antigos daqui
     )
     print(target)
     return 0

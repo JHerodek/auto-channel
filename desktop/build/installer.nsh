@@ -36,6 +36,19 @@ Var AcRunning           ; "1" se o app ou o servidor estiver em execução
   ${EndIf}
 !macroend
 
+; O template apaga %APPDATA%\Auto-Channel quando recebe --delete-app-data, sem passar pelas
+; nossas guardas. Recusamos o parâmetro na entrada, nos dois lados (instalador e desinstalador).
+!macro AcRefuseDeleteAppDataFlag
+  ${GetParameters} $R9
+  ${GetOptions} $R9 "--delete-app-data" $R8
+  ${IfNot} ${Errors}
+    MessageBox MB_ICONSTOP|MB_OK "O parâmetro --delete-app-data não é aceito. A remoção dos dados só acontece pela escolha 'Remover tudo', com backup. Nada foi apagado." /SD IDOK
+    SetErrorLevel 2
+    Quit
+  ${EndIf}
+  ClearErrors
+!macroend
+
 !ifndef BUILD_UNINSTALLER
 ;------------------------------------------------------------------------------
 ; Instalador
@@ -49,6 +62,7 @@ Var AcRadioRepair
 Var AcRadioUninstall
 
 !macro customInit
+  !insertmacro AcRefuseDeleteAppDataFlag
   StrCpy $AcExisting "0"
   StrCpy $AcChoice "install"
   ReadRegStr $AcExistingDir HKCU "${INSTALL_REGISTRY_KEY}" "InstallLocation"
@@ -137,20 +151,27 @@ Function un.AcStopRunningApp
 FunctionEnd
 
 !macro customUnInit
+  !insertmacro AcRefuseDeleteAppDataFlag
   ; Padrão seguro: só a escolha explícita na página pode mudar isto. Silencioso fica em "0".
   StrCpy $AcRemoveData "0"
-  ; Consolida o WAL antes de qualquer remoção, para o banco ficar íntegro no arquivo principal.
-  IfFileExists "$APPDATA\Auto-Channel\data\autochannel.db" 0 +2
-    nsExec::Exec '"$INSTDIR\resources\backend\autochannel-server.exe" checkpoint --data-dir "$APPDATA\Auto-Channel\data"'
 !macroend
 
-; "Remover tudo" (F2-T13b): só roda com a escolha explícita e fora do modo silencioso.
-; Ordem: confirmação com aviso de credenciais → backup offline → limpeza. Nenhum passo apaga
-; nada antes da confirmação, e uma falha no backup interrompe antes da limpeza.
-; `Quit` (e não `Abort`) encerra o desinstalador sem deixar a seção pela metade.
+; Esta seção roda só depois da checagem de processos (app e servidor já fechados).
+; 1) WAL consolidado, para os dois casos (manter ou remover).
+; 2) "Remover tudo" só com escolha explícita, fora do modo silencioso, só na instalação por
+;    usuário, com confirmação, backup bem-sucedido e cópia dos backups do app antes da limpeza.
+;    Nenhuma remoção acontece antes disso. `Quit` encerra sem deixar a seção pela metade.
 !macro customUnInstall
+  IfFileExists "$APPDATA\Auto-Channel\data\autochannel.db" 0 +2
+    nsExec::Exec '"$INSTDIR\resources\backend\autochannel-server.exe" checkpoint --data-dir "$APPDATA\Auto-Channel\data"'
+
   ${If} $AcRemoveData == "1"
   ${AndIfNot} ${Silent}
+    ${If} $installMode != "CurrentUser"
+      MessageBox MB_ICONSTOP|MB_OK "A remoção total só vale para a instalação por usuário. Nada foi apagado."
+      Quit
+    ${EndIf}
+
     MessageBox MB_ICONEXCLAMATION|MB_YESNO "ATENÇÃO: o backup guarda seus projetos e vídeos, mas NÃO guarda as suas chaves de API e contas conectadas: elas ficam protegidas pelo Windows e serão perdidas. Você precisará digitá-las de novo depois.$\r$\n$\r$\nApagar TODOS os dados do Auto-Channel agora?" IDYES +2
     Quit
 
@@ -159,9 +180,13 @@ FunctionEnd
     nsExec::ExecToLog '"$INSTDIR\resources\backend\autochannel-server.exe" backup --data-dir "$APPDATA\Auto-Channel\data" --out "$R5" --scope data'
     Pop $0
     ${If} $0 != "0"
-      MessageBox MB_ICONSTOP|MB_YESNO "Não foi possível criar o backup (código $0). Continuar e apagar tudo mesmo assim?" IDYES +2
+      MessageBox MB_ICONSTOP|MB_OK "Não foi possível criar o backup (código $0). Nada foi apagado. Feche o Auto-Channel e tente de novo."
       Quit
     ${EndIf}
+
+    ; Os backups criados pelo próprio app também saem antes da limpeza.
+    CopyFiles /SILENT "$APPDATA\Auto-Channel\backups\*.*" "$R5"
+    ClearErrors
 
     ${If} $APPDATA != ""
       RMDir /r "$APPDATA\Auto-Channel"

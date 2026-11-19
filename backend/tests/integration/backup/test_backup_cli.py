@@ -36,3 +36,16 @@ def test_backup_cli_without_database_writes_nothing(tmp_path: Path) -> None:
 
     assert cli.main(["backup", "--data-dir", str(empty), "--out", str(out)]) == 1
     assert not out.exists()
+
+
+def test_backup_cli_keeps_older_backups_in_the_user_folder(tmp_path: Path) -> None:
+    data = _installation(tmp_path)
+    out = tmp_path / "saida"
+    out.mkdir()
+    older = [out / f"autochannel-2020010{i}-000000.zip" for i in range(1, 8)]
+    for path in older:
+        path.write_bytes(b"antigo")
+
+    assert cli.main(["backup", "--data-dir", str(data), "--out", str(out)]) == 0
+
+    assert all(path.exists() for path in older)

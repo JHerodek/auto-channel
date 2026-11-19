@@ -112,3 +112,41 @@ describe("remover tudo (F2-T13b)", () => {
     expect(macro).toMatch(/\$\{If\} \$LOCALAPPDATA != ""/);
   });
 });
+
+describe("revisão de segurança do desinstalador (F2-T13b)", () => {
+  const uninstaller = script.slice(script.indexOf("!else"));
+  const macro = uninstaller.slice(
+    uninstaller.indexOf("!macro customUnInstall"),
+    uninstaller.indexOf("!macroend", uninstaller.indexOf("!macro customUnInstall")),
+  );
+
+  it("nunca oferece apagar sem backup", () => {
+    expect(macro).not.toContain("Continuar e apagar");
+    expect(script).not.toContain("Continuar e apagar");
+  });
+
+  it("recusa --delete-app-data na entrada do instalador e do desinstalador", () => {
+    expect(script).toMatch(/!macro AcRefuseDeleteAppDataFlag/);
+    expect(script).toMatch(/!macro customInit\s+!insertmacro AcRefuseDeleteAppDataFlag/);
+    expect(uninstaller).toMatch(/!macro customUnInit\s+!insertmacro AcRefuseDeleteAppDataFlag/);
+    expect(script).toMatch(/SetErrorLevel 2/);
+  });
+
+  it("só apaga na instalação por usuário", () => {
+    expect(macro).toMatch(/\$installMode != "CurrentUser"/);
+  });
+
+  it("copia os backups do próprio app antes da limpeza", () => {
+    const copy = macro.indexOf("Auto-Channel\\backups\\*.*");
+    const firstRmdir = macro.search(/RMDir\s+\/r/);
+    expect(copy).toBeGreaterThan(0);
+    expect(copy).toBeLessThan(firstRmdir);
+  });
+
+  it("o WAL é consolidado antes da escolha, na seção (app já fechado)", () => {
+    const checkpoint = macro.indexOf("checkpoint --data-dir");
+    const choice = macro.indexOf('$AcRemoveData == "1"');
+    expect(checkpoint).toBeGreaterThan(0);
+    expect(checkpoint).toBeLessThan(choice);
+  });
+});
