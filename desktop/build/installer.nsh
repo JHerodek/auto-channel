@@ -144,6 +144,35 @@ FunctionEnd
     nsExec::Exec '"$INSTDIR\resources\backend\autochannel-server.exe" checkpoint --data-dir "$APPDATA\Auto-Channel\data"'
 !macroend
 
+; "Remover tudo" (F2-T13b): só roda com a escolha explícita e fora do modo silencioso.
+; Ordem: confirmação com aviso de credenciais → backup offline → limpeza. Nenhum passo apaga
+; nada antes da confirmação, e uma falha no backup interrompe antes da limpeza.
+; `Quit` (e não `Abort`) encerra o desinstalador sem deixar a seção pela metade.
+!macro customUnInstall
+  ${If} $AcRemoveData == "1"
+  ${AndIfNot} ${Silent}
+    MessageBox MB_ICONEXCLAMATION|MB_YESNO "ATENÇÃO: o backup guarda seus projetos e vídeos, mas NÃO guarda as suas chaves de API e contas conectadas: elas ficam protegidas pelo Windows e serão perdidas. Você precisará digitá-las de novo depois.$\r$\n$\r$\nApagar TODOS os dados do Auto-Channel agora?" IDYES +2
+    Quit
+
+    StrCpy $R5 "$DOCUMENTS\Auto-Channel\backups-desinstalacao"
+    CreateDirectory "$R5"
+    nsExec::ExecToLog '"$INSTDIR\resources\backend\autochannel-server.exe" backup --data-dir "$APPDATA\Auto-Channel\data" --out "$R5" --scope data'
+    Pop $0
+    ${If} $0 != "0"
+      MessageBox MB_ICONSTOP|MB_YESNO "Não foi possível criar o backup (código $0). Continuar e apagar tudo mesmo assim?" IDYES +2
+      Quit
+    ${EndIf}
+
+    ${If} $APPDATA != ""
+      RMDir /r "$APPDATA\Auto-Channel"
+    ${EndIf}
+    ${If} $LOCALAPPDATA != ""
+      RMDir /r "$LOCALAPPDATA\Auto-Channel"
+    ${EndIf}
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Auto-Channel"
+  ${EndIf}
+!macroend
+
 !macro customUnWelcomePage
   UninstPage custom un.AcDataShow un.AcDataLeave
 !macroend

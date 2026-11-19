@@ -5,15 +5,19 @@ import asyncio
 from datetime import UTC, datetime
 from pathlib import Path
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from autochannel import __version__
 from autochannel.api.auth.service import reset_login
 from autochannel.audit.service import record
+from autochannel.backup.create import create_backup_sync
+from autochannel.backup.manifest import AssetRef, Scope
 from autochannel.backup.restore import RestoreError, restore_backup
 from autochannel.config import data_paths, ensure_dirs, get_settings, installation_paths
 from autochannel.db.engine import create_engine
 from autochannel.db.migrate import upgrade_to_head
+from autochannel.db.models.asset import Asset
 from autochannel.dev_seed import seed_dev
 from autochannel.repair.database import checkpoint_wal
 from autochannel.repair.report import Status
@@ -46,6 +50,52 @@ async def _reset_login_async(database_url: str) -> None:
 def reset_login_command(database_url: str) -> int:
     asyncio.run(_reset_login_async(database_url))
     print("Login desligado.")
+    return 0
+
+
+async def _asset_refs_async(database_url: str) -> list[AssetRef]:
+    """Mesma lista de `backup.create` (uma entrada por chave), lida pelo SQLAlchemy."""
+    engine = create_engine(database_url)
+    try:
+        factory = async_sessionmaker(engine, expire_on_commit=False)
+        async with factory() as session:
+            rows = (
+                await session.execute(
+                    select(
+                        Asset.storage_key,
+                        Asset.kind,
+                        Asset.retention,
+                        Asset.sha256,
+                        Asset.size_bytes,
+                    )
+                )
+            ).all()
+    finally:
+        await engine.dispose()
+    return list(
+        {
+            key: AssetRef(key, kind, retention, sha, size)
+            for key, kind, retention, sha, size in rows
+        }.values()
+    )
+
+
+def backup_command(data_dir: Path, out: Path, scope: Scope) -> int:
+    """`backup` (F2-T13b): zip offline, sem subir o servidor. O destino vem da linha de comando."""
+    paths = installation_paths(data_dir)
+    if not paths.db.is_file():
+        print("Sem banco nesta pasta; nada a copiar.")
+        return 1
+    refs = asyncio.run(_asset_refs_async(f"sqlite+aiosqlite:///{paths.db.as_posix()}"))
+    target = create_backup_sync(
+        db_path=paths.db,
+        storage_root=paths.storage,
+        backups_dir=out,
+        assets=refs,
+        scope=scope,
+        now=datetime.now(UTC),
+    )
+    print(target)
     return 0
 
 
@@ -97,6 +147,12 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="só prepara pastas e banco e sai (testes)",
     )
+    backup_parser = subparsers.add_parser(
+        "backup", help="gera um zip de backup offline (usado pelo desinstalador)"
+    )
+    backup_parser.add_argument("--data-dir", type=Path, required=True)
+    backup_parser.add_argument("--out", type=Path, required=True)
+    backup_parser.add_argument("--scope", choices=["data", "full"], default="data")
     checkpoint_parser = subparsers.add_parser(
         "checkpoint", help="consolida o WAL do banco (usado pelo desinstalador)"
     )
@@ -116,6 +172,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.command is None:
         parser.print_help()
         return 2
+    if args.command == "backup":
+        return backup_command(args.data_dir, args.out, args.scope)
     if args.command == "checkpoint":
         return checkpoint_command(getattr(args, "data_dir", None))
     if args.command == "reset-login":

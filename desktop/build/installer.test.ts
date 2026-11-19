@@ -13,8 +13,9 @@ describe("installer.nsh", () => {
     expect(script).toMatch(/!macro customCheckAppRunning/);
   });
 
-  it("nunca apaga a pasta de dados do usuário", () => {
-    expect(script).not.toMatch(/RMDir\s+\/r\s+"?\$APPDATA/);
+  it("o instalador nunca apaga dados do usuário", () => {
+    const installerPart = script.slice(0, script.indexOf("!else"));
+    expect(installerPart).not.toMatch(/RMDir\s+\/r/);
   });
 
   it("fecha o app e o servidor antes de sobrescrever", () => {
@@ -63,5 +64,51 @@ describe("desinstalador (F2-T13a)", () => {
     expect(uninstaller).toMatch(
       /autochannel-server\.exe" checkpoint --data-dir "\$APPDATA\\Auto-Channel\\data"/,
     );
+  });
+});
+
+describe("remover tudo (F2-T13b)", () => {
+  const uninstaller = script.slice(script.indexOf("!else"));
+  const macro = uninstaller.slice(
+    uninstaller.indexOf("!macro customUnInstall"),
+    uninstaller.indexOf("!macroend", uninstaller.indexOf("!macro customUnInstall")),
+  );
+
+  it("o macro de remoção existe só no desinstalador", () => {
+    expect(macro).toMatch(/!macro customUnInstall/);
+  });
+
+  it("nunca apaga sem a escolha explícita e fora do modo silencioso", () => {
+    expect(macro).toMatch(/\$\{If\} \$AcRemoveData == "1"/);
+    expect(macro).toMatch(/\$\{AndIfNot\} \$\{Silent\}/);
+  });
+
+  it("todo RMDir /r de dados vem depois da confirmação, do backup e do 'Quit' de recusa", () => {
+    const confirm = macro.indexOf("IDYES +2");
+    const backup = macro.indexOf('autochannel-server.exe" backup');
+    expect(confirm).toBeGreaterThan(0);
+    expect(backup).toBeGreaterThan(confirm);
+    const rmdirs = [...macro.matchAll(/RMDir\s+\/r/g)].map((m) => m.index ?? -1);
+    expect(rmdirs.length).toBeGreaterThanOrEqual(2);
+    for (const at of rmdirs) {
+      expect(at).toBeGreaterThan(backup);
+    }
+  });
+
+  it("o backup vai para Documentos e falha interrompe antes da limpeza", () => {
+    expect(macro).toContain("$DOCUMENTS\\Auto-Channel\\backups-desinstalacao");
+    const failure = macro.indexOf("Não foi possível criar o backup");
+    const firstRmdir = macro.search(/RMDir\s+\/r/);
+    expect(failure).toBeGreaterThan(0);
+    expect(firstRmdir).toBeGreaterThan(failure);
+  });
+
+  it("avisa sobre as credenciais antes de apagar", () => {
+    expect(macro).toContain("NÃO guarda as suas chaves de API");
+  });
+
+  it("nunca usa RMDir /r com variável que pode estar vazia", () => {
+    expect(macro).toMatch(/\$\{If\} \$APPDATA != ""/);
+    expect(macro).toMatch(/\$\{If\} \$LOCALAPPDATA != ""/);
   });
 });
