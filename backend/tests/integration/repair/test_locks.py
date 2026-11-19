@@ -9,6 +9,7 @@ import psutil
 
 from autochannel.repair.locks import (
     PID_FILE_NAME,
+    _is_dev_server,
     check_pid_file,
     clean_orphan_files,
     write_pid_file,
@@ -99,3 +100,11 @@ def test_reused_pid_of_a_later_process_is_treated_as_other(tmp_path: Path) -> No
 
     assert result.status is Status.FIXED
     assert not (tmp_path / PID_FILE_NAME).exists()
+
+
+def test_dev_server_detection_ignores_substring_matches() -> None:
+    # pytest --cov=autochannel não é o servidor (regressão do CI da main)
+    assert not _is_dev_server(["python", "-m", "pytest", "--cov=autochannel", "tests"])
+    assert _is_dev_server(["python", "-m", "autochannel", "serve"])
+    assert _is_dev_server(["python", "/venv/bin/autochannel", "serve"])
+    assert _is_dev_server(["/opt/app/autochannel-server.exe"])
