@@ -1,3 +1,4 @@
+import sys
 from pathlib import Path
 
 from PIL import Image
@@ -127,7 +128,8 @@ async def test_ken_burns_crops_a_square_image_instead_of_squashing_it(tmp_path: 
 async def test_captions_path_with_filter_separators_is_escaped(tmp_path: Path) -> None:
     clip = tmp_path / "clip.mp4"
     await _lavfi(clip, "testsrc=size=640x360:rate=30:duration=2", "-pix_fmt", "yuv420p")
-    folder = tmp_path / "a:b,c;d'e[f]=g"
+    # ":" is not a valid filename character on Windows, but it is the main filter separator.
+    folder = tmp_path / ("b,c;d'e[f]=g" if sys.platform == "win32" else "a:b,c;d'e[f]=g")
     folder.mkdir()
     ass = folder / "seg.ass"
     ass.write_text(write_ass([Cue(0.0, 1.0, "Oi")], RenderProfile()), encoding="utf-8")
