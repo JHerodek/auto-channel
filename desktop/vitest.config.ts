@@ -5,7 +5,7 @@ import { defineConfig } from "vitest/config";
 // O supervisor é testado com um filho falso real (servidor HTTP em `node -e`).
 export default defineConfig({
   test: {
-    include: ["src/**/*.test.ts"],
+    include: ["src/**/*.test.ts", "build/**/*.test.ts"],
     coverage: {
       provider: "v8",
       include: [
