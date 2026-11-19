@@ -20,9 +20,11 @@ def resource_path(relative: str) -> Path:
     return BACKEND_DIR / relative
 
 
-def upgrade_to_head() -> None:
+def upgrade_to_head(database_url: str | None = None) -> None:
     cfg = Config(str(resource_path("alembic.ini")))
     cfg.set_main_option("script_location", str(resource_path("migrations")))
+    if database_url is not None:
+        cfg.attributes["database_url"] = database_url
     command.upgrade(cfg, "head")
 
 

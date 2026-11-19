@@ -15,6 +15,7 @@ from autochannel.config import data_paths, ensure_dirs, get_settings
 from autochannel.db.engine import create_engine
 from autochannel.db.migrate import upgrade_to_head
 from autochannel.dev_seed import seed_dev
+from autochannel.repair.run import run_repair
 from autochannel.secrets.kek import _MissingKekProvider, kek_from_env
 from autochannel.server import LOCAL_HOST, serve
 
@@ -46,10 +47,10 @@ def reset_login_command(database_url: str) -> int:
     return 0
 
 
-def repair_command() -> int:
-    # O reparo completo (integridade do banco, locks, atalhos) entra na F2-T11.
-    print("reparo: nada a fazer (T11)")
-    return 0
+def repair_command(data_dir: Path | None) -> int:
+    """`--repair` (F2-T11): verifica e conserta sem tocar em dados do usuário."""
+    target = data_dir or data_paths(get_settings()).db.parent
+    return run_repair(target, datetime.now(UTC))
 
 
 def restore_command(archive: Path, data_dir: Path | None) -> int:
@@ -71,6 +72,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--repair", action="store_true", help="repara a instalação (igual a `repair`)"
     )
+    parser.add_argument("--data-dir", type=Path, default=None, help="pasta de dados da instalação")
     subparsers = parser.add_subparsers(dest="command")
     serve_parser = subparsers.add_parser("serve", help="inicia a API local")
     serve_parser.add_argument("--host", default=LOCAL_HOST)
@@ -81,7 +83,9 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="só prepara pastas e banco e sai (testes)",
     )
-    subparsers.add_parser("repair", help="repara a instalação (nunca toca dados)")
+    repair_parser = subparsers.add_parser("repair", help="repara a instalação (nunca toca dados)")
+    # SUPPRESS: sem --data-dir aqui, vale o valor do nível superior (ou o padrão).
+    repair_parser.add_argument("--data-dir", type=Path, default=argparse.SUPPRESS)
     subparsers.add_parser("reset-login", help="desliga o login local (sem senha)")
     subparsers.add_parser("migrate", help="aplica as migrações do banco (alembic upgrade head)")
     subparsers.add_parser("seed-dev", help="cria dados FAKE de gasto (só perfil dev)")
@@ -90,7 +94,7 @@ def main(argv: list[str] | None = None) -> int:
     restore_parser.add_argument("--data-dir", type=Path, default=None)
     args = parser.parse_args(argv)
     if args.repair or args.command == "repair":
-        return repair_command()
+        return repair_command(getattr(args, "data_dir", None))
     if args.command is None:
         parser.print_help()
         return 2

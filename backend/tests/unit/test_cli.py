@@ -1,3 +1,4 @@
+import os
 import sqlite3
 from pathlib import Path
 
@@ -7,14 +8,34 @@ from autochannel import cli
 from autochannel.config import get_settings
 
 
-def test_repair_subcommand_returns_zero(capsys: pytest.CaptureFixture[str]) -> None:
-    assert cli.main(["repair"]) == 0
-    assert "reparo: nada a fazer (T11)" in capsys.readouterr().out
+@pytest.fixture
+def fake_ffmpeg(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """FFmpeg de mentira que responde a `-version`: o reparo não precisa do binário real."""
+    for name, env in (("ffmpeg", "FFMPEG_PATH"), ("ffprobe", "FFPROBE_PATH")):
+        tool = tmp_path / f"bin-{name}"
+        tool.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        tool.chmod(0o755)
+        monkeypatch.setenv(env, str(tool))
 
 
-def test_repair_flag_returns_zero(capsys: pytest.CaptureFixture[str]) -> None:
-    assert cli.main(["--repair"]) == 0
-    assert "reparo: nada a fazer (T11)" in capsys.readouterr().out
+@pytest.mark.skipif(os.name == "nt", reason="o fake do FFmpeg é um script de shell (POSIX)")
+def test_repair_subcommand_repairs_the_given_data_dir(
+    tmp_path: Path, fake_ffmpeg: None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    data = tmp_path / "data"
+
+    assert cli.main(["repair", "--data-dir", str(data)]) == 0
+
+    out = capsys.readouterr().out
+    assert "[ok] integridade" in out
+    assert (tmp_path / "logs").is_dir()
+    assert len(list((tmp_path / "logs").glob("repair-*.log"))) == 1
+
+
+@pytest.mark.skipif(os.name == "nt", reason="o fake do FFmpeg é um script de shell (POSIX)")
+def test_repair_flag_with_data_dir_returns_zero(tmp_path: Path, fake_ffmpeg: None) -> None:
+    assert cli.main(["--repair", "--data-dir", str(tmp_path / "data")]) == 0
+    assert len(list((tmp_path / "logs").glob("repair-*.log"))) == 1
 
 
 def test_no_command_shows_help_and_fails(capsys: pytest.CaptureFixture[str]) -> None:
