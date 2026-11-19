@@ -41,7 +41,7 @@ def test_cache_is_emptied_and_storage_is_untouched(tmp_path: Path) -> None:
 
     paths = _paths_for(data)
     ensure_folders(paths)
-    result = clear_cache(paths.cache)
+    result = clear_cache(paths.cache, data)
 
     assert result.status is Status.FIXED
     assert list(cache.iterdir()) == []
@@ -84,3 +84,17 @@ def test_ffmpeg_that_fails_version_is_attention(
     monkeypatch.setenv("FFPROBE_PATH", str(_fake_tool(tmp_path / "ffprobe", 0)))
 
     assert check_ffmpeg().status is Status.ATTENTION
+
+
+def test_cache_that_is_a_link_is_refused_and_target_kept(tmp_path: Path) -> None:
+    data = tmp_path / "data"
+    data.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "keep.txt").write_text("keep", encoding="utf-8")
+    (data / "cache").symlink_to(outside, target_is_directory=True)
+
+    result = clear_cache(data / "cache", data)
+
+    assert result.status is Status.ATTENTION
+    assert (outside / "keep.txt").exists()

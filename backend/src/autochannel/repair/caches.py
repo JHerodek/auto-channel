@@ -29,8 +29,14 @@ def ensure_folders(paths: DataPaths) -> StepResult:
     return StepResult(STEP_FOLDERS, Status.OK, "pastas no lugar")
 
 
-def clear_cache(cache_dir: Path) -> StepResult:
-    """Esvazia `cache_dir` (o cache é regenerável). Não recebe `storage/` em hipótese alguma."""
+def clear_cache(cache_dir: Path, data_dir: Path) -> StepResult:
+    """Esvazia `cache_dir` (regenerável). Recusa se a pasta for um link ou sair de `data_dir`."""
+    if cache_dir.is_symlink() or not cache_dir.resolve().is_relative_to(data_dir.resolve()):
+        return StepResult(
+            STEP_CACHE,
+            Status.ATTENTION,
+            "a pasta de cache é um link ou está fora da pasta de dados; nada foi apagado",
+        )
     removed = 0
     for entry in cache_dir.iterdir():
         if entry.is_dir() and not entry.is_symlink():

@@ -1,11 +1,12 @@
 """Locks e PIDs órfãos no `--repair` (F2-T11, passo 4).
 
-O servidor grava `data/autochannel.pid` ao subir e o remove ao desligar. Se o arquivo sobrou de
-uma queda, o reparo o remove. Se o processo ainda é um servidor nosso, o reparo só avisa.
-Arquivos temporários órfãos são apagados apenas no topo de `data/` (nunca em `storage/`).
+O servidor grava `data/autochannel.pid` ao subir (PID e hora de início) e o remove ao desligar.
+Se o arquivo sobrou de uma queda, o reparo o remove. Se o processo ainda é um servidor nosso, o
+reparo só avisa. Só `*.tmp` soltos no topo de `data/` são apagados: arquivos `-journal` nunca,
+porque podem ser o journal de um rollback pendente do SQLite.
 """
 
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Literal
 
@@ -15,7 +16,9 @@ from autochannel.repair.report import Status, StepResult
 
 PID_FILE_NAME = "autochannel.pid"
 SERVER_EXECUTABLES = frozenset({"autochannel-server", "autochannel-server.exe"})
-ORPHAN_SUFFIXES = (".tmp", "-journal")
+ORPHAN_SUFFIXES = (".tmp",)
+# Processo criado bem depois da gravação do PID = PID reaproveitado por outro programa.
+START_TOLERANCE = timedelta(seconds=120)
 STEP_PID = "processo em execução"
 STEP_ORPHANS = "arquivos temporários"
 
@@ -31,21 +34,37 @@ def remove_pid_file(data_dir: Path) -> None:
     (data_dir / PID_FILE_NAME).unlink(missing_ok=True)
 
 
-def _read_pid(path: Path) -> int | None:
+def _read_pid_file(path: Path) -> tuple[int | None, datetime | None]:
     try:
-        return int(path.read_text(encoding="utf-8").split()[0])
-    except (OSError, ValueError, IndexError):
-        return None
+        lines = path.read_text(encoding="utf-8").split()
+    except OSError:
+        return None, None
+    try:
+        pid = int(lines[0])
+    except (IndexError, ValueError):
+        return None, None
+    try:
+        started = datetime.fromisoformat(lines[1])
+    except (IndexError, ValueError):
+        return pid, None
+    return pid, started if started.tzinfo else started.replace(tzinfo=UTC)
 
 
-def _process_state(pid: int) -> ProcessState:
+def _process_state(pid: int, started_at: datetime | None) -> ProcessState:
     try:
-        exe_name = Path(psutil.Process(pid).exe()).name.lower()
+        proc = psutil.Process(pid)
+        created = datetime.fromtimestamp(proc.create_time(), UTC)
+        exe_name = Path(proc.exe()).name.lower()
+        cmdline = proc.cmdline()
     except psutil.NoSuchProcess:
         return "absent"
     except psutil.AccessDenied:
         return "unknown"
-    return "ours" if exe_name in SERVER_EXECUTABLES else "other"
+    if started_at is not None and created > started_at + START_TOLERANCE:
+        return "other"  # o PID foi reaproveitado por um processo que começou depois do servidor
+    if exe_name in SERVER_EXECUTABLES or any("autochannel" in part.lower() for part in cmdline):
+        return "ours"  # inclui `python -m autochannel` / `autochannel serve` no desenvolvimento
+    return "other"
 
 
 def check_pid_file(data_dir: Path) -> StepResult:
@@ -53,11 +72,11 @@ def check_pid_file(data_dir: Path) -> StepResult:
     path = data_dir / PID_FILE_NAME
     if not path.exists():
         return StepResult(STEP_PID, Status.OK, "nenhum processo do Auto-Channel registrado")
-    pid = _read_pid(path)
+    pid, started = _read_pid_file(path)
     if pid is None:
         path.unlink()
         return StepResult(STEP_PID, Status.FIXED, "arquivo de PID inválido removido")
-    state = _process_state(pid)
+    state = _process_state(pid, started)
     if state == "ours":
         return StepResult(
             STEP_PID,
@@ -75,7 +94,7 @@ def check_pid_file(data_dir: Path) -> StepResult:
 
 
 def clean_orphan_files(data_dir: Path) -> StepResult:
-    """Apaga `*.tmp` e `*-journal` soltos no topo de `data/`. Não entra em subpastas."""
+    """Apaga `*.tmp` soltos no topo de `data/`. Não entra em subpastas nem em arquivos de banco."""
     removed = 0
     for entry in data_dir.iterdir():
         if entry.is_file() and entry.name.endswith(ORPHAN_SUFFIXES):

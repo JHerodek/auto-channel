@@ -6,6 +6,7 @@ Nunca apaga, recria nem tenta consertar dados: a integridade é lida em modo som
 import sqlite3
 from collections.abc import Callable
 from contextlib import closing
+from datetime import datetime
 from pathlib import Path
 
 from autochannel.repair.report import Status, StepResult
@@ -62,6 +63,26 @@ def migrate_database(db_path: Path, upgrade: Callable[[str], None]) -> StepResul
     """Aplica as migrações até `head` (uma tentativa só; falha vira `ATTENTION`)."""
     try:
         upgrade(f"sqlite+aiosqlite:///{db_path.as_posix()}")
-    except Exception:  # qualquer falha de migração vira relatório, sem retentativa
-        return StepResult(STEP_MIGRATE, Status.ATTENTION, MIGRATE_FAILED_MESSAGE)
+    except Exception as exc:  # qualquer falha vira relatório, sem retentativa
+        detail = f" (causa: {type(exc).__name__})"
+        return StepResult(STEP_MIGRATE, Status.ATTENTION, MIGRATE_FAILED_MESSAGE + detail)
     return StepResult(STEP_MIGRATE, Status.OK, "esquema do banco na versão atual")
+
+
+def current_revision(db_path: Path) -> str | None:
+    """Revisão gravada pelo Alembic no banco; `None` se o banco ainda não tem o controle."""
+    with closing(sqlite3.connect(db_path)) as conn:
+        try:
+            row = conn.execute("select version_num from alembic_version").fetchone()
+        except sqlite3.OperationalError:
+            return None
+    return str(row[0]) if row else None
+
+
+def backup_database(db_path: Path, backups_dir: Path, now: datetime) -> Path:
+    """Cópia consistente do banco (API de backup do SQLite) antes de uma migração."""
+    backups_dir.mkdir(parents=True, exist_ok=True)
+    target = backups_dir / f"pre-repair-{now:%Y%m%d-%H%M%S}.db"
+    with closing(sqlite3.connect(db_path)) as src, closing(sqlite3.connect(target)) as dst:
+        src.backup(dst)
+    return target

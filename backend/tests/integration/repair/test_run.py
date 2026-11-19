@@ -67,7 +67,7 @@ def test_running_server_only_warns_and_changes_nothing(
     )
     try:
         time.sleep(0.5)
-        write_pid_file(install_dir, proc.pid, NOW)
+        write_pid_file(install_dir, proc.pid, datetime.now(UTC))
         before = _tree(install_dir)
 
         code = run_repair(install_dir, NOW)
@@ -100,12 +100,14 @@ def test_stale_pid_and_orphans_are_removed(install_dir: Path, fake_ffmpeg: None)
     dead.wait()
     write_pid_file(install_dir, dead.pid, NOW)
     (install_dir / "render.tmp").write_bytes(b"t")
+    (install_dir / "autochannel.db-journal").write_bytes(b"")  # zero bytes: o SQLite ignora
 
     code = run_repair(install_dir, NOW)
 
     assert code == 0
     assert not (install_dir / PID_FILE_NAME).exists()
     assert not (install_dir / "render.tmp").exists()
+    assert (install_dir / "autochannel.db-journal").exists()
 
 
 def test_only_the_latest_logs_are_kept(install_dir: Path, fake_ffmpeg: None) -> None:
@@ -152,3 +154,15 @@ def _count_test_rows(data: Path) -> int:
             return int(conn.execute("select count(*) from teste_reparo").fetchone()[0])
         except sqlite3.OperationalError:
             return 0
+
+
+def test_folder_without_database_is_refused_and_nothing_is_created(
+    tmp_path: Path, fake_ffmpeg: None
+) -> None:
+    empty = tmp_path / "data"
+    empty.mkdir()
+
+    assert run_repair(empty, NOW) == 2
+    assert list(empty.iterdir()) == []
+    assert not (tmp_path / "logs").exists()
+    assert not (tmp_path / "backups").exists()

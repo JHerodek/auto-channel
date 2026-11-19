@@ -75,7 +75,7 @@ def test_orphan_temp_files_only_in_data_top_level(tmp_path: Path) -> None:
     data = tmp_path / "data"
     storage = data / "storage"
     storage.mkdir(parents=True)
-    (data / "autochannel.db-journal").write_bytes(b"j")
+    (data / "autochannel.db-journal").write_bytes(b"j")  # journal pode ser de rollback: intocável
     (data / "render.tmp").write_bytes(b"t")
     (data / "autochannel.db").write_bytes(b"db")
     (storage / "keep.tmp").write_bytes(b"keep")
@@ -83,7 +83,19 @@ def test_orphan_temp_files_only_in_data_top_level(tmp_path: Path) -> None:
     result = clean_orphan_files(data)
 
     assert result.status is Status.FIXED
-    assert not (data / "autochannel.db-journal").exists()
+    assert (data / "autochannel.db-journal").exists()
     assert not (data / "render.tmp").exists()
     assert (data / "autochannel.db").exists()
     assert (storage / "keep.tmp").exists()
+
+
+def test_reused_pid_of_a_later_process_is_treated_as_other(tmp_path: Path) -> None:
+    # Registro de um servidor que teria começado há horas: o processo atual é posterior.
+    from datetime import timedelta
+
+    write_pid_file(tmp_path, psutil.Process().pid, datetime.now(UTC) - timedelta(hours=3))
+
+    result = check_pid_file(tmp_path)
+
+    assert result.status is Status.FIXED
+    assert not (tmp_path / PID_FILE_NAME).exists()

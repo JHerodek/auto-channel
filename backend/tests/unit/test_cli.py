@@ -6,6 +6,7 @@ import pytest
 
 from autochannel import cli
 from autochannel.config import get_settings
+from autochannel.db.migrate import upgrade_to_head
 
 
 @pytest.fixture
@@ -23,6 +24,8 @@ def test_repair_subcommand_repairs_the_given_data_dir(
     tmp_path: Path, fake_ffmpeg: None, capsys: pytest.CaptureFixture[str]
 ) -> None:
     data = tmp_path / "data"
+    data.mkdir()
+    upgrade_to_head(f"sqlite+aiosqlite:///{(data / 'autochannel.db').as_posix()}")
 
     assert cli.main(["repair", "--data-dir", str(data)]) == 0
 
@@ -34,8 +37,17 @@ def test_repair_subcommand_repairs_the_given_data_dir(
 
 @pytest.mark.skipif(os.name == "nt", reason="o fake do FFmpeg é um script de shell (POSIX)")
 def test_repair_flag_with_data_dir_returns_zero(tmp_path: Path, fake_ffmpeg: None) -> None:
-    assert cli.main(["--repair", "--data-dir", str(tmp_path / "data")]) == 0
+    data = tmp_path / "data"
+    data.mkdir()
+    upgrade_to_head(f"sqlite+aiosqlite:///{(data / 'autochannel.db').as_posix()}")
+
+    assert cli.main(["--repair", "--data-dir", str(data)]) == 0
     assert len(list((tmp_path / "logs").glob("repair-*.log"))) == 1
+
+
+def test_repair_refuses_a_folder_without_database(tmp_path: Path) -> None:
+    assert cli.main(["repair", "--data-dir", str(tmp_path / "vazio")]) == 2
+    assert not (tmp_path / "vazio").exists()
 
 
 def test_no_command_shows_help_and_fails(capsys: pytest.CaptureFixture[str]) -> None:
