@@ -183,7 +183,7 @@ Fichas passo a passo: [IA e roteiro](plano/F1-1-ia-e-roteiro.md) (T01–T07), [v
 
 Fichas passo a passo: [Electron e backend](plano/F2-1-electron-e-backend.md) (T01–T09), [instalador e reparo](plano/F2-2-instalador-e-reparo.md) (T10a–T18).
 
-- [ ] **F2-T01** · Projeto Electron + TS em `desktop/` (`contextIsolation`, sem `nodeIntegration`); ESLint, Prettier, `typecheck`, Vitest; job `desktop` no CI · P0 · 1d · F1-T29 · `desktop/`, `.github/workflows/ci.yml`
+- [x] **F2-T01** · Projeto Electron + TS em `desktop/` (`contextIsolation`, sem `nodeIntegration`); ESLint, Prettier, `typecheck`, Vitest; job `desktop` no CI · P0 · 1d · F1-T29 · `desktop/`, `.github/workflows/ci.yml`
 - [ ] **F2-T02** · Empacotar o backend (PyInstaller) como processo único com entrypoints `serve` e `--repair` · P0 · 1d · F2-T01 · `backend/packaging/`
 - [ ] **F2-T03** · Embutir o FFmpeg do `ffmpeg.lock` + `THIRD_PARTY_NOTICES` no pacote + detecção de encoders de hardware · P0 · 0,5d · F2-T02, F0-T02 · `desktop/resources/`
 - [ ] **F2-T04** · Supervisor: porta aleatória em `127.0.0.1`, token por instância como cookie na sessão, health check, reinício, logs com rotação · P0 · 1d · F2-T02, F0-T09 · `desktop/src/main/supervisor.ts`
