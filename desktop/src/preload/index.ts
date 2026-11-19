@@ -8,12 +8,14 @@ const CHANNEL_QUIT = "app:quit";
 const CHANNEL_VERSION = "app:version";
 const CHANNEL_RETRY_BACKEND = "backend:retry";
 const CHANNEL_OPEN_LOGS = "logs:open";
+const CHANNEL_SET_AUTOSTART = "autostart:set";
 
 const api: AutochannelApi = {
   quit: () => ipcRenderer.invoke(CHANNEL_QUIT),
   version: () => ipcRenderer.invoke(CHANNEL_VERSION),
   retryBackend: () => ipcRenderer.invoke(CHANNEL_RETRY_BACKEND),
   openLogs: () => ipcRenderer.invoke(CHANNEL_OPEN_LOGS),
+  setAutoStart: (enabled) => ipcRenderer.invoke(CHANNEL_SET_AUTOSTART, enabled),
 };
 
 contextBridge.exposeInMainWorld("autochannel", api);
