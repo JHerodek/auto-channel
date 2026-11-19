@@ -1,19 +1,78 @@
-import { app, BrowserWindow, ipcMain, IpcMainInvokeEvent, session } from "electron";
+import { app, BrowserWindow, ipcMain, IpcMainInvokeEvent, session, shell } from "electron";
+import fs from "node:fs";
 import path from "node:path";
 import { createMainWindow } from "./window";
 import { assertTrustedSender } from "./security";
 import { IPC } from "../shared/ipc";
-
-// Página de teste até a tarefa do supervisor (F2-T04) carregar o backend.
-const APP_URL = "data:text/html,<h1>Auto-Channel</h1>";
-
-function trusted(event: IpcMainInvokeEvent): void {
-  assertTrustedSender(event.senderFrame?.url ?? "", APP_URL);
-}
+import { Logs } from "./logging";
+import { resolvePaths } from "./paths";
+import { errorScreenUrl, loadingScreenUrl } from "./screens";
+import { buildEnv, generateToken } from "./sidecar/env";
+import { setTokenCookie } from "./sidecar/cookie";
+import { parseDevBackend } from "./sidecar/devBackend";
+import { Supervisor } from "./sidecar/supervisor";
 
 // Antes de whenReady: a pasta de dados fica sempre em %APPDATA%\Auto-Channel.
 app.setName("Auto-Channel");
 app.setPath("userData", path.join(app.getPath("appData"), "Auto-Channel"));
+
+// O que a janela mostra agora: tela de carregamento, de erro ou o app. O IPC só é aceito de lá.
+let currentUrl = loadingScreenUrl();
+let mainWindow: BrowserWindow | undefined;
+let supervisor: Supervisor | undefined;
+let logs: Logs | undefined;
+let quitting = false;
+
+function trusted(event: IpcMainInvokeEvent): void {
+  assertTrustedSender(event.senderFrame?.url ?? "", currentUrl);
+}
+
+function show(url: string): void {
+  currentUrl = url;
+  void mainWindow?.loadURL(url);
+}
+
+function showError(message: string): void {
+  logs?.error(message);
+  show(errorScreenUrl(message));
+}
+
+/** Em desenvolvimento, aponta a janela para um backend já rodando (sem iniciar o filho). */
+async function useDevBackend(raw: string): Promise<void> {
+  const dev = parseDevBackend(raw);
+  if (!dev) {
+    showError("AUTOCHANNEL_DEV_BACKEND precisa ser http://127.0.0.1:<porta> (ou localhost).");
+    return;
+  }
+  const token = process.env.AUTOCHANNEL_DEV_TOKEN;
+  if (token) {
+    logs?.addSecret(token);
+    await setTokenCookie(session.defaultSession, dev.port, token);
+  }
+  logs?.info(`backend de desenvolvimento em ${dev.url}`);
+  show(dev.url);
+}
+
+async function startBackend(): Promise<void> {
+  show(loadingScreenUrl());
+  try {
+    const devBackend = app.isPackaged ? undefined : process.env.AUTOCHANNEL_DEV_BACKEND;
+    if (devBackend) {
+      await useDevBackend(devBackend);
+      return;
+    }
+    if (!supervisor) {
+      throw new Error("Supervisor não inicializado.");
+    }
+    const { port, token } = await supervisor.start();
+    // Antes de carregar a página: o cookie precisa existir na primeira requisição.
+    await setTokenCookie(session.defaultSession, port, token);
+    logs?.info(`backend pronto na porta ${String(port)}`);
+    show(`http://127.0.0.1:${String(port)}/`);
+  } catch (error) {
+    showError(error instanceof Error ? error.message : "Falha desconhecida ao iniciar o backend.");
+  }
+}
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -34,6 +93,26 @@ if (!app.requestSingleInstanceLock()) {
     trusted(event);
     app.quit();
   });
+  ipcMain.handle(IPC.retryBackend, async (event) => {
+    trusted(event);
+    await startBackend();
+  });
+  ipcMain.handle(IPC.openLogs, async (event) => {
+    trusted(event);
+    await shell.openPath(resolvePaths(pathsInput()).logsDir);
+  });
+
+  // Encerra o backend antes de sair: o `before-quit` espera o `stop()` e só então sai de fato.
+  app.on("before-quit", (event) => {
+    if (quitting || !supervisor) {
+      return;
+    }
+    event.preventDefault();
+    quitting = true;
+    void supervisor.stop().finally(() => {
+      app.quit();
+    });
+  });
 
   void app.whenReady().then(() => {
     // Nenhuma permissão (câmera, microfone, notificações, geolocalização...) é concedida
@@ -43,6 +122,55 @@ if (!app.requestSingleInstanceLock()) {
       callback(false);
     });
     ses.setPermissionCheckHandler(() => false);
-    createMainWindow(APP_URL);
+
+    const paths = resolvePaths(pathsInput());
+    logs = new Logs(paths.logsDir);
+    logs.info(`Auto-Channel ${app.getVersion()} iniciando`);
+    // O filho roda dentro da pasta de dados (e não na pasta atual do Electron).
+    fs.mkdirSync(paths.dataDir, { recursive: true });
+
+    supervisor = new Supervisor({
+      exe: paths.backendExe,
+      cwd: paths.dataDir,
+      // Token novo a cada início (inclusive em "Tentar de novo"), registrado como segredo do
+      // log antes de o backend subir: nada com o token chega ao arquivo.
+      makeToken: () => {
+        const instanceToken = generateToken();
+        logs?.addSecret(instanceToken);
+        return instanceToken;
+      },
+      makeEnv: ({ token: instanceToken }) =>
+        buildEnv({
+          token: instanceToken,
+          dataDir: paths.dataDir,
+          // TODO(F2-T05): a KEK vem do safeStorage. Sem ela, o backend avisa que o cofre
+          // de credenciais não está pronto (não se inventa uma chave que não sobrevive ao reinício).
+          kekB64: "",
+          resourcesDir: paths.resourcesDir,
+          staticDir: paths.staticDir,
+        }),
+      onLog: (stream, line) => {
+        logs?.backend(stream, line);
+      },
+    });
+    supervisor.on("restarting", (info: { attempt: number; delayMs: number }) => {
+      logs?.error(`backend caiu; reinício ${String(info.attempt)} em ${String(info.delayMs)} ms`);
+    });
+    supervisor.on("failed", (info: { reason: string }) => {
+      showError(`${info.reason} Veja o log para o motivo.`);
+    });
+
+    mainWindow = createMainWindow(currentUrl, () => currentUrl);
+    void startBackend();
   });
+}
+
+function pathsInput(): Parameters<typeof resolvePaths>[0] {
+  return {
+    isPackaged: app.isPackaged,
+    platform: process.platform,
+    appData: app.getPath("appData"),
+    resourcesPath: process.resourcesPath,
+    appPath: app.getAppPath(),
+  };
 }

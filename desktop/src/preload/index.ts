@@ -6,10 +6,14 @@ import type { AutochannelApi } from "../shared/ipc";
 // (coberto por teste em src/preload/channels.test.ts).
 const CHANNEL_QUIT = "app:quit";
 const CHANNEL_VERSION = "app:version";
+const CHANNEL_RETRY_BACKEND = "backend:retry";
+const CHANNEL_OPEN_LOGS = "logs:open";
 
 const api: AutochannelApi = {
   quit: () => ipcRenderer.invoke(CHANNEL_QUIT),
   version: () => ipcRenderer.invoke(CHANNEL_VERSION),
+  retryBackend: () => ipcRenderer.invoke(CHANNEL_RETRY_BACKEND),
+  openLogs: () => ipcRenderer.invoke(CHANNEL_OPEN_LOGS),
 };
 
 contextBridge.exposeInMainWorld("autochannel", api);

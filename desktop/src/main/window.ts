@@ -14,7 +14,11 @@ function openExternalIfHttps(target: string): void {
   }
 }
 
-export function createMainWindow(url: string): BrowserWindow {
+/**
+ * `allowedUrl` devolve a URL que a janela mostra agora (tela de carregamento, de erro ou o app):
+ * a navegação só é permitida dentro dela, e ela muda quando o backend fica pronto.
+ */
+export function createMainWindow(url: string, allowedUrl: () => string = () => url): BrowserWindow {
   const win = new BrowserWindow({
     width: 1280,
     height: 800,
@@ -36,7 +40,7 @@ export function createMainWindow(url: string): BrowserWindow {
   });
   // Navegação (inclusive redirecionamento) só dentro da própria janela.
   const blockForeign = (event: { preventDefault: () => void }, target: string): void => {
-    if (!isAppUrl(target, url)) {
+    if (!isAppUrl(target, allowedUrl())) {
       event.preventDefault();
     }
   };
