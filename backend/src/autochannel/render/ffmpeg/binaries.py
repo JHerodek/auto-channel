@@ -2,6 +2,7 @@
 
 import json
 import os
+import sys
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -28,17 +29,36 @@ def _missing(detail: str) -> DomainError:
     )
 
 
+def _executable_name(tool: str) -> str:
+    return f"{tool}.exe" if os.name == "nt" else tool
+
+
+def _bundled(tool: str) -> Path | None:
+    """FFmpeg do pacote do desktop: `<resources>/ffmpeg/bin`, ao lado da pasta do backend.
+
+    Só vale no executável congelado (PyInstaller), onde `sys.executable` é o próprio
+    `autochannel-server` em `<resources>/backend/`.
+    """
+    if not getattr(sys, "frozen", False):
+        return None
+    candidate = Path(sys.executable).parent.parent / "ffmpeg" / "bin" / _executable_name(tool)
+    return candidate if candidate.is_file() else None
+
+
 def _locate(tool: str, env_var: str) -> Path:
+    """Ordem de busca: variável de ambiente, FFmpeg do pacote, `tools/ffmpeg` do repositório."""
     override = os.environ.get(env_var)
     if override:
         path = Path(override)
         if path.is_file():
             return path
         raise _missing(f"{env_var} aponta para um arquivo que não existe.")
+    bundled = _bundled(tool)
+    if bundled is not None:
+        return bundled
     root = _repo_root()
-    name = f"{tool}.exe" if os.name == "nt" else tool
     if root is not None:
-        candidate = root / "tools" / "ffmpeg" / "bin" / name
+        candidate = root / "tools" / "ffmpeg" / "bin" / _executable_name(tool)
         if candidate.is_file():
             return candidate
     raise _missing(f"{tool} não está em tools/ffmpeg/bin.")

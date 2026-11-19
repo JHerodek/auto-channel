@@ -27,6 +27,10 @@ node_modules/
 frontend/dist/
 desktop/out/
 desktop/release/
+# Gerado por scripts/build-desktop-resources.sh (FFmpeg e textos legais copiados)
+desktop/resources/ffmpeg/
+desktop/resources/legal/
+desktop/resources/.ffmpeg-cache/
 *.tsbuildinfo
 playwright-report/
 test-results/

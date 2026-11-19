@@ -75,6 +75,29 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/system/hardware': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Hardware
+     * @description Encoders de vídeo que a máquina usa. A detecção é um job; aqui sai o último resultado.
+     *
+     *     Sem resultado ainda (ou com `?refresh=true`), enfileira a detecção e responde 202. Uma
+     *     detecção em andamento é reaproveitada em vez de enfileirar outra.
+     */
+    get: operations['system_get_hardware'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/system/shutdown': {
     parameters: {
       query?: never;
@@ -1619,6 +1642,15 @@ export interface components {
       /** Detail */
       detail?: components['schemas']['ValidationError'][];
     };
+    /** HardwareOut */
+    HardwareOut: {
+      /** Encoders */
+      encoders: {
+        [key: string]: boolean;
+      };
+      /** Ffmpeg Version */
+      ffmpeg_version?: string | null;
+    };
     /** IdeaOut */
     IdeaOut: {
       /**
@@ -2555,6 +2587,44 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['OnboardingOut'];
+        };
+      };
+    };
+  };
+  system_get_hardware: {
+    parameters: {
+      query?: {
+        refresh?: boolean;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HardwareOut'];
+        };
+      };
+      /** @description Detecção em andamento; consulte de novo ou acompanhe o job. */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
         };
       };
     };

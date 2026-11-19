@@ -99,6 +99,51 @@
         }
       }
     },
+    "/api/v1/system/hardware": {
+      "get": {
+        "tags": ["system"],
+        "summary": "Get Hardware",
+        "description": "Encoders de vídeo que a máquina usa. A detecção é um job; aqui sai o último resultado.\n\nSem resultado ainda (ou com `?refresh=true`), enfileira a detecção e responde 202. Uma\ndetecção em andamento é reaproveitada em vez de enfileirar outra.",
+        "operationId": "system_get_hardware",
+        "parameters": [
+          {
+            "name": "refresh",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Refresh"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HardwareOut"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Detecção em andamento; consulte de novo ou acompanhe o job."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/system/shutdown": {
       "post": {
         "tags": ["system"],
@@ -5213,6 +5258,31 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "HardwareOut": {
+        "properties": {
+          "encoders": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "type": "object",
+            "title": "Encoders"
+          },
+          "ffmpeg_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ffmpeg Version"
+          }
+        },
+        "type": "object",
+        "required": ["encoders"],
+        "title": "HardwareOut"
       },
       "IdeaOut": {
         "properties": {

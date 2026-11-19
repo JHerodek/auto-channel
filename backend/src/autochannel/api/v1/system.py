@@ -1,6 +1,7 @@
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
@@ -8,6 +9,7 @@ from autochannel import __version__
 from autochannel.api.deps import SessionDep
 from autochannel.db.base import utcnow
 from autochannel.db.models.credential import Credential
+from autochannel.db.models.job import Job
 from autochannel.db.models.project import Project
 from autochannel.domain.errors import DomainError
 from autochannel.jobs.queue import enqueue
@@ -30,6 +32,13 @@ class TestJobIn(BaseModel):
 
 class TestJobsOut(BaseModel):
     job_ids: list[str]
+
+
+class HardwareOut(BaseModel):
+    encoders: dict[
+        str, bool
+    ]  # encoder -> a máquina o usa (o de hardware passou no encode de teste)
+    ffmpeg_version: str | None = None
 
 
 class OnboardingOut(BaseModel):
@@ -74,6 +83,39 @@ async def get_onboarding(session: SessionDep, request: Request) -> OnboardingOut
         project_count=project_count,
         completed=has_key and project_count > 0,
     )
+
+
+HARDWARE_JOB = "system.hardware"
+
+
+@router.get(
+    "/hardware",
+    response_model=HardwareOut,
+    responses={202: {"description": "Detecção em andamento; consulte de novo ou acompanhe o job."}},
+)
+async def get_hardware(session: SessionDep, refresh: bool = False) -> Any:
+    """Encoders de vídeo que a máquina usa. A detecção é um job; aqui sai o último resultado.
+
+    Sem resultado ainda (ou com `?refresh=true`), enfileira a detecção e responde 202. Uma
+    detecção em andamento é reaproveitada em vez de enfileirar outra.
+    """
+    if not refresh:
+        last = await session.scalar(
+            select(Job)
+            .where(Job.type == HARDWARE_JOB, Job.status == "succeeded", Job.result.is_not(None))
+            .order_by(Job.finished_at.desc())
+            .limit(1)
+        )
+        if last is not None and last.result:
+            return HardwareOut(**last.result)
+    running = await session.scalar(
+        select(Job)
+        .where(Job.type == HARDWARE_JOB, Job.status.in_(("queued", "leased")))
+        .order_by(Job.created_at.desc())
+        .limit(1)
+    )
+    job = running or await enqueue(session, HARDWARE_JOB, {}, now=utcnow())
+    return JSONResponse(status_code=202, content={"job_id": str(job.id)})
 
 
 @router.post("/shutdown", status_code=202)

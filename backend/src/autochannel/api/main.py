@@ -85,6 +85,7 @@ def create_app(
             import autochannel.pipeline.audio_master
             import autochannel.pipeline.export
             import autochannel.pipeline.guardrails
+            import autochannel.pipeline.hardware
             import autochannel.pipeline.ideation
             import autochannel.pipeline.publish
             import autochannel.pipeline.render_assemble
