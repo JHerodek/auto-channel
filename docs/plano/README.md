@@ -5,6 +5,8 @@
 
 ## 1. Regras de ouro
 
+> **Regra de ordem:** tarefa que exige você (instalar e testar na sua máquina, chave real, conta ou assinatura de serviço) não bloqueia o restante. A parte de código é feita e verificada; o passo que depende de você vai para a **Etapa final**, no fim do plano.
+
 1. **Uma tarefa por vez, um passo por vez.** Termine o passo, rode a verificação dele, só então siga. Nunca junte passos.
 2. **Leia antes de escrever.** Abra os arquivos citados em "Leia antes". Se um arquivo da ficha não existe, **pare** (regra 9): outra tarefa deveria tê-lo criado.
 3. **Copie o esboço, depois adapte.** Os blocos de código são esboços corretos na intenção. Antes de usar uma API de biblioteca, confirme a assinatura atual no **Context7** (`resolve-library-id` → `query-docs`). Se divergir do esboço, vale o Context7.

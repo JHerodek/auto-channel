@@ -1,4 +1,6 @@
-import { app, BrowserWindow, ipcMain, IpcMainInvokeEvent, session, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, IpcMainInvokeEvent, session, shell } from "electron";
+import log from "electron-log/main";
+import { autoUpdater } from "electron-updater";
 import fs from "node:fs";
 import path from "node:path";
 import { createMainWindow } from "./window";
@@ -13,6 +15,7 @@ import { parseDevBackend } from "./sidecar/devBackend";
 import { Supervisor } from "./sidecar/supervisor";
 import { loadOrCreateKek } from "./secrets";
 import { SafeStorageVault } from "./vault";
+import { UpdateController } from "./updater";
 
 // Antes de whenReady: a pasta de dados fica sempre em %APPDATA%\Auto-Channel.
 app.setName("Auto-Channel");
@@ -26,6 +29,8 @@ let logs: Logs | undefined;
 let quitting = false;
 // KEK do cofre do sistema (F2-T05), entregue ao backend como APP_MASTER_KEY a cada início.
 let kekB64 = "";
+// Atualização automática (F2-T09): só existe no app empacotado.
+let updates: UpdateController | undefined;
 
 function trusted(event: IpcMainInvokeEvent): void {
   assertTrustedSender(event.senderFrame?.url ?? "", currentUrl);
@@ -174,6 +179,44 @@ if (!app.requestSingleInstanceLock()) {
       showError(`${info.reason} Veja o log para o motivo.`);
     });
 
+    if (app.isPackaged) {
+      autoUpdater.logger = log;
+      updates = new UpdateController(autoUpdater, {
+        confirmDownload: async (version) => {
+          const { response } = await dialog.showMessageBox({
+            type: "info",
+            title: "Auto-Channel",
+            message: `Versão ${version} disponível`,
+            detail: "A atualização é baixada em segundo plano. Você escolhe quando reiniciar.",
+            buttons: ["Baixar", "Agora não"],
+            defaultId: 0,
+            cancelId: 1,
+          });
+          return response === 0;
+        },
+        confirmRestart: async (version) => {
+          const { response } = await dialog.showMessageBox({
+            type: "info",
+            title: "Auto-Channel",
+            message: `Versão ${version} pronta para instalar`,
+            detail: "Reiniciar agora fecha o app e instala a atualização.",
+            buttons: ["Reiniciar para atualizar", "Depois"],
+            defaultId: 0,
+            cancelId: 1,
+          });
+          return response === 0;
+        },
+        stopBackend: async () => {
+          // `quitting` faz o before-quit deixar o app sair; o backend já é parado aqui.
+          quitting = true;
+          await supervisor?.stop();
+        },
+        logError: (message) => {
+          logs?.error(message);
+        },
+      });
+      updates.start();
+    }
     mainWindow = createMainWindow(currentUrl, () => currentUrl);
     void startBackend();
   });
