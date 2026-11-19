@@ -1,9 +1,25 @@
-import { app, BrowserWindow, dialog, ipcMain, IpcMainInvokeEvent, session, shell } from "electron";
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  IpcMainInvokeEvent,
+  Notification,
+  session,
+  shell,
+  Tray,
+} from "electron";
 import log from "electron-log/main";
 import { autoUpdater } from "electron-updater";
 import fs from "node:fs";
 import path from "node:path";
 import { createMainWindow } from "./window";
+import { defaultConfig, loadConfig, saveConfig, type DesktopConfig } from "./desktop-config";
+import { createTray } from "./tray";
+import { shouldHideOnClose } from "./tray-menu";
+import { hasActiveWork, requestQuit, type QuitChoice } from "./quit";
+import { applyAutoStart, startsHidden } from "./autostart";
+import { type AppNotification, handleSseEvent, subscribeEvents } from "./notifications";
 import { assertTrustedSender } from "./security";
 import { IPC } from "../shared/ipc";
 import { Logs } from "./logging";
@@ -29,11 +45,127 @@ let logs: Logs | undefined;
 let quitting = false;
 // KEK do cofre do sistema (F2-T05), entregue ao backend como APP_MASTER_KEY a cada início.
 let kekB64 = "";
+// Preferências do desktop (F2-T06) e bandeja. A porta do backend serve para abrir a fila.
+let desktopConfig: DesktopConfig = defaultConfig();
+let tray: Tray | undefined;
+let backendPort: number | undefined;
+let backendToken: string | undefined;
 // Atualização automática (F2-T09): só existe no app empacotado.
 let updates: UpdateController | undefined;
 
 function trusted(event: IpcMainInvokeEvent): void {
   assertTrustedSender(event.senderFrame?.url ?? "", currentUrl);
+}
+
+/** `%APPDATA%\Auto-Channel\desktop-config.json`. */
+function desktopConfigFile(): string {
+  return path.join(app.getPath("userData"), "desktop-config.json");
+}
+
+/** Mostra a janela (ou a traz para frente se já está aberta). */
+function showWindow(): void {
+  if (!mainWindow) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
+
+function toggleWindow(): void {
+  if (mainWindow?.isVisible()) {
+    mainWindow.hide();
+  } else {
+    showWindow();
+  }
+}
+
+/** Abre a fila de jobs na janela do app (só depois de o backend estar pronto). */
+function openQueue(): void {
+  showWindow();
+  if (backendPort !== undefined) {
+    show(`http://127.0.0.1:${String(backendPort)}/queue`);
+  }
+}
+
+// Notificações (F2-T06, passo 5): assinatura do SSE do backend, cancelada ao sair ou reiniciar.
+let notificationsAbort: AbortController | undefined;
+// Evita diálogos empilhados quando "Sair" é clicado de novo enquanto a saída está em curso.
+let quitRequested = false;
+
+function showNotification(notification: AppNotification): void {
+  if (!Notification.isSupported()) return;
+  const native = new Notification({ title: notification.title, body: notification.body });
+  native.on("click", () => {
+    showWindow();
+  });
+  native.show();
+}
+
+function startNotifications(port: number, token: string): void {
+  notificationsAbort?.abort();
+  const controller = new AbortController();
+  notificationsAbort = controller;
+  void subscribeEvents({
+    baseUrl: `http://127.0.0.1:${String(port)}`,
+    token,
+    fetch: globalThis.fetch,
+    signal: controller.signal,
+    onEvent: (event) => {
+      handleSseEvent(event, desktopConfig.notifications, showNotification);
+    },
+  });
+}
+
+/** Pergunta antes de sair quando há render ou envio em andamento. */
+async function confirmQuit(): Promise<QuitChoice> {
+  const { response } = await dialog.showMessageBox({
+    type: "question",
+    title: "Auto-Channel",
+    message: "Há um render ou envio em andamento.",
+    detail: "Sair agora vai interrompê-lo; ele será retomado na próxima abertura.",
+    buttons: ["Continuar em segundo plano", "Sair mesmo assim", "Cancelar"],
+    defaultId: 0,
+    cancelId: 2,
+  });
+  if (response === 0) return "background";
+  return response === 1 ? "quit" : "cancel";
+}
+
+/** Encerra o backend com segurança e sai. `quitting` deixa o before-quit não repetir a parada. */
+async function quitApp(): Promise<void> {
+  quitting = true;
+  notificationsAbort?.abort();
+  try {
+    await supervisor?.stop();
+  } finally {
+    tray?.destroy();
+    app.quit();
+  }
+}
+
+/** Saída pela bandeja, pelo menu e pelo botão Sair da SPA (IPC). */
+function requestQuitApp(): void {
+  if (quitRequested) return;
+  quitRequested = true;
+  void requestQuit({
+    hasWork: () => {
+      if (backendPort === undefined || backendToken === undefined) return Promise.resolve(false);
+      return hasActiveWork({
+        baseUrl: `http://127.0.0.1:${String(backendPort)}`,
+        token: backendToken,
+        fetch: globalThis.fetch,
+      });
+    },
+    confirm: confirmQuit,
+    quit: quitApp,
+  })
+    .then((outcome) => {
+      if (outcome === "continue") mainWindow?.hide();
+      if (outcome !== "quit") quitRequested = false;
+    })
+    .catch((error: unknown) => {
+      quitRequested = false;
+      logs?.error(`saída: ${error instanceof Error ? error.message : String(error)}`);
+    });
 }
 
 function show(url: string): void {
@@ -86,6 +218,9 @@ async function startBackend(): Promise<void> {
     // Sem KEK o backend não sobe: a mensagem do erro vai para a tela de erro.
     kekB64 = await loadKek();
     const { port, token } = await supervisor.start();
+    backendPort = port;
+    backendToken = token;
+    startNotifications(port, token);
     // Antes de carregar a página: o cookie precisa existir na primeira requisição.
     await setTokenCookie(session.defaultSession, port, token);
     logs?.info(`backend pronto na porta ${String(port)}`);
@@ -99,11 +234,7 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on("second-instance", () => {
-    const [win] = BrowserWindow.getAllWindows();
-    if (win) {
-      if (win.isMinimized()) win.restore();
-      win.focus();
-    }
+    showWindow();
   });
 
   ipcMain.handle(IPC.version, (event) => {
@@ -112,11 +243,22 @@ if (!app.requestSingleInstanceLock()) {
   });
   ipcMain.handle(IPC.quit, (event) => {
     trusted(event);
-    app.quit();
+    requestQuitApp();
   });
   ipcMain.handle(IPC.retryBackend, async (event) => {
     trusted(event);
     await startBackend();
+  });
+  ipcMain.handle(IPC.setAutoStart, async (event, enabled: unknown) => {
+    trusted(event);
+    if (typeof enabled !== "boolean") {
+      throw new Error("setAutoStart espera true ou false.");
+    }
+    desktopConfig = { ...desktopConfig, autoStart: enabled };
+    await saveConfig(desktopConfigFile(), desktopConfig);
+    applyAutoStart(enabled, app.isPackaged, (settings) => {
+      app.setLoginItemSettings(settings);
+    });
   });
   ipcMain.handle(IPC.openLogs, async (event) => {
     trusted(event);
@@ -135,7 +277,7 @@ if (!app.requestSingleInstanceLock()) {
     });
   });
 
-  void app.whenReady().then(() => {
+  void app.whenReady().then(async () => {
     // Nenhuma permissão (câmera, microfone, notificações, geolocalização...) é concedida
     // por padrão. Liberar caso a caso, se algum recurso precisar.
     const ses = session.defaultSession;
@@ -172,13 +314,46 @@ if (!app.requestSingleInstanceLock()) {
         logs?.backend(stream, line);
       },
     });
+    supervisor.on("restarted", (info: { port: number; token: string }) => {
+      // Porta e token podem mudar no reinício: a saída e as notificações usam os novos.
+      backendPort = info.port;
+      backendToken = info.token;
+      startNotifications(info.port, info.token);
+    });
     supervisor.on("restarting", (info: { attempt: number; delayMs: number }) => {
+      notificationsAbort?.abort();
       logs?.error(`backend caiu; reinício ${String(info.attempt)} em ${String(info.delayMs)} ms`);
     });
     supervisor.on("failed", (info: { reason: string }) => {
+      notificationsAbort?.abort();
       showError(`${info.reason} Veja o log para o motivo.`);
     });
 
+    desktopConfig = await loadConfig(desktopConfigFile());
+    // Auto-início (F2-T06, passo 4): aplica a preferência e abre só na bandeja se veio com --hidden.
+    applyAutoStart(desktopConfig.autoStart, app.isPackaged, (settings) => {
+      app.setLoginItemSettings(settings);
+    });
+    mainWindow = createMainWindow(currentUrl, () => currentUrl, {
+      showOnReady: !startsHidden(process.argv),
+    });
+    // Fechar no X só esconde, se configurado; ao sair de verdade, a janela fecha.
+    mainWindow.on("close", (event) => {
+      if (quitting) return;
+      // Com "fechar para a bandeja" só esconde; sem ele, o X passa pela mesma confirmação de Sair.
+      event.preventDefault();
+      if (shouldHideOnClose(desktopConfig, quitting)) {
+        mainWindow?.hide();
+      } else {
+        requestQuitApp();
+      }
+    });
+    tray = createTray(path.join(paths.resourcesDir, "icons", "tray.png"), {
+      open: showWindow,
+      queue: openQueue,
+      quit: requestQuitApp,
+      toggleWindow,
+    });
     if (app.isPackaged) {
       autoUpdater.logger = log;
       updates = new UpdateController(autoUpdater, {
@@ -217,7 +392,6 @@ if (!app.requestSingleInstanceLock()) {
       });
       updates.start();
     }
-    mainWindow = createMainWindow(currentUrl, () => currentUrl);
     void startBackend();
   });
 }
