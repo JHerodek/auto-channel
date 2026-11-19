@@ -196,7 +196,7 @@ Fichas passo a passo: [Electron e backend](plano/F2-1-electron-e-backend.md) (T0
 - [ ] **F2-T10b** · "Modificar" em Aplicativos instalados apontando para a manutenção + parâmetros silenciosos (`/S`, `/repair`, `/uninstall`, `/keepdata`) · P1 · 1d · F2-T10a · `desktop/build/installer.nsh`
 - [x] **F2-T11** · `--repair`: `PRAGMA integrity_check`, checkpoint do WAL, migrações, locks e PIDs órfãos, atalhos, auto-início, caches; log em `logs/repair-*.log`; **nunca toca dados**. Acionado pelo instalador depois de reinstalar os arquivos · P0 · 1d · F2-T02, F2-T10a · `autochannel/repair/`
 - [ ] **F2-T12** · Diagnóstico e reparo no app (Configurações › Sobre) + pacote de diagnóstico sem segredos · P1 · 1d · F2-T11 · `frontend/src/features/settings/about/`
-- [ ] **F2-T13a** · Desinstalar: parar processos, checkpoint, escolher entre **manter dados** (padrão) e **remover tudo** · P0 · 1d · F2-T10a · `desktop/build/installer.nsh`
+- [x] **F2-T13a** · Desinstalar: parar processos, checkpoint, escolher entre **manter dados** (padrão) e **remover tudo** · P0 · 1d · F2-T10a · `desktop/build/installer.nsh`
 - [ ] **F2-T13b** · "Remover tudo": backup antes (F2-T08), aviso sobre credenciais, limpeza de registro, atalhos e `%APPDATA%` · P0 · 1d · F2-T13a, F2-T08 · `desktop/build/installer.nsh`
 - [ ] **F2-T14** · Reinstalar sobre dados mantidos: detectar `%APPDATA%/Auto-Channel`, migrar e reconectar sem onboarding · P1 · 0,5d · F2-T13a · `desktop/src/main/`
 - [ ] **F2-T15** · Componentes no app: atalho, auto-início e vozes Piper (**só com licença compatível com uso comercial**, licença exibida antes do download) · P1 · 1d · F2-T06, F1-T08 · `frontend/src/features/settings/system/`

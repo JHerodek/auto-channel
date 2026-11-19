@@ -11,10 +11,12 @@ from autochannel import __version__
 from autochannel.api.auth.service import reset_login
 from autochannel.audit.service import record
 from autochannel.backup.restore import RestoreError, restore_backup
-from autochannel.config import data_paths, ensure_dirs, get_settings
+from autochannel.config import data_paths, ensure_dirs, get_settings, installation_paths
 from autochannel.db.engine import create_engine
 from autochannel.db.migrate import upgrade_to_head
 from autochannel.dev_seed import seed_dev
+from autochannel.repair.database import checkpoint_wal
+from autochannel.repair.report import Status
 from autochannel.repair.run import run_repair
 from autochannel.secrets.kek import _MissingKekProvider, kek_from_env
 from autochannel.server import LOCAL_HOST, serve
@@ -45,6 +47,18 @@ def reset_login_command(database_url: str) -> int:
     asyncio.run(_reset_login_async(database_url))
     print("Login desligado.")
     return 0
+
+
+def checkpoint_command(data_dir: Path | None) -> int:
+    """`checkpoint` (F2-T13a): consolida o WAL antes de desinstalar. Sem banco, não faz nada."""
+    target = data_dir or data_paths(get_settings()).db.parent
+    db = installation_paths(target).db
+    if not db.exists():
+        print("Sem banco nesta pasta; nada a consolidar.")
+        return 0
+    result = checkpoint_wal(db)
+    print(result.message)
+    return 1 if result.status is Status.WARN else 0
 
 
 def repair_command(data_dir: Path | None) -> int:
@@ -83,6 +97,10 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="só prepara pastas e banco e sai (testes)",
     )
+    checkpoint_parser = subparsers.add_parser(
+        "checkpoint", help="consolida o WAL do banco (usado pelo desinstalador)"
+    )
+    checkpoint_parser.add_argument("--data-dir", type=Path, default=argparse.SUPPRESS)
     repair_parser = subparsers.add_parser("repair", help="repara a instalação (nunca toca dados)")
     # SUPPRESS: sem --data-dir aqui, vale o valor do nível superior (ou o padrão).
     repair_parser.add_argument("--data-dir", type=Path, default=argparse.SUPPRESS)
@@ -98,6 +116,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.command is None:
         parser.print_help()
         return 2
+    if args.command == "checkpoint":
+        return checkpoint_command(getattr(args, "data_dir", None))
     if args.command == "reset-login":
         return reset_login_command(get_settings().database_url)
     if args.command == "restore":
