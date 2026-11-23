@@ -54,8 +54,12 @@ def create_backup_sync(
     assets: Iterable[AssetRef],
     scope: Scope,
     now: datetime,
+    prune: bool = True,
 ) -> Path:
-    """Gera o zip em `backups_dir` e devolve o caminho final. Falha não deixa resíduo."""
+    """Gera o zip em `backups_dir` e devolve o caminho final. Falha não deixa resíduo.
+
+    `prune=False` não apaga backups antigos (a CLI do desinstalador usa uma pasta do usuário).
+    """
     backups_dir.mkdir(parents=True, exist_ok=True)
     work = backups_dir / f".work-{uuid.uuid4().hex}"
     work.mkdir()
@@ -86,5 +90,6 @@ def create_backup_sync(
         os.replace(out, final)
     finally:
         shutil.rmtree(work, ignore_errors=True)
-    prune_backups(backups_dir)
+    if prune:
+        prune_backups(backups_dir)
     return final

@@ -62,6 +62,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/system/status': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Status
+     * @description Avisos de estado do app (F2-T14): credenciais que precisam ser conectadas de novo.
+     */
+    get: operations['system_get_status'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/system/onboarding': {
     parameters: {
       query?: never;
@@ -145,6 +165,90 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/system/benchmark': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Benchmark
+     * @description Último resultado da medição e o perfil sugerido. Sem resultado, enfileira a medição.
+     */
+    get: operations['system_get_benchmark'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/system/benchmark/actions/apply': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Apply Benchmark
+     * @description Grava o perfil sugerido nas Configurações globais: `render` e `video` (com auditoria).
+     */
+    post: operations['system_apply_benchmark'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/system/diagnostics': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Diagnostics
+     * @description Resultado do último diagnóstico concluído.
+     */
+    get: operations['system_get_diagnostics'];
+    put?: never;
+    /**
+     * Start Diagnostics
+     * @description Enfileira o diagnóstico somente leitura (F2-T12). Não corrige nada.
+     */
+    post: operations['system_start_diagnostics'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/system/diagnostic-bundle': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Create Diagnostic Bundle
+     * @description Gera o pacote de diagnóstico sem segredos em Exportações. O destino não vem do cliente.
+     */
+    post: operations['system_create_diagnostic_bundle'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/system/backup': {
     parameters: {
       query?: never;
@@ -174,6 +278,66 @@ export interface paths {
     put?: never;
     post?: never;
     delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/voices/catalog': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Catalog
+     * @description Só as vozes com uso comercial confirmado (`commercial_use_ok` verdadeiro).
+     */
+    get: operations['voices_get_catalog'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/voices/{voice_id}/actions/install': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Install Voice
+     * @description Instala a voz. Exige o aceite da licença, que fica registrado na auditoria.
+     */
+    post: operations['voices_install_voice'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/voices/{voice_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Remove Voice
+     * @description Remove o modelo instalado (o catálogo continua igual).
+     */
+    delete: operations['voices_remove_voice'];
     options?: never;
     head?: never;
     patch?: never;
@@ -1465,6 +1629,27 @@ export interface components {
       /** Job Id */
       job_id: string;
     };
+    /** BenchmarkOut */
+    BenchmarkOut: {
+      /** Realtime Factor */
+      realtime_factor: number;
+      /** Cpu Count */
+      cpu_count: number;
+      /** Ram Gb */
+      ram_gb: number;
+      recommendation: components['schemas']['BenchmarkRecommendation'];
+    };
+    /** BenchmarkRecommendation */
+    BenchmarkRecommendation: {
+      /** Resolution */
+      resolution: string;
+      /** Preset */
+      preset: string;
+      /** Slots */
+      slots: number;
+      /** Encoder */
+      encoder: string;
+    };
     /** BootstrapIn */
     BootstrapIn: {
       /** Token */
@@ -1526,6 +1711,18 @@ export interface components {
       on_exceed: string;
       /** Is Active */
       is_active: boolean;
+    };
+    /** BundleOut */
+    BundleOut: {
+      /** Name */
+      name: string;
+      /** Size Bytes */
+      size_bytes: number;
+    };
+    /** CatalogOut */
+    CatalogOut: {
+      /** Items */
+      items: components['schemas']['VoiceOut'][];
     };
     /** ChangePasswordIn */
     ChangePasswordIn: {
@@ -1674,6 +1871,20 @@ export interface components {
       /** Scopes */
       scopes: string[];
     };
+    /** DiagnosticStep */
+    DiagnosticStep: {
+      /** Step */
+      step: string;
+      /** Status */
+      status: string;
+      /** Message */
+      message: string;
+    };
+    /** DiagnosticsOut */
+    DiagnosticsOut: {
+      /** Steps */
+      steps: components['schemas']['DiagnosticStep'][];
+    };
     /**
      * DisconnectOut
      * @description Resultado da desconexão: nunca devolve segredo, só o estado.
@@ -1756,6 +1967,11 @@ export interface components {
        * Format: date-time
        */
       updated_at: string;
+    };
+    /** InstallIn */
+    InstallIn: {
+      /** Accepted License */
+      accepted_license: boolean;
     };
     /** JobAccepted */
     JobAccepted: {
@@ -2394,6 +2610,11 @@ export interface components {
        */
       updated_at: string;
     };
+    /** StatusOut */
+    StatusOut: {
+      /** Credentials Need Reconnect */
+      credentials_need_reconnect: boolean;
+    };
     /** StorageUsageOut */
     StorageUsageOut: {
       /** Total Bytes */
@@ -2494,6 +2715,21 @@ export interface components {
     VersionOut: {
       /** Version */
       version: string;
+    };
+    /** VoiceOut */
+    VoiceOut: {
+      /** Id */
+      id: string;
+      /** Language */
+      language: string;
+      /** Size Mb */
+      size_mb: number;
+      /** License Name */
+      license_name: string;
+      /** License Url */
+      license_url: string;
+      /** Installed */
+      installed: boolean;
     };
     /** VoiceProfileIn */
     VoiceProfileIn: {
@@ -2649,6 +2885,26 @@ export interface operations {
       };
     };
   };
+  system_get_status: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['StatusOut'];
+        };
+      };
+    };
+  };
   system_get_onboarding: {
     parameters: {
       query?: never;
@@ -2762,6 +3018,135 @@ export interface operations {
       };
     };
   };
+  system_get_benchmark: {
+    parameters: {
+      query?: {
+        refresh?: boolean;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BenchmarkOut'];
+        };
+      };
+      /** @description Medição em andamento; consulte de novo ou acompanhe o job. */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  system_apply_benchmark: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            [key: string]: unknown;
+          };
+        };
+      };
+    };
+  };
+  system_get_diagnostics: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DiagnosticsOut'];
+        };
+      };
+      /** @description Diagnóstico em andamento. */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  system_start_diagnostics: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            [key: string]: string;
+          };
+        };
+      };
+    };
+  };
+  system_create_diagnostic_bundle: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BundleOut'];
+        };
+      };
+    };
+  };
   system_create_backup: {
     parameters: {
       query?: never;
@@ -2811,6 +3196,92 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['BackupItemOut'][];
+        };
+      };
+    };
+  };
+  voices_get_catalog: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CatalogOut'];
+        };
+      };
+    };
+  };
+  voices_install_voice: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        voice_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['InstallIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            [key: string]: string;
+          };
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  voices_remove_voice: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        voice_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
         };
       };
     };

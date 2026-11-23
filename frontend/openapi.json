@@ -109,6 +109,26 @@
         }
       }
     },
+    "/api/v1/system/status": {
+      "get": {
+        "tags": ["system"],
+        "summary": "Get Status",
+        "description": "Avisos de estado do app (F2-T14): credenciais que precisam ser conectadas de novo.",
+        "operationId": "system_get_status",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/system/onboarding": {
       "get": {
         "tags": ["system"],
@@ -238,6 +258,138 @@
         }
       }
     },
+    "/api/v1/system/benchmark": {
+      "get": {
+        "tags": ["system"],
+        "summary": "Get Benchmark",
+        "description": "Último resultado da medição e o perfil sugerido. Sem resultado, enfileira a medição.",
+        "operationId": "system_get_benchmark",
+        "parameters": [
+          {
+            "name": "refresh",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Refresh"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BenchmarkOut"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Medição em andamento; consulte de novo ou acompanhe o job."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/system/benchmark/actions/apply": {
+      "post": {
+        "tags": ["system"],
+        "summary": "Apply Benchmark",
+        "description": "Grava o perfil sugerido nas Configurações globais: `render` e `video` (com auditoria).",
+        "operationId": "system_apply_benchmark",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response System Apply Benchmark"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/system/diagnostics": {
+      "get": {
+        "tags": ["system"],
+        "summary": "Get Diagnostics",
+        "description": "Resultado do último diagnóstico concluído.",
+        "operationId": "system_get_diagnostics",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagnosticsOut"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Diagnóstico em andamento."
+          }
+        }
+      },
+      "post": {
+        "tags": ["system"],
+        "summary": "Start Diagnostics",
+        "description": "Enfileira o diagnóstico somente leitura (F2-T12). Não corrige nada.",
+        "operationId": "system_start_diagnostics",
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response System Start Diagnostics"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/system/diagnostic-bundle": {
+      "post": {
+        "tags": ["system"],
+        "summary": "Create Diagnostic Bundle",
+        "description": "Gera o pacote de diagnóstico sem segredos em Exportações. O destino não vem do cliente.",
+        "operationId": "system_create_diagnostic_bundle",
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BundleOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/system/backup": {
       "post": {
         "tags": ["system"],
@@ -293,6 +445,115 @@
                   },
                   "type": "array",
                   "title": "Response System List Backups"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/voices/catalog": {
+      "get": {
+        "tags": ["voices"],
+        "summary": "Get Catalog",
+        "description": "Só as vozes com uso comercial confirmado (`commercial_use_ok` verdadeiro).",
+        "operationId": "voices_get_catalog",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/voices/{voice_id}/actions/install": {
+      "post": {
+        "tags": ["voices"],
+        "summary": "Install Voice",
+        "description": "Instala a voz. Exige o aceite da licença, que fica registrado na auditoria.",
+        "operationId": "voices_install_voice",
+        "parameters": [
+          {
+            "name": "voice_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Voice Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstallIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Voices Install Voice"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/voices/{voice_id}": {
+      "delete": {
+        "tags": ["voices"],
+        "summary": "Remove Voice",
+        "description": "Remove o modelo instalado (o catálogo continua igual).",
+        "operationId": "voices_remove_voice",
+        "parameters": [
+          {
+            "name": "voice_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Voice Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -4872,6 +5133,51 @@
         "required": ["job_id"],
         "title": "BackupJobOut"
       },
+      "BenchmarkOut": {
+        "properties": {
+          "realtime_factor": {
+            "type": "number",
+            "title": "Realtime Factor"
+          },
+          "cpu_count": {
+            "type": "integer",
+            "title": "Cpu Count"
+          },
+          "ram_gb": {
+            "type": "number",
+            "title": "Ram Gb"
+          },
+          "recommendation": {
+            "$ref": "#/components/schemas/BenchmarkRecommendation"
+          }
+        },
+        "type": "object",
+        "required": ["realtime_factor", "cpu_count", "ram_gb", "recommendation"],
+        "title": "BenchmarkOut"
+      },
+      "BenchmarkRecommendation": {
+        "properties": {
+          "resolution": {
+            "type": "string",
+            "title": "Resolution"
+          },
+          "preset": {
+            "type": "string",
+            "title": "Preset"
+          },
+          "slots": {
+            "type": "integer",
+            "title": "Slots"
+          },
+          "encoder": {
+            "type": "string",
+            "title": "Encoder"
+          }
+        },
+        "type": "object",
+        "required": ["resolution", "preset", "slots", "encoder"],
+        "title": "BenchmarkRecommendation"
+      },
       "BootstrapIn": {
         "properties": {
           "token": {
@@ -5013,6 +5319,35 @@
           "is_active"
         ],
         "title": "BudgetOut"
+      },
+      "BundleOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes"
+          }
+        },
+        "type": "object",
+        "required": ["name", "size_bytes"],
+        "title": "BundleOut"
+      },
+      "CatalogOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/VoiceOut"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": ["items"],
+        "title": "CatalogOut"
       },
       "ChangePasswordIn": {
         "properties": {
@@ -5329,6 +5664,39 @@
         "title": "CredentialView",
         "description": "Forma pública: sem payload, só `last4`."
       },
+      "DiagnosticStep": {
+        "properties": {
+          "step": {
+            "type": "string",
+            "title": "Step"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": ["step", "status", "message"],
+        "title": "DiagnosticStep"
+      },
+      "DiagnosticsOut": {
+        "properties": {
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/DiagnosticStep"
+            },
+            "type": "array",
+            "title": "Steps"
+          }
+        },
+        "type": "object",
+        "required": ["steps"],
+        "title": "DiagnosticsOut"
+      },
       "DisconnectOut": {
         "properties": {
           "status": {
@@ -5508,6 +5876,17 @@
           "updated_at"
         ],
         "title": "IdeaOut"
+      },
+      "InstallIn": {
+        "properties": {
+          "accepted_license": {
+            "type": "boolean",
+            "title": "Accepted License"
+          }
+        },
+        "type": "object",
+        "required": ["accepted_license"],
+        "title": "InstallIn"
       },
       "JobAccepted": {
         "properties": {
@@ -7273,6 +7652,17 @@
         ],
         "title": "SeriesOut"
       },
+      "StatusOut": {
+        "properties": {
+          "credentials_need_reconnect": {
+            "type": "boolean",
+            "title": "Credentials Need Reconnect"
+          }
+        },
+        "type": "object",
+        "required": ["credentials_need_reconnect"],
+        "title": "StatusOut"
+      },
       "StorageUsageOut": {
         "properties": {
           "total_bytes": {
@@ -7565,6 +7955,37 @@
         "type": "object",
         "required": ["version"],
         "title": "VersionOut"
+      },
+      "VoiceOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "size_mb": {
+            "type": "integer",
+            "title": "Size Mb"
+          },
+          "license_name": {
+            "type": "string",
+            "title": "License Name"
+          },
+          "license_url": {
+            "type": "string",
+            "title": "License Url"
+          },
+          "installed": {
+            "type": "boolean",
+            "title": "Installed"
+          }
+        },
+        "type": "object",
+        "required": ["id", "language", "size_mb", "license_name", "license_url", "installed"],
+        "title": "VoiceOut"
       },
       "VoiceProfileIn": {
         "properties": {

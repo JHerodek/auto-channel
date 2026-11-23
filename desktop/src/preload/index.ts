@@ -8,12 +8,24 @@ const CHANNEL_QUIT = "app:quit";
 const CHANNEL_VERSION = "app:version";
 const CHANNEL_RETRY_BACKEND = "backend:retry";
 const CHANNEL_OPEN_LOGS = "logs:open";
+const CHANNEL_SET_AUTOSTART = "autostart:set";
+const CHANNEL_GPU_INFO = "gpu:info";
+const CHANNEL_REPAIR = "backend:repair";
+const CHANNEL_LEGAL_TEXT = "legal:read";
+const CHANNEL_CREATE_SHORTCUT = "components:create-shortcut";
+const CHANNEL_COMPONENTS_STATE = "components:state";
 
 const api: AutochannelApi = {
   quit: () => ipcRenderer.invoke(CHANNEL_QUIT),
   version: () => ipcRenderer.invoke(CHANNEL_VERSION),
   retryBackend: () => ipcRenderer.invoke(CHANNEL_RETRY_BACKEND),
   openLogs: () => ipcRenderer.invoke(CHANNEL_OPEN_LOGS),
+  setAutoStart: (enabled) => ipcRenderer.invoke(CHANNEL_SET_AUTOSTART, enabled),
+  gpuInfo: () => ipcRenderer.invoke(CHANNEL_GPU_INFO),
+  repair: () => ipcRenderer.invoke(CHANNEL_REPAIR),
+  legalText: (name) => ipcRenderer.invoke(CHANNEL_LEGAL_TEXT, name),
+  createShortcut: () => ipcRenderer.invoke(CHANNEL_CREATE_SHORTCUT),
+  componentsState: () => ipcRenderer.invoke(CHANNEL_COMPONENTS_STATE),
 };
 
 contextBridge.exposeInMainWorld("autochannel", api);
