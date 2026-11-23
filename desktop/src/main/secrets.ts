@@ -34,10 +34,20 @@ export class KekUndecryptableError extends Error {
   }
 }
 
-/** Escrita atômica: grava num `.tmp` ao lado e troca pelo arquivo final. */
+/**
+ * Escrita atômica: grava num `.tmp` ao lado, força o conteúdo para o disco e só então troca pelo
+ * arquivo final. Sem o `sync`, uma queda de energia logo depois do `rename` podia deixar o
+ * `kek.bin` com 0 bytes.
+ */
 async function writeAtomic(file: string, data: Buffer): Promise<void> {
   const tmp = `${file}.tmp`;
-  await fs.writeFile(tmp, data);
+  const handle = await fs.open(tmp, "w");
+  try {
+    await handle.writeFile(data);
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
   await fs.rename(tmp, file);
 }
 
@@ -51,6 +61,12 @@ export async function loadOrCreateKek(vault: SecretVault, file: string): Promise
   }
   if (existsSync(file)) {
     const blob = await fs.readFile(file);
+    if (blob.length === 0) {
+      // Arquivo vazio (gravação interrompida): não há o que preservar nem o que decifrar. Uma KEK
+      // nova é criada por cima; nenhuma credencial pôde ter sido cifrada com uma chave que nunca
+      // chegou ao disco.
+      return createKek(vault, file);
+    }
     let decrypted: DecryptResult;
     try {
       decrypted = await vault.decrypt(blob);
@@ -61,8 +77,14 @@ export async function loadOrCreateKek(vault: SecretVault, file: string): Promise
       return createKek(vault, file);
     }
     if (decrypted.shouldReEncrypt) {
-      // Chave do sistema rotacionada: regrava o blob com a chave nova.
-      await writeAtomic(file, await vault.encrypt(decrypted.plain));
+      // Chave do sistema rotacionada: regrava o blob com a chave nova. A KEK já foi decifrada, então
+      // falhar aqui (disco cheio, antivírus) não pode impedir o app de abrir: tenta de novo no
+      // próximo início.
+      try {
+        await writeAtomic(file, await vault.encrypt(decrypted.plain));
+      } catch {
+        // Mantém o blob antigo, que continua legível.
+      }
     }
     return decrypted.plain;
   }

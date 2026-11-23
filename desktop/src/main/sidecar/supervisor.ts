@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import crypto from "node:crypto";
 import { EventEmitter } from "node:events";
-import { findFreePort, generateToken } from "./env";
+import { findFreePort, generateToken, isPortFree } from "./env";
 
 export type SupervisorErrorCode =
   | "backend_start_timeout"
@@ -44,6 +44,8 @@ export interface SupervisorOptions {
   /** Espera antes da `attempt`-ésima tentativa de reinício (1, 2, 3...). */
   backoffMs?: (attempt: number) => number;
   findPort?: () => Promise<number>;
+  /** Num reinício, a porta anterior só é reutilizada se continua livre (senão `findPort`). */
+  isPortFree?: (port: number) => Promise<boolean>;
   makeToken?: () => string;
   spawnFn?: typeof spawn;
   /** Mata o processo e os filhos dele quando o desligamento educado não funciona. */
@@ -233,13 +235,22 @@ export class Supervisor extends EventEmitter {
     this.child = child;
     this.pipeOutput(child);
     let spawnError: Error | undefined;
-    child.once("error", (error) => {
-      spawnError = error;
+    // `on`, não `once`: um segundo `error` (falha de `kill`) sem ouvinte derrubaria o processo.
+    child.on("error", (error) => {
+      spawnError ??= error;
     });
     child.once("exit", () => {
       this.onExit(child);
     });
     await this.waitHealthy(child, () => spawnError);
+    // `onExit` é ignorado durante a partida: se o filho morreu logo depois de provar o /healthz,
+    // sem esta checagem o estado viraria `running` com o backend morto e sem reinício.
+    if (child.exitCode !== null || child.signalCode !== null) {
+      throw new SupervisorError(
+        "backend_exited_early",
+        `O backend saiu logo depois de ficar pronto (código ${String(child.exitCode)}).`,
+      );
+    }
   }
 
   /** O log nunca derruba o supervisor: uma falha de disco é engolida aqui. */
@@ -276,7 +287,8 @@ export class Supervisor extends EventEmitter {
     child: ChildProcess,
     spawnError: () => Error | undefined,
   ): Promise<void> {
-    const deadline = Date.now() + this.opts.healthTimeoutMs;
+    const clock = this.opts.now ?? Date.now;
+    const deadline = clock() + this.opts.healthTimeoutMs;
     for (;;) {
       const failure = spawnError();
       if (failure) {
@@ -313,7 +325,7 @@ export class Supervisor extends EventEmitter {
           "Outro programa está respondendo na porta do backend. Feche-o e tente de novo.",
         );
       }
-      if (Date.now() >= deadline) {
+      if (clock() >= deadline) {
         throw new SupervisorError(
           "backend_start_timeout",
           `O backend não respondeu em ${String(this.opts.healthTimeoutMs / 1000)} s.`,
@@ -392,6 +404,11 @@ export class Supervisor extends EventEmitter {
     }
     this.starting = true;
     try {
+      // Em geral a porta é a mesma (a janela aberta continua válida). Se outro programa a
+      // ocupou enquanto o backend estava fora, escolhe outra em vez de falhar até desistir.
+      if (!(await (this.opts.isPortFree ?? isPortFree)(this.port))) {
+        this.port = await (this.opts.findPort ?? findFreePort)();
+      }
       await this.launch();
     } catch {
       this.starting = false;

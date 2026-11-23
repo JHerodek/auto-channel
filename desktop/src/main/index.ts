@@ -35,6 +35,7 @@ import { repairInstallation } from "./repair";
 import { componentsState, createDesktopShortcut } from "./system-components";
 import { runToolWithCode } from "./sidecar/exec";
 import { loadOrCreateKek } from "./secrets";
+import { canStartBackend, singleFlight } from "./startGuard";
 import { SafeStorageVault } from "./vault";
 import { UpdateController } from "./updater";
 
@@ -175,7 +176,13 @@ function requestQuitApp(): void {
 
 function show(url: string): void {
   currentUrl = url;
-  void mainWindow?.loadURL(url);
+  // Uma navegação substituída por outra rejeita com ERR_ABORTED: é esperado, não é erro.
+  mainWindow?.loadURL(url).catch((error: unknown) => {
+    const message = error instanceof Error ? error.message : String(error);
+    if (!message.includes("ERR_ABORTED")) {
+      logs?.error(`não foi possível carregar a janela: ${message}`);
+    }
+  });
 }
 
 function showError(message: string): void {
@@ -209,7 +216,10 @@ async function loadKek(): Promise<string> {
   return key;
 }
 
-async function startBackend(): Promise<void> {
+async function startBackendOnce(): Promise<void> {
+  // Já está de pé ou a caminho: um segundo início só mostraria um erro falso (e o IPC `retryBackend`
+  // pode ser chamado a qualquer momento).
+  if (!canStartBackend(supervisor?.state)) return;
   show(loadingScreenUrl());
   try {
     const devBackend = app.isPackaged ? undefined : process.env.AUTOCHANNEL_DEV_BACKEND;
@@ -234,6 +244,9 @@ async function startBackend(): Promise<void> {
     showError(error instanceof Error ? error.message : "Falha desconhecida ao iniciar o backend.");
   }
 }
+
+// Cliques duplos em "Tentar de novo" compartilham a mesma execução.
+const startBackend = singleFlight(startBackendOnce);
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -315,7 +328,11 @@ if (!app.requestSingleInstanceLock()) {
   });
   ipcMain.handle(IPC.openLogs, async (event) => {
     trusted(event);
-    await shell.openPath(resolvePaths(pathsInput()).logsDir);
+    // `openPath` não rejeita: devolve o texto do erro (pasta inexistente, sem programa associado).
+    const failure = await shell.openPath(resolvePaths(pathsInput()).logsDir);
+    if (failure !== "") {
+      logs?.error(`não foi possível abrir a pasta de logs: ${failure}`);
+    }
   });
 
   // Encerra o backend antes de sair: o `before-quit` espera o `stop()` e só então sai de fato.
@@ -372,10 +389,20 @@ if (!app.requestSingleInstanceLock()) {
       backendPort = info.port;
       backendToken = info.token;
       startNotifications(info.port, info.token);
+      // A janela ficou na tela "reconectando" (ou numa página sem backend): volta para o app.
+      void setTokenCookie(session.defaultSession, info.port, info.token)
+        .then(() => {
+          show(`http://127.0.0.1:${String(info.port)}/`);
+        })
+        .catch((error: unknown) => {
+          logs?.error(`reinício: ${error instanceof Error ? error.message : String(error)}`);
+        });
     });
     supervisor.on("restarting", (info: { attempt: number; delayMs: number }) => {
       notificationsAbort?.abort();
       logs?.error(`backend caiu; reinício ${String(info.attempt)} em ${String(info.delayMs)} ms`);
+      // Durante a espera (até 30 s) a página aberta não tem backend: mostra a tela de carregamento.
+      show(loadingScreenUrl());
     });
     supervisor.on("failed", (info: { reason: string }) => {
       notificationsAbort?.abort();

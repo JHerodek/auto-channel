@@ -116,9 +116,67 @@ describe("loadOrCreateKek", () => {
     expect(await loadOrCreateKek(vault, file)).toBe(kek);
     expect(await fs.readFile(file, "utf8")).not.toBe(before);
   });
+
+  it("falha ao regravar o blob rotacionado não impede o app: devolve a KEK decifrada", async () => {
+    const kek = await loadOrCreateKek(vault, file);
+    const before = await fs.readFile(file, "utf8");
+    vault.rotated = true;
+    const rename = vi.spyOn(fs, "rename").mockRejectedValue(new Error("antivírus"));
+    try {
+      expect(await loadOrCreateKek(vault, file)).toBe(kek);
+    } finally {
+      rename.mockRestore();
+    }
+    expect(await fs.readFile(file, "utf8")).toBe(before); // o blob antigo segue legível
+  });
+
+  it("força o conteúdo para o disco (fsync) antes de trocar o arquivo", async () => {
+    const synced: string[] = [];
+    const realOpen = fs.open.bind(fs);
+    const open = vi.spyOn(fs, "open").mockImplementation(async (...args) => {
+      const handle = await realOpen(...args);
+      const realSync = handle.sync.bind(handle);
+      handle.sync = async () => {
+        synced.push("sync");
+        await realSync();
+      };
+      return handle;
+    });
+    try {
+      await loadOrCreateKek(vault, file);
+    } finally {
+      open.mockRestore();
+    }
+    expect(synced).toEqual(["sync"]);
+  });
+
+  it("kek.bin vazio (gravação interrompida) vira uma KEK nova em vez de travar o app", async () => {
+    await fs.writeFile(file, "");
+
+    const kek = await loadOrCreateKek(vault, file);
+
+    expect(kek).toMatch(/^[A-Za-z0-9+/=]{44}$/);
+    expect(await loadOrCreateKek(vault, file)).toBe(kek); // agora o arquivo guarda a KEK nova
+  });
 });
 
 describe("vazamento da KEK", () => {
+  it("redige também a KEK codificada em URL ou escapada em JSON", () => {
+    const kek = "a/b+c=dGVzdGUtZGUtY2hhdmUtYmFzZTY0LS0tLS0tLS0tLS0=";
+    const lines = [
+      `GET /x?key=${encodeURIComponent(kek)} 200`,
+      `{"APP_MASTER_KEY": "${JSON.stringify(kek).slice(1, -1)}"}`,
+      `{"k": "${kek.replaceAll("/", "\\/")}"}`,
+    ];
+    for (const line of lines) {
+      const out = redact(line, [kek]);
+      expect(out).not.toContain(encodeURIComponent(kek));
+      expect(out).not.toContain(kek.replaceAll("/", "\\/"));
+      expect(out).not.toContain(kek);
+      expect(out).toContain("***");
+    }
+  });
+
   it("o log redigido não mostra a KEK, mesmo dentro de uma linha do backend", () => {
     const kek = "c2VncmVkbzEyMy1zZWdyZWRvLTMyLWJ5dGVzLWFxdWkuLi4=";
     const line = `APP_MASTER_KEY=${kek} carregada`;

@@ -349,8 +349,29 @@ Abas: **Palavras-chave** (clusters, volume relativo, concorrência, botão "vira
 │                                                                                             │
 │ [Reparar agora]  (preserva projetos, configurações e credenciais)                          │
 │ [Exportar pacote de diagnóstico]  (logs e versões, sem segredos)                            │
-│ [Fazer backup]  [Restaurar backup]                                                          │
+│ Backup e restauração: Configurações › Backup (§4.11.1)                                      │
 └─────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+#### 4.11.1 Backup e restauração (`/settings/backup`)
+
+```
+┌ Backup ─────────────────────────────────────────────────────────────────────────────────────┐
+│ Copie o banco e os arquivos da instalação. As cópias ficam na pasta backups/.               │
+│ O que incluir:  (•) Essencial  banco, miniaturas, áudios e músicas                          │
+│                 ( ) Completo   todo o armazenamento, inclusive segmentos de vídeo           │
+│ [Criar backup agora]     ⏳ Backup enfileirado. A lista será atualizada quando ele terminar. │
+│                                                                                             │
+│ Backups existentes          (carregando… / erro com [Tentar de novo] / "Nenhum backup ainda") │
+│  Arquivo                                    Tamanho     Data                                │
+│  autochannel-20261119-110000-data.zip       2,0 MB      19/11/2026 11:00                    │
+│                                                                                             │
+│ Restaurar de um arquivo                                                                     │
+│ [Restaurar de um arquivo…]  só no aplicativo desktop (desativado no navegador, com aviso)   │
+└─────────────────────────────────────────────────────────────────────────────────────────────┘
+Restaurar: aviso (os dados atuais são guardados em antes-da-restauracao; credenciais só funcionam
+no mesmo usuário e computador do Windows) → [Continuar] → digitar RESTAURAR → [Restaurar agora].
+Erros: o motivo do problema (ex.: "Motivo: Disco cheio.") e o que fazer, com `role="alert"`.
 ```
 
 ### 4.12 Telas do instalador (Windows)

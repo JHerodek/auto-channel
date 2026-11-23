@@ -4,13 +4,10 @@ import asyncio
 from pathlib import Path
 from typing import Any, cast
 
-from sqlalchemy import select
-
-from autochannel.backup.create import create_backup_sync
-from autochannel.backup.manifest import AssetRef, Scope
+from autochannel.backup.create import create_backup_sync, read_assets_sync
+from autochannel.backup.manifest import Scope
 from autochannel.config import data_paths, get_settings
 from autochannel.db.base import utcnow
-from autochannel.db.models.asset import Asset
 from autochannel.jobs.errors import PermanentError
 from autochannel.jobs.registry import JobContext, job_handler
 
@@ -24,27 +21,14 @@ async def create_backup(ctx: JobContext, payload: dict[str, Any]) -> dict[str, A
         raise PermanentError("backup.invalid_scope", "escopo de backup inválido")
     settings = get_settings()
     paths = data_paths(settings)
-    async with ctx.session_factory() as session:
-        rows = (
-            await session.execute(
-                select(
-                    Asset.storage_key, Asset.kind, Asset.retention, Asset.sha256, Asset.size_bytes
-                )
-            )
-        ).all()
-    # Um arquivo pode ser referenciado por mais de um projeto: uma entrada por chave.
-    refs = list(
-        {
-            key: AssetRef(key, kind, retention, sha, size)
-            for key, kind, retention, sha, size in rows
-        }.values()
-    )
+    # Os assets vêm da cópia do banco feita pelo próprio backup (não de uma consulta anterior):
+    # o zip nunca referencia um asset criado depois do snapshot.
     target = await asyncio.to_thread(
         create_backup_sync,
         db_path=paths.db,
         storage_root=Path(settings.storage_root),
         backups_dir=paths.backups,
-        assets=refs,
+        assets=read_assets_sync,
         scope=cast(Scope, scope),
         now=utcnow(),
     )

@@ -137,7 +137,7 @@ def test_zip_slip_e_recusado_sem_extrair_nada(tmp_path: Path) -> None:
 
     assert not (tmp_path / "evil.txt").exists()
     assert _snapshot(destino) == antes
-    assert not (tmp_path / "destino.restore-tmp").exists()
+    assert not list(tmp_path.glob("destino.restore-tmp-*"))
 
 
 def test_caminho_absoluto_e_recusado(tmp_path: Path) -> None:
@@ -148,11 +148,11 @@ def test_caminho_absoluto_e_recusado(tmp_path: Path) -> None:
 
 
 def test_arquivo_adulterado_e_recusado(tmp_path: Path) -> None:
-    original = b"miniatura-original"
+    original = b"miniatura-AAAAAA"
     manifest = _manifest({"autochannel.db": b"x", "storage/t1.jpg": original})
     zip_path = _zip(
         tmp_path / "adulterado.zip",
-        {"autochannel.db": b"x", "storage/t1.jpg": b"miniatura-trocada"},
+        {"autochannel.db": b"x", "storage/t1.jpg": b"miniatura-BBBBBB"},
         manifest,
     )
     destino = _data_dir(tmp_path / "destino", "atual")
@@ -197,3 +197,105 @@ def _make_db_bytes(tmp_path: Path) -> bytes:
     data = path.read_bytes()
     path.unlink()
     return data
+
+
+def _backup_zip(tmp_path: Path, **manifest_over: object) -> tuple[Path, bytes]:
+    db = _make_db_bytes(tmp_path)
+    files = {"autochannel.db": db, "storage/t1.jpg": b"jpg"}
+    manifest = {**_manifest(files), **manifest_over}
+    return _zip(tmp_path / "b.zip", files, manifest), db
+
+
+def _refused(zip_path: Path, destino: Path, match: str, **kwargs: object) -> None:
+    antes = _snapshot(destino)
+    with pytest.raises(RestoreError, match=match):
+        restore_backup(zip_path, destino, current_version=VERSION, now=NOW, **kwargs)  # type: ignore[arg-type]
+    assert _snapshot(destino) == antes
+    assert not list(destino.parent.glob("data.restore-tmp-*"))
+
+
+def test_versao_com_sufixo_nao_derruba_a_restauracao(tmp_path: Path) -> None:
+    # Regressão: `0.1.0rc1` era recusada como "versão inválida".
+    zip_path, _ = _backup_zip(tmp_path, app_version="0.1.0rc1")
+    destino = _data_dir(tmp_path / "destino", "atual")
+
+    assert restore_backup(zip_path, destino, current_version="0.1.0.dev0", now=NOW) is not None
+
+
+def test_revisao_de_migracao_desconhecida_e_recusada(tmp_path: Path) -> None:
+    db = tmp_path / "novo.db"
+    _make_db(db, "novo")
+    with closing(sqlite3.connect(db)) as conn:
+        conn.execute("CREATE TABLE alembic_version (version_num TEXT)")
+        conn.execute("INSERT INTO alembic_version VALUES ('revisao_do_futuro')")
+        conn.commit()
+    files = {"autochannel.db": db.read_bytes()}
+    zip_path = _zip(tmp_path / "f.zip", files, _manifest(files))
+    destino = _data_dir(tmp_path / "destino", "atual")
+
+    _refused(zip_path, destino, "versão mais nova")
+
+
+def test_tamanho_divergente_do_manifesto_e_recusado(tmp_path: Path) -> None:
+    db = _make_db_bytes(tmp_path)
+    files = {"autochannel.db": db, "storage/t1.jpg": b"jpg"}
+    manifest = _manifest(files)
+    manifest["files"][0]["size"] = 1  # type: ignore[index]
+    zip_path = _zip(tmp_path / "b.zip", files, manifest)
+    destino = _data_dir(tmp_path / "destino", "atual")
+
+    _refused(zip_path, destino, "tamanho divergente")
+
+
+def test_sem_espaco_em_disco_e_recusado_antes_de_extrair(tmp_path: Path) -> None:
+    zip_path, _ = _backup_zip(tmp_path)
+    destino = _data_dir(tmp_path / "destino", "atual")
+
+    _refused(zip_path, destino, "espaço em disco", free_bytes=0)
+
+
+def test_manifesto_malformado_vira_restore_error(tmp_path: Path) -> None:
+    db = _make_db_bytes(tmp_path)
+    zip_path = tmp_path / "m.zip"
+    with zipfile.ZipFile(zip_path, "w") as zf:
+        zf.writestr("manifest.json", json.dumps(["nao", "e", "dict"]))
+        zf.writestr("autochannel.db", db)
+    destino = _data_dir(tmp_path / "destino", "atual")
+
+    _refused(zip_path, destino, "manifesto")
+
+
+def test_manifesto_sem_campos_vira_restore_error(tmp_path: Path) -> None:
+    db = _make_db_bytes(tmp_path)
+    zip_path = tmp_path / "m.zip"
+    with zipfile.ZipFile(zip_path, "w") as zf:
+        zf.writestr("manifest.json", json.dumps({"format": 1, "app_version": "0.1.0"}))
+        zf.writestr("autochannel.db", db)
+    destino = _data_dir(tmp_path / "destino", "atual")
+
+    _refused(zip_path, destino, "incompleto")
+
+
+def test_nomes_que_colidem_no_windows_sao_recusados(tmp_path: Path) -> None:
+    db = _make_db_bytes(tmp_path)
+    files = {"autochannel.db": db, "storage/a.mp4": b"1", "storage/A.mp4": b"2"}
+    zip_path = _zip(tmp_path / "c.zip", files, _manifest(files))
+    destino = _data_dir(tmp_path / "destino", "atual")
+
+    _refused(zip_path, destino, "equivalentes")
+
+
+def test_banco_em_uso_por_outro_escritor_e_recusado(tmp_path: Path) -> None:
+    zip_path, _ = _backup_zip(tmp_path)
+    destino = _data_dir(tmp_path / "destino", "atual")
+    writer = sqlite3.connect(destino / "autochannel.db", isolation_level=None)
+    try:
+        writer.execute("BEGIN IMMEDIATE")  # o backend em meio a uma escrita
+        # O Windows não deixa ler o banco travado: confere só que nada mudou ao lado dele.
+        with pytest.raises(RestoreError, match="em uso"):
+            restore_backup(zip_path, destino, current_version=VERSION, now=NOW)
+        assert (destino / "storage" / "thumbs" / "t1.jpg").read_bytes() == b"miniatura-atual"
+        assert not list(destino.parent.glob("data.restore-tmp-*"))
+        assert not list(destino.parent.glob("data.antes-*"))
+    finally:
+        writer.close()

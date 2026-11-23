@@ -55,6 +55,8 @@ export function createMainWindow(
   };
   win.webContents.on("will-navigate", blockForeign);
   win.webContents.on("will-redirect", blockForeign);
-  void win.loadURL(url);
+  // A primeira tela é logo substituída pela de carregamento (`show` em index.ts, que registra os
+  // erros): uma navegação abortada por outra não pode virar rejeição não tratada.
+  win.loadURL(url).catch(() => undefined);
   return win;
 }

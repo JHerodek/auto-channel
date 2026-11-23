@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, it } from "vitest";
+import crypto from "node:crypto";
+import { EventEmitter } from "node:events";
 import http from "node:http";
 import net from "node:net";
 import os from "node:os";
 import { spawn, type ChildProcess, type SpawnOptions } from "node:child_process";
+import { findFreePort } from "./env";
 import { Supervisor, SupervisorError, type SupervisorOptions } from "./supervisor";
 
 // Filho falso: sobe um servidor HTTP em 127.0.0.1:<porta> com /healthz e o shutdown do backend.
@@ -398,5 +401,76 @@ describe("Supervisor (achados da auditoria de segurança)", () => {
     expect(events).toEqual([]);
     expect(sup.state).toBe("idle");
     expect(sup.pid).toBeUndefined();
+  });
+
+  it("filho que morre logo depois de provar o /healthz não vira `running`", async () => {
+    // Filho falso: o "backend" HTTP é real, mas o processo é marcado como morto ao responder.
+    const token = "t".repeat(43);
+    const fake = Object.assign(new EventEmitter(), {
+      pid: 4242,
+      exitCode: null as number | null,
+      signalCode: null,
+      stdout: null,
+      stderr: null,
+    });
+    const server = http.createServer((req, res) => {
+      const challenge = new URL(req.url ?? "/", "http://127.0.0.1").searchParams.get("challenge");
+      const proof = crypto
+        .createHmac("sha256", token)
+        .update(challenge ?? "")
+        .digest("hex");
+      fake.exitCode = 1; // morreu no instante em que respondeu
+      res.end(JSON.stringify({ status: "ok", proof }));
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const port = (server.address() as net.AddressInfo).port;
+    const { sup } = make({
+      findPort: () => Promise.resolve(port),
+      makeToken: () => token,
+      spawnFn: (() => fake) as unknown as typeof spawn,
+    });
+
+    await expect(sup.start()).rejects.toMatchObject({ code: "backend_exited_early" });
+    await new Promise<void>((resolve) =>
+      server.close(() => {
+        resolve();
+      }),
+    );
+
+    expect(sup.state).toBe("idle");
+  });
+
+  it("no reinício, escolhe outra porta se a anterior foi ocupada", async () => {
+    const ports: number[] = [];
+    const { sup } = make({
+      mode: "crash-soon",
+      findPort: async () => {
+        const port = await findFreePort();
+        ports.push(port);
+        return port;
+      },
+      isPortFree: () => Promise.resolve(false), // alguém tomou a porta enquanto o backend caía
+    });
+    const first = await sup.start();
+
+    const restarted = await once<{ port: number; token: string }>(sup, "restarted");
+
+    expect(restarted.port).not.toBe(first.port);
+    expect(restarted.port).toBe(ports[1]);
+    expect(restarted.token).toBe(first.token); // o token continua o mesmo
+  });
+
+  it("o prazo do healthcheck usa o relógio injetado (`now`)", async () => {
+    let t = 0;
+    const { sup } = make({
+      script: NEVER_LISTENS,
+      healthTimeoutMs: 10_000,
+      now: () => {
+        t += 6000; // cada leitura avança 6 s: estoura o prazo na 2ª volta, sem esperar 10 s reais
+        return t;
+      },
+    });
+
+    await expect(sup.start()).rejects.toMatchObject({ code: "backend_start_timeout" });
   });
 });
