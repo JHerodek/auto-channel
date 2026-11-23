@@ -57,7 +57,8 @@ class Clip(_Strict):
 
 
 class Transition(_Strict):
-    kind: Literal["cut", "fade"]
+    # `cut` = sem junção; os demais viram segmento de junção com xfade (F3-T13).
+    kind: Literal["cut", "fade", "fadeblack", "wipeleft", "slideleft", "dissolve"]
     duration_s: float = Field(ge=0)
 
 

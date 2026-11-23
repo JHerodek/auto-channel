@@ -6,8 +6,10 @@ A[fim-d/2 : fim+d/2] e B[início-d/2 : início+d/2]. Assim A' + J + B' = A + B, 
 """
 
 from dataclasses import dataclass
+from uuid import UUID
 
 from autochannel.domain.errors import DomainError
+from autochannel.render.timeline import Caption, SceneEntry, Timeline
 
 
 @dataclass(frozen=True)
@@ -42,3 +44,112 @@ def split_for_junction(a_frames: int, b_frames: int, d: int) -> JunctionPlan:
         b_frames=b_frames - half,
         d=d,
     )
+
+
+@dataclass(frozen=True)
+class ScenePiece:
+    """Trecho de cena na montagem: a cena menos as metades das junções vizinhas."""
+
+    scene_id: UUID
+    entry: SceneEntry  # cena já aparada (frame_count, clip.in_s e legendas ajustados)
+    start_frame: int  # posição na montagem final
+    frame_count: int
+
+
+@dataclass(frozen=True)
+class JunctionPiece:
+    """Segmento J(A,B) de `d` quadros, no ponto de encontro de duas cenas."""
+
+    from_scene_id: UUID
+    to_scene_id: UUID
+    start_frame: int  # posição na montagem final
+    d: int
+    kind: str
+    # Início (em segundos, no clipe fonte) dos trechos de A e B. Podem passar do fim de A ou
+    # ficar antes do início de B; quem renderiza repete o quadro de borda nesse caso.
+    a_tail_from_s: float
+    b_head_from_s: float
+
+    @property
+    def frame_count(self) -> int:
+        return self.d
+
+
+Piece = ScenePiece | JunctionPiece
+
+
+def _scene_entry_trimmed(
+    entry: SceneEntry, head_frames: int, tail_frames: int, fps: int
+) -> SceneEntry:
+    if head_frames == 0 and tail_frames == 0:
+        return entry  # sem junção dos dois lados: a cena fica exatamente como está
+    count = entry.frame_count - head_frames - tail_frames
+    head_s = head_frames / fps
+    clip = entry.clip.model_copy(update={"in_s": entry.clip.in_s + head_s})
+    end_s = count / fps
+    captions: list[Caption] = []
+    for caption in entry.captions:
+        start = max(0.0, caption.start_s - head_s)
+        end = min(end_s, caption.end_s - head_s)
+        if end > start:
+            captions.append(Caption(start_s=start, end_s=end, text=caption.text))
+    return entry.model_copy(update={"frame_count": count, "clip": clip, "captions": captions})
+
+
+def build_montage(timeline: Timeline) -> list[Piece]:
+    """Cenas aparadas e junções em ordem. A soma dos quadros é `timeline.total_frames`.
+
+    Cada fronteira com transição vira J de `d` quadros. A e B perdem `d/2` quadros cada no
+    encontro, e o áudio mestre não muda. Sem transição, a montagem é a própria timeline.
+    """
+    fps = timeline.profile.fps
+    scenes = timeline.scenes
+    durations: list[int | None] = []
+    for index in range(len(scenes) - 1):
+        transition = scenes[index].transition_out
+        if transition is None or transition.kind == "cut":
+            durations.append(None)
+            continue
+        d = even_duration(round(transition.duration_s * fps))
+        split_for_junction(scenes[index].frame_count, scenes[index + 1].frame_count, d)
+        durations.append(d)
+
+    pieces: list[Piece] = []
+    cursor = 0
+    for index, entry in enumerate(scenes):
+        d_before = durations[index - 1] if index > 0 else None
+        d_after = durations[index] if index < len(scenes) - 1 else None
+        head = (d_before // 2) if d_before else 0
+        tail = (d_after // 2) if d_after else 0
+        trimmed = _scene_entry_trimmed(entry, head, tail, fps)
+        pieces.append(
+            ScenePiece(
+                scene_id=entry.scene_id,
+                entry=trimmed,
+                start_frame=cursor,
+                frame_count=trimmed.frame_count,
+            )
+        )
+        cursor += trimmed.frame_count
+        if d_after is not None:
+            nxt = scenes[index + 1]
+            half = d_after // 2
+            pieces.append(
+                JunctionPiece(
+                    from_scene_id=entry.scene_id,
+                    to_scene_id=nxt.scene_id,
+                    start_frame=cursor,
+                    d=d_after,
+                    kind=entry.transition_out.kind,  # type: ignore[union-attr]
+                    a_tail_from_s=entry.clip.in_s + (entry.frame_count - half) / fps,
+                    b_head_from_s=nxt.clip.in_s - half / fps,
+                )
+            )
+            cursor += d_after
+    if cursor != timeline.total_frames:
+        raise DomainError(
+            code="timeline.montage_mismatch",
+            title="A montagem não bate com a timeline",
+            status=500,
+        )
+    return pieces
