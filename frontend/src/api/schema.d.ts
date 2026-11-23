@@ -861,6 +861,43 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/projects/{project_id}/productions/{production_id}/timeline/versions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Versions */
+    get: operations['timeline_list_versions'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/productions/{production_id}/timeline/versions/{version}/actions/restore': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Restore Version
+     * @description Restaurar cria uma versão nova com o conteúdo da antiga; o histórico nunca é reescrito.
+     */
+    post: operations['timeline_restore_version'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/projects/{project_id}/productions/{production_id}/timeline/actions/undo': {
     parameters: {
       query?: never;
@@ -3331,11 +3368,6 @@ export interface components {
       /** Context */
       ctx?: Record<string, never>;
     };
-    /** VersionOut */
-    VersionOut: {
-      /** Version */
-      version: string;
-    };
     /** VoiceOut */
     VoiceOut: {
       /** Id */
@@ -3411,6 +3443,23 @@ export interface components {
       connected: boolean;
       /** Audit Approved */
       audit_approved: boolean;
+    };
+    /** VersionOut */
+    autochannel__api__timeline__VersionOut: {
+      /** Version */
+      version: number;
+      /** Is Current */
+      is_current: boolean;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+    };
+    /** VersionOut */
+    autochannel__api__v1__system__VersionOut: {
+      /** Version */
+      version: string;
     };
   };
   responses: never;
@@ -3500,7 +3549,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['VersionOut'];
+          'application/json': components['schemas']['autochannel__api__v1__system__VersionOut'];
         };
       };
     };
@@ -5114,6 +5163,73 @@ export interface operations {
         'application/json': components['schemas']['OpIn'];
       };
     };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DraftOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  timeline_list_versions: {
+    parameters: {
+      query?: {
+        variant?: string;
+      };
+      header?: never;
+      path: {
+        production_id: string;
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['autochannel__api__timeline__VersionOut'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  timeline_restore_version: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        production_id: string;
+        version: number;
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
     responses: {
       /** @description Successful Response */
       200: {
