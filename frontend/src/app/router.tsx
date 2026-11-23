@@ -17,6 +17,7 @@ import QueuePage from '@/features/queue/QueuePage';
 import ProjectSettingsPage from '@/features/projects/ProjectSettingsPage';
 import { PlaceholderPage } from '@/features/placeholders/PlaceholderPage';
 import AppearancePage from '@/features/settings/AppearancePage';
+import AboutPage from '@/features/settings/about/AboutPage';
 import { BackupPage } from '@/features/settings/backup/BackupPage';
 import ProvidersPage from '@/features/settings/ProvidersPage';
 import {
@@ -77,6 +78,7 @@ export const routes: RouteObject[] = [
           { path: '/settings/render', element: <RenderSettingsPage /> },
           { path: '/settings/storage', element: <StorageSettingsPage /> },
           { path: '/settings/backup', element: <BackupPage /> },
+          { path: '/settings/about', element: <AboutPage /> },
           { path: '/settings/appearance', element: <AppearancePage /> },
           { path: '/settings/security', element: <SecurityPage /> },
         ],

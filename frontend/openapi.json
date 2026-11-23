@@ -325,6 +325,71 @@
         }
       }
     },
+    "/api/v1/system/diagnostics": {
+      "get": {
+        "tags": ["system"],
+        "summary": "Get Diagnostics",
+        "description": "Resultado do último diagnóstico concluído.",
+        "operationId": "system_get_diagnostics",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagnosticsOut"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Diagnóstico em andamento."
+          }
+        }
+      },
+      "post": {
+        "tags": ["system"],
+        "summary": "Start Diagnostics",
+        "description": "Enfileira o diagnóstico somente leitura (F2-T12). Não corrige nada.",
+        "operationId": "system_start_diagnostics",
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response System Start Diagnostics"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/system/diagnostic-bundle": {
+      "post": {
+        "tags": ["system"],
+        "summary": "Create Diagnostic Bundle",
+        "description": "Gera o pacote de diagnóstico sem segredos em Exportações. O destino não vem do cliente.",
+        "operationId": "system_create_diagnostic_bundle",
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BundleOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/system/backup": {
       "post": {
         "tags": ["system"],
@@ -5146,6 +5211,21 @@
         ],
         "title": "BudgetOut"
       },
+      "BundleOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes"
+          }
+        },
+        "type": "object",
+        "required": ["name", "size_bytes"],
+        "title": "BundleOut"
+      },
       "ChangePasswordIn": {
         "properties": {
           "old_password": {
@@ -5460,6 +5540,39 @@
         ],
         "title": "CredentialView",
         "description": "Forma pública: sem payload, só `last4`."
+      },
+      "DiagnosticStep": {
+        "properties": {
+          "step": {
+            "type": "string",
+            "title": "Step"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": ["step", "status", "message"],
+        "title": "DiagnosticStep"
+      },
+      "DiagnosticsOut": {
+        "properties": {
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/DiagnosticStep"
+            },
+            "type": "array",
+            "title": "Steps"
+          }
+        },
+        "type": "object",
+        "required": ["steps"],
+        "title": "DiagnosticsOut"
       },
       "DisconnectOut": {
         "properties": {

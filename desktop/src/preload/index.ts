@@ -10,6 +10,8 @@ const CHANNEL_RETRY_BACKEND = "backend:retry";
 const CHANNEL_OPEN_LOGS = "logs:open";
 const CHANNEL_SET_AUTOSTART = "autostart:set";
 const CHANNEL_GPU_INFO = "gpu:info";
+const CHANNEL_REPAIR = "backend:repair";
+const CHANNEL_LEGAL_TEXT = "legal:read";
 
 const api: AutochannelApi = {
   quit: () => ipcRenderer.invoke(CHANNEL_QUIT),
@@ -18,6 +20,8 @@ const api: AutochannelApi = {
   openLogs: () => ipcRenderer.invoke(CHANNEL_OPEN_LOGS),
   setAutoStart: (enabled) => ipcRenderer.invoke(CHANNEL_SET_AUTOSTART, enabled),
   gpuInfo: () => ipcRenderer.invoke(CHANNEL_GPU_INFO),
+  repair: () => ipcRenderer.invoke(CHANNEL_REPAIR),
+  legalText: (name) => ipcRenderer.invoke(CHANNEL_LEGAL_TEXT, name),
 };
 
 contextBridge.exposeInMainWorld("autochannel", api);

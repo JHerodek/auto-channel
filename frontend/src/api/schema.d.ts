@@ -205,6 +205,50 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/system/diagnostics': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Diagnostics
+     * @description Resultado do último diagnóstico concluído.
+     */
+    get: operations['system_get_diagnostics'];
+    put?: never;
+    /**
+     * Start Diagnostics
+     * @description Enfileira o diagnóstico somente leitura (F2-T12). Não corrige nada.
+     */
+    post: operations['system_start_diagnostics'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/system/diagnostic-bundle': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Create Diagnostic Bundle
+     * @description Gera o pacote de diagnóstico sem segredos em Exportações. O destino não vem do cliente.
+     */
+    post: operations['system_create_diagnostic_bundle'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/system/backup': {
     parameters: {
       query?: never;
@@ -1608,6 +1652,13 @@ export interface components {
       /** Is Active */
       is_active: boolean;
     };
+    /** BundleOut */
+    BundleOut: {
+      /** Name */
+      name: string;
+      /** Size Bytes */
+      size_bytes: number;
+    };
     /** ChangePasswordIn */
     ChangePasswordIn: {
       /** Old Password */
@@ -1754,6 +1805,20 @@ export interface components {
       expires_at: string | null;
       /** Scopes */
       scopes: string[];
+    };
+    /** DiagnosticStep */
+    DiagnosticStep: {
+      /** Step */
+      step: string;
+      /** Status */
+      status: string;
+      /** Message */
+      message: string;
+    };
+    /** DiagnosticsOut */
+    DiagnosticsOut: {
+      /** Steps */
+      steps: components['schemas']['DiagnosticStep'][];
     };
     /**
      * DisconnectOut
@@ -2924,6 +2989,75 @@ export interface operations {
           'application/json': {
             [key: string]: unknown;
           };
+        };
+      };
+    };
+  };
+  system_get_diagnostics: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DiagnosticsOut'];
+        };
+      };
+      /** @description Diagnóstico em andamento. */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  system_start_diagnostics: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            [key: string]: string;
+          };
+        };
+      };
+    };
+  };
+  system_create_diagnostic_bundle: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BundleOut'];
         };
       };
     };

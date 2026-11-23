@@ -8,20 +8,24 @@ from sqlalchemy import func, select
 from autochannel import __version__
 from autochannel.api.deps import SessionDep
 from autochannel.audit.service import audit_request
+from autochannel.config import data_paths, get_settings
 from autochannel.db.base import utcnow
 from autochannel.db.models.credential import Credential
 from autochannel.db.models.job import Job
+from autochannel.db.models.production import Production
 from autochannel.db.models.project import Project
 from autochannel.domain.errors import DomainError
 from autochannel.jobs.queue import enqueue
 from autochannel.jobs.ratelimit import LIMITS, Limits
 from autochannel.jobs.types import Capability
+from autochannel.repair.diagnostics import DIAGNOSTICS_JOB, ffmpeg_versions
 from autochannel.secrets.errors import SecretsError
 from autochannel.secrets.service import needs_reconnect
 from autochannel.settings.registry import Scope
 from autochannel.settings.schemas import RenderSettings, VideoSettings
 from autochannel.settings.service import SettingsService
 from autochannel.system.benchmark import BENCHMARK_JOB, BenchResult, recommend_profile
+from autochannel.system.diagnostic_bundle import build_bundle
 
 router = APIRouter(prefix="/system", tags=["system"])
 
@@ -270,3 +274,98 @@ async def apply_benchmark(request: Request, session: SessionDep) -> dict[str, An
         after=applied,
     )
     return {"applied": applied}
+
+
+class DiagnosticStep(BaseModel):
+    step: str
+    status: str
+    message: str
+
+
+class DiagnosticsOut(BaseModel):
+    steps: list[DiagnosticStep]
+
+
+async def _last_diagnostics(session: SessionDep) -> Job | None:
+    return await session.scalar(
+        select(Job)
+        .where(Job.type == DIAGNOSTICS_JOB, Job.status == "succeeded", Job.result.is_not(None))
+        .order_by(Job.finished_at.desc())
+        .limit(1)
+    )
+
+
+@router.post("/diagnostics", status_code=202)
+async def start_diagnostics(session: SessionDep) -> dict[str, str]:
+    """Enfileira o diagnóstico somente leitura (F2-T12). Não corrige nada."""
+    running = await session.scalar(
+        select(Job)
+        .where(Job.type == DIAGNOSTICS_JOB, Job.status.in_(("queued", "leased")))
+        .order_by(Job.created_at.desc())
+        .limit(1)
+    )
+    job = running or await enqueue(session, DIAGNOSTICS_JOB, {}, now=utcnow())
+    return {"job_id": str(job.id)}
+
+
+@router.get(
+    "/diagnostics",
+    response_model=DiagnosticsOut,
+    responses={202: {"description": "Diagnóstico em andamento."}},
+)
+async def get_diagnostics(session: SessionDep) -> Any:
+    """Resultado do último diagnóstico concluído."""
+    last = await _last_diagnostics(session)
+    if last is not None and last.result:
+        return DiagnosticsOut(steps=[DiagnosticStep(**step) for step in last.result["steps"]])
+    return JSONResponse(status_code=202, content={"status": "pending"})
+
+
+class BundleOut(BaseModel):
+    name: str
+    size_bytes: int
+
+
+def _folder_sizes(paths: Any) -> dict[str, Any]:
+    return {"storage": paths.storage, "exports": paths.exports, "cache": paths.cache}
+
+
+@router.post("/diagnostic-bundle", status_code=201, response_model=BundleOut)
+async def create_diagnostic_bundle(session: SessionDep) -> BundleOut:
+    """Gera o pacote de diagnóstico sem segredos em Exportações. O destino não vem do cliente."""
+    import asyncio
+    import platform
+    from pathlib import Path
+
+    paths = data_paths(get_settings())
+    last = await _last_diagnostics(session)
+    steps = list(last.result["steps"]) if last is not None and last.result else []
+    project_count = await session.scalar(select(func.count()).select_from(Project)) or 0
+    by_status = (
+        await session.execute(select(Production.status, func.count()).group_by(Production.status))
+    ).all()
+    counts: dict[str, Any] = {
+        "projetos": int(project_count),
+        "producoes_por_estado": {str(status): int(total) for status, total in by_status},
+    }
+    versions = {
+        "app": __version__,
+        "python": platform.python_version(),
+        "sistema": platform.system(),
+        **ffmpeg_versions(),
+    }
+    now = utcnow()
+    home = str(Path.home())
+    target = await asyncio.to_thread(
+        build_bundle,
+        out_dir=paths.exports,
+        now=now,
+        logs_dir=paths.logs,
+        folders=_folder_sizes(paths),
+        steps=steps,
+        versions=versions,
+        counts=counts,
+        username=Path.home().name,
+        home=home,
+    )
+    return BundleOut(name=target.name, size_bytes=target.stat().st_size)

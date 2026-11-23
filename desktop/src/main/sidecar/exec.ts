@@ -32,3 +32,41 @@ export function runTool(
     );
   });
 }
+
+export interface ToolResult {
+  exitCode: number;
+  stdout: string;
+}
+
+/**
+ * Como `runTool`, mas um código de saída diferente de zero é um resultado, não um erro (o reparo
+ * usa 0, 1 e 2). Só falha quando a ferramenta não chega a executar.
+ */
+export function runToolWithCode(
+  file: string,
+  args: readonly string[],
+  options: RunToolOptions,
+): Promise<ToolResult> {
+  return new Promise((resolve, reject) => {
+    execFile(
+      file,
+      [...args],
+      { timeout: options.timeoutMs, windowsHide: true, maxBuffer: 4 * 1024 * 1024 },
+      (error, stdout) => {
+        if (!error) {
+          resolve({ exitCode: 0, stdout });
+          return;
+        }
+        if (typeof error.code === "number") {
+          resolve({ exitCode: error.code, stdout });
+          return;
+        }
+        reject(
+          error instanceof Error
+            ? error
+            : new Error("A ferramenta não executou.", { cause: error }),
+        );
+      },
+    );
+  });
+}
