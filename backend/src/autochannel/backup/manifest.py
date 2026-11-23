@@ -52,6 +52,7 @@ def build_manifest(
     files: list[FileEntry],
     app_version: str = __version__,
     alembic_revision: str | None = None,
+    missing: list[str] | None = None,
 ) -> dict[str, Any]:
     """Monta o `manifest.json`. A KEK nunca entra no backup (`kek_included` é sempre falso)."""
     return {
@@ -62,5 +63,7 @@ def build_manifest(
         "scope": scope,
         "db_sha256": db_sha256,
         "files": [{"path": f.path, "sha256": f.sha256, "size": f.size} for f in files],
+        # Referências do banco sem arquivo (ou com chave inválida) na hora do backup.
+        "missing": sorted(missing or []),
         "kek_included": False,
     }

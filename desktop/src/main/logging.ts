@@ -8,14 +8,31 @@ const KEEP = 5;
 const ROTATE_RETRY_BYTES = 256 * 1024;
 
 /**
+ * Formas em que um segredo pode aparecer num log: literal, codificado em URL (`+/=` viram `%2B…`)
+ * e escapado em JSON (`\/`, `\"`). Chaves em base64 têm esses caracteres.
+ */
+function secretForms(secret: string): string[] {
+  if (secret === "") {
+    return [];
+  }
+  const forms = [
+    secret,
+    encodeURIComponent(secret),
+    JSON.stringify(secret).slice(1, -1),
+    secret.replaceAll("/", "\\/"),
+  ];
+  return [...new Set(forms)].filter((form) => form !== "");
+}
+
+/**
  * Tira dos textos de log o que dá acesso à API local: os segredos conhecidos (o token da
  * instância), qualquer `Bearer …` e o valor do cookie `ac_token`.
  */
 export function redact(line: string, secrets: readonly string[] = []): string {
   let out = line;
   for (const secret of secrets) {
-    if (secret !== "") {
-      out = out.split(secret).join("***");
+    for (const form of secretForms(secret)) {
+      out = out.split(form).join("***");
     }
   }
   return out

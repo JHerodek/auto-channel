@@ -45,6 +45,21 @@ export async function findFreePort(): Promise<number> {
   });
 }
 
+/** `true` se dá para escutar em 127.0.0.1:`port` agora (ninguém ocupou a porta no intervalo). */
+export async function isPortFree(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const srv = net.createServer();
+    srv.once("error", () => {
+      resolve(false);
+    });
+    srv.listen(port, "127.0.0.1", () => {
+      srv.close(() => {
+        resolve(true);
+      });
+    });
+  });
+}
+
 /** Token por instância: 32 bytes aleatórios, novo a cada início do app. */
 export function generateToken(): string {
   return crypto.randomBytes(32).toString("base64url");

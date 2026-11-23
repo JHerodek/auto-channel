@@ -47,6 +47,8 @@ def test_manifesto_tem_formato_hashes_e_kek_fora() -> None:
     assert manifest == {
         "format": 1,
         "app_version": "0.1.0",
+        "alembic_revision": None,
+        "missing": [],
         "created_at": "2026-11-19T14:30:05Z",
         "scope": "data",
         "db_sha256": "f" * 64,

@@ -12,6 +12,11 @@ extraResources:
     to: backend
   - from: resources/ffmpeg
     to: ffmpeg
+    # Só o que o app usa: sem doc/, presets/ nem ffplay. A licença segue junto (GPL exige).
+    filter:
+      - bin/ffmpeg.exe
+      - bin/ffprobe.exe
+      - LICENSE.txt
   - from: resources/legal
     to: legal
   - from: ../frontend/dist

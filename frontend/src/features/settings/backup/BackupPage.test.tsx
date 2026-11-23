@@ -64,11 +64,44 @@ describe('BackupPage', () => {
     expect(screen.getByText('2,0 MB')).toBeInTheDocument();
   });
 
+  it('ao falhar, mostra o motivo do problem+json e o que fazer', async () => {
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(urlOf(input), 'http://localhost');
+      const method = (
+        input instanceof Request ? input.method : (init?.method ?? 'GET')
+      ).toUpperCase();
+      if (method === 'POST') {
+        return Promise.resolve(
+          new Response(JSON.stringify({ title: 'Disco cheio', status: 507 }), {
+            status: 507,
+            headers: { 'content-type': 'application/problem+json' },
+          }),
+        );
+      }
+      return Promise.resolve(
+        url.pathname === '/api/v1/system/backups' ? json(LIST) : json({}, 404),
+      );
+    });
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('autochannel-20261119-100000.zip');
+
+    await user.click(screen.getByRole('button', { name: 'Criar backup agora' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Não foi possível criar o backup.');
+    expect(alert).toHaveTextContent('Motivo: Disco cheio.');
+    expect(alert).toHaveTextContent('veja o log');
+  });
+
   it('sem o aplicativo desktop, a restauração fica desativada com aviso', async () => {
     stubApi([]);
     renderPage();
     const button = await screen.findByRole('button', { name: 'Restaurar de um arquivo…' });
     expect(button).toBeDisabled();
+    expect(button).toHaveAccessibleDescription(
+      'A restauração está disponível no aplicativo desktop.',
+    );
     expect(screen.getByText('A restauração está disponível no aplicativo desktop.')).toBeVisible();
   });
 

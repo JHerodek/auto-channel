@@ -5,8 +5,9 @@ import { useEffect, useState } from 'react';
 import { api } from '@/api/client';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { QueryError } from '@/components/QueryError';
-import { formatBytes } from '@/features/settings/storage/StorageUsagePanel';
+import { formatBytes } from '@/lib/format';
 import { t } from '@/lib/i18n';
+import { problemMessage } from '@/lib/problem';
 
 const LIST_PATH = '/api/v1/system/backups';
 const CREATE_PATH = '/api/v1/system/backup';
@@ -57,8 +58,12 @@ export function BackupPage({ pollMs = POLL_MS }: { pollMs?: number }) {
       setFeedback(null);
       setWaitingAfter(list.data?.[0]?.name ?? '');
     },
-    onError: () => {
-      setFeedback({ text: t('backup.error'), error: true });
+    onError: (error) => {
+      const cause = problemMessage(error);
+      setFeedback({
+        text: `${t('backup.error')}${cause ? ` ${t('backup.error.reason')} ${cause}.` : ''} ${t('backup.error.hint')}`,
+        error: true,
+      });
     },
   });
   const bridge = desktopBackup();
@@ -152,7 +157,7 @@ export function BackupPage({ pollMs = POLL_MS }: { pollMs?: number }) {
           <button
             type="submit"
             disabled={create.isPending || waiting}
-            className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-accent-fg disabled:opacity-50"
+            className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-on-accent disabled:opacity-50"
           >
             {t('backup.create')}
           </button>
@@ -224,6 +229,7 @@ export function BackupPage({ pollMs = POLL_MS }: { pollMs?: number }) {
           <button
             type="button"
             disabled={!bridge}
+            aria-describedby={bridge ? undefined : 'backup-restore-desktop-only'}
             onClick={() => {
               setRestoreStep('warn');
             }}
@@ -232,7 +238,11 @@ export function BackupPage({ pollMs = POLL_MS }: { pollMs?: number }) {
             {t('backup.restore.button')}
           </button>
         </div>
-        {!bridge && <p className="text-sm text-muted">{t('backup.restore.desktopOnly')}</p>}
+        {!bridge && (
+          <p id="backup-restore-desktop-only" className="text-sm text-muted">
+            {t('backup.restore.desktopOnly')}
+          </p>
+        )}
       </div>
 
       <ConfirmDialog
