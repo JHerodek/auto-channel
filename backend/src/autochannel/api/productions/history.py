@@ -25,10 +25,13 @@ from autochannel.api.pagination import (
 from autochannel.api.productions.common import get_production_or_404
 from autochannel.db.models.approval import Approval
 from autochannel.db.models.audit_log import AuditLog
+from autochannel.db.models.job import Job
+from autochannel.db.models.job_event import JobEvent
 from autochannel.db.models.render import Render
 from autochannel.db.models.script import Script
 from autochannel.db.models.seo_metadata import SeoMetadata
 from autochannel.db.models.voiceover import Voiceover
+from autochannel.domain.errors import DomainError
 
 router = APIRouter(
     prefix="/projects/{project_id}/productions/{production_id}", tags=["productions"]
@@ -184,3 +187,56 @@ async def get_history(
         last = page[-1]
         next_cursor = encode_cursor([last.at.isoformat(), str(last.ref_id)])
     return Page[HistoryItemOut](items=[item.out() for item in page], next_cursor=next_cursor)
+
+
+class JobLogOut(BaseModel):
+    at: str
+    level: str
+    message: str
+    job_type: str
+    job_status: str
+
+
+MAX_LOG_LINES = 300
+
+
+@router.get("/renders/{render_id}/logs", response_model=list[JobLogOut])
+async def get_render_logs(
+    production_id: uuid.UUID,
+    render_id: uuid.UUID,
+    session: SessionDep,
+    context: ProjectContextDep,
+) -> list[JobLogOut]:
+    """Eventos dos jobs de um render (segmentos, junções e montagem), em ordem de tempo (F3-T04)."""
+    await get_production_or_404(session, context.project_id, production_id)
+    render = await session.scalar(
+        select(Render).where(
+            Render.id == render_id,
+            Render.production_id == production_id,
+            Render.project_id == context.project_id,
+        )
+    )
+    if render is None:
+        raise DomainError(code="render.not_found", title="Render não encontrado", status=404)
+    # Os jobs do render levam o id dele na chave de idempotência (render.segment, render.assemble).
+    job_ids = select(Job.id).where(
+        Job.project_id == context.project_id,
+        Job.idempotency_key.like(f"%{render.id}%"),
+    )
+    rows = await session.execute(
+        select(JobEvent, Job.type, Job.status)
+        .join(Job, JobEvent.job_id == Job.id)
+        .where(JobEvent.job_id.in_(job_ids))
+        .order_by(JobEvent.at, JobEvent.id)
+        .limit(MAX_LOG_LINES)
+    )
+    return [
+        JobLogOut(
+            at=_utc(event.at).isoformat(),
+            level=event.level,
+            message=event.message,
+            job_type=job_type,
+            job_status=job_status,
+        )
+        for event, job_type, job_status in rows.all()
+    ]

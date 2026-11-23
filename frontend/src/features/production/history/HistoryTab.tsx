@@ -13,6 +13,8 @@ const RESTORE_PATH =
   '/api/v1/projects/{project_id}/productions/{production_id}/scripts/{version}/actions/restore';
 const PRODUCTION_PATH = '/api/v1/projects/{project_id}/productions/{production_id}';
 const COMPARE_PATH = '/api/v1/projects/{project_id}/productions/{production_id}/scripts/compare';
+const RENDER_LOGS_PATH =
+  '/api/v1/projects/{project_id}/productions/{production_id}/renders/{render_id}/logs';
 
 /** Tipos conhecidos do histórico; cada um tem ícone e texto (nunca só cor). */
 const KINDS = ['script', 'seo', 'voice', 'render', 'approval', 'transition'] as const;
@@ -32,6 +34,12 @@ interface HistoryTabProps {
 
 function kindLabel(kind: string): string {
   return (KINDS as readonly string[]).includes(kind) ? t(`history.kind.${kind}`) : kind;
+}
+
+/** Tradução se a chave existe; senão o valor bruto (evita mostrar a chave crua). */
+function knownOr(key: string, fallback: string): string {
+  const text = t(key);
+  return text === key ? fallback : text;
 }
 
 function errorTitle(error: unknown): string {
@@ -156,6 +164,14 @@ export function HistoryTab({ projectId, productionId }: HistoryTabProps) {
                 <time dateTime={item.at} className="text-sm text-muted">
                   {new Date(item.at).toLocaleString('pt-BR')}
                 </time>
+                {item.kind === 'render' ? (
+                  <RenderLogs
+                    projectId={projectId}
+                    productionId={productionId}
+                    renderId={item.ref_id}
+                    label={item.label}
+                  />
+                ) : null}
                 {version !== undefined ? (
                   <button
                     type="button"
@@ -243,16 +259,18 @@ function WordChanges({ words }: { words: { op: string; text: string }[] }) {
       {words.map((word, index) => {
         if (word.op === 'insert') {
           return (
-            <ins key={index} className="text-text underline decoration-2">
-              {word.text}{' '}
-            </ins>
+            <span key={index}>
+              <ins className="text-text underline decoration-2">{word.text}</ins>
+              <span className="sr-only"> ({t('history.compare.added')})</span>{' '}
+            </span>
           );
         }
         if (word.op === 'delete') {
           return (
-            <del key={index} className="text-muted line-through">
-              {word.text}{' '}
-            </del>
+            <span key={index}>
+              <del className="text-muted line-through">{word.text}</del>
+              <span className="sr-only"> ({t('history.compare.removed')})</span>{' '}
+            </span>
           );
         }
         return <span key={index}>{word.text} </span>;
@@ -326,7 +344,7 @@ function CompareVersions({
               <li key={index} className="rounded-md border border-border bg-surface p-3">
                 <p className="mb-1 flex flex-wrap items-center gap-2 text-sm">
                   <span className="rounded-md border border-border px-2 py-0.5 text-xs text-muted">
-                    {t(`history.compare.status.${scene.status}`)}
+                    {knownOr(`history.compare.status.${scene.status}`, scene.status)}
                   </span>
                   <span className="font-medium">
                     {t('history.compare.scene').replace(
@@ -342,5 +360,80 @@ function CompareVersions({
         </>
       ) : null}
     </section>
+  );
+}
+
+interface RenderLogsProps {
+  projectId: string;
+  productionId: string;
+  renderId: string;
+  label: string;
+}
+
+/** Painel recolhível com os eventos dos jobs do render (F3-T04, passo 4). */
+function RenderLogs({ projectId, productionId, renderId, label }: RenderLogsProps) {
+  const [open, setOpen] = useState(false);
+  const logs = api.useQuery(
+    'get',
+    RENDER_LOGS_PATH,
+    {
+      params: {
+        path: { project_id: projectId, production_id: productionId, render_id: renderId },
+      },
+    },
+    { enabled: open && projectId !== '' && productionId !== '' },
+  );
+  const panelId = `render-logs-${renderId}`;
+
+  return (
+    <div className="flex w-full flex-col gap-2">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={panelId}
+        aria-label={`${open ? t('history.logs.hide') : t('history.logs.show')}: ${label}`}
+        onClick={() => {
+          setOpen((value) => !value);
+        }}
+        className="w-fit text-sm"
+      >
+        {open ? t('history.logs.hide') : t('history.logs.show')}
+      </button>
+      {open ? (
+        <div id={panelId} className="flex flex-col gap-1 rounded-md border border-border p-2">
+          {logs.isPending ? (
+            <p role="status" className="text-sm text-muted">
+              {t('history.logs.loading')}
+            </p>
+          ) : null}
+          {logs.isError ? (
+            <QueryError message={t('history.logs.failed')} onRetry={() => void logs.refetch()} />
+          ) : null}
+          {logs.data && logs.data.length === 0 ? (
+            <p className="text-sm text-muted">{t('history.logs.empty')}</p>
+          ) : null}
+          {logs.data && logs.data.length > 0 ? (
+            <ol className="flex flex-col gap-1 font-mono text-xs">
+              {logs.data.map((line, index) => (
+                <li key={index} className="flex flex-wrap gap-2">
+                  <time dateTime={line.at} className="text-muted">
+                    {new Date(line.at).toLocaleTimeString('pt-BR')}
+                  </time>
+                  <span className="uppercase">
+                    {knownOr(`history.logs.level.${line.level}`, line.level)}
+                  </span>
+                  <span className="text-muted">
+                    {t('history.logs.job')
+                      .replace('{type}', line.job_type)
+                      .replace('{status}', line.job_status)}
+                  </span>
+                  <span className="break-all">{line.message}</span>
+                </li>
+              ))}
+            </ol>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
   );
 }
