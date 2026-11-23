@@ -1,9 +1,15 @@
+import os
 from pathlib import Path
 
 import pytest
 
 from autochannel.domain.errors import DomainError
-from autochannel.render.ffmpeg.binaries import ffmpeg_path, ffmpeg_version, ffprobe_path
+from autochannel.render.ffmpeg.binaries import (
+    ffmpeg_lock,
+    ffmpeg_path,
+    ffmpeg_version,
+    ffprobe_path,
+)
 
 
 def test_env_var_to_missing_file_is_a_clear_error(
@@ -20,9 +26,24 @@ def test_version_comes_from_the_lock() -> None:
     assert ffmpeg_version() == "8.1.3"
 
 
+def test_frozen_app_reads_the_lock_from_the_bundle_without_the_repo(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # Regressão: no pacote (PyInstaller) não há raiz do repositório; o lock vem em `_MEIPASS`.
+    (tmp_path / "ffmpeg.lock").write_text('{"version": "9.9.9"}', encoding="utf-8")
+    monkeypatch.setattr("sys._MEIPASS", str(tmp_path), raising=False)
+    monkeypatch.setattr("autochannel.render.ffmpeg.binaries._repo_root", lambda: None)
+    ffmpeg_lock.cache_clear()
+    try:
+        assert ffmpeg_version() == "9.9.9"
+    finally:
+        ffmpeg_lock.cache_clear()
+
+
 def _fake_binary(folder: Path, name: str = "ffmpeg") -> Path:
     folder.mkdir(parents=True, exist_ok=True)
-    path = folder / name
+    # No Windows o código procura `<nome>.exe`.
+    path = folder / (f"{name}.exe" if os.name == "nt" else name)
     path.write_text("#!/bin/sh\n", encoding="utf-8")
     return path
 

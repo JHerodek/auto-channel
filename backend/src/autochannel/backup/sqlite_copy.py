@@ -10,8 +10,19 @@ class BackupIntegrityError(RuntimeError):
     """A cópia do banco não passou no `PRAGMA integrity_check`."""
 
 
+def readonly_uri(path: Path) -> str:
+    """URI SQLite somente leitura (caracteres especiais do caminho vão percent-encoded)."""
+    return f"{path.resolve().as_uri()}?mode=ro"
+
+
 def backup_sqlite_sync(src: Path, dst: Path) -> None:
-    with closing(sqlite3.connect(src)) as source, closing(sqlite3.connect(dst)) as target:
+    # `connect(src)` cria um banco vazio se o caminho não existe: o backup "passaria" sem dados.
+    if not src.is_file():
+        raise FileNotFoundError(f"banco de dados não encontrado: {src}")
+    with (
+        closing(sqlite3.connect(readonly_uri(src), uri=True)) as source,
+        closing(sqlite3.connect(dst)) as target,
+    ):
         source.backup(target)
         row = target.execute("PRAGMA integrity_check").fetchone()
     if row is None or row[0] != "ok":

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -76,9 +76,30 @@ describe("loadOrCreateKek", () => {
     await expect(fs.access(`${file}.tmp`)).rejects.toThrow();
   });
 
-  it("arquivo corrompido gera KekUndecryptableError e não é sobrescrito", async () => {
+  it("arquivo ilegível vira cópia .bak e uma KEK nova, sem perder o original", async () => {
     await fs.writeFile(file, "lixo-de-outro-usuario");
-    await expect(loadOrCreateKek(vault, file)).rejects.toBeInstanceOf(KekUndecryptableError);
+
+    const kek = await loadOrCreateKek(vault, file);
+
+    expect(kek).toMatch(/^[A-Za-z0-9+/=]{44}$/);
+    const backups = (await fs.readdir(dir)).filter((name) => name.endsWith(".bak"));
+    expect(backups).toHaveLength(1);
+    expect(await fs.readFile(path.join(dir, backups[0] ?? ""), "utf8")).toBe(
+      "lixo-de-outro-usuario",
+    );
+    // O arquivo principal agora guarda a KEK nova, cifrada pelo cofre atual.
+    expect(await loadOrCreateKek(vault, file)).toBe(kek);
+  });
+
+  it("se não der para guardar a cópia, não cria KEK nova por cima", async () => {
+    await fs.writeFile(file, "lixo-de-outro-usuario");
+    vault.decrypt = () => Promise.reject(new Error("ilegível"));
+    const copy = vi.spyOn(fs, "copyFile").mockRejectedValue(new Error("disco cheio"));
+    try {
+      await expect(loadOrCreateKek(vault, file)).rejects.toBeInstanceOf(KekUndecryptableError);
+    } finally {
+      copy.mockRestore();
+    }
     expect(await fs.readFile(file, "utf8")).toBe("lixo-de-outro-usuario");
   });
 
@@ -95,9 +116,67 @@ describe("loadOrCreateKek", () => {
     expect(await loadOrCreateKek(vault, file)).toBe(kek);
     expect(await fs.readFile(file, "utf8")).not.toBe(before);
   });
+
+  it("falha ao regravar o blob rotacionado não impede o app: devolve a KEK decifrada", async () => {
+    const kek = await loadOrCreateKek(vault, file);
+    const before = await fs.readFile(file, "utf8");
+    vault.rotated = true;
+    const rename = vi.spyOn(fs, "rename").mockRejectedValue(new Error("antivírus"));
+    try {
+      expect(await loadOrCreateKek(vault, file)).toBe(kek);
+    } finally {
+      rename.mockRestore();
+    }
+    expect(await fs.readFile(file, "utf8")).toBe(before); // o blob antigo segue legível
+  });
+
+  it("força o conteúdo para o disco (fsync) antes de trocar o arquivo", async () => {
+    const synced: string[] = [];
+    const realOpen = fs.open.bind(fs);
+    const open = vi.spyOn(fs, "open").mockImplementation(async (...args) => {
+      const handle = await realOpen(...args);
+      const realSync = handle.sync.bind(handle);
+      handle.sync = async () => {
+        synced.push("sync");
+        await realSync();
+      };
+      return handle;
+    });
+    try {
+      await loadOrCreateKek(vault, file);
+    } finally {
+      open.mockRestore();
+    }
+    expect(synced).toEqual(["sync"]);
+  });
+
+  it("kek.bin vazio (gravação interrompida) vira uma KEK nova em vez de travar o app", async () => {
+    await fs.writeFile(file, "");
+
+    const kek = await loadOrCreateKek(vault, file);
+
+    expect(kek).toMatch(/^[A-Za-z0-9+/=]{44}$/);
+    expect(await loadOrCreateKek(vault, file)).toBe(kek); // agora o arquivo guarda a KEK nova
+  });
 });
 
 describe("vazamento da KEK", () => {
+  it("redige também a KEK codificada em URL ou escapada em JSON", () => {
+    const kek = "a/b+c=dGVzdGUtZGUtY2hhdmUtYmFzZTY0LS0tLS0tLS0tLS0=";
+    const lines = [
+      `GET /x?key=${encodeURIComponent(kek)} 200`,
+      `{"APP_MASTER_KEY": "${JSON.stringify(kek).slice(1, -1)}"}`,
+      `{"k": "${kek.replaceAll("/", "\\/")}"}`,
+    ];
+    for (const line of lines) {
+      const out = redact(line, [kek]);
+      expect(out).not.toContain(encodeURIComponent(kek));
+      expect(out).not.toContain(kek.replaceAll("/", "\\/"));
+      expect(out).not.toContain(kek);
+      expect(out).toContain("***");
+    }
+  });
+
   it("o log redigido não mostra a KEK, mesmo dentro de uma linha do backend", () => {
     const kek = "c2VncmVkbzEyMy1zZWdyZWRvLTMyLWJ5dGVzLWFxdWkuLi4=";
     const line = `APP_MASTER_KEY=${kek} carregada`;

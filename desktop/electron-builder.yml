@@ -12,6 +12,11 @@ extraResources:
     to: backend
   - from: resources/ffmpeg
     to: ffmpeg
+    # Só o que o app usa: sem doc/, presets/ nem ffplay. A licença segue junto (GPL exige).
+    filter:
+      - bin/ffmpeg.exe
+      - bin/ffprobe.exe
+      - LICENSE.txt
   - from: resources/legal
     to: legal
   - from: ../frontend/dist
@@ -26,12 +31,14 @@ win:
 nsis:
   oneClick: false
   perMachine: false # instalação por usuário (ADR-011)
+  allowElevation: false # nunca oferece "todos os usuários" nem pede administrador
   allowToChangeInstallationDirectory: true
   license: build/license.txt
   language: "1046" # pt-BR
   installerLanguages:
     - pt_BR
   deleteAppDataOnUninstall: false
+  include: build/installer.nsh # página de manutenção e parada segura (F2-T10a)
   artifactName: Auto-Channel-Setup-${version}.${ext}
 publish:
   provider: github

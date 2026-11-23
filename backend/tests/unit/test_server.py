@@ -15,6 +15,42 @@ def migrate_calls(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     return calls
 
 
+@pytest.fixture(autouse=True)
+def pid_calls(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Registra o PID em vez de gravar `data/autochannel.pid` no disco."""
+    calls: list[str] = []
+    monkeypatch.setattr(server, "write_pid_file", lambda *a: calls.append("write"))
+    monkeypatch.setattr(server, "remove_pid_file", lambda *a: calls.append("remove"))
+    return calls
+
+
+def test_serve_registers_pid_before_running_and_removes_it_after(
+    monkeypatch: pytest.MonkeyPatch, pid_calls: list[str]
+) -> None:
+    monkeypatch.delenv("AUTOCHANNEL_IN_CONTAINER", raising=False)
+    monkeypatch.setattr(uvicorn.Server, "run", lambda self: pid_calls.append("run"))
+
+    server.serve(host="127.0.0.1", port=8000)
+
+    assert pid_calls == ["write", "run", "remove"]
+
+
+def test_serve_removes_pid_even_when_run_fails(
+    monkeypatch: pytest.MonkeyPatch, pid_calls: list[str]
+) -> None:
+    monkeypatch.delenv("AUTOCHANNEL_IN_CONTAINER", raising=False)
+
+    def boom(self: uvicorn.Server) -> None:
+        raise RuntimeError("falha simulada")
+
+    monkeypatch.setattr(uvicorn.Server, "run", boom)
+
+    with pytest.raises(RuntimeError):
+        server.serve(host="127.0.0.1", port=8000)
+
+    assert pid_calls == ["write", "remove"]
+
+
 def test_serve_applies_migrations_before_starting_the_server(
     monkeypatch: pytest.MonkeyPatch, migrate_calls: list[str]
 ) -> None:

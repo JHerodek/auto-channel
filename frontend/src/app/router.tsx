@@ -19,7 +19,10 @@ import QueuePage from '@/features/queue/QueuePage';
 import ProjectSettingsPage from '@/features/projects/ProjectSettingsPage';
 import { PlaceholderPage } from '@/features/placeholders/PlaceholderPage';
 import AppearancePage from '@/features/settings/AppearancePage';
+import AboutPage from '@/features/settings/about/AboutPage';
+import SystemPage from '@/features/settings/system/SystemPage';
 import { BackupPage } from '@/features/settings/backup/BackupPage';
+import { SettingsLayout } from '@/features/settings/SettingsLayout';
 import ProvidersPage from '@/features/settings/ProvidersPage';
 import {
   AiSettingsPage,
@@ -74,14 +77,21 @@ export const routes: RouteObject[] = [
           { path: '/help', element: <HelpPage /> },
           { path: '/help/:capitulo', element: <HelpPage /> },
           { path: '/settings', element: <Navigate to="/settings/providers" replace /> },
-          { path: '/settings/providers', element: <ProvidersPage /> },
-          { path: '/settings/models', element: <AiSettingsPage /> },
-          { path: '/settings/voices', element: <VoiceSettingsPage /> },
-          { path: '/settings/render', element: <RenderSettingsPage /> },
-          { path: '/settings/storage', element: <StorageSettingsPage /> },
-          { path: '/settings/backup', element: <BackupPage /> },
-          { path: '/settings/appearance', element: <AppearancePage /> },
-          { path: '/settings/security', element: <SecurityPage /> },
+          {
+            element: <SettingsLayout />,
+            children: [
+              { path: '/settings/providers', element: <ProvidersPage /> },
+              { path: '/settings/models', element: <AiSettingsPage /> },
+              { path: '/settings/voices', element: <VoiceSettingsPage /> },
+              { path: '/settings/render', element: <RenderSettingsPage /> },
+              { path: '/settings/storage', element: <StorageSettingsPage /> },
+              { path: '/settings/backup', element: <BackupPage /> },
+              { path: '/settings/about', element: <AboutPage /> },
+              { path: '/settings/system', element: <SystemPage /> },
+              { path: '/settings/appearance', element: <AppearancePage /> },
+              { path: '/settings/security', element: <SecurityPage /> },
+            ],
+          },
         ],
       },
     ],

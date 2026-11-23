@@ -46,7 +46,12 @@ export default function SeriesPage() {
     if (trimmed === '') return;
     create.mutate({
       params: { path: { project_id: projectId } },
-      body: { name: trimmed, description, position: series.data?.length ?? 0 },
+      body: {
+        name: trimmed,
+        description,
+        position: series.data?.length ?? 0,
+        auto_playlist: false,
+      },
     });
   }
 

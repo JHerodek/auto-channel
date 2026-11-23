@@ -4,14 +4,15 @@ import { Navigate } from 'react-router-dom';
 import { api } from '@/api/client';
 import { t } from '@/lib/i18n';
 
+import { StepComputer } from './StepComputer';
 import { StepGemini } from './StepGemini';
 import { StepProject } from './StepProject';
 import { StepVoice } from './StepVoice';
 
-const STEPS = ['gemini', 'voice', 'project'] as const;
+const STEPS = ['gemini', 'voice', 'computer', 'project'] as const;
 type Step = (typeof STEPS)[number];
 
-/** Assistente de primeiro uso (UI-UX onboarding): 3 passos, pulando os já concluídos. */
+/** Assistente de primeiro uso (UI-UX onboarding): 4 passos, pulando os já concluídos. */
 export default function OnboardingPage() {
   const status = api.useQuery('get', '/api/v1/system/onboarding');
   const [step, setStep] = useState<Step>('gemini');
@@ -45,6 +46,7 @@ export default function OnboardingPage() {
         <StepGemini onDone={advance} vaultReady={status.data?.vault_ready !== false} />
       )}
       {step === 'voice' && <StepVoice onDone={advance} />}
+      {step === 'computer' && <StepComputer onDone={advance} />}
       {step === 'project' && <StepProject />}
     </main>
   );

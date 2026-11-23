@@ -109,6 +109,26 @@
         }
       }
     },
+    "/api/v1/system/status": {
+      "get": {
+        "tags": ["system"],
+        "summary": "Get Status",
+        "description": "Avisos de estado do app (F2-T14): credenciais que precisam ser conectadas de novo.",
+        "operationId": "system_get_status",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/system/onboarding": {
       "get": {
         "tags": ["system"],
@@ -238,20 +258,172 @@
         }
       }
     },
+    "/api/v1/system/benchmark": {
+      "get": {
+        "tags": ["system"],
+        "summary": "Get Benchmark",
+        "description": "Último resultado da medição e o perfil sugerido. Sem resultado, enfileira a medição.",
+        "operationId": "system_get_benchmark",
+        "parameters": [
+          {
+            "name": "refresh",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Refresh"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BenchmarkOut"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Medição em andamento; consulte de novo ou acompanhe o job."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/system/benchmark/actions/apply": {
+      "post": {
+        "tags": ["system"],
+        "summary": "Apply Benchmark",
+        "description": "Grava o perfil sugerido nas Configurações globais: `render` e `video` (com auditoria).",
+        "operationId": "system_apply_benchmark",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response System Apply Benchmark"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/system/diagnostics": {
+      "get": {
+        "tags": ["system"],
+        "summary": "Get Diagnostics",
+        "description": "Resultado do último diagnóstico concluído.",
+        "operationId": "system_get_diagnostics",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagnosticsOut"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Diagnóstico em andamento."
+          }
+        }
+      },
+      "post": {
+        "tags": ["system"],
+        "summary": "Start Diagnostics",
+        "description": "Enfileira o diagnóstico somente leitura (F2-T12). Não corrige nada.",
+        "operationId": "system_start_diagnostics",
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response System Start Diagnostics"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/system/diagnostic-bundle": {
+      "post": {
+        "tags": ["system"],
+        "summary": "Create Diagnostic Bundle",
+        "description": "Gera o pacote de diagnóstico sem segredos em Exportações. O destino não vem do cliente.",
+        "operationId": "system_create_diagnostic_bundle",
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BundleOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/system/backup": {
       "post": {
         "tags": ["system"],
         "summary": "Create Backup",
+        "description": "Enfileira o backup. Um clique duplo (ou retry) devolve o job que já está na fila.\n\nCom `Idempotency-Key`, a mesma chave devolve sempre o mesmo job. Sem ela, vale o mesmo escopo\nenquanto houver um backup `queued` ou `leased`: o storage não é copiado duas vezes juntas.",
         "operationId": "system_create_backup",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/BackupIn"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "202": {
@@ -293,6 +465,115 @@
                   },
                   "type": "array",
                   "title": "Response System List Backups"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/voices/catalog": {
+      "get": {
+        "tags": ["voices"],
+        "summary": "Get Catalog",
+        "description": "Só as vozes com uso comercial confirmado (`commercial_use_ok` verdadeiro).",
+        "operationId": "voices_get_catalog",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/voices/{voice_id}/actions/install": {
+      "post": {
+        "tags": ["voices"],
+        "summary": "Install Voice",
+        "description": "Instala a voz. Exige o aceite da licença, que fica registrado na auditoria.",
+        "operationId": "voices_install_voice",
+        "parameters": [
+          {
+            "name": "voice_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Voice Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstallIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Voices Install Voice"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/voices/{voice_id}": {
+      "delete": {
+        "tags": ["voices"],
+        "summary": "Remove Voice",
+        "description": "Remove o modelo instalado (o catálogo continua igual).",
+        "operationId": "voices_remove_voice",
+        "parameters": [
+          {
+            "name": "voice_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Voice Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -1084,6 +1365,65 @@
       }
     },
     "/api/v1/projects/{project_id}/series/{series_id}": {
+      "patch": {
+        "tags": ["productions"],
+        "summary": "Update Series",
+        "operationId": "productions_update_series",
+        "parameters": [
+          {
+            "name": "series_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Series Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeriesPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeriesOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
       "delete": {
         "tags": ["productions"],
         "summary": "Delete Series",
@@ -2126,6 +2466,250 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/productions/{production_id}/timeline": {
+      "get": {
+        "tags": ["timeline"],
+        "summary": "Get Timeline",
+        "operationId": "timeline_get_timeline",
+        "parameters": [
+          {
+            "name": "production_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Production Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "variant",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "long_16x9",
+              "title": "Variant"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/productions/{production_id}/timeline/ops": {
+      "post": {
+        "tags": ["timeline"],
+        "summary": "Apply Timeline Op",
+        "operationId": "timeline_apply_timeline_op",
+        "parameters": [
+          {
+            "name": "production_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Production Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/productions/{production_id}/timeline/actions/undo": {
+      "post": {
+        "tags": ["timeline"],
+        "summary": "Undo Timeline",
+        "operationId": "timeline_undo_timeline",
+        "parameters": [
+          {
+            "name": "production_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Production Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BaseIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/productions/{production_id}/timeline/actions/redo": {
+      "post": {
+        "tags": ["timeline"],
+        "summary": "Redo Timeline",
+        "operationId": "timeline_redo_timeline",
+        "parameters": [
+          {
+            "name": "production_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Production Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BaseIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project_id}/publishing-status": {
       "get": {
         "tags": ["publishing"],
@@ -2990,6 +3574,78 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/productions/{production_id}/scenes/{scene_id}/actions/generate-video": {
+      "post": {
+        "tags": ["scenes"],
+        "summary": "Generate Scene Video",
+        "description": "Gera o vídeo por IA da cena. Exige `confirm: true` (custo estimado mostrado antes na UI).",
+        "operationId": "scenes_generate_scene_video",
+        "parameters": [
+          {
+            "name": "production_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Production Id"
+            }
+          },
+          {
+            "name": "scene_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Scene Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenerateVideoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobAccepted"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project_id}/productions/{production_id}/scenes/{scene_id}/actions/rerender": {
       "post": {
         "tags": ["scenes"],
@@ -3350,6 +4006,191 @@
                   "type": "object",
                   "additionalProperties": true,
                   "title": "Response Compliance Put Answers"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/comments": {
+      "get": {
+        "tags": ["engagement"],
+        "summary": "List Comments",
+        "operationId": "engagement_list_comments",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^(new|drafted|approved|replied|ignored|flagged)$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CommentOut"
+                  },
+                  "title": "Response Engagement List Comments"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/comments/{comment_id}/actions/approve-reply": {
+      "post": {
+        "tags": ["engagement"],
+        "summary": "Approve Reply",
+        "description": "Aprova a resposta e enfileira o envio. Comentário sinalizado pede texto humano.",
+        "operationId": "engagement_approve_reply",
+        "parameters": [
+          {
+            "name": "comment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Comment Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/comments/{comment_id}/actions/ignore": {
+      "post": {
+        "tags": ["engagement"],
+        "summary": "Ignore Comment",
+        "operationId": "engagement_ignore_comment",
+        "parameters": [
+          {
+            "name": "comment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Comment Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentOut"
                 }
               }
             }
@@ -5346,6 +6187,29 @@
         "title": "ActionIn",
         "description": "Corpo opcional de uma ação. Só `schedule` usa: a data da publicação, em UTC."
       },
+      "ApproveIn": {
+        "properties": {
+          "text": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 280
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "confirm_flagged": {
+            "type": "boolean",
+            "title": "Confirm Flagged",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "ApproveIn"
+      },
       "AttributionOut": {
         "properties": {
           "author": {
@@ -5518,6 +6382,62 @@
         "type": "object",
         "required": ["job_id"],
         "title": "BackupJobOut"
+      },
+      "BaseIn": {
+        "properties": {
+          "base_version": {
+            "type": "integer",
+            "title": "Base Version"
+          }
+        },
+        "type": "object",
+        "required": ["base_version"],
+        "title": "BaseIn"
+      },
+      "BenchmarkOut": {
+        "properties": {
+          "realtime_factor": {
+            "type": "number",
+            "title": "Realtime Factor"
+          },
+          "cpu_count": {
+            "type": "integer",
+            "title": "Cpu Count"
+          },
+          "ram_gb": {
+            "type": "number",
+            "title": "Ram Gb"
+          },
+          "recommendation": {
+            "$ref": "#/components/schemas/BenchmarkRecommendation"
+          }
+        },
+        "type": "object",
+        "required": ["realtime_factor", "cpu_count", "ram_gb", "recommendation"],
+        "title": "BenchmarkOut"
+      },
+      "BenchmarkRecommendation": {
+        "properties": {
+          "resolution": {
+            "type": "string",
+            "title": "Resolution"
+          },
+          "preset": {
+            "type": "string",
+            "title": "Preset"
+          },
+          "slots": {
+            "type": "integer",
+            "title": "Slots"
+          },
+          "encoder": {
+            "type": "string",
+            "title": "Encoder"
+          }
+        },
+        "type": "object",
+        "required": ["resolution", "preset", "slots", "encoder"],
+        "title": "BenchmarkRecommendation"
       },
       "Body_scenes_upload_scene_clip": {
         "properties": {
@@ -5735,6 +6655,21 @@
         "required": ["results"],
         "title": "BulkOut"
       },
+      "BundleOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes"
+          }
+        },
+        "type": "object",
+        "required": ["name", "size_bytes"],
+        "title": "BundleOut"
+      },
       "CalendarItemOut": {
         "properties": {
           "publication_id": {
@@ -5799,6 +6734,20 @@
         "type": "object",
         "required": ["items", "suggested_windows"],
         "title": "CalendarOut"
+      },
+      "CatalogOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/VoiceOut"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": ["items"],
+        "title": "CatalogOut"
       },
       "ChangePasswordIn": {
         "properties": {
@@ -5908,6 +6857,71 @@
         "type": "object",
         "required": ["dry_run", "deleted", "bytes", "reasons"],
         "title": "CleanCacheOut"
+      },
+      "CommentOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "publication_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Publication Id"
+          },
+          "author_name": {
+            "type": "string",
+            "title": "Author Name"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "published_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Published At"
+          },
+          "like_count": {
+            "type": "integer",
+            "title": "Like Count"
+          },
+          "risk_flags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Risk Flags"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "reply": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReplyOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "publication_id",
+          "author_name",
+          "text",
+          "published_at",
+          "like_count",
+          "risk_flags",
+          "status",
+          "reply"
+        ],
+        "title": "CommentOut"
       },
       "ComplianceAnswers": {
         "properties": {
@@ -6115,6 +7129,39 @@
         "title": "CredentialView",
         "description": "Forma pública: sem payload, só `last4`."
       },
+      "DiagnosticStep": {
+        "properties": {
+          "step": {
+            "type": "string",
+            "title": "Step"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": ["step", "status", "message"],
+        "title": "DiagnosticStep"
+      },
+      "DiagnosticsOut": {
+        "properties": {
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/DiagnosticStep"
+            },
+            "type": "array",
+            "title": "Steps"
+          }
+        },
+        "type": "object",
+        "required": ["steps"],
+        "title": "DiagnosticsOut"
+      },
       "DisconnectOut": {
         "properties": {
           "status": {
@@ -6134,6 +7181,34 @@
         "required": ["status", "disconnected_accounts", "remote_revoked"],
         "title": "DisconnectOut",
         "description": "Resultado da desconexão: nunca devolve segredo, só o estado."
+      },
+      "DraftOut": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "variant": {
+            "type": "string",
+            "title": "Variant"
+          },
+          "document": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Document"
+          },
+          "can_undo": {
+            "type": "boolean",
+            "title": "Can Undo"
+          },
+          "can_redo": {
+            "type": "boolean",
+            "title": "Can Redo"
+          }
+        },
+        "type": "object",
+        "required": ["version", "variant", "document", "can_undo", "can_redo"],
+        "title": "DraftOut"
       },
       "ExportOut": {
         "properties": {
@@ -6166,6 +7241,17 @@
         },
         "type": "object",
         "title": "GenerateIn"
+      },
+      "GenerateVideoIn": {
+        "properties": {
+          "confirm": {
+            "type": "boolean",
+            "title": "Confirm",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "GenerateVideoIn"
       },
       "HTTPValidationError": {
         "properties": {
@@ -6322,6 +7408,17 @@
           "updated_at"
         ],
         "title": "IdeaOut"
+      },
+      "InstallIn": {
+        "properties": {
+          "accepted_license": {
+            "type": "boolean",
+            "title": "Accepted License"
+          }
+        },
+        "type": "object",
+        "required": ["accepted_license"],
+        "title": "InstallIn"
       },
       "JobAccepted": {
         "properties": {
@@ -6813,6 +7910,22 @@
         "type": "object",
         "required": ["vault_ready", "has_gemini_key", "project_count", "completed"],
         "title": "OnboardingOut"
+      },
+      "OpIn": {
+        "properties": {
+          "base_version": {
+            "type": "integer",
+            "title": "Base Version"
+          },
+          "op": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Op"
+          }
+        },
+        "type": "object",
+        "required": ["base_version", "op"],
+        "title": "OpIn"
       },
       "Page_AuditLogOut_": {
         "properties": {
@@ -7709,6 +8822,57 @@
         "title": "RenderPlanOut",
         "description": "Quanto do último render seria refeito agora (F3-T02). Zero quando não há render."
       },
+      "ReplyOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "draft_text": {
+            "type": "string",
+            "title": "Draft Text"
+          },
+          "final_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Final Text"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "sent_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sent At"
+          },
+          "last_error": {
+            "type": "string",
+            "title": "Last Error"
+          }
+        },
+        "type": "object",
+        "required": ["id", "status", "draft_text", "final_text", "model", "sent_at", "last_error"],
+        "title": "ReplyOut"
+      },
       "RescheduleIn": {
         "properties": {
           "scheduled_at": {
@@ -7781,6 +8945,42 @@
               }
             ],
             "title": "Locked"
+          },
+          "visual_source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["stock", "ai_image", "ai_video"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visual Source"
+          },
+          "video_prompt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Prompt"
+          },
+          "video_gen_provider": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["comfyui", "veo"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Gen Provider"
           }
         },
         "type": "object",
@@ -8218,6 +9418,11 @@
             "minimum": 0.0,
             "title": "Position",
             "default": 0
+          },
+          "auto_playlist": {
+            "type": "boolean",
+            "title": "Auto Playlist",
+            "default": false
           }
         },
         "type": "object",
@@ -8248,6 +9453,22 @@
             "type": "integer",
             "title": "Position"
           },
+          "auto_playlist": {
+            "type": "boolean",
+            "title": "Auto Playlist",
+            "default": false
+          },
+          "youtube_playlist_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Youtube Playlist Id"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -8270,6 +9491,71 @@
           "updated_at"
         ],
         "title": "SeriesOut"
+      },
+      "SeriesPatch": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position"
+          },
+          "auto_playlist": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Playlist"
+          }
+        },
+        "type": "object",
+        "title": "SeriesPatch"
+      },
+      "StatusOut": {
+        "properties": {
+          "credentials_need_reconnect": {
+            "type": "boolean",
+            "title": "Credentials Need Reconnect"
+          }
+        },
+        "type": "object",
+        "required": ["credentials_need_reconnect"],
+        "title": "StatusOut"
       },
       "StorageUsageOut": {
         "properties": {
@@ -8563,6 +9849,37 @@
         "type": "object",
         "required": ["version"],
         "title": "VersionOut"
+      },
+      "VoiceOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "size_mb": {
+            "type": "integer",
+            "title": "Size Mb"
+          },
+          "license_name": {
+            "type": "string",
+            "title": "License Name"
+          },
+          "license_url": {
+            "type": "string",
+            "title": "License Url"
+          },
+          "installed": {
+            "type": "boolean",
+            "title": "Installed"
+          }
+        },
+        "type": "object",
+        "required": ["id", "language", "size_mb", "license_name", "license_url", "installed"],
+        "title": "VoiceOut"
       },
       "VoiceProfileIn": {
         "properties": {
