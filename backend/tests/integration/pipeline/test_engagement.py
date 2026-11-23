@@ -119,7 +119,7 @@ def _comment_json(comment_id: str, text: str, author: str = "UC-fa") -> dict[str
                 "snippet": {
                     "authorDisplayName": "Espectadora",
                     "authorChannelId": {"value": author},
-                    "textOriginal": text,
+                    "textDisplay": text,
                     "likeCount": 0,
                     "publishedAt": "2026-11-20T10:00:00Z",
                 },
@@ -169,6 +169,7 @@ async def test_fetch_stores_comments_flags_the_risky_one_and_queues_drafts(
                 _comment_json("c2", "quero morrer"),
                 _comment_json("c3", "Obrigado, ajudou muito!"),
                 _comment_json("c4", "Resposta minha", author=FAKE_CHANNEL),
+                _comment_json("c5", ""),  # sem texto legível: nunca fica como `new`
             ]
         ),
     )
@@ -177,15 +178,17 @@ async def test_fetch_stores_comments_flags_the_risky_one_and_queues_drafts(
         _ctx(factory, project_id, engagement.FETCH_JOB), {"project_id": str(project_id)}
     )
 
-    assert result["new"] == 3  # o comentário do próprio canal não entra
-    assert result["flagged"] == 1
+    assert result["new"] == 4  # gravados (inclui os sinalizados); o do próprio canal não entra
+    assert result["flagged"] == 2  # o de crise e o sem texto
     async with factory() as session:
         rows = {row.external_id: row for row in (await session.scalars(select(Comment))).all()}
         drafts = (await session.scalars(select(Job).where(Job.type == engagement.DRAFT_JOB))).all()
     assert rows["c1"].status == "new"
     assert rows["c2"].status == "flagged"
     assert rows["c2"].risk_flags == ["crisis"]
-    assert len(drafts) == 2  # só os comentários sem flag viram rascunho
+    assert rows["c5"].status == "flagged"
+    assert rows["c5"].risk_flags == ["unreadable"]
+    assert len(drafts) == 2  # só os comentários sem flag viram rascunho (c1 e c3)
 
 
 async def test_a_second_scan_only_stores_what_is_new(
