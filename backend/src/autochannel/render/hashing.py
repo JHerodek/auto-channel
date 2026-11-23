@@ -60,3 +60,23 @@ def segment_hash(
             "profile": profile.hash(),
         }
     )
+
+
+def junction_hash(
+    from_digest: str, to_digest: str, d: int, kind: str, profile: RenderProfile
+) -> str:
+    """Hash do segmento de junção J(A,B) (F3-T13, passo 3).
+
+    Depende só dos hashes das duas cenas (que já ignoram a posição), da duração `d`, do tipo de
+    transição e do perfil. Editar A muda J(anterior,A) e J(A,B); B e J(B,C) ficam iguais.
+    """
+    return sha256_json(
+        {
+            "kind": "junction",
+            "from": from_digest,
+            "to": to_digest,
+            "d": d,
+            "transition": kind,
+            "profile": profile.hash(),
+        }
+    )
