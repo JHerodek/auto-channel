@@ -5,6 +5,7 @@ export const IPC = {
   retryBackend: "backend:retry",
   openLogs: "logs:open",
   setAutoStart: "autostart:set",
+  gpuInfo: "gpu:info",
 } as const;
 
 export interface AutochannelApi {
@@ -16,4 +17,8 @@ export interface AutochannelApi {
   openLogs(): Promise<void>;
   /** Liga ou desliga abrir com o Windows (só o app instalado). */
   setAutoStart(enabled: boolean): Promise<void>;
+  /** GPU NVIDIA e VRAM (sem erro: `vendor: "unknown"` quando não há). */
+  gpuInfo(): Promise<GpuInfo>;
 }
+
+export type GpuInfo = { vendor: "nvidia"; name: string; vramMb: number } | { vendor: "unknown" };

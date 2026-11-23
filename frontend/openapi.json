@@ -258,6 +258,73 @@
         }
       }
     },
+    "/api/v1/system/benchmark": {
+      "get": {
+        "tags": ["system"],
+        "summary": "Get Benchmark",
+        "description": "Último resultado da medição e o perfil sugerido. Sem resultado, enfileira a medição.",
+        "operationId": "system_get_benchmark",
+        "parameters": [
+          {
+            "name": "refresh",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Refresh"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BenchmarkOut"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Medição em andamento; consulte de novo ou acompanhe o job."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/system/benchmark/actions/apply": {
+      "post": {
+        "tags": ["system"],
+        "summary": "Apply Benchmark",
+        "description": "Grava o perfil sugerido nas Configurações globais: `render` e `video` (com auditoria).",
+        "operationId": "system_apply_benchmark",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response System Apply Benchmark"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/system/backup": {
       "post": {
         "tags": ["system"],
@@ -4891,6 +4958,51 @@
         "type": "object",
         "required": ["job_id"],
         "title": "BackupJobOut"
+      },
+      "BenchmarkOut": {
+        "properties": {
+          "realtime_factor": {
+            "type": "number",
+            "title": "Realtime Factor"
+          },
+          "cpu_count": {
+            "type": "integer",
+            "title": "Cpu Count"
+          },
+          "ram_gb": {
+            "type": "number",
+            "title": "Ram Gb"
+          },
+          "recommendation": {
+            "$ref": "#/components/schemas/BenchmarkRecommendation"
+          }
+        },
+        "type": "object",
+        "required": ["realtime_factor", "cpu_count", "ram_gb", "recommendation"],
+        "title": "BenchmarkOut"
+      },
+      "BenchmarkRecommendation": {
+        "properties": {
+          "resolution": {
+            "type": "string",
+            "title": "Resolution"
+          },
+          "preset": {
+            "type": "string",
+            "title": "Preset"
+          },
+          "slots": {
+            "type": "integer",
+            "title": "Slots"
+          },
+          "encoder": {
+            "type": "string",
+            "title": "Encoder"
+          }
+        },
+        "type": "object",
+        "required": ["resolution", "preset", "slots", "encoder"],
+        "title": "BenchmarkRecommendation"
       },
       "BootstrapIn": {
         "properties": {

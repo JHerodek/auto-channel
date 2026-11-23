@@ -165,6 +165,46 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/system/benchmark': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Benchmark
+     * @description Último resultado da medição e o perfil sugerido. Sem resultado, enfileira a medição.
+     */
+    get: operations['system_get_benchmark'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/system/benchmark/actions/apply': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Apply Benchmark
+     * @description Grava o perfil sugerido nas Configurações globais: `render` e `video` (com auditoria).
+     */
+    post: operations['system_apply_benchmark'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/system/backup': {
     parameters: {
       query?: never;
@@ -1485,6 +1525,27 @@ export interface components {
       /** Job Id */
       job_id: string;
     };
+    /** BenchmarkOut */
+    BenchmarkOut: {
+      /** Realtime Factor */
+      realtime_factor: number;
+      /** Cpu Count */
+      cpu_count: number;
+      /** Ram Gb */
+      ram_gb: number;
+      recommendation: components['schemas']['BenchmarkRecommendation'];
+    };
+    /** BenchmarkRecommendation */
+    BenchmarkRecommendation: {
+      /** Resolution */
+      resolution: string;
+      /** Preset */
+      preset: string;
+      /** Slots */
+      slots: number;
+      /** Encoder */
+      encoder: string;
+    };
     /** BootstrapIn */
     BootstrapIn: {
       /** Token */
@@ -2803,6 +2864,66 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  system_get_benchmark: {
+    parameters: {
+      query?: {
+        refresh?: boolean;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BenchmarkOut'];
+        };
+      };
+      /** @description Medição em andamento; consulte de novo ou acompanhe o job. */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  system_apply_benchmark: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            [key: string]: unknown;
+          };
         };
       };
     };

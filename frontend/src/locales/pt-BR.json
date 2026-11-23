@@ -485,5 +485,16 @@
   "backup.restore.done": "Backup restaurado. O app vai reiniciar com os dados do arquivo.",
   "backup.restore.failed": "A restauração foi recusada e os dados atuais não foram alterados.",
   "reconnect.message": "Suas chaves e contas precisam ser conectadas de novo (os dados do computador anterior não puderam ser lidos).",
-  "reconnect.action": "Ir para Provedores"
+  "reconnect.action": "Ir para Provedores",
+  "onboarding.step.computer": "Seu computador",
+  "onboarding.computer.title": "Seu computador",
+  "onboarding.computer.intro": "Medimos a velocidade do seu computador para sugerir a qualidade de vídeo que cabe nele. É opcional.",
+  "onboarding.computer.gpu": "Placa de vídeo: {name} ({vram} GB de memória).",
+  "onboarding.computer.result": "Seu computador gera vídeo cerca de {factor}× mais rápido que a duração dele; usaremos {resolution}.",
+  "onboarding.computer.measure": "Medir meu computador",
+  "onboarding.computer.measuring": "Medindo…",
+  "onboarding.computer.apply": "Usar esta configuração",
+  "onboarding.computer.skip": "Ajustar depois",
+  "onboarding.computer.error": "Não foi possível concluir a medição. Você pode ajustar depois.",
+  "onboarding.computer.timeout": "A medição demorou demais. Tente de novo ou ajuste depois."
 }

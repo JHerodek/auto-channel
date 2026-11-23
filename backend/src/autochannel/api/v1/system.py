@@ -7,6 +7,7 @@ from sqlalchemy import func, select
 
 from autochannel import __version__
 from autochannel.api.deps import SessionDep
+from autochannel.audit.service import audit_request
 from autochannel.db.base import utcnow
 from autochannel.db.models.credential import Credential
 from autochannel.db.models.job import Job
@@ -14,8 +15,13 @@ from autochannel.db.models.project import Project
 from autochannel.domain.errors import DomainError
 from autochannel.jobs.queue import enqueue
 from autochannel.jobs.ratelimit import LIMITS, Limits
+from autochannel.jobs.types import Capability
 from autochannel.secrets.errors import SecretsError
 from autochannel.secrets.service import needs_reconnect
+from autochannel.settings.registry import Scope
+from autochannel.settings.schemas import RenderSettings, VideoSettings
+from autochannel.settings.service import SettingsService
+from autochannel.system.benchmark import BENCHMARK_JOB, BenchResult, recommend_profile
 
 router = APIRouter(prefix="/system", tags=["system"])
 
@@ -153,3 +159,114 @@ async def create_test_jobs(body: TestJobIn, request: Request, session: SessionDe
         )
         job_ids.append(str(job.id))
     return TestJobsOut(job_ids=job_ids)
+
+
+class BenchmarkRecommendation(BaseModel):
+    resolution: str
+    preset: str
+    slots: int
+    encoder: str
+
+
+class BenchmarkOut(BaseModel):
+    realtime_factor: float
+    cpu_count: int
+    ram_gb: float
+    recommendation: BenchmarkRecommendation
+
+
+async def _hardware_encoders(session: SessionDep) -> set[str]:
+    last = await session.scalar(
+        select(Job)
+        .where(Job.type == HARDWARE_JOB, Job.status == "succeeded", Job.result.is_not(None))
+        .order_by(Job.finished_at.desc())
+        .limit(1)
+    )
+    encoders = (last.result or {}).get("encoders", {}) if last is not None else {}
+    return {name for name, usable in encoders.items() if usable}
+
+
+async def _last_benchmark(session: SessionDep) -> Job | None:
+    return await session.scalar(
+        select(Job)
+        .where(Job.type == BENCHMARK_JOB, Job.status == "succeeded", Job.result.is_not(None))
+        .order_by(Job.finished_at.desc())
+        .limit(1)
+    )
+
+
+@router.get(
+    "/benchmark",
+    response_model=BenchmarkOut,
+    responses={202: {"description": "Medição em andamento; consulte de novo ou acompanhe o job."}},
+)
+async def get_benchmark(session: SessionDep, refresh: bool = False) -> Any:
+    """Último resultado da medição e o perfil sugerido. Sem resultado, enfileira a medição."""
+    if not refresh:
+        last = await _last_benchmark(session)
+        if last is not None and last.result:
+            result = BenchResult(
+                realtime_factor=float(last.result["realtime_factor"]),
+                cpu_count=int(last.result["cpu_count"]),
+                ram_gb=float(last.result["ram_gb"]),
+            )
+            rec = recommend_profile(result, await _hardware_encoders(session))
+            return BenchmarkOut(
+                realtime_factor=result.realtime_factor,
+                cpu_count=result.cpu_count,
+                ram_gb=result.ram_gb,
+                recommendation=BenchmarkRecommendation(**rec),
+            )
+    running = await session.scalar(
+        select(Job)
+        .where(Job.type == BENCHMARK_JOB, Job.status.in_(("queued", "leased")))
+        .order_by(Job.created_at.desc())
+        .limit(1)
+    )
+    job = running or await enqueue(
+        session,
+        BENCHMARK_JOB,
+        {},
+        now=utcnow(),
+        required_capability=Capability.FFMPEG,
+    )
+    return JSONResponse(status_code=202, content={"job_id": str(job.id)})
+
+
+# TODO(F2-T18): documentar a sugestão de perfil no manual (Configurações, Render).
+@router.post("/benchmark/actions/apply")
+async def apply_benchmark(request: Request, session: SessionDep) -> dict[str, Any]:
+    """Grava o perfil sugerido nas Configurações globais: `render` e `video` (com auditoria)."""
+    last = await _last_benchmark(session)
+    if last is None or not last.result:
+        raise DomainError(
+            code="system.benchmark_missing",
+            title="Nenhuma medição para aplicar",
+            status=409,
+            detail="Meça o computador antes de aplicar a configuração sugerida.",
+        )
+    result = BenchResult(
+        realtime_factor=float(last.result["realtime_factor"]),
+        cpu_count=int(last.result["cpu_count"]),
+        ram_gb=float(last.result["ram_gb"]),
+    )
+    rec = recommend_profile(result, await _hardware_encoders(session))
+    service = SettingsService(session)
+    applied: dict[str, dict[str, Any]] = {}
+    for namespace, model, values in (
+        ("video", VideoSettings, {"resolution": rec["resolution"]}),
+        ("render", RenderSettings, {k: rec[k] for k in ("preset", "slots", "encoder")}),
+    ):
+        current = await service.get_layer(Scope.GLOBAL, None, namespace) or {}
+        model(**{**current, **values})  # valida a combinação antes de gravar
+        await service.put_layer(Scope.GLOBAL, None, namespace, {**current, **values})
+        applied[namespace] = values
+    await audit_request(
+        session,
+        request,
+        action="system.benchmark.apply",
+        entity="settings",
+        entity_id="render,video",
+        after=applied,
+    )
+    return {"applied": applied}

@@ -29,6 +29,7 @@ import { buildEnv, generateToken } from "./sidecar/env";
 import { setTokenCookie } from "./sidecar/cookie";
 import { parseDevBackend } from "./sidecar/devBackend";
 import { Supervisor } from "./sidecar/supervisor";
+import { detectGpu } from "./gpu";
 import { loadOrCreateKek } from "./secrets";
 import { SafeStorageVault } from "./vault";
 import { UpdateController } from "./updater";
@@ -260,6 +261,7 @@ if (!app.requestSingleInstanceLock()) {
       app.setLoginItemSettings(settings);
     });
   });
+  ipcMain.handle(IPC.gpuInfo, () => detectGpu());
   ipcMain.handle(IPC.openLogs, async (event) => {
     trusted(event);
     await shell.openPath(resolvePaths(pathsInput()).logsDir);
