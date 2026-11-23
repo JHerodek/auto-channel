@@ -3,6 +3,8 @@
 Sementes fixas em CI (`derandomize=True`). Operações inválidas são descartadas, como faria a UI.
 """
 
+from typing import Any
+
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
@@ -11,7 +13,7 @@ from autochannel.domain.timeline_doc import total_frames, validate_doc
 from autochannel.domain.timeline_ops import apply_op
 
 
-def _doc() -> dict:
+def _doc() -> dict[str, Any]:
     clips = []
     start = 0
     for index, frames in enumerate([90, 75, 120, 60, 105]):
@@ -81,7 +83,9 @@ op_strategy = st.one_of(
 
 @settings(derandomize=True, max_examples=60, deadline=None)
 @given(st.lists(op_strategy, max_size=30))
-def test_any_sequence_of_valid_operations_keeps_the_document_valid(ops: list[dict]) -> None:
+def test_any_sequence_of_valid_operations_keeps_the_document_valid(
+    ops: list[dict[str, Any]],
+) -> None:
     doc = _doc()
     expected_total = total_frames(doc)
     for op in ops:

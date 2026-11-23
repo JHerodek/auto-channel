@@ -329,7 +329,7 @@ async def test_approved_reply_is_sent_once_and_audited_without_the_text(
         reply_id = reply.id
 
     _patch_token(monkeypatch)
-    posts: list[dict[str, Any]] = []
+    posts: list[str] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
         posts.append(request.read().decode())

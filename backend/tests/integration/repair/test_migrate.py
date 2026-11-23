@@ -4,11 +4,11 @@ from pathlib import Path
 from alembic import command
 from alembic.config import Config
 
-from autochannel.db.migrate import resource_path, upgrade_to_head
+from autochannel.db.migrate import alembic_head, resource_path, upgrade_to_head
 from autochannel.repair.database import migrate_database
 from autochannel.repair.report import Status
 
-OLD_REVISION = "0024"  # um passo antes de `head` (0025)
+OLD_REVISION = "0027"  # um passo antes de `head` (cad58d3d74ea)
 
 
 def _alembic_config(database_url: str) -> Config:
@@ -33,7 +33,7 @@ def test_migrate_moves_old_database_to_head_and_keeps_rows(tmp_path: Path) -> No
         version = conn.execute("select version_num from alembic_version").fetchone()[0]
         name = conn.execute("select name from users where singleton = 1").fetchone()[0]
     conn.close()
-    assert version == "0025"
+    assert version == alembic_head()
     assert name == "Canal de teste"
 
 

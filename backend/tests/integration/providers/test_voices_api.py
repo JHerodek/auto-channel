@@ -38,6 +38,8 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClie
     db = data / "autochannel.db"
     upgrade_to_head(f"sqlite+aiosqlite:///{db.as_posix()}")
     monkeypatch.setenv("AUTOCHANNEL_DATA_DIR", str(data))
+    # A pasta de vozes fica ao lado do banco de `DATABASE_URL` (no CI, a variável vem do ambiente).
+    monkeypatch.setenv("DATABASE_URL", f"sqlite+aiosqlite:///{db.as_posix()}")
     get_settings.cache_clear()
     security = build_security_settings(8000)
     app = create_app(

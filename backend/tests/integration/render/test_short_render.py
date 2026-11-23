@@ -80,6 +80,8 @@ async def test_blur_background_has_no_black_side_bars(tmp_path: Path) -> None:
     from PIL import Image
 
     with Image.open(frame) as image:
-        left_edge = image.convert("RGB").getpixel((2, 640))
+        pixel = image.convert("RGB").getpixel((2, 640))
+    assert isinstance(pixel, tuple)
+    left_edge = pixel
     # Fundo branco esticado e borrado: a borda esquerda não é preta.
     assert min(left_edge) > 128
