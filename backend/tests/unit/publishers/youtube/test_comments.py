@@ -11,6 +11,7 @@ from autochannel.publishers.youtube.comments import (
     CommentsDisabledError,
     fetch_new_comments,
     insert_reply,
+    parse_comment,
     parse_threads,
 )
 from autochannel.publishers.youtube.upload import UploadAuth
@@ -22,7 +23,7 @@ def _comment(comment_id: str, text: str) -> dict[str, Any]:
         "snippet": {
             "authorDisplayName": "Espectadora",
             "authorChannelId": {"value": "UC-fa"},
-            "textOriginal": text,
+            "textDisplay": text,
             "likeCount": 2,
             "publishedAt": "2026-11-20T10:00:00Z",
         },
@@ -167,3 +168,20 @@ async def test_insert_reply_posts_parent_and_text_and_returns_new_id() -> None:
     assert new_id == "reply-9"
     assert sent["part"] == "snippet"
     assert sent["body"] == {"snippet": {"parentId": "top-1", "textOriginal": "Obrigado!"}}
+
+
+def test_text_comes_from_text_display_even_when_original_is_absent() -> None:
+    # Comentário de terceiro: a API não devolve `textOriginal`; o texto vem de `textDisplay`.
+    record = parse_comment(
+        {
+            "id": "c-terceiro",
+            "snippet": {
+                "authorDisplayName": "Outra pessoa",
+                "authorChannelId": {"value": "UC-outra"},
+                "textDisplay": "quero morrer",
+                "likeCount": 0,
+                "publishedAt": "2026-11-20T10:00:00Z",
+            },
+        }
+    )
+    assert record.text == "quero morrer"

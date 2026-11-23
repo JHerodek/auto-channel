@@ -54,6 +54,7 @@ from autochannel.settings.service import SettingsService
 
 PLATFORM = "youtube"
 FETCH_JOB = "engagement.fetch_comments"
+UNREADABLE_FLAG = "unreadable"
 DRAFT_JOB = "engagement.draft_reply"
 SEND_JOB = "engagement.send_reply"
 PUBLICATION_WINDOW_DAYS = 60
@@ -229,7 +230,8 @@ async def _collect_publication(
         for record in records:
             if record.author_external_id and record.author_external_id == own_channel:
                 continue  # respostas do próprio canal não voltam para a caixa de entrada
-            flags = classify(record.text)
+            # Texto vazio não pode ser classificado: vai para revisão humana, sem rascunho.
+            flags = classify(record.text) if record.text.strip() else [UNREADABLE_FLAG]
             comment = Comment(
                 project_id=project_id,
                 publication_id=publication_id,
