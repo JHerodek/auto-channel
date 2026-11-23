@@ -589,6 +589,8 @@
   "pipeline.dnd.start": "{title} selecionado para mover",
   "pipeline.dnd.over": "{title} sobre a coluna {column}",
   "pipeline.dnd.end": "{title} solto na coluna {column}",
+  "pipeline.dnd.rejected": "{title} não foi movido: {reason}",
+  "pipeline.dnd.instructions": "Para mover, pressione Espaço para pegar, as setas para escolher a coluna, Espaço para soltar ou Esc para cancelar.",
   "pipeline.dnd.cancel": "Movimento de {title} cancelado",
   "pipeline.drop.notAllowed": "Este estado não pode ser movido",
   "pipeline.drop.same": "O cartão já está nesta coluna",

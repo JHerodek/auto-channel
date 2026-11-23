@@ -18,6 +18,8 @@ export function useChord(first: string, second: string, handler: () => void, win
       if (event.ctrlKey || event.altKey || event.metaKey) return;
       const target = event.target as HTMLElement | null;
       if (target && (TEXT_TARGETS.has(target.tagName) || target.isContentEditable)) return;
+      if (target instanceof Element && target.closest('[role="dialog"], [aria-modal="true"]'))
+        return;
       const key = event.key.toLowerCase();
       const now = Date.now();
       if (key === second && armedAt !== null && now - armedAt <= windowMs) {

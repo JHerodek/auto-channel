@@ -47,4 +47,19 @@ describe('useChord (G e depois P)', () => {
 
     expect(onChord).not.toHaveBeenCalled();
   });
+
+  it('não dispara dentro de um diálogo aberto', () => {
+    const onChord = vi.fn();
+    const { getByRole } = render(
+      <div role="dialog" aria-label="ajuda">
+        <Probe onChord={onChord} />
+      </div>,
+    );
+    const button = getByRole('dialog').querySelector('input') as HTMLElement;
+    button.blur();
+    fireEvent.keyDown(getByRole('dialog'), { key: 'g' });
+    fireEvent.keyDown(getByRole('dialog'), { key: 'p' });
+
+    expect(onChord).not.toHaveBeenCalled();
+  });
 });

@@ -131,6 +131,7 @@ export default function PipelinePage() {
           <button
             type="button"
             aria-pressed={view === 'kanban'}
+            className={view === 'kanban' ? 'bg-surface-2 font-semibold' : 'text-muted'}
             onClick={() => {
               setView('kanban');
             }}
@@ -140,6 +141,7 @@ export default function PipelinePage() {
           <button
             type="button"
             aria-pressed={view === 'list'}
+            className={view === 'list' ? 'bg-surface-2 font-semibold' : 'text-muted'}
             onClick={() => {
               setView('list');
             }}

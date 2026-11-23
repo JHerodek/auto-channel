@@ -139,6 +139,13 @@ export function KanbanBoard({
   ) {
     const production = productions.find((item) => item.id === String(id));
     const title = production?.working_title ?? '';
+    if (verb === 'end' && production && over) {
+      // Solto numa coluna recusada: o leitor de tela ouve o motivo, não "solto na coluna".
+      const outcome = dropOutcome(production.status, over.id as ColumnId, transitions);
+      if (outcome.type === 'rejected') {
+        return fill(t('pipeline.dnd.rejected'), { title, reason: outcome.reason });
+      }
+    }
     const column = over ? t(`pipeline.column.${String(over.id)}`) : '';
     return fill(t(`pipeline.dnd.${verb}`), { title, column });
   }
@@ -160,6 +167,7 @@ export function KanbanBoard({
       sensors={sensors}
       onDragEnd={handleDragEnd}
       accessibility={{
+        screenReaderInstructions: { draggable: t('pipeline.dnd.instructions') },
         announcements: {
           onDragStart: ({ active }) => announce(active.id, null, 'start'),
           onDragOver: ({ active, over }) => announce(active.id, over, 'over'),
