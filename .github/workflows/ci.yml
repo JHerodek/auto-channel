@@ -2,6 +2,7 @@ name: CI
 on:
   pull_request:
   push: { branches: [main] }
+  workflow_call: # o release.yml roda estes mesmos jobs antes de publicar
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true

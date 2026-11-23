@@ -4,12 +4,26 @@ name: Release
 on:
   push:
     tags: ["v*"]
-permissions: { contents: write }
+permissions: { contents: read }
 jobs:
+  # Uma tag em commit quebrado não vira instalador: a mesma suíte do CI roda antes.
+  ci:
+    uses: ./.github/workflows/ci.yml
+
   windows:
+    needs: ci
     runs-on: windows-latest
+    permissions: { contents: write }
     steps:
       - uses: actions/checkout@v4
+      # O electron-builder nomeia o instalador e o release pela versão do package.json, não pela tag.
+      - name: Conferir a versão contra a tag
+        shell: pwsh
+        run: |
+          $version = (Get-Content desktop/package.json -Raw | ConvertFrom-Json).version
+          if ("v$version" -ne $env:GITHUB_REF_NAME) {
+            throw "A tag $env:GITHUB_REF_NAME não bate com a versão $version de desktop/package.json."
+          }
       - uses: astral-sh/setup-uv@v5
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
@@ -21,10 +35,8 @@ jobs:
         shell: pwsh
       - run: pnpm -C desktop install --frozen-lockfile
         shell: pwsh
-      - run: powershell -ExecutionPolicy Bypass -File scripts/build-all.ps1
-        shell: pwsh
-      - run: pnpm exec electron-builder --win nsis --publish always
-        working-directory: desktop
+      # Monta tudo e publica no rascunho em uma única passada (-Publish usa o GH_TOKEN).
+      - run: ./scripts/build-all.ps1 -Publish
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

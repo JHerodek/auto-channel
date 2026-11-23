@@ -1,4 +1,4 @@
-; Auto-Channel: macros customizados do instalador NSIS (F2-T10a e F2-T13a).
+﻿; Auto-Channel: macros customizados do instalador NSIS (F2-T10a e F2-T13a).
 ; Modelo de referência: electron-builder 26.18 (templates/nsis). Dados do usuário
 ; (%APPDATA%\Auto-Channel) nunca são apagados aqui; a remoção só existe em T13b.
 

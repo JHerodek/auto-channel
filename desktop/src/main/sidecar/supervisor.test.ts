@@ -73,6 +73,10 @@ function once<T>(sup: Supervisor, event: string): Promise<T> {
   });
 }
 
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 afterEach(async () => {
   await Promise.all(active.splice(0).map((s) => s.stop(500).catch(() => undefined)));
 });
@@ -353,5 +357,46 @@ describe("Supervisor (achados da auditoria de segurança)", () => {
     );
 
     expect(hits).toEqual([]);
+  });
+
+  it("stop() durante a partida impede o spawn (nada de backend órfão)", async () => {
+    let spawned = 0;
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const { sup } = make({
+      findPort: () => gate.then(() => 45678),
+      spawnFn: (() => {
+        spawned += 1;
+        throw new Error("não deveria subir");
+      }) as unknown as typeof spawn,
+    });
+
+    const starting = sup.start();
+    await sup.stop(500); // o usuário fecha o app antes de a porta ser escolhida
+    release();
+
+    await expect(starting).rejects.toMatchObject({ code: "backend_start_cancelled" });
+    expect(spawned).toBe(0);
+    expect(sup.state).toBe("idle");
+  });
+
+  it("stop() durante um reinício não agenda outro nem muda o estado final", async () => {
+    const { sup } = make({ mode: "crash-soon" });
+    const events: string[] = [];
+    sup.on("restarting", () => events.push("restarting"));
+    sup.on("restarted", () => events.push("restarted"));
+    await sup.start();
+    await once(sup, "restarting"); // o primeiro filho caiu; o segundo está sendo lançado
+    await sleep(30);
+    events.length = 0;
+
+    await sup.stop(500);
+    await sleep(400);
+
+    expect(events).toEqual([]);
+    expect(sup.state).toBe("idle");
+    expect(sup.pid).toBeUndefined();
   });
 });

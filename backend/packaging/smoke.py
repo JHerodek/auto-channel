@@ -89,6 +89,11 @@ def main() -> int:
             if not db_file.is_file():
                 raise RuntimeError(f"banco não foi criado em {db_file}")
 
+            # O lock do FFmpeg precisa estar no pacote (PyInstaller 6 usa `_internal/`).
+            bundle = EXE.parent
+            if not any((p / "ffmpeg.lock").is_file() for p in (bundle / "_internal", bundle)):
+                raise RuntimeError("ffmpeg.lock não está dentro do pacote do backend")
+
             status = request(f"{base}/api/v1/system/shutdown", method="POST", token=token)
             if status != 202:
                 raise RuntimeError(f"shutdown respondeu {status}, esperado 202")

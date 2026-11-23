@@ -11,7 +11,7 @@ import shutil
 import sqlite3
 import zipfile
 from contextlib import closing
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -87,6 +87,31 @@ def _check_integrity(db: Path) -> None:
         raise RestoreError("banco do backup está corrompido")
 
 
+def _cancel_pending_jobs(db: Path, now: datetime) -> None:
+    """Cancela jobs `queued`/`leased` do snapshot restaurado.
+
+    O snapshot pode ter sido tirado com um backup em curso ou um upload no meio. Sem isso, o reaper
+    devolveria esses jobs à fila e eles rodariam de novo sozinhos (backup repetido, publicação
+    duplicada). Bancos sem a tabela `jobs` (testes, backups muito antigos) passam sem mudança.
+    """
+    error = json.dumps({"code": "backup.restored", "detail": "Cancelado pela restauração."})
+    try:
+        with closing(sqlite3.connect(db)) as conn:
+            has_jobs = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'jobs'"
+            ).fetchone()
+            if has_jobs:
+                conn.execute(
+                    "UPDATE jobs SET status = 'cancelled', error = ?, finished_at = ?,"
+                    " lease_owner = NULL, lease_expires_at = NULL"
+                    " WHERE status IN ('queued', 'leased')",
+                    (error, now.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S.%f")),
+                )
+                conn.commit()
+    except sqlite3.DatabaseError as exc:
+        raise RestoreError("não foi possível preparar os jobs do banco restaurado") from exc
+
+
 def _swap(staged: Path, data_dir: Path, now: datetime) -> Path | None:
     """Troca a pasta de dados pela extraída. A anterior é mantida ao lado, nunca apagada."""
     kept: Path | None = None
@@ -131,6 +156,7 @@ def restore_backup(
                     raise RestoreError(f"entrada suspeita no backup: {name!r}")
                 _extract_verified(zf, name, target, sha256)
         _check_integrity(staged / DB_NAME)
+        _cancel_pending_jobs(staged / DB_NAME, now)
         return _swap(staged, data_dir, now)
     except BaseException:
         shutil.rmtree(staged, ignore_errors=True)

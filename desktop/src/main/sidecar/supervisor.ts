@@ -7,7 +7,8 @@ export type SupervisorErrorCode =
   | "backend_start_timeout"
   | "backend_spawn_failed"
   | "backend_exited_early"
-  | "backend_untrusted_responder";
+  | "backend_untrusted_responder"
+  | "backend_start_cancelled";
 
 export class SupervisorError extends Error {
   constructor(
@@ -149,7 +150,7 @@ export class Supervisor extends EventEmitter {
     try {
       this.port = await (this.opts.findPort ?? findFreePort)();
       this.token = (this.opts.makeToken ?? generateToken)(); // token novo a cada início
-      await this.launch();
+      await this.launch(); // `launch` não sobe nada se o `stop()` já foi pedido
     } catch (error) {
       this.starting = false;
       this.state = "idle";
@@ -214,6 +215,14 @@ export class Supervisor extends EventEmitter {
   }
 
   private async launch(): Promise<void> {
+    // O usuário pode fechar o app enquanto a chave ou a porta ainda eram preparadas. Sem esta
+    // checagem o `spawn` aconteceria depois do `stop()` e o backend ficaria órfão no Windows.
+    if (this.stopping) {
+      throw new SupervisorError(
+        "backend_start_cancelled",
+        "O backend não foi iniciado porque o aplicativo está fechando.",
+      );
+    }
     const args = this.opts.args ?? ((port: number) => ["serve", "--port", String(port)]);
     const child = (this.opts.spawnFn ?? spawn)(this.opts.exe, args(this.port), {
       env: this.opts.makeEnv({ token: this.token }),
@@ -348,6 +357,9 @@ export class Supervisor extends EventEmitter {
   }
 
   private scheduleRestart(): void {
+    if (this.stopping) {
+      return; // durante o encerramento uma queda não vira reinício nem muda o estado
+    }
     const now = (this.opts.now ?? Date.now)();
     this.restartTimes = this.restartTimes.filter((t) => now - t < this.opts.restartWindowMs);
     if (this.restartTimes.length >= this.opts.maxRestarts) {
@@ -369,6 +381,11 @@ export class Supervisor extends EventEmitter {
     }, delayMs);
   }
 
+  /** Lê o flag de novo: o `stop()` pode tê-lo ligado durante um `await` (o TS não enxerga isso). */
+  private isStopping(): boolean {
+    return this.stopping;
+  }
+
   private async relaunch(): Promise<void> {
     if (this.stopping) {
       return;
@@ -383,6 +400,9 @@ export class Supervisor extends EventEmitter {
       return;
     }
     this.starting = false;
+    if (this.isStopping()) {
+      return; // o `stop()` já cuida do filho e do estado final
+    }
     this.state = "running";
     this.emit("restarted", { port: this.port, token: this.token });
   }
