@@ -19,6 +19,7 @@ class StockCandidate:
     page_url: str
     license: str  # texto curto, ex.: "Pexels License"
     attribution_required: bool
+    provider: str = ""  # quem devolveu o candidato; o composto baixa pelo mesmo provedor
 
 
 class StockMediaProvider(Protocol):

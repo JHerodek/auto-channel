@@ -12,6 +12,7 @@ from autochannel.render.errors import RenderError
 from autochannel.render.ffmpeg.binaries import ffmpeg_path, ffprobe_path
 from autochannel.render.ffmpeg.run import run_checked
 from autochannel.render.profile import RenderProfile
+from autochannel.render.reframe import vertical_graph
 from autochannel.render.scene_spec import SceneSpec
 
 SEGMENT_TIMEOUT_S = 600
@@ -37,16 +38,40 @@ def _seconds(value: float) -> str:
     return f"{value:.3f}".rstrip("0").rstrip(".") or "0"
 
 
+def _ass_filter(ass: str, fonts_dir: str | None) -> str:
+    ass_filter = f"ass={escape_filter_path(ass)}"
+    if fonts_dir is not None:
+        ass_filter += f":fontsdir={escape_filter_path(fonts_dir)}"
+    return ass_filter
+
+
 def build_segment_args(
     scene: SceneSpec,
     profile: RenderProfile,
     output: str,
     ass: str | None = None,
     fonts_dir: str | None = None,
+    vertical_mode: str | None = None,
 ) -> list[str]:
     width, height, fps = profile.width, profile.height, profile.fps
     count = scene.frame_count
     args = list(_QUIET)
+    if vertical_mode is not None and scene.motion == "fit":
+        # Reenquadramento vertical (F3-T01): grafo próprio com `[vout]`, sem `-vf`.
+        if scene.in_s > 0:
+            args += ["-ss", _seconds(scene.in_s)]
+        if scene.loop:
+            args += ["-stream_loop", "-1"]
+        args += ["-i", str(scene.clip_path)]
+        graph = vertical_graph(vertical_mode, profile)
+        out_label = "vout"
+        if ass is not None:
+            graph += f";[vout]{_ass_filter(ass, fonts_dir)}[vsub]"
+            out_label = "vsub"
+        args += ["-filter_complex", graph, "-map", f"[{out_label}]", "-frames:v", str(count)]
+        args += profile.normalization_args()
+        args.append(output)
+        return args
     if scene.motion == "ken_burns":
         args += ["-loop", "1", "-i", str(scene.clip_path)]
         zoom = (
@@ -77,10 +102,7 @@ def build_segment_args(
             "format=yuv420p",
         ]
     if ass is not None:
-        ass_filter = f"ass={escape_filter_path(ass)}"
-        if fonts_dir is not None:
-            ass_filter += f":fontsdir={escape_filter_path(fonts_dir)}"
-        filters.append(ass_filter)
+        filters.append(_ass_filter(ass, fonts_dir))
     args += ["-vf", ",".join(filters), "-frames:v", str(count)]
     args += profile.normalization_args()
     args.append(output)
@@ -117,6 +139,7 @@ async def render_segment(
     output: Path,
     ass: Path | None = None,
     fonts_dir: Path | None = None,
+    vertical_mode: str | None = None,
 ) -> None:
     """Renderiza a cena e confere que o arquivo tem exatamente `frame_count` quadros."""
     args = build_segment_args(
@@ -125,6 +148,7 @@ async def render_segment(
         str(output),
         str(ass) if ass is not None else None,
         str(fonts_dir) if fonts_dir is not None else None,
+        vertical_mode=vertical_mode,
     )
     await run_checked(args, timeout_s=SEGMENT_TIMEOUT_S, binary=ffmpeg_path())
     frames = await count_frames(output)

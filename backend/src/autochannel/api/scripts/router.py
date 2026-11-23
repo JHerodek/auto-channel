@@ -162,3 +162,81 @@ async def edit_script(
     )
     await session.commit()
     return _script_out(script, await _scene_rows(session, script.id))
+
+
+@router.post("/scripts/{version}/actions/restore", response_model=ScriptDetailOut)
+async def restore_script_version(
+    production_id: uuid.UUID,
+    version: int,
+    session: SessionDep,
+    context: ProjectContextDep,
+) -> dict[str, Any]:
+    """Restaura uma versão antiga criando uma NOVA versão com o mesmo conteúdo (F3-T04).
+
+    O histórico nunca é reescrito: a versão antiga continua onde estava.
+    """
+    production = await get_production_or_404(session, context.project_id, production_id)
+    if production.status != EDITABLE_STATUS:
+        raise DomainError(
+            code="script.not_editable",
+            title="O roteiro só pode ser restaurado em revisão",
+            status=409,
+            detail=f"A produção está em {production.status}.",
+        )
+    old = await session.scalar(
+        select(Script).where(
+            Script.production_id == production_id,
+            Script.kind == "long",
+            Script.version == version,
+        )
+    )
+    if old is None:
+        raise DomainError(code="script.not_found", title="Versão não encontrada", status=404)
+    old_scenes = (
+        (
+            await session.execute(
+                select(Scene).where(Scene.script_id == old.id).order_by(Scene.position)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    content = ScriptOut.model_validate(
+        {
+            "hook": old.content.get("hook", ""),
+            "summary": old.content.get("summary", ""),
+            "cta": old.content.get("cta", ""),
+            "disclaimer": old.content.get("disclaimer", ""),
+            "scenes": [
+                {
+                    "section": scene.section,
+                    "narration_text": scene.narration_text,
+                    "caption_text": scene.caption_text,
+                    "visual_query_en": scene.visual_query_en,
+                    "target_duration_s": scene.target_duration_s,
+                }
+                for scene in old_scenes
+            ],
+        }
+    )
+    script = await persist_version(
+        session,
+        project_id=context.project_id,
+        production_id=production_id,
+        content=content,
+        model=f"restore:v{version}",
+        prompt_template_id=None,
+        prompt_version=None,
+        tokens_in=0,
+        tokens_out=0,
+    )
+    await enqueue(
+        session,
+        "script.guardrails",
+        {"script_id": str(script.id)},
+        now=utcnow(),
+        project_id=context.project_id,
+        idempotency_key=f"guardrails:{script.id}",
+    )
+    await session.commit()
+    return _script_out(script, await _scene_rows(session, script.id))

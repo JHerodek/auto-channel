@@ -23,7 +23,10 @@ def sha256_json(data: Any) -> str:
 
 
 def segment_hash(
-    scene: SceneSpec, profile: RenderProfile, caption_style: CaptionStyle = CAPTION_STYLE
+    scene: SceneSpec,
+    profile: RenderProfile,
+    caption_style: CaptionStyle = CAPTION_STYLE,
+    vertical_mode: str | None = None,
 ) -> str:
     # As versões só entram quando se aplicam: segmentos sem legenda/imagem mantêm o hash.
     extra: dict[str, Any] = (
@@ -33,6 +36,13 @@ def segment_hash(
     )
     if scene.motion == "ken_burns":
         extra["ken_burns_recipe"] = KEN_BURNS_RECIPE_VERSION
+    if vertical_mode is not None:  # só o 9:16 (F3-T01); o 16:9 mantém o hash
+        extra["vertical_mode"] = vertical_mode
+    if scene.overlays:  # textos sobrepostos entram só quando existem (F3-T12)
+        extra["overlays"] = {
+            "version": 1,
+            "items": [[o.start_s, o.end_s, o.text, o.preset] for o in scene.overlays],
+        }
     return sha256_json(
         {
             **extra,

@@ -21,6 +21,7 @@ from autochannel.api.productions.schemas import (
     ProductionOut,
     SeriesCreate,
     SeriesOut,
+    SeriesPatch,
 )
 from autochannel.audit.service import audit_request
 from autochannel.db.base import utcnow
@@ -213,7 +214,23 @@ async def list_series(session: SessionDep, context: ProjectContextDep) -> list[S
         .where(Series.project_id == context.project_id)
         .order_by(Series.position, Series.name)
     )
-    return [SeriesOut.model_validate(row) for row in (await session.execute(statement)).scalars()]
+    return [_series_out(row) for row in (await session.execute(statement)).scalars()]
+
+
+def _series_out(row: Series) -> SeriesOut:
+    refs = row.playlist_refs or {}
+    playlist_id = refs.get("youtube")
+    return SeriesOut(
+        id=row.id,
+        project_id=row.project_id,
+        name=row.name,
+        description=row.description,
+        position=row.position,
+        auto_playlist=bool(row.auto_playlist),
+        youtube_playlist_id=str(playlist_id) if playlist_id else None,
+        created_at=row.created_at,
+        updated_at=row.updated_at,
+    )
 
 
 @router.post("/series", response_model=SeriesOut, status_code=201)
@@ -226,6 +243,7 @@ async def create_series(
         name=body.name,
         description=body.description,
         position=body.position,
+        auto_playlist=body.auto_playlist,
         created_at=now,
         updated_at=now,
     )
@@ -240,7 +258,37 @@ async def create_series(
         project_id=context.project_id,
         after={"name": row.name},
     )
-    return SeriesOut.model_validate(row)
+    return _series_out(row)
+
+
+@router.patch("/series/{series_id}", response_model=SeriesOut)
+async def update_series(
+    series_id: uuid.UUID,
+    body: SeriesPatch,
+    session: SessionDep,
+    context: ProjectContextDep,
+    request: Request,
+) -> SeriesOut:
+    row = await session.get(Series, series_id)
+    if row is None or row.project_id != context.project_id:
+        raise DomainError(code="series.not_found", title="Série não encontrada", status=404)
+    before = {"name": row.name, "auto_playlist": bool(row.auto_playlist)}
+    changes = body.model_dump(exclude_unset=True, exclude_none=True)
+    for field, value in changes.items():
+        setattr(row, field, value)
+    row.updated_at = utcnow()
+    await session.flush()
+    await audit_request(
+        session,
+        request,
+        action="series.update",
+        entity="series",
+        entity_id=str(row.id),
+        project_id=context.project_id,
+        before=before,
+        after={"name": row.name, "auto_playlist": bool(row.auto_playlist)},
+    )
+    return _series_out(row)
 
 
 @router.delete("/series/{series_id}", status_code=204)

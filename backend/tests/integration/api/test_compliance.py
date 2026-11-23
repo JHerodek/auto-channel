@@ -142,4 +142,8 @@ def test_report_endpoint_lists_every_check(api_client: TestClient, tmp_path: Pat
         "stock_attribution",
         "guardrails",
         "seo_limits",
+        "similar_to_previous",
+        "stock_only",
+        "mass_production",
+        "affiliate_disclosure",
     }

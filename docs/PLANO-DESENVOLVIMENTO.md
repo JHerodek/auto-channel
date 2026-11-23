@@ -207,8 +207,8 @@ Fichas passo a passo: [Electron e backend](plano/F2-1-electron-e-backend.md) (T0
 
 Fichas passo a passo: [render incremental](plano/F3-1-render-incremental.md) (T01–T10), [editor de timeline](plano/F3-2-editor-de-timeline.md) (T11a–T21), [vídeo por IA](plano/F3-3-video-por-ia.md) (T22–T28).
 
-- [ ] **F3-T01** · Roteiro de Short derivado + timeline 9:16 (crop inteligente ou fundo desfocado) · P0 · 1d · F1-T15 · `pipeline/script.py`, `render/`
-- [ ] **F3-T02** · Cache por `segment_hash` independente de posição + re-render só do que mudou · P0 · 1d · F1-T19 · `render/`
+- [x] **F3-T01** · Roteiro de Short derivado + timeline 9:16 (crop inteligente ou fundo desfocado) · P0 · 1d · F1-T15 · `pipeline/script.py`, `render/`
+- [x] **F3-T02** · Cache por `segment_hash` independente de posição + re-render só do que mudou · P0 · 1d · F1-T19 · `render/`
 - [ ] **F3-T03** · Aba Cenas: trocar termo, escolher resultado, upload de clipe, travar cena · P0 · 1d · F3-T02, F1-T26a · `frontend/src/features/production/scenes/`
 - [ ] **F3-T04** · Versões, comparação e aba Histórico · P1 · 1d · F3-T02 · `frontend/…/history/`
 - [ ] **F3-T05** · Kanban completo: arrastar com validação, visão Lista, ações em massa, teclado · P1 · 1d · F1-T27 · `frontend/src/features/pipeline/`
@@ -221,9 +221,9 @@ Fichas passo a passo: [render incremental](plano/F3-1-render-incremental.md) (T0
 
 **Editor de timeline**
 
-- [ ] **F3-T11a** · `timeline_drafts` + API de operações validadas (`trim`, `split`, `move`, `delete`, `add_text`, `set_transition`, `set_volume`) · P0 · 1d · F3-T02 · `domain/timeline_ops.py`, `api/timeline.py`
+- [x] **F3-T11a** · `timeline_drafts` + API de operações validadas (`trim`, `split`, `move`, `delete`, `add_text`, `set_transition`, `set_volume`) · P0 · 1d · F3-T02 · `domain/timeline_ops.py`, `api/timeline.py`
 - [ ] **F3-T11b** · Desfazer/refazer no servidor + versões por autosave · P0 · 1d · F3-T11a · `domain/timeline_ops.py`
-- [ ] **F3-T12** · Compilador: textos sobrepostos (ASS/`drawtext`, presets do brand kit) · P0 · 1d · F3-T11a · `render/ffmpeg/`
+- [x] **F3-T12** · Compilador: textos sobrepostos (ASS/`drawtext`, presets do brand kit) · P0 · 1d · F3-T11a · `render/ffmpeg/`
 - [ ] **F3-T13** · Compilador: **segmentos de junção** com `xfade`, invalidando só as junções vizinhas, com golden tests · P0 · 1d · F3-T11a · `render/ffmpeg/transitions.py`
 - [ ] **F3-T14** · Proxies 360p, miniaturas e forma de onda · P1 · 1d · F3-T02 · `render/proxies.py`
 - [ ] **F3-T15a** · UI: timeline multitrilha (régua, zoom, trilhas) · P0 · 1d · F3-T11a, F3-T14 · `frontend/src/features/editor/`
@@ -238,7 +238,7 @@ Fichas passo a passo: [render incremental](plano/F3-1-render-incremental.md) (T0
 
 **Vídeo por IA (opcional; desligado por padrão)**
 
-- [ ] **F3-T22** · Porta `VideoGenProvider` + fake + job `assets.generate_video` (operação longa, cache por prompt, download, registro) · P1 · 1d · F1-T13, F0-T20 · `providers/video/`
+- [x] **F3-T22** · Porta `VideoGenProvider` + fake + job `assets.generate_video` (operação longa, cache por prompt, download, registro) · P1 · 1d · F1-T13, F0-T20 · `providers/video/`
 - [ ] **F3-T23** · Adaptador **Veo**: namespace `video_gen` (só global e projeto), modelo livre, resolução, duração, áudio, preço/s editável, limites, custo estimado, `usage_records` · P1 · 1d · F3-T22 · `providers/video/veo.py`
 - [ ] **F3-T24** · Adaptador **ComfyUI**: URL, workflows versionados (Wan 2.2 5B, LTX-Video), timeout e cancelamento · P1 · 1d · F3-T22 · `providers/video/comfyui.py`
 - [ ] **F3-T25** · Origem do visual por cena + botão "Gerar com IA" (custo e confirmação) + marcação de conteúdo sintético · P1 · 1d · F3-T23, F3-T03, F1-T22 · `frontend/src/features/production/scenes/`

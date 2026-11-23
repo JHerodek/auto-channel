@@ -1,12 +1,52 @@
 """Agendador (APScheduler 3.x) no mesmo processo da API: ceifador e expurgo de eventos."""
 
+from datetime import UTC, datetime, timedelta
+
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from autochannel.db.base import utcnow
+from autochannel.db.models.project import Project
+from autochannel.domain.project import ProjectStatus
 from autochannel.jobs.events import purge_old_events
 from autochannel.jobs.queue import enqueue
 from autochannel.jobs.reaper import reap_expired
+from autochannel.pipeline.engagement import FETCH_JOB
+from autochannel.pipeline.publish import RATE_KEY
+
+COMMENT_SCAN_HOURS = 2
+
+
+def comment_window_key(now: datetime) -> str:
+    """Janela de 2 h (em UTC) da varredura: a mesma janela gera a mesma chave de idempotência."""
+    start = now.astimezone(UTC).replace(minute=0, second=0, microsecond=0)
+    start -= timedelta(hours=start.hour % COMMENT_SCAN_HOURS)
+    return start.isoformat()
+
+
+async def run_comment_scan(
+    session_factory: async_sessionmaker[AsyncSession], now: datetime | None = None
+) -> int:
+    """Enfileira uma varredura de comentários por projeto ativo, uma por janela de 2 h."""
+    moment = now or utcnow()
+    window = comment_window_key(moment)
+    async with session_factory() as session:
+        project_ids = (
+            await session.scalars(select(Project.id).where(Project.status == ProjectStatus.ACTIVE))
+        ).all()
+        for project_id in project_ids:
+            await enqueue(
+                session,
+                FETCH_JOB,
+                {"project_id": str(project_id)},
+                now=moment,
+                project_id=project_id,
+                rate_key=RATE_KEY,
+                idempotency_key=f"{FETCH_JOB}:{project_id}:{window}",
+            )
+        await session.commit()
+    return len(project_ids)
 
 
 async def run_reaper(session_factory: async_sessionmaker[AsyncSession]) -> int:
@@ -48,6 +88,16 @@ def build_scheduler(session_factory: async_sessionmaker[AsyncSession]) -> AsyncI
         hour=3,
         args=[session_factory],
         id="purge_job_events",
+        replace_existing=True,
+    )
+    scheduler.add_job(
+        run_comment_scan,
+        "interval",
+        hours=COMMENT_SCAN_HOURS,
+        args=[session_factory],
+        id="comment_scan",
+        coalesce=True,
+        max_instances=1,
         replace_existing=True,
     )
     scheduler.add_job(
