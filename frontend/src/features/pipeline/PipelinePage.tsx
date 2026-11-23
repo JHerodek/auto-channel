@@ -86,7 +86,12 @@ export default function PipelinePage() {
         onSuccess: (response) => {
           const failed = response.results.filter((item) => !item.ok);
           if (failed.length > 0) {
-            setFailure(failed[0]?.error ?? t('pipeline.actionFailed'));
+            setFailure(
+              t('pipeline.bulk.partial')
+                .replace('{failed}', String(failed.length))
+                .replace('{total}', String(response.results.length))
+                .replace('{reason}', failed[0]?.error ?? t('pipeline.actionFailed')),
+            );
           }
           setSelectedIds(new Set(failed.map((item) => item.id)));
           refresh();
