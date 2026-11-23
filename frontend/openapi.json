@@ -109,6 +109,26 @@
         }
       }
     },
+    "/api/v1/system/status": {
+      "get": {
+        "tags": ["system"],
+        "summary": "Get Status",
+        "description": "Avisos de estado do app (F2-T14): credenciais que precisam ser conectadas de novo.",
+        "operationId": "system_get_status",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/system/onboarding": {
       "get": {
         "tags": ["system"],
@@ -7272,6 +7292,17 @@
           "updated_at"
         ],
         "title": "SeriesOut"
+      },
+      "StatusOut": {
+        "properties": {
+          "credentials_need_reconnect": {
+            "type": "boolean",
+            "title": "Credentials Need Reconnect"
+          }
+        },
+        "type": "object",
+        "required": ["credentials_need_reconnect"],
+        "title": "StatusOut"
       },
       "StorageUsageOut": {
         "properties": {

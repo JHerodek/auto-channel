@@ -15,6 +15,7 @@ from autochannel.domain.errors import DomainError
 from autochannel.jobs.queue import enqueue
 from autochannel.jobs.ratelimit import LIMITS, Limits
 from autochannel.secrets.errors import SecretsError
+from autochannel.secrets.service import needs_reconnect
 
 router = APIRouter(prefix="/system", tags=["system"])
 
@@ -59,6 +60,16 @@ def _vault_ready(request: Request) -> bool:
     except SecretsError:
         return False
     return True
+
+
+class StatusOut(BaseModel):
+    credentials_need_reconnect: bool
+
+
+@router.get("/status", response_model=StatusOut)
+async def get_status(session: SessionDep) -> StatusOut:
+    """Avisos de estado do app (F2-T14): credenciais que precisam ser conectadas de novo."""
+    return StatusOut(credentials_need_reconnect=await needs_reconnect(session))
 
 
 @router.get("/onboarding", response_model=OnboardingOut)

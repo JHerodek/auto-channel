@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -76,9 +76,30 @@ describe("loadOrCreateKek", () => {
     await expect(fs.access(`${file}.tmp`)).rejects.toThrow();
   });
 
-  it("arquivo corrompido gera KekUndecryptableError e não é sobrescrito", async () => {
+  it("arquivo ilegível vira cópia .bak e uma KEK nova, sem perder o original", async () => {
     await fs.writeFile(file, "lixo-de-outro-usuario");
-    await expect(loadOrCreateKek(vault, file)).rejects.toBeInstanceOf(KekUndecryptableError);
+
+    const kek = await loadOrCreateKek(vault, file);
+
+    expect(kek).toMatch(/^[A-Za-z0-9+/=]{44}$/);
+    const backups = (await fs.readdir(dir)).filter((name) => name.endsWith(".bak"));
+    expect(backups).toHaveLength(1);
+    expect(await fs.readFile(path.join(dir, backups[0] ?? ""), "utf8")).toBe(
+      "lixo-de-outro-usuario",
+    );
+    // O arquivo principal agora guarda a KEK nova, cifrada pelo cofre atual.
+    expect(await loadOrCreateKek(vault, file)).toBe(kek);
+  });
+
+  it("se não der para guardar a cópia, não cria KEK nova por cima", async () => {
+    await fs.writeFile(file, "lixo-de-outro-usuario");
+    vault.decrypt = () => Promise.reject(new Error("ilegível"));
+    const copy = vi.spyOn(fs, "copyFile").mockRejectedValue(new Error("disco cheio"));
+    try {
+      await expect(loadOrCreateKek(vault, file)).rejects.toBeInstanceOf(KekUndecryptableError);
+    } finally {
+      copy.mockRestore();
+    }
     expect(await fs.readFile(file, "utf8")).toBe("lixo-de-outro-usuario");
   });
 

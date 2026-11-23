@@ -62,6 +62,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/system/status': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Status
+     * @description Avisos de estado do app (F2-T14): credenciais que precisam ser conectadas de novo.
+     */
+    get: operations['system_get_status'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/system/onboarding': {
     parameters: {
       query?: never;
@@ -2394,6 +2414,11 @@ export interface components {
        */
       updated_at: string;
     };
+    /** StatusOut */
+    StatusOut: {
+      /** Credentials Need Reconnect */
+      credentials_need_reconnect: boolean;
+    };
     /** StorageUsageOut */
     StorageUsageOut: {
       /** Total Bytes */
@@ -2645,6 +2670,26 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['VersionOut'];
+        };
+      };
+    };
+  };
+  system_get_status: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['StatusOut'];
         };
       };
     };

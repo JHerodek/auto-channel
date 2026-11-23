@@ -483,5 +483,7 @@
   "backup.restore.typeHint": "Digite RESTAURAR para confirmar.",
   "backup.restore.confirm": "Restaurar agora",
   "backup.restore.done": "Backup restaurado. O app vai reiniciar com os dados do arquivo.",
-  "backup.restore.failed": "A restauração foi recusada e os dados atuais não foram alterados."
+  "backup.restore.failed": "A restauração foi recusada e os dados atuais não foram alterados.",
+  "reconnect.message": "Suas chaves e contas precisam ser conectadas de novo (os dados do computador anterior não puderam ser lidos).",
+  "reconnect.action": "Ir para Provedores"
 }

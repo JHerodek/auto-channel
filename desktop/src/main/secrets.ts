@@ -54,8 +54,11 @@ export async function loadOrCreateKek(vault: SecretVault, file: string): Promise
     let decrypted: DecryptResult;
     try {
       decrypted = await vault.decrypt(blob);
-    } catch (error) {
-      throw new KekUndecryptableError(error);
+    } catch {
+      // Ilegível (outro usuário ou outra máquina): guarda uma cópia e cria uma KEK nova. As
+      // credenciais cifradas com a antiga ficam `invalid` no backend (F2-T14), sem apagar nada.
+      await preserveUnreadable(file);
+      return createKek(vault, file);
     }
     if (decrypted.shouldReEncrypt) {
       // Chave do sistema rotacionada: regrava o blob com a chave nova.
@@ -63,7 +66,26 @@ export async function loadOrCreateKek(vault: SecretVault, file: string): Promise
     }
     return decrypted.plain;
   }
+  return createKek(vault, file);
+}
+
+async function createKek(vault: SecretVault, file: string): Promise<string> {
   const kekB64 = randomBytes(32).toString("base64");
   await writeAtomic(file, await vault.encrypt(kekB64));
   return kekB64;
+}
+
+/**
+ * Copia o `kek.bin` ilegível para `kek.bin.<data>.bak` ao lado dele. Se a cópia falhar, a KEK
+ * nova não é criada: o erro sobe e o arquivo original continua intacto.
+ */
+async function preserveUnreadable(file: string): Promise<string> {
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+  const backup = `${file}.${stamp}.bak`;
+  try {
+    await fs.copyFile(file, backup);
+  } catch (error) {
+    throw new KekUndecryptableError(error);
+  }
+  return backup;
 }

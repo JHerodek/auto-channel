@@ -198,7 +198,7 @@ Fichas passo a passo: [Electron e backend](plano/F2-1-electron-e-backend.md) (T0
 - [ ] **F2-T12** · Diagnóstico e reparo no app (Configurações › Sobre) + pacote de diagnóstico sem segredos · P1 · 1d · F2-T11 · `frontend/src/features/settings/about/`
 - [x] **F2-T13a** · Desinstalar: parar processos, checkpoint, escolher entre **manter dados** (padrão) e **remover tudo** · P0 · 1d · F2-T10a · `desktop/build/installer.nsh`
 - [x] **F2-T13b** · "Remover tudo": backup antes (F2-T08), aviso sobre credenciais, limpeza de registro, atalhos e `%APPDATA%` · P0 · 1d · F2-T13a, F2-T08 · `desktop/build/installer.nsh`
-- [ ] **F2-T14** · Reinstalar sobre dados mantidos: detectar `%APPDATA%/Auto-Channel`, migrar e reconectar sem onboarding · P1 · 0,5d · F2-T13a · `desktop/src/main/`
+- [x] **F2-T14** · Reinstalar sobre dados mantidos: detectar `%APPDATA%/Auto-Channel`, migrar e reconectar sem onboarding · P1 · 0,5d · F2-T13a · `desktop/src/main/`
 - [ ] **F2-T15** · Componentes no app: atalho, auto-início e vozes Piper (**só com licença compatível com uso comercial**, licença exibida antes do download) · P1 · 1d · F2-T06, F1-T08 · `frontend/src/features/settings/system/`
 - [ ] **F2-T18** · Manual: instalação, atualização, reparo, desinstalação, backup e segurança (login opcional, `--reset-login`) · P1 · 0,5d · F2-T17, F0-T27 · `docs/manual/`
 
@@ -331,6 +331,7 @@ Tudo aqui exige conta, console ou serviço real do usuário (Google Cloud, GitHu
 | Refazer o `.exe` do backend (PyInstaller) e testar `--repair` empacotado no Windows (arquivo apagado, banco travado, PID órfão) | F2-T11, passo 7 | `--repair` testado no Python com fixtures e pelo CLI real; o binário empacotado não foi gerado |
 | Testes na VM Windows da desinstalação: "Manter meus dados" (tudo permanece), "Remover tudo" (zip antes da remoção, `%APPDATA%\Auto-Channel` apagado, Run sem a entrada), e `Auto-Channel uninstall.exe /S --delete-app-data` (deve recusar e não apagar nada) | F2-T13a, passo 5 e F2-T13b, passo 5 | Código, NSIS e testes de texto da ordem de remoção prontos; sem execução no Windows |
 | Fechar no `X` e clicar no ícone da bandeja, sair com render ou envio em andamento, e ícone definitivo da bandeja | F2-T06, passos 2 e 3 | Menu, regra de fechar e fluxo de saída testados; ícone atual é provisório; `resources/icons` precisa entrar no pacote (F2-T09) |
+| Desinstalar mantendo dados, reinstalar e confirmar que o app abre direto na Esteira, sem onboarding (F2-T14) | F2-T14, passo 5 | Migração, detecção de dados, KEK ilegível e banner testados com fakes e pelo `serve` real; a reinstalação no Windows não foi feita |
 | Fluxo de backup e restauração no desktop (IPC, diálogos, parada e reinício do supervisor) e revisão do `security-auditor` (zip slip, destino do arquivo, IPC) | F2-T08, passos 5 e 7 | Backend, API e tela `/settings/backup` prontos e testados; a restauração fica desativada fora do desktop. Depende de `runTool` (F2-T07, passo 4), que ainda não existe |
 | `tofu plan`/`apply`, `docker push` ao ECR, primeira invocação real do Lambda, domínio e primeiro `setup` do painel (**só se a F6 for usada**) | F6-T03b, F6-T04a (passo 7), F6-T04b (passo 6), F6-T05 | IaC validada com `tofu validate`; testes com `moto` e `FakeLambdaClient` |
 
