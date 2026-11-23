@@ -4,6 +4,8 @@ A entrada são dois trechos já normalizados com exatamente `d` quadros cada (a 
 cabeça de B). A saída tem `d` quadros e passa pela mesma normalização rígida das cenas (ADR-004).
 """
 
+import math
+
 from autochannel.render.profile import RenderProfile
 
 TRANSITION_KINDS = ("fade", "fadeblack", "wipeleft", "slideleft", "dissolve")
@@ -31,6 +33,48 @@ def build_junction_args(
         "[vout]",
         "-frames:v",
         str(d),
+        *profile.normalization_args(),
+        output,
+    ]
+
+
+def build_handle_args(
+    clip: str, from_s: float, count: int, profile: RenderProfile, output: str, *, is_image: bool
+) -> list[str]:
+    """Trecho de `count` quadros do clipe a partir de `from_s` (segundos), já normalizado.
+
+    Se o trecho começa antes do clipe (`from_s` < 0), repete o primeiro quadro; se passa do
+    fim, repete o último. Assim a junção sempre tem exatamente `count` quadros, sem desvio.
+    """
+    width, height, fps = profile.width, profile.height, profile.fps
+    base = ["-hide_banner", "-loglevel", "error", "-y"]
+    scale = [
+        f"scale={width}:{height}:force_original_aspect_ratio=increase",
+        f"crop={width}:{height}",
+    ]
+    if is_image:
+        args = [*base, "-loop", "1", "-i", clip]
+        filters = [*scale, f"fps={fps}", "setsar=1", "format=yuv420p"]
+    else:
+        lead = max(0, math.ceil(-from_s * fps))  # quadros repetidos antes do início da fonte
+        seek = max(0.0, from_s)
+        args = [*base]
+        if seek > 0:
+            args += ["-ss", f"{seek:.6f}"]
+        args += ["-i", clip]
+        filters = [
+            *scale,
+            f"fps={fps}",
+            "setsar=1",
+            "format=yuv420p",
+            f"tpad=start_mode=clone:start={lead}:stop_mode=clone:stop={count}",
+        ]
+    return [
+        *args,
+        "-vf",
+        ",".join(filters),
+        "-frames:v",
+        str(count),
         *profile.normalization_args(),
         output,
     ]
