@@ -12,6 +12,7 @@ const SCRIPTS_PATH = '/api/v1/projects/{project_id}/productions/{production_id}/
 const RESTORE_PATH =
   '/api/v1/projects/{project_id}/productions/{production_id}/scripts/{version}/actions/restore';
 const PRODUCTION_PATH = '/api/v1/projects/{project_id}/productions/{production_id}';
+const COMPARE_PATH = '/api/v1/projects/{project_id}/productions/{production_id}/scripts/compare';
 
 /** Tipos conhecidos do histórico; cada um tem ícone e texto (nunca só cor). */
 const KINDS = ['script', 'seo', 'voice', 'render', 'approval', 'transition'] as const;
@@ -46,6 +47,8 @@ export function HistoryTab({ projectId, productionId }: HistoryTabProps) {
   const cursor = cursors[cursors.length - 1] ?? null;
   const [restoreTarget, setRestoreTarget] = useState<{ refId: string } | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
+  const [compareA, setCompareA] = useState<number | null>(null);
+  const [compareB, setCompareB] = useState<number | null>(null);
 
   const history = api.useQuery(
     'get',
@@ -76,6 +79,19 @@ export function HistoryTab({ projectId, productionId }: HistoryTabProps) {
       setFailure(errorTitle(error));
     },
   });
+
+  const comparing = compareA !== null && compareB !== null && compareA !== compareB;
+  const diff = api.useQuery(
+    'get',
+    COMPARE_PATH,
+    {
+      params: {
+        path: { project_id: projectId, production_id: productionId },
+        query: { a: compareA ?? 1, b: compareB ?? 1 },
+      },
+    },
+    { enabled: comparing && projectId !== '' && productionId !== '' },
+  );
 
   if (history.isError) {
     return <QueryError message={t('history.loadFailed')} onRetry={() => void history.refetch()} />;
@@ -180,6 +196,17 @@ export function HistoryTab({ projectId, productionId }: HistoryTabProps) {
         ) : null}
       </div>
 
+      <CompareVersions
+        versions={(versions.data ?? []).map((v) => v.version)}
+        a={compareA}
+        b={compareB}
+        onA={setCompareA}
+        onB={setCompareB}
+        comparing={comparing}
+        diff={diff.data}
+        failed={diff.isError}
+      />
+
       <ConfirmDialog
         open={restoreTarget !== null}
         title={t('history.restore.title')}
@@ -198,6 +225,122 @@ export function HistoryTab({ projectId, productionId }: HistoryTabProps) {
           });
         }}
       />
+    </section>
+  );
+}
+
+interface SceneDiffView {
+  status: string;
+  before_position: number | null;
+  after_position: number | null;
+  words: { op: string; text: string }[];
+}
+
+/** Trecho de texto: acrescentado sublinhado, removido riscado (não só cor, F3-T04). */
+function WordChanges({ words }: { words: { op: string; text: string }[] }) {
+  return (
+    <p className="text-sm">
+      {words.map((word, index) => {
+        if (word.op === 'insert') {
+          return (
+            <ins key={index} className="text-text underline decoration-2">
+              {word.text}{' '}
+            </ins>
+          );
+        }
+        if (word.op === 'delete') {
+          return (
+            <del key={index} className="text-muted line-through">
+              {word.text}{' '}
+            </del>
+          );
+        }
+        return <span key={index}>{word.text} </span>;
+      })}
+    </p>
+  );
+}
+
+interface CompareVersionsProps {
+  versions: number[];
+  a: number | null;
+  b: number | null;
+  onA: (version: number | null) => void;
+  onB: (version: number | null) => void;
+  comparing: boolean;
+  diff: SceneDiffView[] | undefined;
+  failed: boolean;
+}
+
+/** Comparação de duas versões do roteiro, cena a cena (F3-T04, passo 4). */
+function CompareVersions({
+  versions,
+  a,
+  b,
+  onA,
+  onB,
+  comparing,
+  diff,
+  failed,
+}: CompareVersionsProps) {
+  const select = (label: string, value: number | null, onChange: (v: number | null) => void) => (
+    <label className="flex items-center gap-2 text-sm text-muted">
+      {label}
+      <select
+        value={value ?? ''}
+        onChange={(event) => {
+          onChange(event.target.value === '' ? null : Number(event.target.value));
+        }}
+        className="rounded-md border border-border bg-surface px-2 py-1 text-text"
+      >
+        <option value="">—</option>
+        {versions.map((version) => (
+          <option key={version} value={version}>
+            v{version}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+
+  return (
+    <section aria-labelledby="compare-title" className="flex flex-col gap-3">
+      <h3 id="compare-title" className="font-medium">
+        {t('history.compare.title')}
+      </h3>
+      <div className="flex flex-wrap gap-4">
+        {select(t('history.compare.a'), a, onA)}
+        {select(t('history.compare.b'), b, onB)}
+      </div>
+      {!comparing ? <p className="text-sm text-muted">{t('history.compare.pick')}</p> : null}
+      {failed ? (
+        <p role="alert" className="text-sm text-danger-fg">
+          {t('history.compare.failed')}
+        </p>
+      ) : null}
+      {comparing && diff ? (
+        <>
+          <p className="text-xs text-muted">{t('history.compare.legend')}</p>
+          <ol className="flex flex-col gap-2">
+            {diff.map((scene, index) => (
+              <li key={index} className="rounded-md border border-border bg-surface p-3">
+                <p className="mb-1 flex flex-wrap items-center gap-2 text-sm">
+                  <span className="rounded-md border border-border px-2 py-0.5 text-xs text-muted">
+                    {t(`history.compare.status.${scene.status}`)}
+                  </span>
+                  <span className="font-medium">
+                    {t('history.compare.scene').replace(
+                      '{position}',
+                      String((scene.after_position ?? scene.before_position ?? 0) + 1),
+                    )}
+                  </span>
+                </p>
+                {scene.status === 'edited' ? <WordChanges words={scene.words} /> : null}
+              </li>
+            ))}
+          </ol>
+        </>
+      ) : null}
     </section>
   );
 }
