@@ -4,13 +4,16 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
+HINT_INSTALL = "Instale a voz em Configurações, Sistema."
+
 
 class VoiceNotInstalledError(Exception):
-    """A voz pedida não está instalada (Piper: o modelo `.onnx` não existe). Download: F2-T15."""
+    """A voz pedida não está instalada (Piper: o modelo `.onnx` não existe)."""
 
     def __init__(self, voice_id: str) -> None:
-        super().__init__(f"voice not installed: {voice_id}")
+        super().__init__(f"Voz não instalada: {voice_id}. {HINT_INSTALL}")
         self.voice_id = voice_id
+        self.hint = HINT_INSTALL
 
 
 @dataclass(frozen=True)

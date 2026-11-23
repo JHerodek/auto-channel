@@ -2,6 +2,7 @@ import { Outlet } from 'react-router-dom';
 
 import { DevTokenGate } from '@/app/DevTokenGate';
 import { Sidebar } from '@/app/Sidebar';
+import { ReconnectBanner } from '@/app/ReconnectBanner';
 import { Topbar } from '@/app/Topbar';
 import { t } from '@/lib/i18n';
 import { HelpPanel } from '@/features/help/HelpPanel';
@@ -20,6 +21,7 @@ export function Layout() {
       <Sidebar />
       <div className="pb-20 md:pb-6 md:pl-16 xl:pl-56">
         <Topbar />
+        <ReconnectBanner />
         <main id="conteudo" tabIndex={-1} className="p-4 outline-none md:p-6">
           <Outlet />
         </main>

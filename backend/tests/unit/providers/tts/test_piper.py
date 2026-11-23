@@ -51,8 +51,10 @@ async def test_synthesizes_wav_without_word_timings(tmp_path: Path) -> None:
 async def test_missing_voice_raises_voice_not_installed(tmp_path: Path) -> None:
     provider = PiperProvider(_models(tmp_path), _fake_bin(tmp_path, FAKE_PIPER))
 
-    with pytest.raises(VoiceNotInstalledError):
+    with pytest.raises(VoiceNotInstalledError) as caught:
         await provider.synthesize("Olá", voice_id="pt_BR-outra", out_dir=tmp_path)
+
+    assert "Configurações, Sistema" in caught.value.hint
 
 
 async def test_nonzero_exit_becomes_provider_unavailable(tmp_path: Path) -> None:

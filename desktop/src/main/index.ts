@@ -29,6 +29,11 @@ import { buildEnv, generateToken } from "./sidecar/env";
 import { setTokenCookie } from "./sidecar/cookie";
 import { parseDevBackend } from "./sidecar/devBackend";
 import { Supervisor } from "./sidecar/supervisor";
+import { detectGpu } from "./gpu";
+import { LEGAL_NAMES } from "../shared/ipc";
+import { repairInstallation } from "./repair";
+import { componentsState, createDesktopShortcut } from "./system-components";
+import { runToolWithCode } from "./sidecar/exec";
 import { loadOrCreateKek } from "./secrets";
 import { SafeStorageVault } from "./vault";
 import { UpdateController } from "./updater";
@@ -259,6 +264,54 @@ if (!app.requestSingleInstanceLock()) {
     applyAutoStart(enabled, app.isPackaged, (settings) => {
       app.setLoginItemSettings(settings);
     });
+  });
+  ipcMain.handle(IPC.gpuInfo, () => detectGpu());
+  ipcMain.handle(IPC.createShortcut, (event) => {
+    trusted(event);
+    return createDesktopShortcut(shell, app, process.execPath);
+  });
+  ipcMain.handle(IPC.componentsState, (event) => {
+    trusted(event);
+    return componentsState(app);
+  });
+  ipcMain.handle(IPC.legalText, async (event, name: unknown) => {
+    trusted(event);
+    if (typeof name !== "string" || !(LEGAL_NAMES as readonly string[]).includes(name)) {
+      throw new Error("Documento legal desconhecido.");
+    }
+    const dir = path.join(resolvePaths(pathsInput()).resourcesDir, "legal");
+    return fs.promises.readFile(path.join(dir, name), "utf8");
+  });
+  ipcMain.handle(IPC.repair, async (event) => {
+    trusted(event);
+    return repairInstallation(
+      {
+        confirm: async () => {
+          const options = {
+            type: "warning" as const,
+            buttons: ["Reparar", "Cancelar"],
+            defaultId: 0,
+            cancelId: 1,
+            message: "Reparar a instalação?",
+            detail:
+              "O Auto-Channel será fechado enquanto o reparo roda. Seus dados não são alterados.",
+          };
+          const choice = mainWindow
+            ? await dialog.showMessageBox(mainWindow, options)
+            : await dialog.showMessageBox(options);
+          return choice.response === 0;
+        },
+        stopBackend: async () => {
+          await supervisor?.stop();
+        },
+        startBackend,
+        runRepair: (args) =>
+          runToolWithCode(resolvePaths(pathsInput()).backendExe, args, {
+            timeoutMs: 10 * 60 * 1000,
+          }),
+      },
+      resolvePaths(pathsInput()).dataDir,
+    );
   });
   ipcMain.handle(IPC.openLogs, async (event) => {
     trusted(event);

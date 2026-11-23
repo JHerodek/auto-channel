@@ -150,3 +150,43 @@ describe("revisão de segurança do desinstalador (F2-T13b)", () => {
     expect(checkpoint).toBeLessThan(choice);
   });
 });
+
+describe("Modificar e parâmetros silenciosos (F2-T10b)", () => {
+  const installerPart = script.slice(0, script.indexOf("!else"));
+  const initMacro = installerPart.slice(
+    installerPart.indexOf("!macro customInit"),
+    installerPart.indexOf("!macroend", installerPart.indexOf("!macro customInit")),
+  );
+  const installMacro = installerPart.slice(
+    installerPart.indexOf("!macro customInstall"),
+    installerPart.indexOf("!macroend", installerPart.indexOf("!macro customInstall")),
+  );
+
+  it("registra 'Modificar' apontando para a cópia do instalador em /maintenance", () => {
+    expect(installMacro).toMatch(
+      /"ModifyPath" '"\$INSTDIR\\setup-cache\\AutoChannel-Setup\.exe" \/maintenance'/,
+    );
+    expect(installMacro).toMatch(/"NoModify" 0/);
+  });
+
+  it("não copia o instalador sobre a própria cópia", () => {
+    expect(installMacro).toMatch(/\$\{StrContains\} \$R7 "setup-cache" "\$EXEPATH"/);
+    expect(installMacro).toMatch(/CopyFiles \/SILENT "\$EXEPATH"/);
+  });
+
+  it("aceita /repair, /uninstall e /keepdata na entrada", () => {
+    expect(initMacro).toContain('"/repair"');
+    expect(initMacro).toContain('"/uninstall"');
+    // /keepdata é o padrão: aceito sem efeito (documentado no próprio macro).
+    expect(initMacro).toContain("/keepdata");
+  });
+
+  it("/uninstall roda o desinstalador em silêncio, mantendo os dados, e encerra", () => {
+    const uninstall = initMacro.slice(initMacro.indexOf('"/uninstall"'));
+    expect(uninstall).toMatch(
+      /ExecWait '"\$AcExistingDir\\\$\{UNINSTALL_FILENAME\}" \/S \/currentuser'/,
+    );
+    expect(uninstall).toMatch(/Quit/);
+    expect(initMacro).not.toMatch(/RMDir/);
+  });
+});
