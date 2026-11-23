@@ -61,16 +61,6 @@ def plan_render(
     A junção depende dos hashes completos das duas cenas (não dos trechos aparados), então
     editar A muda A', J(anterior,A) e J(A,B); B e J(B,C) continuam iguais.
     """
-    full_digests = {
-        entry.scene_id: scene_digest(
-            entry,
-            profile,
-            clip_sha256_by_asset[entry.clip.asset_id],
-            caption_style=caption_style,
-            vertical_mode=vertical_mode,
-        )
-        for entry in timeline.scenes
-    }
     plans: list[SegmentPlan] = []
     for piece in build_montage(timeline):
         if isinstance(piece, ScenePiece):
@@ -91,8 +81,20 @@ def plan_render(
             )
         else:
             digest = junction_hash(
-                full_digests[piece.from_scene_id],
-                full_digests[piece.to_scene_id],
+                scene_digest(
+                    piece.from_entry,
+                    profile,
+                    clip_sha256_by_asset[piece.from_entry.clip.asset_id],
+                    caption_style=caption_style,
+                    vertical_mode=vertical_mode,
+                ),
+                scene_digest(
+                    piece.to_entry,
+                    profile,
+                    clip_sha256_by_asset[piece.to_entry.clip.asset_id],
+                    caption_style=caption_style,
+                    vertical_mode=vertical_mode,
+                ),
                 piece.d,
                 piece.kind,
                 profile,

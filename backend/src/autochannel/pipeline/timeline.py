@@ -382,6 +382,7 @@ async def build_timeline(ctx: JobContext, payload: dict[str, Any]) -> dict[str, 
                 "production_id": str(production_id),
                 "render_id": str(render.id),
                 "scene_id": str(plan.scene_id),
+                "position": position,  # peça única na montagem (o scene_id pode repetir no split)
                 "kind": plan.kind,
             }
             if plan.to_scene_id is not None:

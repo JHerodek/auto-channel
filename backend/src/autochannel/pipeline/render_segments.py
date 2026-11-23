@@ -60,11 +60,11 @@ async def _upsert_segment(
     digest: str,
     asset_id: uuid.UUID,
 ) -> None:
+    # Uma linha por peça da montagem: a posição é única, o scene_id pode repetir (split).
     row = await session.scalar(
         select(RenderSegment).where(
             RenderSegment.render_id == render.id,
-            RenderSegment.kind == kind,
-            RenderSegment.scene_id == scene_id,
+            RenderSegment.position == position,
         )
     )
     now = utcnow()
@@ -112,6 +112,9 @@ async def _mark_segments_done_if_complete(session: AsyncSession, render: Render)
 async def render_scene_segment(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any]:
     render_id = uuid.UUID(str(payload["render_id"]))
     scene_id = uuid.UUID(str(payload["scene_id"]))
+    # Peça da montagem (F3-T13). O scene_id pode repetir (split); a posição é a chave certa.
+    # Sem posição (chamada antiga, só de cena), usa a primeira peça daquela cena.
+    payload_position = payload.get("position")
     if ctx.storage_root is None:
         raise PermanentError("storage.not_configured", "raiz do storage não configurada")
     storage = LocalStorage(ctx.storage_root)
@@ -119,9 +122,7 @@ async def render_scene_segment(ctx: JobContext, payload: dict[str, Any]) -> dict
     async with ctx.session_factory() as session:
         await ensure_space(session, utcnow())
     if payload.get("kind", "scene") == "junction":
-        return await _render_junction(
-            ctx, storage, render_id, scene_id, uuid.UUID(str(payload["to_scene_id"]))
-        )
+        return await _render_junction(ctx, storage, render_id, int(payload["position"]))
 
     # 1) leitura: a cena congelada, o clipe e o perfil
     async with ctx.session_factory() as session:
@@ -131,8 +132,19 @@ async def render_scene_segment(ctx: JobContext, payload: dict[str, Any]) -> dict
         project = await session.get(Project, render.project_id)
         if project is None:
             raise PermanentError("project.not_found", "projeto não existe")
-        pieces = build_montage(Timeline.model_validate(render.timeline))
-        position, piece = _find_piece(pieces, scene_id, ScenePiece)
+        montage = build_montage(Timeline.model_validate(render.timeline))
+        if payload_position is None:
+            position = next(
+                (
+                    index
+                    for index, candidate in enumerate(montage)
+                    if isinstance(candidate, ScenePiece) and candidate.scene_id == scene_id
+                ),
+                -1,
+            )
+        else:
+            position = int(payload_position)
+        piece = _piece_at(montage, position, ScenePiece)
         entry = piece.entry
         clip = await session.get(Asset, entry.clip.asset_id)
         if clip is None:
@@ -252,18 +264,13 @@ async def render_scene_segment(ctx: JobContext, payload: dict[str, Any]) -> dict
     return {"cached": False, "segment_hash": digest, "asset_id": str(asset_id)}
 
 
-def _find_piece(
-    pieces: list[Piece], scene_id: uuid.UUID, kind: type[ScenePiece] | type[JunctionPiece]
-) -> tuple[int, Any]:
-    """Posição e peça da montagem (cena aparada ou junção) pedida pelo job."""
-    for position, piece in enumerate(pieces):
-        if isinstance(piece, kind) and (
-            piece.scene_id == scene_id
-            if isinstance(piece, ScenePiece)
-            else piece.from_scene_id == scene_id
-        ):
-            return position, piece
-    raise PermanentError("render.scene_missing", "a peça não está na montagem do render")
+def _piece_at(
+    pieces: list[Piece], position: int, kind: type[ScenePiece] | type[JunctionPiece]
+) -> Any:
+    """Peça da montagem na posição pedida (cena aparada ou junção)."""
+    if not 0 <= position < len(pieces) or not isinstance(pieces[position], kind):
+        raise PermanentError("render.scene_missing", "a peça não está na montagem do render")
+    return pieces[position]
 
 
 async def _clip_path(
@@ -279,8 +286,7 @@ async def _render_junction(
     ctx: JobContext,
     storage: LocalStorage,
     render_id: uuid.UUID,
-    from_id: uuid.UUID,
-    to_id: uuid.UUID,
+    position: int,
 ) -> dict[str, Any]:
     """Segmento J(A,B): a cauda de A e a cabeça de B com `d` quadros cada, e o xfade entre elas."""
     if ctx.storage_root is None:
@@ -293,13 +299,11 @@ async def _render_junction(
         project = await session.get(Project, render.project_id)
         if project is None:
             raise PermanentError("project.not_found", "projeto não existe")
-        timeline = Timeline.model_validate(render.timeline)
-        pieces = build_montage(timeline)
-        position, junction = _find_piece(pieces, from_id, JunctionPiece)
-        if not isinstance(junction, JunctionPiece) or junction.to_scene_id != to_id:
-            raise PermanentError("render.scene_missing", "a junção não está na montagem")
-        entries = {entry.scene_id: entry for entry in timeline.scenes}
-        entry_a, entry_b = entries[from_id], entries[to_id]
+        junction = _piece_at(
+            build_montage(Timeline.model_validate(render.timeline)), position, JunctionPiece
+        )
+        from_id = junction.from_scene_id
+        entry_a, entry_b = junction.from_entry, junction.to_entry
         render_values = (await SettingsService(session).resolve_for("render")).values
         video_values = (await SettingsService(session).resolve_for("video", project.id)).values
         video_settings = VideoSettings.model_validate(video_values)

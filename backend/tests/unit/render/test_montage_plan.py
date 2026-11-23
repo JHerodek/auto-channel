@@ -71,3 +71,36 @@ def test_editing_a_caption_in_a_changes_a_and_its_two_junctions_only() -> None:
     changed = sorted(key for key in before if before[key] != after[key])
     assert changed == [("junction", "A", "B"), ("junction", "P", "A"), ("scene", "A", "")]
     assert len(before) == 7  # 4 cenas aparadas + 3 junções
+
+
+def test_split_halves_with_the_same_scene_id_stay_separate_pieces() -> None:
+    # O editor divide um clipe em duas metades que compartilham o scene_id (F3-T13).
+    fade = Transition(kind="fade", duration_s=16 / FPS)
+    shared = uuid.UUID(int=1)
+    first = SceneEntry(
+        scene_id=shared,
+        index=0,
+        start_frame=0,
+        frame_count=60,
+        clip=Clip(asset_id=uuid.UUID(int=100), in_s=0.0, motion="fit"),
+        transition_out=fade,
+    )
+    second = SceneEntry(
+        scene_id=shared,
+        index=1,
+        start_frame=60,
+        frame_count=60,
+        clip=Clip(asset_id=uuid.UUID(int=100), in_s=2.0, motion="fit"),
+    )
+    timeline = Timeline(
+        profile=TimelineProfile(width=1280, height=720, fps=FPS),
+        audio=TimelineAudio(asset_id=uuid.UUID(int=7), duration_s=120 / FPS),
+        scenes=[first, second],
+        total_frames=120,
+    )
+    sha = {uuid.UUID(int=100): "a" * 64}
+
+    plans = plan_render(timeline, RenderProfile(), set(), clip_sha256_by_asset=sha)
+
+    assert [plan.kind for plan in plans] == ["scene", "junction", "scene"]
+    assert len({plan.segment_hash for plan in plans}) == 3

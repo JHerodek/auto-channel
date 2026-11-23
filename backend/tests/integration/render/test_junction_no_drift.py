@@ -78,16 +78,21 @@ async def test_two_fades_keep_frames_and_audio_in_sync(
     assert isinstance(pieces[0], ScenePiece)
     assert isinstance(pieces[1], JunctionPiece)
 
-    for piece in pieces:
+    for position, piece in enumerate(pieces):
         if isinstance(piece, JunctionPiece):
             payload = {
                 "render_id": str(render_id),
                 "scene_id": str(piece.from_scene_id),
+                "position": position,
                 "kind": "junction",
                 "to_scene_id": str(piece.to_scene_id),
             }
         else:
-            payload = {"render_id": str(render_id), "scene_id": str(piece.scene_id)}
+            payload = {
+                "render_id": str(render_id),
+                "scene_id": str(piece.scene_id),
+                "position": position,
+            }
         await segment_job.render_scene_segment(ctx, payload)
 
     result = await render_assemble.assemble_render(ctx, {"render_id": str(render_id)})

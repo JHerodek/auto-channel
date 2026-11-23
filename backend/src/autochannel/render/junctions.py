@@ -65,6 +65,9 @@ class JunctionPiece:
     start_frame: int  # posição na montagem final
     d: int
     kind: str
+    # Cenas completas (sem aparar): o hash da junção usa estas, não o lookup por scene_id.
+    from_entry: SceneEntry
+    to_entry: SceneEntry
     # Início (em segundos, no clipe fonte) dos trechos de A e B. Podem passar do fim de A ou
     # ficar antes do início de B; quem renderiza repete o quadro de borda nesse caso.
     a_tail_from_s: float
@@ -143,6 +146,8 @@ def build_montage(timeline: Timeline) -> list[Piece]:
                     kind=entry.transition_out.kind,  # type: ignore[union-attr]
                     a_tail_from_s=entry.clip.in_s + (entry.frame_count - half) / fps,
                     b_head_from_s=nxt.clip.in_s - half / fps,
+                    from_entry=entry,
+                    to_entry=nxt,
                 )
             )
             cursor += d_after
