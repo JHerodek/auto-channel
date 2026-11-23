@@ -16,7 +16,8 @@ def build_junction_args(
 ) -> list[str]:
     if kind not in TRANSITION_KINDS:
         raise ValueError(f"transição sem suporte no FFmpeg fixado: {kind}")
-    duration = f"{d / profile.fps:.6f}"
+    # `(d-1)/fps` fecha a transição em 100% B e mantém d quadros (medido com o FFmpeg fixado).
+    duration = f"{(d - 1) / profile.fps:.6f}"
     graph = f"[0:v][1:v]xfade=transition={kind}:duration={duration}:offset=0,format=yuv420p[vout]"
     return [
         "-y",
