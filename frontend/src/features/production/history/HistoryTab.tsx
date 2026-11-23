@@ -36,6 +36,12 @@ function kindLabel(kind: string): string {
   return (KINDS as readonly string[]).includes(kind) ? t(`history.kind.${kind}`) : kind;
 }
 
+/** Tradução se a chave existe; senão o valor bruto (evita mostrar a chave crua). */
+function knownOr(key: string, fallback: string): string {
+  const text = t(key);
+  return text === key ? fallback : text;
+}
+
 function errorTitle(error: unknown): string {
   const title = (error as { title?: unknown } | null)?.title;
   return typeof title === 'string' ? title : t('history.restore.failed');
@@ -163,6 +169,7 @@ export function HistoryTab({ projectId, productionId }: HistoryTabProps) {
                     projectId={projectId}
                     productionId={productionId}
                     renderId={item.ref_id}
+                    label={item.label}
                   />
                 ) : null}
                 {version !== undefined ? (
@@ -252,16 +259,18 @@ function WordChanges({ words }: { words: { op: string; text: string }[] }) {
       {words.map((word, index) => {
         if (word.op === 'insert') {
           return (
-            <ins key={index} className="text-text underline decoration-2">
-              {word.text}{' '}
-            </ins>
+            <span key={index}>
+              <ins className="text-text underline decoration-2">{word.text}</ins>
+              <span className="sr-only"> ({t('history.compare.added')})</span>{' '}
+            </span>
           );
         }
         if (word.op === 'delete') {
           return (
-            <del key={index} className="text-muted line-through">
-              {word.text}{' '}
-            </del>
+            <span key={index}>
+              <del className="text-muted line-through">{word.text}</del>
+              <span className="sr-only"> ({t('history.compare.removed')})</span>{' '}
+            </span>
           );
         }
         return <span key={index}>{word.text} </span>;
@@ -335,7 +344,7 @@ function CompareVersions({
               <li key={index} className="rounded-md border border-border bg-surface p-3">
                 <p className="mb-1 flex flex-wrap items-center gap-2 text-sm">
                   <span className="rounded-md border border-border px-2 py-0.5 text-xs text-muted">
-                    {t(`history.compare.status.${scene.status}`)}
+                    {knownOr(`history.compare.status.${scene.status}`, scene.status)}
                   </span>
                   <span className="font-medium">
                     {t('history.compare.scene').replace(
@@ -358,10 +367,11 @@ interface RenderLogsProps {
   projectId: string;
   productionId: string;
   renderId: string;
+  label: string;
 }
 
 /** Painel recolhível com os eventos dos jobs do render (F3-T04, passo 4). */
-function RenderLogs({ projectId, productionId, renderId }: RenderLogsProps) {
+function RenderLogs({ projectId, productionId, renderId, label }: RenderLogsProps) {
   const [open, setOpen] = useState(false);
   const logs = api.useQuery(
     'get',
@@ -381,6 +391,7 @@ function RenderLogs({ projectId, productionId, renderId }: RenderLogsProps) {
         type="button"
         aria-expanded={open}
         aria-controls={panelId}
+        aria-label={`${open ? t('history.logs.hide') : t('history.logs.show')}: ${label}`}
         onClick={() => {
           setOpen((value) => !value);
         }}
@@ -391,12 +402,12 @@ function RenderLogs({ projectId, productionId, renderId }: RenderLogsProps) {
       {open ? (
         <div id={panelId} className="flex flex-col gap-1 rounded-md border border-border p-2">
           {logs.isPending ? (
-            <p className="text-sm text-muted">{t('history.logs.loading')}</p>
+            <p role="status" className="text-sm text-muted">
+              {t('history.logs.loading')}
+            </p>
           ) : null}
           {logs.isError ? (
-            <p role="alert" className="text-sm text-danger-fg">
-              {t('history.logs.failed')}
-            </p>
+            <QueryError message={t('history.logs.failed')} onRetry={() => void logs.refetch()} />
           ) : null}
           {logs.data && logs.data.length === 0 ? (
             <p className="text-sm text-muted">{t('history.logs.empty')}</p>
@@ -408,7 +419,9 @@ function RenderLogs({ projectId, productionId, renderId }: RenderLogsProps) {
                   <time dateTime={line.at} className="text-muted">
                     {new Date(line.at).toLocaleTimeString('pt-BR')}
                   </time>
-                  <span className="uppercase">{t(`history.logs.level.${line.level}`)}</span>
+                  <span className="uppercase">
+                    {knownOr(`history.logs.level.${line.level}`, line.level)}
+                  </span>
                   <span className="text-muted">
                     {t('history.logs.job')
                       .replace('{type}', line.job_type)

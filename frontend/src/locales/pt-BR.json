@@ -582,6 +582,8 @@
   "history.compare.status.added": "Acrescentada",
   "history.compare.status.removed": "Removida",
   "history.compare.scene": "Cena {position}",
+  "history.compare.added": "acrescentado",
+  "history.compare.removed": "removido",
   "history.compare.legend": "Texto acrescentado aparece sublinhado; texto removido aparece riscado.",
   "pipeline.dnd.handle": "Mover {title}. Use Espaço para pegar e as setas para escolher a coluna.",
   "pipeline.dnd.start": "{title} selecionado para mover",

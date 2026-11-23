@@ -159,13 +159,13 @@ describe('HistoryTab', () => {
     renderTab();
     const user = userEvent.setup();
 
-    const toggle = await screen.findByRole('button', { name: 'Ver logs' });
+    const toggle = await screen.findByRole('button', { name: /^Ver logs/ });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     await user.click(toggle);
 
     expect(await screen.findByText('início do segmento')).toBeInTheDocument();
     expect(screen.getByText('aviso')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Ocultar logs' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: /^Ocultar logs/ })).toHaveAttribute(
       'aria-expanded',
       'true',
     );
