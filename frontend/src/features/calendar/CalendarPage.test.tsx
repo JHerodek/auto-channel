@@ -129,7 +129,7 @@ describe('CalendarPage', () => {
     renderPage();
     const user = userEvent.setup();
 
-    await user.click(await screen.findByRole('button', { name: 'Reagendar…' }));
+    await user.click(await screen.findByRole('button', { name: 'Reagendar Vídeo de teste' }));
     const form = screen.getByRole('form', { name: 'Reagendar publicação' });
     fireEvent.change(within(form).getByLabelText('Data'), { target: { value: '2099-03-10' } });
     fireEvent.change(within(form).getByLabelText('Horário'), { target: { value: '10:00' } });

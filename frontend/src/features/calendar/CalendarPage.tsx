@@ -67,13 +67,13 @@ function Chip({
       >
         <span aria-hidden="true">⠿</span>
       </button>
+      <span className="shrink-0 text-muted">{t(`calendar.status.${item.status}`)}</span>
       <span className="min-w-0 flex-1 truncate">
-        <span aria-hidden="true">● </span>
         {timeLabel(item.scheduled_at, timeZone)} {item.title}
-        <span className="sr-only"> ({t(`calendar.status.${item.status}`)})</span>
       </span>
       <button
         type="button"
+        aria-label={t('calendar.rescheduleItem').replace('{title}', item.title)}
         onClick={() => {
           onReschedule(item);
         }}
@@ -191,6 +191,8 @@ export default function CalendarPage() {
       <QueryError message={t('calendar.loadFailed')} onRetry={() => void calendar.refetch()} />
     );
   }
+  // Sem o fuso do projeto, os horários sairiam em UTC: espera a lista de projetos.
+  if (projects.isPending) return <p className="text-muted">{t('calendar.loading')}</p>;
 
   const days = monthGrid(year, month);
   const todayKey = dayKey(today.toISOString(), timeZone);
@@ -257,6 +259,9 @@ export default function CalendarPage() {
         <h1 id="calendar-title" className="text-2xl font-semibold">
           {t('calendar.title')}
         </h1>
+        <p className="text-sm text-muted">
+          {t('calendar.timezone').replace('{timezone}', timeZone)}
+        </p>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <div role="group" aria-label={t('calendar.view.label')} className="flex gap-1">
             <button
@@ -310,6 +315,21 @@ export default function CalendarPage() {
         </p>
       ) : null}
 
+      {view === 'week' ? (
+        <div className="flex flex-wrap gap-2 text-sm" aria-label={t('calendar.windows')}>
+          {windows.map((slot) => (
+            <span
+              key={`${slot.start ?? ''}-${slot.end ?? ''}`}
+              className="rounded-md bg-surface-2 px-2 py-1 text-text"
+            >
+              {t('calendar.window')
+                .replace('{start}', slot.start ?? '')
+                .replace('{end}', slot.end ?? '')}
+            </span>
+          ))}
+        </div>
+      ) : null}
+
       <DndContext onDragEnd={handleDragEnd}>
         <div
           role="grid"
@@ -317,20 +337,6 @@ export default function CalendarPage() {
           onKeyDown={onGridKey}
           className="flex flex-col gap-1"
         >
-          {view === 'week' ? (
-            <div className="flex flex-wrap gap-2 text-sm" aria-label={t('calendar.windows')}>
-              {windows.map((slot) => (
-                <span
-                  key={`${slot.start ?? ''}-${slot.end ?? ''}`}
-                  className="rounded-md bg-surface-2 px-2 py-1 text-text"
-                >
-                  {t('calendar.window')
-                    .replace('{start}', slot.start ?? '')
-                    .replace('{end}', slot.end ?? '')}
-                </span>
-              ))}
-            </div>
-          ) : null}
           <div role="row" className="grid grid-cols-7 gap-1">
             {WEEKDAYS.map((name) => (
               <div key={name} role="columnheader" className="text-center text-sm text-muted">

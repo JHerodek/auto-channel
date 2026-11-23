@@ -211,7 +211,7 @@ Fichas passo a passo: [render incremental](plano/F3-1-render-incremental.md) (T0
 - [x] **F3-T03** · Aba Cenas: trocar termo, escolher resultado, upload de clipe, travar cena · P0 · 1d · F3-T02, F1-T26a · `frontend/src/features/production/scenes/`
 - [x] **F3-T04** · Versões, comparação e aba Histórico · P1 · 1d · F3-T02 · `frontend/…/history/`
 - [x] **F3-T05** · Kanban completo: arrastar com validação, visão Lista, ações em massa, teclado · P1 · 1d · F1-T27 · `frontend/src/features/pipeline/`
-- [ ] **F3-T06** · Calendário editorial · P1 · 1d · F1-T24a · `frontend/src/features/calendar/`
+- [x] **F3-T06** · Calendário editorial · P1 · 1d · F1-T24a · `frontend/src/features/calendar/`
 - [ ] **F3-T07a** · Comentários: varredura agendada + classificação de risco · P0 · 1d · F1-T24a · `pipeline/engagement.py`
 - [ ] **F3-T07b** · Comentários: rascunho por IA, aprovação e envio + tela · P0 · 1d · F3-T07a · `frontend/src/features/engagement/`
 - [ ] **F3-T08** · Séries e playlists · P2 · 0,5d · F1-T24a · `publishers/youtube/playlists.py`
