@@ -4,6 +4,8 @@ A entrada são dois trechos já normalizados com exatamente `d` quadros cada (a 
 cabeça de B). A saída tem `d` quadros e passa pela mesma normalização rígida das cenas (ADR-004).
 """
 
+import math
+
 from autochannel.render.profile import RenderProfile
 
 TRANSITION_KINDS = ("fade", "fadeblack", "wipeleft", "slideleft", "dissolve")
@@ -14,7 +16,8 @@ def build_junction_args(
 ) -> list[str]:
     if kind not in TRANSITION_KINDS:
         raise ValueError(f"transição sem suporte no FFmpeg fixado: {kind}")
-    duration = f"{d / profile.fps:.6f}"
+    # `(d-1)/fps` fecha a transição em 100% B e mantém d quadros (medido com o FFmpeg fixado).
+    duration = f"{(d - 1) / profile.fps:.6f}"
     graph = f"[0:v][1:v]xfade=transition={kind}:duration={duration}:offset=0,format=yuv420p[vout]"
     return [
         "-y",
@@ -31,6 +34,58 @@ def build_junction_args(
         "[vout]",
         "-frames:v",
         str(d),
+        *profile.normalization_args(),
+        output,
+    ]
+
+
+def build_handle_args(
+    clip: str,
+    from_s: float,
+    count: int,
+    profile: RenderProfile,
+    output: str,
+    *,
+    is_image: bool,
+    loop: bool = False,
+) -> list[str]:
+    """Trecho de `count` quadros do clipe a partir de `from_s` (segundos), já normalizado.
+
+    Se o trecho começa antes do clipe (`from_s` < 0), repete o primeiro quadro; se passa do
+    fim, repete o último. Assim a junção sempre tem exatamente `count` quadros, sem desvio.
+    """
+    width, height, fps = profile.width, profile.height, profile.fps
+    base = ["-hide_banner", "-loglevel", "error", "-y"]
+    scale = [
+        f"scale={width}:{height}:force_original_aspect_ratio=increase",
+        f"crop={width}:{height}",
+    ]
+    if is_image:
+        args = [*base, "-loop", "1", "-i", clip]
+        filters = [*scale, f"fps={fps}", "setsar=1", "format=yuv420p"]
+    else:
+        # Tolerância de ponto flutuante: 4,0000000001 quadros é 4, não 5.
+        lead = max(0, math.ceil(-from_s * fps - 1e-6))  # quadros repetidos antes da fonte
+        seek = max(0.0, from_s)
+        args = [*base]
+        if seek > 0:
+            args += ["-ss", f"{seek:.6f}"]
+        if loop:  # clipe mais curto que a cena: repete o vídeo, como o segmento de cena
+            args += ["-stream_loop", "-1"]
+        args += ["-i", clip]
+        filters = [
+            *scale,
+            f"fps={fps}",
+            "setsar=1",
+            "format=yuv420p",
+            f"tpad=start_mode=clone:start={lead}:stop_mode=clone:stop={count}",
+        ]
+    return [
+        *args,
+        "-vf",
+        ",".join(filters),
+        "-frames:v",
+        str(count),
         *profile.normalization_args(),
         output,
     ]

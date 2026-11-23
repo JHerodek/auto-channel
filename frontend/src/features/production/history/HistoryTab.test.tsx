@@ -45,8 +45,26 @@ function installFetch(restored: string[]) {
       return json({ id: 'v3', version: 3 });
     }
     if (url.endsWith('/history')) return json(HISTORY);
+    if (url.endsWith('/scripts/compare')) {
+      return json([
+        {
+          status: 'edited',
+          before_position: 0,
+          after_position: 0,
+          words: [
+            { op: 'equal', text: 'Narração' },
+            { op: 'delete', text: '1.0' },
+            { op: 'insert', text: '2.0' },
+          ],
+        },
+        { status: 'added', before_position: null, after_position: 1, words: [] },
+      ]);
+    }
     if (url.endsWith('/scripts'))
-      return json([{ id: 'v1', version: 1, model: 'm', created_at: '2026-11-20T10:00:00Z' }]);
+      return json([
+        { id: 'v1', version: 1, model: 'm', created_at: '2026-11-20T10:00:00Z' },
+        { id: 'v2', version: 2, model: 'm', created_at: '2026-11-21T10:00:00Z' },
+      ]);
     return json({ code: 'not_found' }, 404);
   });
   vi.stubGlobal('fetch', fake);
@@ -86,5 +104,21 @@ describe('HistoryTab', () => {
       expect(restored).toHaveLength(1);
     });
     expect(restored[0]).toMatch(/\/scripts\/1\/actions\/restore$/);
+  });
+
+  it('compara duas versões: o texto acrescentado vira <ins> e o removido vira <del>', async () => {
+    installFetch([]);
+    renderTab();
+    const user = userEvent.setup();
+
+    const [a, b] = await screen.findAllByRole('combobox', { name: /versão/i });
+    if (!a || !b) throw new Error('seletores de versão não encontrados');
+    await user.selectOptions(a, '1');
+    await user.selectOptions(b, '2');
+
+    const insertion = await screen.findByText('2.0', { selector: 'ins' });
+    expect(insertion.tagName).toBe('INS');
+    expect(screen.getByText('1.0', { selector: 'del' }).tagName).toBe('DEL');
+    expect(screen.getByText('Acrescentada')).toBeInTheDocument();
   });
 });

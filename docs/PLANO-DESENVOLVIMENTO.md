@@ -223,7 +223,7 @@ Fichas passo a passo: [render incremental](plano/F3-1-render-incremental.md) (T0
 - [x] **F3-T11a** · `timeline_drafts` + API de operações validadas (`trim`, `split`, `move`, `delete`, `add_text`, `set_transition`, `set_volume`) · P0 · 1d · F3-T02 · `domain/timeline_ops.py`, `api/timeline.py`
 - [x] **F3-T11b** · Desfazer/refazer no servidor + versões por autosave · P0 · 1d · F3-T11a · `domain/timeline_ops.py`
 - [x] **F3-T12** · Compilador: textos sobrepostos (ASS/`drawtext`, presets do brand kit) · P0 · 1d · F3-T11a · `render/ffmpeg/`
-- [ ] **F3-T13** · Compilador: **segmentos de junção** com `xfade`, invalidando só as junções vizinhas, com golden tests · P0 · 1d · F3-T11a · `render/ffmpeg/transitions.py`
+- [x] **F3-T13** · Compilador: **segmentos de junção** com `xfade`, invalidando só as junções vizinhas, com golden tests · P0 · 1d · F3-T11a · `render/ffmpeg/transitions.py`
 - [ ] **F3-T14** · Proxies 360p, miniaturas e forma de onda · P1 · 1d · F3-T02 · `render/proxies.py`
 - [ ] **F3-T15a** · UI: timeline multitrilha (régua, zoom, trilhas) · P0 · 1d · F3-T11a, F3-T14 · `frontend/src/features/editor/`
 - [ ] **F3-T15b** · UI: playhead sincronizado ao player + snap · P0 · 1d · F3-T15a · `frontend/src/features/editor/`

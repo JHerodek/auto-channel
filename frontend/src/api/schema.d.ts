@@ -632,6 +632,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/projects/{project_id}/productions/{production_id}/scripts/compare': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Compare Script Versions
+     * @description Diff de cena a cena entre duas versões do roteiro (F3-T04, passo 2).
+     */
+    get: operations['scripts_compare_script_versions'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/projects/{project_id}/productions/{production_id}/scripts': {
     parameters: {
       query?: never;
@@ -3014,6 +3034,17 @@ export interface components {
         [key: string]: string;
       };
     };
+    /** SceneDiffOut */
+    SceneDiffOut: {
+      /** Status */
+      status: string;
+      /** Before Position */
+      before_position: number | null;
+      /** After Position */
+      after_position: number | null;
+      /** Words */
+      words: components['schemas']['WordChangeOut'][];
+    };
     /** SceneIn */
     SceneIn: {
       /** Visual Query En */
@@ -3436,6 +3467,13 @@ export interface components {
       style?: string | null;
       /** Is Default */
       is_default?: boolean | null;
+    };
+    /** WordChangeOut */
+    WordChangeOut: {
+      /** Op */
+      op: string;
+      /** Text */
+      text: string;
     };
     /** YouTubePublishingOut */
     YouTubePublishingOut: {
@@ -4744,6 +4782,41 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ScriptDetailOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  scripts_compare_script_versions: {
+    parameters: {
+      query: {
+        a: number;
+        b: number;
+      };
+      header?: never;
+      path: {
+        production_id: string;
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SceneDiffOut'][];
         };
       };
       /** @description Validation Error */

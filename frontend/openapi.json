@@ -1864,6 +1864,82 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/productions/{production_id}/scripts/compare": {
+      "get": {
+        "tags": ["scripts"],
+        "summary": "Compare Script Versions",
+        "description": "Diff de cena a cena entre duas versões do roteiro (F3-T04, passo 2).",
+        "operationId": "scripts_compare_script_versions",
+        "parameters": [
+          {
+            "name": "production_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Production Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "a",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "title": "A"
+            }
+          },
+          {
+            "name": "b",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "title": "B"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SceneDiffOut"
+                  },
+                  "title": "Response Scripts Compare Script Versions"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project_id}/productions/{production_id}/scripts": {
       "get": {
         "tags": ["scripts"],
@@ -9034,6 +9110,46 @@
         "required": ["namespace", "values", "origins"],
         "title": "ResolvedOut"
       },
+      "SceneDiffOut": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "before_position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before Position"
+          },
+          "after_position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After Position"
+          },
+          "words": {
+            "items": {
+              "$ref": "#/components/schemas/WordChangeOut"
+            },
+            "type": "array",
+            "title": "Words"
+          }
+        },
+        "type": "object",
+        "required": ["status", "before_position", "after_position", "words"],
+        "title": "SceneDiffOut"
+      },
       "SceneIn": {
         "properties": {
           "visual_query_en": {
@@ -10143,6 +10259,21 @@
         },
         "type": "object",
         "title": "VoiceProfilePatch"
+      },
+      "WordChangeOut": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "title": "Op"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": ["op", "text"],
+        "title": "WordChangeOut"
       },
       "YouTubePublishingOut": {
         "properties": {

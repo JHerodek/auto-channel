@@ -4,9 +4,9 @@ Versões são imutáveis: `PUT` grava outra versão e reexecuta os guardrails.
 """
 
 import uuid
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel
 from sqlalchemy import select
 
@@ -17,6 +17,7 @@ from autochannel.db.models.production import Production
 from autochannel.db.models.scene import Scene
 from autochannel.db.models.script import Script
 from autochannel.domain.errors import DomainError
+from autochannel.domain.script_diff import diff_scripts
 from autochannel.jobs.queue import enqueue
 from autochannel.pipeline.script import persist_version
 from autochannel.pipeline.script_schema import validate_script
@@ -102,6 +103,55 @@ async def get_current_script(
     if script is None:
         raise DomainError(code="script.not_found", title="Ainda não há roteiro", status=404)
     return _script_out(script, await _scene_rows(session, script.id))
+
+
+class WordChangeOut(BaseModel):
+    op: str
+    text: str
+
+
+class SceneDiffOut(BaseModel):
+    status: str
+    before_position: int | None
+    after_position: int | None
+    words: list[WordChangeOut]
+
+
+async def _narrations(session: SessionDep, production_id: uuid.UUID, version: int) -> list[str]:
+    script = await session.scalar(
+        select(Script).where(Script.production_id == production_id, Script.version == version)
+    )
+    if script is None:
+        raise DomainError(
+            code="script.version_not_found", title="Versão não encontrada", status=404
+        )
+    rows = await session.execute(
+        select(Scene.narration_text).where(Scene.script_id == script.id).order_by(Scene.position)
+    )
+    return [str(text) for text in rows.scalars().all()]
+
+
+@router.get("/scripts/compare", response_model=list[SceneDiffOut])
+async def compare_script_versions(
+    production_id: uuid.UUID,
+    session: SessionDep,
+    context: ProjectContextDep,
+    a: Annotated[int, Query(ge=1)],
+    b: Annotated[int, Query(ge=1)],
+) -> list[SceneDiffOut]:
+    """Diff de cena a cena entre duas versões do roteiro (F3-T04, passo 2)."""
+    await get_production_or_404(session, context.project_id, production_id)
+    before = await _narrations(session, production_id, a)
+    after = await _narrations(session, production_id, b)
+    return [
+        SceneDiffOut(
+            status=diff.status,
+            before_position=diff.before_position,
+            after_position=diff.after_position,
+            words=[WordChangeOut(op=change.op, text=change.text) for change in diff.words],
+        )
+        for diff in diff_scripts(before, after)
+    ]
 
 
 @router.get("/scripts", response_model=list[ScriptVersionOut])

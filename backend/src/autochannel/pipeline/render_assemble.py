@@ -28,6 +28,8 @@ from autochannel.jobs.registry import JobContext, job_handler
 from autochannel.pipeline import productions as production_service
 from autochannel.render.assemble import assemble
 from autochannel.render.errors import RenderError
+from autochannel.render.junctions import build_montage
+from autochannel.render.timeline import Timeline
 from autochannel.storage.assets import ingest
 from autochannel.storage.local import LocalStorage
 
@@ -56,14 +58,14 @@ async def assemble_render(ctx: JobContext, payload: dict[str, Any]) -> dict[str,
         if render.status != "segments_done":
             raise PermanentError("render.segments_pending", "os segmentos ainda não estão prontos")
 
-        expected = len(render.timeline["scenes"])
+        # Cenas aparadas e junções, na ordem da montagem (F3-T13).
+        expected = len(build_montage(Timeline.model_validate(render.timeline)))
         segments = list(
             (
                 await session.execute(
                     select(RenderSegment)
                     .where(
                         RenderSegment.render_id == render.id,
-                        RenderSegment.kind == "scene",
                         RenderSegment.status == "done",
                     )
                     .order_by(RenderSegment.position)

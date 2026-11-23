@@ -91,7 +91,7 @@ def test_transition_between_neighbours_only() -> None:
             "from_clip": "c1",
             "to_clip": "c2",
             "kind": "fade",
-            "frame_count": 15,
+            "frame_count": 16,
         },
     )
     assert doc["transitions"][0]["kind"] == "fade"
@@ -135,3 +135,18 @@ def test_inverse_restores_the_previous_document() -> None:
 
 def test_valid_document_passes_validation() -> None:
     validate_doc(clone(_doc()))
+
+
+def test_odd_transition_duration_is_refused() -> None:
+    # A junção divide a duração em metades iguais (F3-T13): só duração par.
+    with pytest.raises(DomainError):
+        apply_op(
+            _doc(),
+            {
+                "op": "set_transition",
+                "from_clip": "c1",
+                "to_clip": "c2",
+                "kind": "fade",
+                "frame_count": 15,
+            },
+        )
