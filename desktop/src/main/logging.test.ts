@@ -64,10 +64,10 @@ describe("RotatingLog", () => {
 
   it("passando de 5 MB, gira para app.log.1 e começa um arquivo novo", () => {
     const log = new RotatingLog(path.join(dir, "app.log"));
-    const line = "x".repeat(1023); // 1 KB com a quebra de linha
+    const line = "x".repeat(1024 * 1024 - 1); // 1 MB com a quebra de linha
 
-    for (let i = 0; i < 6 * 1024; i += 1) {
-      log.write(line);
+    for (let i = 0; i < 6; i += 1) {
+      log.write(line); // poucas escritas grandes: a de 6144 linhas estourava o tempo no Windows
     }
 
     expect(fs.existsSync(path.join(dir, "app.log"))).toBe(true);

@@ -93,6 +93,39 @@ def test_restauracao_feliz_troca_os_dados_e_guarda_a_pasta_anterior(tmp_path: Pa
         assert conn.execute("SELECT name FROM projects").fetchone() == ("backup",)
 
 
+def test_restauracao_cancela_jobs_pendentes_do_snapshot(tmp_path: Path) -> None:
+    # Regressão: jobs queued/leased do snapshot voltariam a rodar (backup repetido, upload duplo).
+    origem = _data_dir(tmp_path / "origem", "backup")
+    with closing(sqlite3.connect(origem / "autochannel.db")) as conn:
+        conn.execute(
+            "CREATE TABLE jobs (id INTEGER PRIMARY KEY, status TEXT, error TEXT,"
+            " finished_at TEXT, lease_owner TEXT, lease_expires_at TEXT)"
+        )
+        conn.executemany(
+            "INSERT INTO jobs (status, lease_owner) VALUES (?, ?)",
+            [("queued", None), ("leased", "inline:1"), ("succeeded", None)],
+        )
+        conn.commit()
+    backup = create_backup_sync(
+        db_path=origem / "autochannel.db",
+        storage_root=origem / "storage",
+        backups_dir=tmp_path / "backups",
+        assets=[AssetRef("thumbs/t1.jpg", "thumbnail", "permanent", _sha(b"miniatura-backup"), 16)],
+        scope="data",
+        now=NOW,
+    )
+    destino = _data_dir(tmp_path / "destino", "atual")
+
+    restore_backup(backup, destino, current_version=VERSION, now=NOW)
+
+    with closing(sqlite3.connect(destino / "autochannel.db")) as conn:
+        rows = conn.execute("SELECT status, lease_owner FROM jobs ORDER BY id").fetchall()
+        error = conn.execute("SELECT error FROM jobs WHERE id = 1").fetchone()
+    assert rows == [("cancelled", None), ("cancelled", None), ("succeeded", None)]
+    assert error is not None
+    assert json.loads(error[0])["code"] == "backup.restored"
+
+
 def test_zip_slip_e_recusado_sem_extrair_nada(tmp_path: Path) -> None:
     files = {"autochannel.db": b"x", "../evil.txt": b"pwned"}
     zip_path = _zip(tmp_path / "ruim.zip", files, _manifest({"autochannel.db": b"x"}))
