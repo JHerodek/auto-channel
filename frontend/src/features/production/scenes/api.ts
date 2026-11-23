@@ -1,0 +1,93 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+
+import { api } from '@/api/client';
+import { apiRequest } from '@/api/pending';
+
+// TODO(F3-T03): trocar pelos tipos gerados quando `pnpm gen:api` incluir as rotas de cenas.
+/** Uma cena do roteiro atual (`GET .../scenes`, `SceneOut` do backend). */
+export interface SceneRow {
+  id: string;
+  position: number;
+  visual_query_en: string;
+  caption_text: string;
+  locked: boolean;
+  asset_override_id: string | null;
+  content_hash: string;
+}
+
+/** Estimativa do re-render (`GET .../render-plan`, F3-T02). */
+export interface RenderPlan {
+  total: number;
+  to_render: number;
+  cached: number;
+}
+
+export interface SceneEdit {
+  visual_query_en?: string;
+  caption_text?: string;
+  locked?: boolean;
+}
+
+export interface JobAccepted {
+  job_id: string;
+}
+
+const SCENES = (projectId: string, productionId: string) =>
+  `/api/v1/projects/${projectId}/productions/${productionId}/scenes`;
+
+export const scenesKey = (projectId: string, productionId: string) =>
+  ['scenes', projectId, productionId] as const;
+
+/** Lista de cenas do roteiro atual, na ordem da narração. */
+export function useScenes(projectId: string, productionId: string) {
+  return useQuery({
+    queryKey: scenesKey(projectId, productionId),
+    queryFn: () => apiRequest<SceneRow[]>('GET', SCENES(projectId, productionId)),
+    enabled: projectId !== '' && productionId !== '',
+  });
+}
+
+/** Roteiro atual (narração e seção de cada cena). O tipo vem do OpenAPI gerado. */
+export function useScriptScenes(projectId: string, productionId: string) {
+  return api.useQuery(
+    'get',
+    '/api/v1/projects/{project_id}/productions/{production_id}/script',
+    { params: { path: { project_id: projectId, production_id: productionId } } },
+    { enabled: projectId !== '' && productionId !== '' },
+  );
+}
+
+/** Altera termo de busca, legenda ou cadeado. A resposta traz o hash novo. */
+export function usePatchScene(projectId: string, productionId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ sceneId, body }: { sceneId: string; body: SceneEdit }) =>
+      apiRequest<SceneRow>('PATCH', `${SCENES(projectId, productionId)}/${sceneId}`, { body }),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: scenesKey(projectId, productionId) }),
+  });
+}
+
+/** Estimativa de segmentos a re-renderizar. */
+export function useRenderPlan(projectId: string, productionId: string) {
+  return useQuery({
+    queryKey: ['render-plan', projectId, productionId],
+    queryFn: () =>
+      apiRequest<RenderPlan>(
+        'GET',
+        `/api/v1/projects/${projectId}/productions/${productionId}/render-plan`,
+      ),
+    enabled: projectId !== '' && productionId !== '',
+  });
+}
+
+/** Re-renderiza as cenas alteradas (202 com o id do job). */
+export function useRerender(projectId: string, productionId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      apiRequest<JobAccepted>('POST', `${SCENES(projectId, productionId)}/actions/rerender`),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: ['render-plan', projectId, productionId] }),
+  });
+}

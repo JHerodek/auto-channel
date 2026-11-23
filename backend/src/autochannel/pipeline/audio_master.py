@@ -21,6 +21,7 @@ from autochannel.db.models.asset import Asset
 from autochannel.db.models.audio_master import AudioMaster
 from autochannel.db.models.production import Production
 from autochannel.db.models.project import Project
+from autochannel.db.models.script import Script
 from autochannel.db.models.voiceover import Voiceover
 from autochannel.jobs.errors import PermanentError
 from autochannel.jobs.queue import enqueue
@@ -34,6 +35,7 @@ from autochannel.storage.assets import ingest
 from autochannel.storage.local import LocalStorage
 
 VARIANT = "long_16x9"
+SHORT_VARIANT = "short_9x16"  # áudio mestre próprio do Short (F3-T01)
 
 
 def content_hash_of(narration_shas: list[str], music_sha: str | None, mix: dict[str, Any]) -> str:
@@ -45,6 +47,9 @@ def content_hash_of(narration_shas: list[str], music_sha: str | None, mix: dict[
 @job_handler("audio.master")
 async def build_audio_master(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any]:
     production_id = uuid.UUID(str(payload["production_id"]))
+    variant = str(payload.get("variant", VARIANT))
+    if variant not in (VARIANT, SHORT_VARIANT):
+        raise PermanentError("audio_master.variant", "formato de áudio mestre desconhecido")
     if ctx.storage_root is None:
         raise PermanentError("storage.not_configured", "raiz do storage não configurada")
     storage = LocalStorage(ctx.storage_root)
@@ -57,9 +62,25 @@ async def build_audio_master(ctx: JobContext, payload: dict[str, Any]) -> dict[s
         project = await session.get(Project, production.project_id)
         if project is None:
             raise PermanentError("project.not_found", "projeto não existe")
-        voiceover = await session.scalar(
-            select(Voiceover).where(Voiceover.production_id == production_id)
-        )
+        if variant == SHORT_VARIANT:
+            short_script_id = await session.scalar(
+                select(Script.id)
+                .where(Script.production_id == production_id, Script.kind == "short")
+                .order_by(Script.version.desc())
+                .limit(1)
+            )
+            if short_script_id is None:
+                raise PermanentError("script.short_missing", "gere o roteiro do Short antes")
+            voiceover = await session.scalar(
+                select(Voiceover).where(
+                    Voiceover.production_id == production_id,
+                    Voiceover.script_id == short_script_id,
+                )
+            )
+        else:
+            voiceover = await session.scalar(
+                select(Voiceover).where(Voiceover.production_id == production_id)
+            )
         if voiceover is None or not voiceover.scene_audio:
             raise PermanentError("voiceover.missing", "gere a narração antes do áudio mestre")
         narration_assets: list[Asset] = []
@@ -98,7 +119,7 @@ async def build_audio_master(ctx: JobContext, payload: dict[str, Any]) -> dict[s
         )
         existing = await session.scalar(
             select(AudioMaster).where(
-                AudioMaster.production_id == production_id, AudioMaster.variant == VARIANT
+                AudioMaster.production_id == production_id, AudioMaster.variant == variant
             )
         )
         cached = existing is not None and existing.content_hash == digest and existing.asset_id
@@ -109,7 +130,7 @@ async def build_audio_master(ctx: JobContext, payload: dict[str, Any]) -> dict[s
         fps = profile.fps
 
     if cached:
-        await _enqueue_timeline(ctx, production_id, project_id, digest)
+        await _enqueue_timeline(ctx, production_id, project_id, digest, variant)
         return {"cached": True, "content_hash": digest}
 
     # 2) normaliza, mede e mixa (fora da sessão, dentro de uma pasta de trabalho)
@@ -158,7 +179,7 @@ async def build_audio_master(ctx: JobContext, payload: dict[str, Any]) -> dict[s
             )
             row = await session.scalar(
                 select(AudioMaster).where(
-                    AudioMaster.production_id == production_id, AudioMaster.variant == VARIANT
+                    AudioMaster.production_id == production_id, AudioMaster.variant == variant
                 )
             )
             now = utcnow()
@@ -166,7 +187,7 @@ async def build_audio_master(ctx: JobContext, payload: dict[str, Any]) -> dict[s
                 row = AudioMaster(
                     project_id=project_id,
                     production_id=production_id,
-                    variant=VARIANT,
+                    variant=variant,
                     created_at=now,
                 )
                 session.add(row)
@@ -182,20 +203,20 @@ async def build_audio_master(ctx: JobContext, payload: dict[str, Any]) -> dict[s
     finally:
         shutil.rmtree(work_dir, ignore_errors=True)
 
-    await _enqueue_timeline(ctx, production_id, project_id, digest)
+    await _enqueue_timeline(ctx, production_id, project_id, digest, variant)
     return {"cached": False, "content_hash": digest, "duration_s": total_s, "scenes": len(grid)}
 
 
 async def _enqueue_timeline(
-    ctx: JobContext, production_id: uuid.UUID, project_id: uuid.UUID, digest: str
+    ctx: JobContext, production_id: uuid.UUID, project_id: uuid.UUID, digest: str, variant: str
 ) -> None:
     async with ctx.session_factory() as session:
         await enqueue(
             session,
             "timeline.build",
-            {"production_id": str(production_id), "variant": VARIANT},
+            {"production_id": str(production_id), "variant": variant},
             now=utcnow(),
             project_id=project_id,
-            idempotency_key=f"timeline.build:{production_id}:{digest}",
+            idempotency_key=f"timeline.build:{production_id}:{variant}:{digest}",
         )
         await session.commit()

@@ -89,6 +89,7 @@ class PexelsProvider:
                     page_url=str(video.get("url", "")),
                     license=LICENSE,
                     attribution_required=True,
+                    provider=self.name,
                 )
             )
         return candidates

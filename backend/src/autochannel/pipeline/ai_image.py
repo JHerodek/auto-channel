@@ -1,0 +1,117 @@
+"""Job `assets.generate_image` (F3-T09): gera a imagem de uma cena `ai_image` e a registra.
+
+Antes da chamada paga, o orçamento é checado (F0-T20). A imagem entra como asset `image` com
+marca de conteúdo sintético; o uso fica em `usage_records` com o custo por imagem.
+"""
+
+import asyncio
+import shutil
+import tempfile
+import uuid
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+from autochannel.db.base import utcnow
+from autochannel.db.models.production import Production
+from autochannel.db.models.project import Project
+from autochannel.db.models.scene import Scene
+from autochannel.jobs.errors import PermanentError
+from autochannel.jobs.queue import enqueue
+from autochannel.jobs.registry import JobContext, job_handler, today_in
+from autochannel.providers.registry import ProviderRegistry
+from autochannel.render.profile import build_profile
+from autochannel.secrets.kek import kek_from_env
+from autochannel.secrets.service import CredentialService
+from autochannel.settings.schemas import RenderSettings, VideoSettings
+from autochannel.settings.service import SettingsService
+from autochannel.storage.assets import ingest
+from autochannel.storage.local import LocalStorage
+from autochannel.usage.service import record_usage
+
+AI_IMAGE_RATE_KEY = "gemini-image:default"
+
+
+@job_handler("assets.generate_image")
+async def generate_scene_image(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any]:
+    production_id = uuid.UUID(str(payload["production_id"]))
+    scene_id = uuid.UUID(str(payload["scene_id"]))
+    if ctx.storage_root is None:
+        raise PermanentError("storage.not_configured", "raiz do storage não configurada")
+    storage = LocalStorage(ctx.storage_root)
+
+    async with ctx.session_factory() as session:
+        production = await session.get(Production, production_id)
+        project = await session.get(Project, production.project_id) if production else None
+        scene = await session.get(Scene, scene_id)
+        if production is None or project is None or scene is None:
+            raise PermanentError("scene.not_found", "cena ou produção não existe")
+        if scene.resolved_asset_id is not None:
+            return {"already": True}
+        prompt = scene.visual_prompt or scene.visual_query_en
+        kek = ctx.kek or kek_from_env("")
+        provider = await ProviderRegistry(
+            CredentialService(session, kek), SettingsService(session), allow_fake=ctx.allow_fake
+        ).image(
+            project.id,
+            before_call=lambda cost: ctx.require_budget("gemini", cost),
+        )
+        render_values = (await SettingsService(session).resolve_for("render")).values
+        video_values = (await SettingsService(session).resolve_for("video", project.id)).values
+        profile = await build_profile(
+            RenderSettings.model_validate(render_values),
+            VideoSettings.model_validate(video_values),
+        )
+        project_id, timezone = project.id, project.timezone
+        price = Decimal(str(getattr(provider, "price_usd", 0)))  # fake não cobra
+
+    ctx.storage_root.mkdir(parents=True, exist_ok=True)
+    work = Path(await asyncio.to_thread(tempfile.mkdtemp, prefix="ai-image-", dir=ctx.storage_root))
+    try:
+        result = await provider.generate(
+            prompt, width=profile.width, height=profile.height, out_dir=work
+        )
+        async with ctx.session_factory() as session:
+            asset = await ingest(
+                session,
+                storage,
+                project_id,
+                result.path,
+                "image",
+                source={
+                    "provider": result.provider,
+                    "model": result.model,
+                    "synthetic": True,
+                    "license": "gerado por IA",
+                },
+                retention="until_published",
+                delete_source=True,
+                width=result.width,
+                height=result.height,
+            )
+            scene = await session.get(Scene, scene_id)
+            if scene is not None:
+                scene.resolved_asset_id = asset.id
+                scene.updated_at = utcnow()
+            if result.provider == "gemini":
+                await record_usage(
+                    session,
+                    project_id=project_id,
+                    provider="gemini",
+                    metric="images",
+                    quantity=Decimal(1),
+                    cost_usd=price,
+                    job_id=ctx.job_id,
+                    occurred_on=today_in(timezone),
+                )
+            await enqueue(
+                session,
+                "storyboard.build",
+                {"production_id": str(production_id)},
+                now=utcnow(),
+                project_id=project_id,
+            )
+            await session.commit()
+    finally:
+        await asyncio.to_thread(shutil.rmtree, work, True)
+    return {"asset_id": str(asset.id), "provider": result.provider}

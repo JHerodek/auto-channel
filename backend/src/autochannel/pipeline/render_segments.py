@@ -9,6 +9,7 @@ import asyncio
 import shutil
 import tempfile
 import uuid
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -28,9 +29,10 @@ from autochannel.jobs.types import Capability
 from autochannel.render.captions import Cue, caption_style_from_brand, write_ass
 from autochannel.render.ffmpeg.segment import render_segment
 from autochannel.render.hashing import segment_hash
+from autochannel.render.overlays import localize
 from autochannel.render.profile import build_profile
 from autochannel.render.scene_spec import SceneSpec
-from autochannel.render.timeline import SceneEntry
+from autochannel.render.timeline import SceneEntry, TextItem
 from autochannel.settings.schemas import RenderSettings, VideoSettings
 from autochannel.settings.service import SettingsService
 from autochannel.storage.assets import ingest
@@ -129,9 +131,20 @@ async def render_scene_segment(ctx: JobContext, payload: dict[str, Any]) -> dict
             raise PermanentError("render.clip_missing", "o clipe da cena sumiu")
         render_values = (await SettingsService(session).resolve_for("render")).values
         video_values = (await SettingsService(session).resolve_for("video", project.id)).values
-        profile = await build_profile(
-            RenderSettings.model_validate(render_values),
-            VideoSettings.model_validate(video_values),
+        video_settings = VideoSettings.model_validate(video_values)
+        profile = await build_profile(RenderSettings.model_validate(render_values), video_settings)
+        # O formato da timeline (16:9 ou 9:16, F3-T01) manda no tamanho do segmento.
+        tl_profile = render.timeline["profile"]
+        profile = replace(profile, width=int(tl_profile["width"]), height=int(tl_profile["height"]))
+        vertical_mode = video_settings.vertical_mode if profile.height > profile.width else None
+        # textos sobrepostos (F3-T12): só os cortes que caem nesta cena, em tempo local
+        overlays = tuple(
+            localize(
+                [TextItem.model_validate(t) for t in render.timeline.get("texts", [])],
+                entry.start_frame,
+                entry.frame_count,
+                profile.fps,
+            )
         )
         spec = SceneSpec.from_entry(
             entry,
@@ -139,12 +152,13 @@ async def render_scene_segment(ctx: JobContext, payload: dict[str, Any]) -> dict
             clip_path=storage.local_path(clip.storage_key),
             clip_duration_s=float(clip.duration_s or 0.0),
             fps=profile.fps,
+            overlays=overlays,
         )
         kit = await session.scalar(select(BrandKit).where(BrandKit.project_id == project.id))
         caption_style = caption_style_from_brand(
             kit.colors if kit else None, kit.fonts if kit else None
         )
-        digest = segment_hash(spec, profile, caption_style)
+        digest = segment_hash(spec, profile, caption_style, vertical_mode)
         project_id = project.id
 
     # 2) cache entre renders do projeto: mesmo hash, segmento pronto
@@ -181,11 +195,16 @@ async def render_scene_segment(ctx: JobContext, payload: dict[str, Any]) -> dict
     try:
         out = work_dir / f"segment-{uuid.uuid4().hex}.mp4"
         ass_path: Path | None = None
-        if spec.captions:
+        if spec.captions or spec.overlays:
             ass_path = work_dir / f"captions-{uuid.uuid4().hex}.ass"
             cues = [Cue(c.start_s, c.end_s, c.text) for c in spec.captions]
-            ass_path.write_text(write_ass(cues, profile, caption_style), encoding="utf-8")
-        await render_segment(spec, profile, out, ass=ass_path, fonts_dir=FONTS_DIR)
+            ass_path.write_text(
+                write_ass(cues, profile, caption_style, overlays=spec.overlays),
+                encoding="utf-8",
+            )
+        await render_segment(
+            spec, profile, out, ass=ass_path, fonts_dir=FONTS_DIR, vertical_mode=vertical_mode
+        )
         async with ctx.session_factory() as session:
             asset = await ingest(
                 session,

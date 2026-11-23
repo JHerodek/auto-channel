@@ -8,6 +8,7 @@ cenas com hash, ponteiro `current_script_id`, transição `script_ready` e o job
 import hashlib
 import json
 import uuid
+from collections.abc import Callable
 from typing import Any
 
 from sqlalchemy import func, select
@@ -25,7 +26,12 @@ from autochannel.jobs.queue import enqueue
 from autochannel.jobs.registry import JobContext, job_handler, today_in
 from autochannel.pipeline import productions as production_service
 from autochannel.pipeline.llm_calls import call_llm
-from autochannel.pipeline.script_schema import validate_script, word_budget
+from autochannel.pipeline.script_schema import (
+    short_word_budget,
+    validate_script,
+    validate_short,
+    word_budget,
+)
 from autochannel.providers.llm.port import LLMResult
 from autochannel.providers.llm.prompts.render import render
 from autochannel.providers.llm.prompts.resolver import get_active_template
@@ -37,6 +43,7 @@ from autochannel.secrets.service import CredentialService
 from autochannel.settings.service import SettingsService
 
 DEFAULT_TARGET_S = 480.0  # 8 minutos, alvo padrão de vídeo longo
+DEFAULT_SHORT_TARGET_S = 45.0  # Short: entre 20 e 55 s
 MAX_ATTEMPTS = 2  # validação de domínio: 1 tentativa + 1 correção com os erros
 
 
@@ -48,10 +55,10 @@ def scene_hash(section: str, narration: str, caption: str, query: str, seconds: 
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
-async def _next_version(session: AsyncSession, production_id: uuid.UUID) -> int:
+async def _next_version(session: AsyncSession, production_id: uuid.UUID, kind: str) -> int:
     current = await session.scalar(
         select(func.max(Script.version)).where(
-            Script.production_id == production_id, Script.kind == "long"
+            Script.production_id == production_id, Script.kind == kind
         )
     )
     return int(current or 0) + 1
@@ -68,15 +75,22 @@ async def persist_version(
     prompt_version: int | None,
     tokens_in: int,
     tokens_out: int,
+    kind: str = "long",
+    parent_script_id: uuid.UUID | None = None,
 ) -> Script:
-    """Grava uma nova versão imutável do roteiro, com as cenas, e aponta `current_script_id`."""
+    """Grava uma nova versão imutável do roteiro, com as cenas.
+
+    Roteiro longo aponta `current_script_id`; ao regenerá-lo, os Shorts existentes ficam
+    marcados como `stale` (não são apagados).
+    """
     now = utcnow()
-    version = await _next_version(session, production_id)
+    version = await _next_version(session, production_id, kind)
     script = Script(
         project_id=project_id,
         production_id=production_id,
         version=version,
-        kind="long",
+        kind=kind,
+        parent_script_id=parent_script_id,
         content={
             "hook": content.hook,
             "summary": content.summary,
@@ -93,6 +107,8 @@ async def persist_version(
     )
     session.add(script)
     await session.flush()
+    if kind == "long":
+        await _mark_shorts_stale(session, production_id)
     for position, scene in enumerate(content.scenes):
         session.add(
             Scene(
@@ -116,10 +132,25 @@ async def persist_version(
                 updated_at=now,
             )
         )
-    production = await session.get(Production, production_id)
-    if production is not None:
-        production.current_script_id = script.id
+    if kind == "long":
+        production = await session.get(Production, production_id)
+        if production is not None:
+            production.current_script_id = script.id
     return script
+
+
+async def _mark_shorts_stale(session: AsyncSession, production_id: uuid.UUID) -> None:
+    shorts = (
+        (
+            await session.execute(
+                select(Script).where(Script.production_id == production_id, Script.kind == "short")
+            )
+        )
+        .scalars()
+        .all()
+    )
+    for short in shorts:
+        short.content = {**short.content, "stale": True}
 
 
 async def _generate_valid(
@@ -128,7 +159,7 @@ async def _generate_valid(
     provider: Any,
     system: str,
     user: str,
-    target_s: float,
+    validate: Callable[[ScriptOut], None],
     temperature: float,
 ) -> LLMResult[ScriptOut]:
     prompt = user
@@ -141,7 +172,7 @@ async def _generate_valid(
             ),
         )
         try:
-            validate_script(result.parsed, target_s)
+            validate(result.parsed)
             return result
         except DomainError as error:
             if attempt + 1 >= MAX_ATTEMPTS:
@@ -154,19 +185,49 @@ async def _generate_valid(
     raise PermanentError("script.invalid", "sem resposta válida")  # pragma: no cover
 
 
+async def _short_context(session: AsyncSession, production: Production) -> dict[str, Any]:
+    """Trechos do roteiro longo atual que alimentam o prompt do Short (sem reescrever tudo)."""
+    if production.current_script_id is None:
+        raise PermanentError("script.long_missing", "gere o roteiro longo antes do Short")
+    long_script = await session.get(Script, production.current_script_id)
+    if long_script is None:
+        raise PermanentError("script.long_missing", "roteiro longo não existe")
+    scenes = (
+        (
+            await session.execute(
+                select(Scene).where(Scene.script_id == long_script.id).order_by(Scene.position)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    titles = "; ".join(f"{scene.section}: {scene.narration_text[:60]}" for scene in scenes)
+    return {
+        "parent_script_id": long_script.id,
+        "script_hook": str(long_script.content.get("hook", "")),
+        "script_summary": str(long_script.content.get("summary", "")),
+        "scene_titles": titles,
+    }
+
+
 @job_handler("script.generate")
 async def generate_script(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any]:
     production_id = uuid.UUID(str(payload["production_id"]))
     feedback = payload.get("feedback")
+    kind = str(payload.get("kind", "long"))
+    if kind not in ("long", "short"):
+        raise PermanentError("script.kind_invalid", "tipo de roteiro inválido")
+    is_short = kind == "short"
 
     # 0) início: IDEA_APPROVED -> SCRIPTING antes de qualquer trabalho que possa falhar, para que
     # uma falha definitiva do job (aplicada como `fail` pelo worker) encontre a produção em
-    # SCRIPTING. Em nova tentativa ou regeneração a produção já está em SCRIPTING.
+    # SCRIPTING. Em nova tentativa ou regeneração a produção já está em SCRIPTING. O Short não
+    # muda o estado da produção: ele nasce depois do roteiro longo.
     async with ctx.session_factory() as session:
         production = await session.get(Production, production_id)
         if production is None:
             raise PermanentError("production.not_found", "produção não existe")
-        if production.status == "IDEA_APPROVED":
+        if production.status == "IDEA_APPROVED" and not is_short:
             await production_service.apply_event(
                 session,
                 project_id=production.project_id,
@@ -186,13 +247,11 @@ async def generate_script(ctx: JobContext, payload: dict[str, Any]) -> dict[str,
         if project is None:
             raise PermanentError("project.not_found", "projeto não existe")
         idea = await session.get(Idea, production.idea_id) if production.idea_id else None
-        template = await get_active_template(session, "script_long", project.id)
         resolved = await SettingsService(session).resolve_for("ai", project.id)
         kek = ctx.kek or kek_from_env("")
         provider = await ProviderRegistry(
             CredentialService(session, kek), SettingsService(session), allow_fake=ctx.allow_fake
         ).llm(project.id)
-        target_s = float(production.target_duration_s or DEFAULT_TARGET_S)
         topic = idea.title if idea is not None else production.working_title
         if idea is not None and idea.angle:
             topic = f"{idea.title} — {idea.angle}"
@@ -203,11 +262,29 @@ async def generate_script(ctx: JobContext, payload: dict[str, Any]) -> dict[str,
             "audience": project.audience or "",
             "tone_of_voice": project.tone_of_voice or "",
             "topic": topic,
-            "target_minutes": round(target_s / 60, 1),
-            "word_budget": word_budget(target_s),
             "guidelines": "",  # brand kit entra na F1-T20
             "forbidden_claims": "",
         }
+        parent_script_id: uuid.UUID | None = None
+        if is_short:
+            short_ctx = await _short_context(session, production)
+            parent_script_id = short_ctx.pop("parent_script_id")
+            target_s = float(payload.get("target_s") or DEFAULT_SHORT_TARGET_S)
+            variables.update(short_ctx)
+            variables["short_word_budget"] = short_word_budget(target_s)
+            template = await get_active_template(session, "script_short", project.id)
+
+            def validate(script: ScriptOut) -> None:
+                validate_short(script)
+        else:
+            template = await get_active_template(session, "script_long", project.id)
+            target_s = float(production.target_duration_s or DEFAULT_TARGET_S)
+            variables["target_minutes"] = round(target_s / 60, 1)
+            variables["word_budget"] = word_budget(target_s)
+
+            def validate(script: ScriptOut) -> None:
+                validate_script(script, target_s)
+
         system = render(template.system_prompt, variables)
         user = render(template.user_template, variables)
         if feedback:
@@ -219,7 +296,7 @@ async def generate_script(ctx: JobContext, payload: dict[str, Any]) -> dict[str,
         project_id = project.id
 
     # 2) chamada ao provedor (fora de transação)
-    result = await _generate_valid(ctx, rate_key, provider, system, user, target_s, temperature)
+    result = await _generate_valid(ctx, rate_key, provider, system, user, validate, temperature)
     script_out = result.parsed
     used = getattr(provider, "last_used", None) or provider.name
 
@@ -238,16 +315,19 @@ async def generate_script(ctx: JobContext, payload: dict[str, Any]) -> dict[str,
             prompt_version=template_version,
             tokens_in=result.tokens_in,
             tokens_out=result.tokens_out,
+            kind=kind,
+            parent_script_id=parent_script_id,
         )
         version = script.version
         await record_llm_usage(session, project_id, used, result, ctx.job_id, today_in(timezone))
-        await production_service.apply_event(
-            session,
-            project_id=project_id,
-            production_id=production_id,
-            event="script_ready",
-            now=utcnow(),
-        )
+        if not is_short:
+            await production_service.apply_event(
+                session,
+                project_id=project_id,
+                production_id=production_id,
+                event="script_ready",
+                now=utcnow(),
+            )
         await enqueue(
             session,
             "script.guardrails",
@@ -257,10 +337,15 @@ async def generate_script(ctx: JobContext, payload: dict[str, Any]) -> dict[str,
             idempotency_key=f"guardrails:{script.id}",
         )
         await session.commit()
-    if ctx.event_bus is not None:
+    if ctx.event_bus is not None and not is_short:
         ctx.event_bus.publish(
             "production.updated",
             {"production_id": str(production_id), "status": "SCRIPT_REVIEW"},
             project_id=project_id,
         )
-    return {"script_id": str(script.id), "version": version, "scenes": len(script_out.scenes)}
+    return {
+        "script_id": str(script.id),
+        "kind": kind,
+        "version": version,
+        "scenes": len(script_out.scenes),
+    }

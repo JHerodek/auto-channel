@@ -1,0 +1,135 @@
+import pytest
+
+from autochannel.domain.errors import DomainError
+from autochannel.domain.timeline_doc import clone, validate_doc
+from autochannel.domain.timeline_ops import apply_op
+
+
+def _doc() -> dict:
+    return {
+        "version": 2,
+        "variant": "long_16x9",
+        "fps": 30,
+        "clips": [
+            {
+                "id": "c1",
+                "scene_id": "s1",
+                "asset_id": "a1",
+                "start_frame": 0,
+                "in_frame": 0,
+                "frame_count": 102,
+                "volume": 1.0,
+                "source_frames": 300,
+            },
+            {
+                "id": "c2",
+                "scene_id": "s2",
+                "asset_id": "a2",
+                "start_frame": 102,
+                "in_frame": 0,
+                "frame_count": 111,
+                "volume": 1.0,
+                "source_frames": 300,
+            },
+        ],
+        "texts": [
+            {"id": "t1", "start_frame": 10, "frame_count": 60, "text": "Dica 1", "preset": "title"}
+        ],
+        "transitions": [],
+        "audio": {"master_asset_id": "m1", "music_volume": 0.25},
+    }
+
+
+def _starts(doc: dict) -> list[tuple[str, int, int]]:
+    return [(c["id"], c["start_frame"], c["frame_count"]) for c in doc["clips"]]
+
+
+def test_split_second_part_takes_the_in_point() -> None:
+    doc, _ = apply_op(_doc(), {"op": "split", "clip": "c2", "at_frame": 150})
+    assert _starts(doc) == [("c1", 0, 102), ("c2", 102, 48), ("c3", 150, 63)]
+    assert doc["clips"][2]["in_frame"] == 48
+
+
+def test_trim_end_shortens_and_moves_the_next_clip() -> None:
+    doc, _ = apply_op(_doc(), {"op": "trim", "clip": "c1", "edge": "end", "delta": -12})
+    assert _starts(doc) == [("c1", 0, 90), ("c2", 90, 111)]
+
+
+def test_move_reorders_and_recomputes_starts() -> None:
+    doc, _ = apply_op(_doc(), {"op": "move", "clip": "c2", "to_index": 0})
+    assert _starts(doc) == [("c2", 0, 111), ("c1", 111, 102)]
+
+
+def test_delete_closes_the_gap() -> None:
+    doc, _ = apply_op(_doc(), {"op": "delete", "clip": "c1", "ripple": True})
+    assert _starts(doc) == [("c2", 0, 111)]
+
+
+def test_add_text_and_volume() -> None:
+    doc, _ = apply_op(
+        _doc(),
+        {
+            "op": "add_text",
+            "start_frame": 90,
+            "frame_count": 60,
+            "text": "Nova",
+            "preset": "lower_third",
+        },
+    )
+    doc, _ = apply_op(doc, {"op": "set_volume", "clip": "c1", "volume": 0.6})
+    assert any(t["text"] == "Nova" for t in doc["texts"])
+    assert doc["clips"][0]["volume"] == 0.6
+
+
+def test_transition_between_neighbours_only() -> None:
+    doc, _ = apply_op(
+        _doc(),
+        {
+            "op": "set_transition",
+            "from_clip": "c1",
+            "to_clip": "c2",
+            "kind": "fade",
+            "frame_count": 15,
+        },
+    )
+    assert doc["transitions"][0]["kind"] == "fade"
+    with pytest.raises(DomainError):
+        apply_op(
+            _doc(),
+            {
+                "op": "set_transition",
+                "from_clip": "c2",
+                "to_clip": "c1",
+                "kind": "fade",
+                "frame_count": 15,
+            },
+        )
+
+
+@pytest.mark.parametrize(
+    "op",
+    [
+        {"op": "split", "clip": "c1", "at_frame": 0},
+        {"op": "split", "clip": "c1", "at_frame": 102},
+        {"op": "trim", "clip": "c1", "edge": "end", "delta": -102},
+        {"op": "trim", "clip": "c1", "edge": "end", "delta": 500},
+        {"op": "move", "clip": "c1", "to_index": 5},
+        {"op": "set_volume", "clip": "c1", "volume": 3},
+        {"op": "split", "clip": "nope", "at_frame": 10},
+        {"op": "explode"},
+    ],
+)
+def test_invalid_operations_are_refused(op: dict) -> None:
+    with pytest.raises(DomainError):
+        apply_op(_doc(), op)
+
+
+def test_inverse_restores_the_previous_document() -> None:
+    before = _doc()
+    after, inverse = apply_op(before, {"op": "split", "clip": "c2", "at_frame": 150})
+    restored, _ = apply_op(after, inverse)
+    assert restored == before
+
+
+def test_valid_document_passes_validation() -> None:
+    validate_doc(clone(_doc()))

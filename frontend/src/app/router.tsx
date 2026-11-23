@@ -10,6 +10,8 @@ import OnboardingPage from '@/features/onboarding/OnboardingPage';
 import HelpPage from '@/features/help/HelpPage';
 import IdeasPage from '@/features/ideas/IdeasPage';
 import OverviewPage from '@/features/overview/OverviewPage';
+import CalendarPage from '@/features/calendar/CalendarPage';
+import SeriesPage from '@/features/series/SeriesPage';
 import PipelinePage from '@/features/pipeline/PipelinePage';
 import PipelineRedirect from '@/features/pipeline/PipelineRedirect';
 import StudioPage from '@/features/production/studio/StudioPage';
@@ -65,7 +67,8 @@ export const routes: RouteObject[] = [
           { path: '/p/:slug/pipeline', element: <PipelinePage /> },
           { path: '/p/:slug/production/:productionId', element: <StudioPage /> },
           { path: '/p/:slug/ideas', element: <IdeasPage /> },
-          { path: '/p/:slug/calendar', element: <PlaceholderPage /> },
+          { path: '/p/:slug/calendar', element: <CalendarPage /> },
+          { path: '/p/:slug/series', element: <SeriesPage /> },
           ...PROJECT_SECTIONS.map((section) => ({
             path: `/p/:slug/settings/${section}`,
             element: <ProjectSettingsPage section={section} />,

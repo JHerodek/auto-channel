@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
+from autochannel.render.overlays import OverlayCue
 from autochannel.render.timeline import SceneEntry, Transition
 
 
@@ -26,6 +27,7 @@ class SceneSpec:
     captions: tuple[CueSpec, ...] = field(default_factory=tuple)
     transition_in: Transition | None = None
     transition_out: Transition | None = None
+    overlays: tuple[OverlayCue, ...] = field(default_factory=tuple)
 
     @property
     def loop(self) -> bool:
@@ -42,6 +44,7 @@ class SceneSpec:
         clip_path: Path,
         clip_duration_s: float,
         fps: int,
+        overlays: tuple[OverlayCue, ...] = (),
     ) -> "SceneSpec":
         return cls(
             clip_sha256=clip_sha256,
@@ -54,4 +57,5 @@ class SceneSpec:
             captions=tuple(CueSpec(c.start_s, c.end_s, c.text) for c in entry.captions),
             transition_in=entry.transition_in,
             transition_out=entry.transition_out,
+            overlays=overlays,
         )
