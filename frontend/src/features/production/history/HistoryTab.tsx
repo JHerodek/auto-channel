@@ -13,6 +13,8 @@ const RESTORE_PATH =
   '/api/v1/projects/{project_id}/productions/{production_id}/scripts/{version}/actions/restore';
 const PRODUCTION_PATH = '/api/v1/projects/{project_id}/productions/{production_id}';
 const COMPARE_PATH = '/api/v1/projects/{project_id}/productions/{production_id}/scripts/compare';
+const RENDER_LOGS_PATH =
+  '/api/v1/projects/{project_id}/productions/{production_id}/renders/{render_id}/logs';
 
 /** Tipos conhecidos do histórico; cada um tem ícone e texto (nunca só cor). */
 const KINDS = ['script', 'seo', 'voice', 'render', 'approval', 'transition'] as const;
@@ -156,6 +158,13 @@ export function HistoryTab({ projectId, productionId }: HistoryTabProps) {
                 <time dateTime={item.at} className="text-sm text-muted">
                   {new Date(item.at).toLocaleString('pt-BR')}
                 </time>
+                {item.kind === 'render' ? (
+                  <RenderLogs
+                    projectId={projectId}
+                    productionId={productionId}
+                    renderId={item.ref_id}
+                  />
+                ) : null}
                 {version !== undefined ? (
                   <button
                     type="button"
@@ -342,5 +351,76 @@ function CompareVersions({
         </>
       ) : null}
     </section>
+  );
+}
+
+interface RenderLogsProps {
+  projectId: string;
+  productionId: string;
+  renderId: string;
+}
+
+/** Painel recolhível com os eventos dos jobs do render (F3-T04, passo 4). */
+function RenderLogs({ projectId, productionId, renderId }: RenderLogsProps) {
+  const [open, setOpen] = useState(false);
+  const logs = api.useQuery(
+    'get',
+    RENDER_LOGS_PATH,
+    {
+      params: {
+        path: { project_id: projectId, production_id: productionId, render_id: renderId },
+      },
+    },
+    { enabled: open && projectId !== '' && productionId !== '' },
+  );
+  const panelId = `render-logs-${renderId}`;
+
+  return (
+    <div className="flex w-full flex-col gap-2">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={() => {
+          setOpen((value) => !value);
+        }}
+        className="w-fit text-sm"
+      >
+        {open ? t('history.logs.hide') : t('history.logs.show')}
+      </button>
+      {open ? (
+        <div id={panelId} className="flex flex-col gap-1 rounded-md border border-border p-2">
+          {logs.isPending ? (
+            <p className="text-sm text-muted">{t('history.logs.loading')}</p>
+          ) : null}
+          {logs.isError ? (
+            <p role="alert" className="text-sm text-danger-fg">
+              {t('history.logs.failed')}
+            </p>
+          ) : null}
+          {logs.data && logs.data.length === 0 ? (
+            <p className="text-sm text-muted">{t('history.logs.empty')}</p>
+          ) : null}
+          {logs.data && logs.data.length > 0 ? (
+            <ol className="flex flex-col gap-1 font-mono text-xs">
+              {logs.data.map((line, index) => (
+                <li key={index} className="flex flex-wrap gap-2">
+                  <time dateTime={line.at} className="text-muted">
+                    {new Date(line.at).toLocaleTimeString('pt-BR')}
+                  </time>
+                  <span className="uppercase">{t(`history.logs.level.${line.level}`)}</span>
+                  <span className="text-muted">
+                    {t('history.logs.job')
+                      .replace('{type}', line.job_type)
+                      .replace('{status}', line.job_status)}
+                  </span>
+                  <span className="break-all">{line.message}</span>
+                </li>
+              ))}
+            </ol>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
   );
 }

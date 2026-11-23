@@ -776,6 +776,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/projects/{project_id}/productions/{production_id}/renders/{render_id}/logs': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Render Logs
+     * @description Eventos dos jobs de um render (segmentos, junções e montagem), em ordem de tempo (F3-T04).
+     */
+    get: operations['productions_get_render_logs'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/projects/{project_id}/productions/actions/bulk': {
     parameters: {
       query?: never;
@@ -2577,6 +2597,19 @@ export interface components {
       result?: {
         [key: string]: unknown;
       } | null;
+    };
+    /** JobLogOut */
+    JobLogOut: {
+      /** At */
+      at: string;
+      /** Level */
+      level: string;
+      /** Message */
+      message: string;
+      /** Job Type */
+      job_type: string;
+      /** Job Status */
+      job_status: string;
     };
     /** JobOut */
     JobOut: {
@@ -5047,6 +5080,39 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['Page_HistoryItemOut_'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  productions_get_render_logs: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        production_id: string;
+        render_id: string;
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['JobLogOut'][];
         };
       };
       /** @description Validation Error */

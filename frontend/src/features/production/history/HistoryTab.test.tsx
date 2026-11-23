@@ -121,4 +121,53 @@ describe('HistoryTab', () => {
     expect(screen.getByText('1.0', { selector: 'del' }).tagName).toBe('DEL');
     expect(screen.getByText('Acrescentada')).toBeInTheDocument();
   });
+
+  it('mostra os logs de um render ao abrir o painel, com o nível em texto', async () => {
+    const render = {
+      items: [
+        {
+          at: '2026-11-22T10:00:00Z',
+          kind: 'render',
+          label: 'Render v1 · done',
+          ref_id: 'r1',
+          actor: 'sistema',
+        },
+      ],
+      next_cursor: null,
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        const url = new URL(urlOf(input), 'http://localhost').pathname;
+        if (url.endsWith('/renders/r1/logs')) {
+          return Promise.resolve(
+            json([
+              {
+                at: '2026-11-22T10:00:01Z',
+                level: 'warning',
+                message: 'início do segmento',
+                job_type: 'render.segment',
+                job_status: 'succeeded',
+              },
+            ]),
+          );
+        }
+        if (url.endsWith('/history')) return Promise.resolve(json(render));
+        return Promise.resolve(json([]));
+      }),
+    );
+    renderTab();
+    const user = userEvent.setup();
+
+    const toggle = await screen.findByRole('button', { name: 'Ver logs' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await user.click(toggle);
+
+    expect(await screen.findByText('início do segmento')).toBeInTheDocument();
+    expect(screen.getByText('aviso')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ocultar logs' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+  });
 });

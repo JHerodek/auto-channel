@@ -2344,6 +2344,72 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/productions/{production_id}/renders/{render_id}/logs": {
+      "get": {
+        "tags": ["productions"],
+        "summary": "Get Render Logs",
+        "description": "Eventos dos jobs de um render (segmentos, junções e montagem), em ordem de tempo (F3-T04).",
+        "operationId": "productions_get_render_logs",
+        "parameters": [
+          {
+            "name": "production_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Production Id"
+            }
+          },
+          {
+            "name": "render_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Render Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/JobLogOut"
+                  },
+                  "title": "Response Productions Get Render Logs"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project_id}/productions/actions/bulk": {
       "post": {
         "tags": ["productions"],
@@ -7774,6 +7840,33 @@
         ],
         "title": "JobDetailOut",
         "description": "Um job com o resultado (ex.: candidatos de `assets.search`). Só existe no detalhe."
+      },
+      "JobLogOut": {
+        "properties": {
+          "at": {
+            "type": "string",
+            "title": "At"
+          },
+          "level": {
+            "type": "string",
+            "title": "Level"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "job_type": {
+            "type": "string",
+            "title": "Job Type"
+          },
+          "job_status": {
+            "type": "string",
+            "title": "Job Status"
+          }
+        },
+        "type": "object",
+        "required": ["at", "level", "message", "job_type", "job_status"],
+        "title": "JobLogOut"
       },
       "JobOut": {
         "properties": {
