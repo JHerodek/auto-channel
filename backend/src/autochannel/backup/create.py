@@ -7,11 +7,14 @@ nunca vem do cliente.
 import hashlib
 import json
 import os
+import re
 import shutil
+import sqlite3
 import uuid
 import zipfile
 from collections.abc import Iterable
-from datetime import datetime
+from contextlib import closing
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -37,13 +40,52 @@ def _write_hashed(zf: zipfile.ZipFile, src: Path, arcname: str) -> FileEntry:
     return FileEntry(path=arcname, sha256=digest.hexdigest(), size=size)
 
 
+_SCOPE_IN_NAME = re.compile(r"-(data|full)\.zip$")
+
+
+def _scope_of(path: Path) -> str:
+    """Escopo gravado no nome (`autochannel-<data>-<escopo>.zip`); nome antigo vale `data`."""
+    found = _SCOPE_IN_NAME.search(path.name)
+    return found.group(1) if found else "data"
+
+
 def prune_backups(backups_dir: Path, keep: int = KEEP_BACKUPS) -> list[Path]:
-    """Mantém os `keep` backups mais recentes (o nome tem data e hora). Devolve os apagados."""
+    """Mantém os `keep` backups mais recentes de cada escopo (o nome tem data e hora).
+
+    A contagem é por escopo: vários backups `data` seguidos não apagam o único `full`.
+    Devolve os apagados.
+    """
     found = sorted(backups_dir.glob(f"{BACKUP_PREFIX}*{BACKUP_SUFFIX}"), reverse=True)
-    removed = found[keep:]
-    for old in removed:
-        old.unlink(missing_ok=True)
+    removed: list[Path] = []
+    kept_per_scope: dict[str, int] = {}
+    for path in found:
+        scope = _scope_of(path)
+        kept_per_scope[scope] = kept_per_scope.get(scope, 0) + 1
+        if kept_per_scope[scope] > keep:
+            path.unlink(missing_ok=True)
+            removed.append(path)
     return removed
+
+
+def _alembic_revision(db: Path) -> str | None:
+    """Revisão de migração gravada no banco (None se o banco não tem a tabela)."""
+    try:
+        with closing(sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True)) as conn:
+            row = conn.execute("SELECT version_num FROM alembic_version").fetchone()
+    except sqlite3.DatabaseError:
+        return None
+    return None if row is None else str(row[0])
+
+
+def _free_name(backups_dir: Path, now: datetime, scope: str) -> tuple[Path, datetime]:
+    """Nome ainda livre: dois backups no mesmo segundo nunca sobrescrevem um ao outro."""
+    stamp = now
+    for _ in range(3600):
+        candidate = backups_dir / f"{BACKUP_PREFIX}{stamp:%Y%m%d-%H%M%S}-{scope}{BACKUP_SUFFIX}"
+        if not candidate.exists():
+            return candidate, stamp
+        stamp += timedelta(seconds=1)
+    raise FileExistsError("sem nome livre para o backup")
 
 
 def create_backup_sync(
@@ -66,6 +108,7 @@ def create_backup_sync(
     try:
         db_copy = work / "autochannel.db"
         backup_sqlite_sync(db_path, db_copy)
+        revision = _alembic_revision(db_copy)
         storage = LocalStorage(storage_root)
         selected = select_files(assets, scope)
 
@@ -83,10 +126,11 @@ def create_backup_sync(
                 scope=scope,
                 db_sha256=db_entry.sha256,
                 files=files,
+                alembic_revision=revision,
             )
             zf.writestr("manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2))
 
-        final = backups_dir / f"{BACKUP_PREFIX}{now:%Y%m%d-%H%M%S}{BACKUP_SUFFIX}"
+        final, _ = _free_name(backups_dir, now, scope)
         os.replace(out, final)
     finally:
         shutil.rmtree(work, ignore_errors=True)

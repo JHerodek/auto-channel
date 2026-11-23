@@ -15,9 +15,21 @@ export interface SidecarEnvParams {
   staticDir: string;
 }
 
-// Única parte do ambiente do usuário que o backend recebe: o sistema precisa delas para
-// achar DLLs e criar arquivos temporários. O resto (chaves de API, proxies, bancos) não entra.
-const INHERITED = ["PATH", "SystemRoot", "TEMP"] as const;
+// Única parte do ambiente do usuário que o backend recebe: o Windows e o Python precisam delas
+// para achar DLLs, criar arquivos temporários e resolver a pasta do usuário (`Path.home()` falha
+// sem USERPROFILE). O resto (chaves de API, proxies, bancos) não entra.
+const INHERITED = [
+  "PATH",
+  "SystemRoot",
+  "windir",
+  "TEMP",
+  "TMP",
+  "USERPROFILE",
+  "HOMEDRIVE",
+  "HOMEPATH",
+  "APPDATA",
+  "LOCALAPPDATA",
+] as const;
 
 /** Porta livre em 127.0.0.1 (o SO escolhe; a porta é liberada antes de o backend usá-la). */
 export async function findFreePort(): Promise<number> {

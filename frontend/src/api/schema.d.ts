@@ -258,7 +258,13 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Create Backup */
+    /**
+     * Create Backup
+     * @description Enfileira o backup. Um clique duplo (ou retry) devolve o job que já está na fila.
+     *
+     *     Com `Idempotency-Key`, a mesma chave devolve sempre o mesmo job. Sem ela, vale o mesmo escopo
+     *     enquanto houver um backup `queued` ou `leased`: o storage não é copiado duas vezes juntas.
+     */
     post: operations['system_create_backup'];
     delete?: never;
     options?: never;
@@ -3150,7 +3156,9 @@ export interface operations {
   system_create_backup: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        'idempotency-key'?: string | null;
+      };
       path?: never;
       cookie?: never;
     };

@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from autochannel.backup.create import KEEP_BACKUPS, create_backup_sync
-from autochannel.backup.manifest import AssetRef
+from autochannel.backup.manifest import AssetRef, Scope
 
 
 def _make_db(path: Path) -> None:
@@ -55,7 +55,7 @@ def test_zip_tem_banco_manifesto_e_so_o_escopo_pedido(tmp_path: Path) -> None:
         now=now,
     )
 
-    assert out.name == "autochannel-20261119-100000.zip"
+    assert out.name == "autochannel-20261119-100000-data.zip"
     with zipfile.ZipFile(out) as zf:
         names = set(zf.namelist())
         assert names == {"manifest.json", "autochannel.db", "storage/thumbs/t1.jpg"}
@@ -86,4 +86,49 @@ def test_retencao_mantem_so_os_cinco_mais_recentes(tmp_path: Path) -> None:
         )
     names = sorted(p.name for p in backups.glob("autochannel-*.zip"))
     assert len(names) == KEEP_BACKUPS
-    assert names[-1] == "autochannel-20261119-100600.zip"
+    assert names[-1] == "autochannel-20261119-100600-data.zip"
+
+
+def test_dois_backups_no_mesmo_segundo_nao_se_sobrescrevem(tmp_path: Path) -> None:
+    db = tmp_path / "autochannel.db"
+    _make_db(db)
+    backups = tmp_path / "backups"
+    now = datetime(2026, 11, 19, 10, 0, 0, tzinfo=UTC)
+    paths = [
+        create_backup_sync(
+            db_path=db,
+            storage_root=tmp_path / "storage",
+            backups_dir=backups,
+            assets=[],
+            scope="data",
+            now=now,
+        )
+        for _ in range(2)
+    ]
+
+    assert paths[0] != paths[1]
+    assert all(p.is_file() for p in paths)
+
+
+def test_retencao_e_por_escopo_e_nao_apaga_o_unico_full(tmp_path: Path) -> None:
+    db = tmp_path / "autochannel.db"
+    _make_db(db)
+    backups = tmp_path / "backups"
+    start = datetime(2026, 11, 19, 10, 0, 0, tzinfo=UTC)
+
+    def make(minute: int, scope: Scope) -> Path:
+        return create_backup_sync(
+            db_path=db,
+            storage_root=tmp_path / "storage",
+            backups_dir=backups,
+            assets=[],
+            scope=scope,
+            now=start + timedelta(minutes=minute),
+        )
+
+    full = make(0, "full")
+    for minute in range(1, 9):  # oito `data` depois do único `full`
+        make(minute, "data")
+
+    assert full.is_file()
+    assert len(list(backups.glob("*-data.zip"))) == KEEP_BACKUPS

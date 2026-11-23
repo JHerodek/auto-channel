@@ -394,16 +394,36 @@
       "post": {
         "tags": ["system"],
         "summary": "Create Backup",
+        "description": "Enfileira o backup. Um clique duplo (ou retry) devolve o job que já está na fila.\n\nCom `Idempotency-Key`, a mesma chave devolve sempre o mesmo job. Sem ela, vale o mesmo escopo\nenquanto houver um backup `queued` ou `leased`: o storage não é copiado duas vezes juntas.",
         "operationId": "system_create_backup",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/BackupIn"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "202": {

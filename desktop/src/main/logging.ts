@@ -3,6 +3,9 @@ import path from "node:path";
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const KEEP = 5;
+// Se a rotação falha (arquivo aberto em outro programa, antivírus), só tenta de novo depois de
+// o arquivo crescer isto: o log continua sendo gravado e não se refaz o rename a cada linha.
+const ROTATE_RETRY_BYTES = 256 * 1024;
 
 /**
  * Tira dos textos de log o que dá acesso à API local: os segredos conhecidos (o token da
@@ -36,9 +39,15 @@ export interface RotatingLogOptions {
   keep?: number;
 }
 
-/** Arquivo de log que gira ao passar de `maxBytes`: `app.log` → `.1` → … → `.N` (o mais antigo sai). */
+/**
+ * Arquivo de log que gira ao passar de `maxBytes`: `app.log` → `.1` → … → `.N` (o mais antigo sai).
+ * Mantém o arquivo aberto (uma abertura só, não uma por linha) e nunca para de gravar se a rotação
+ * falhar: o `app.log` apenas passa do limite até a próxima tentativa.
+ */
 export class RotatingLog {
   private size: number;
+  private fd: number | undefined;
+  private retryRotateAt = 0;
   private readonly maxBytes: number;
   private readonly keep: number;
 
@@ -55,11 +64,34 @@ export class RotatingLog {
   write(line: string): void {
     const data = `${line}\n`;
     const bytes = Buffer.byteLength(data);
-    if (this.size > 0 && this.size + bytes > this.maxBytes) {
-      this.rotate();
+    if (this.size > 0 && this.size + bytes > this.maxBytes && this.size >= this.retryRotateAt) {
+      this.tryRotate();
     }
-    fs.appendFileSync(this.file, data);
+    fs.writeSync(this.openFd(), data);
     this.size += bytes;
+  }
+
+  /** Fecha o arquivo (o próximo `write` reabre). Os testes usam para liberar a pasta. */
+  close(): void {
+    if (this.fd !== undefined) {
+      fs.closeSync(this.fd);
+      this.fd = undefined;
+    }
+  }
+
+  private openFd(): number {
+    this.fd ??= fs.openSync(this.file, "a");
+    return this.fd;
+  }
+
+  private tryRotate(): void {
+    this.close();
+    try {
+      this.rotate();
+      this.retryRotateAt = 0;
+    } catch {
+      this.retryRotateAt = this.size + ROTATE_RETRY_BYTES;
+    }
   }
 
   private rotate(): void {
@@ -93,6 +125,11 @@ export class Logs {
     this.app = new RotatingLog(path.join(dir, "app.log"), options);
     this.backendLog = new RotatingLog(path.join(dir, "backend.log"), options);
     this.now = options.now ?? ((): Date => new Date());
+  }
+
+  close(): void {
+    this.app.close();
+    this.backendLog.close();
   }
 
   /** Registra um segredo (o token) que nunca pode aparecer nos arquivos. */
