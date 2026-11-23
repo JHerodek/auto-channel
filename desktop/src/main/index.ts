@@ -32,6 +32,7 @@ import { Supervisor } from "./sidecar/supervisor";
 import { detectGpu } from "./gpu";
 import { LEGAL_NAMES } from "../shared/ipc";
 import { repairInstallation } from "./repair";
+import { componentsState, createDesktopShortcut } from "./system-components";
 import { runToolWithCode } from "./sidecar/exec";
 import { loadOrCreateKek } from "./secrets";
 import { SafeStorageVault } from "./vault";
@@ -265,6 +266,14 @@ if (!app.requestSingleInstanceLock()) {
     });
   });
   ipcMain.handle(IPC.gpuInfo, () => detectGpu());
+  ipcMain.handle(IPC.createShortcut, (event) => {
+    trusted(event);
+    return createDesktopShortcut(shell, app, process.execPath);
+  });
+  ipcMain.handle(IPC.componentsState, (event) => {
+    trusted(event);
+    return componentsState(app);
+  });
   ipcMain.handle(IPC.legalText, async (event, name: unknown) => {
     trusted(event);
     if (typeof name !== "string" || !(LEGAL_NAMES as readonly string[]).includes(name)) {

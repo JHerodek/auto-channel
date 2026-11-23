@@ -18,6 +18,7 @@ import ProjectSettingsPage from '@/features/projects/ProjectSettingsPage';
 import { PlaceholderPage } from '@/features/placeholders/PlaceholderPage';
 import AppearancePage from '@/features/settings/AppearancePage';
 import AboutPage from '@/features/settings/about/AboutPage';
+import SystemPage from '@/features/settings/system/SystemPage';
 import { BackupPage } from '@/features/settings/backup/BackupPage';
 import ProvidersPage from '@/features/settings/ProvidersPage';
 import {
@@ -79,6 +80,7 @@ export const routes: RouteObject[] = [
           { path: '/settings/storage', element: <StorageSettingsPage /> },
           { path: '/settings/backup', element: <BackupPage /> },
           { path: '/settings/about', element: <AboutPage /> },
+          { path: '/settings/system', element: <SystemPage /> },
           { path: '/settings/appearance', element: <AppearancePage /> },
           { path: '/settings/security', element: <SecurityPage /> },
         ],

@@ -452,6 +452,115 @@
         }
       }
     },
+    "/api/v1/voices/catalog": {
+      "get": {
+        "tags": ["voices"],
+        "summary": "Get Catalog",
+        "description": "Só as vozes com uso comercial confirmado (`commercial_use_ok` verdadeiro).",
+        "operationId": "voices_get_catalog",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/voices/{voice_id}/actions/install": {
+      "post": {
+        "tags": ["voices"],
+        "summary": "Install Voice",
+        "description": "Instala a voz. Exige o aceite da licença, que fica registrado na auditoria.",
+        "operationId": "voices_install_voice",
+        "parameters": [
+          {
+            "name": "voice_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Voice Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstallIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Voices Install Voice"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/voices/{voice_id}": {
+      "delete": {
+        "tags": ["voices"],
+        "summary": "Remove Voice",
+        "description": "Remove o modelo instalado (o catálogo continua igual).",
+        "operationId": "voices_remove_voice",
+        "parameters": [
+          {
+            "name": "voice_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Voice Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects": {
       "post": {
         "tags": ["projects"],
@@ -5226,6 +5335,20 @@
         "required": ["name", "size_bytes"],
         "title": "BundleOut"
       },
+      "CatalogOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/VoiceOut"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": ["items"],
+        "title": "CatalogOut"
+      },
       "ChangePasswordIn": {
         "properties": {
           "old_password": {
@@ -5753,6 +5876,17 @@
           "updated_at"
         ],
         "title": "IdeaOut"
+      },
+      "InstallIn": {
+        "properties": {
+          "accepted_license": {
+            "type": "boolean",
+            "title": "Accepted License"
+          }
+        },
+        "type": "object",
+        "required": ["accepted_license"],
+        "title": "InstallIn"
       },
       "JobAccepted": {
         "properties": {
@@ -7821,6 +7955,37 @@
         "type": "object",
         "required": ["version"],
         "title": "VersionOut"
+      },
+      "VoiceOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "size_mb": {
+            "type": "integer",
+            "title": "Size Mb"
+          },
+          "license_name": {
+            "type": "string",
+            "title": "License Name"
+          },
+          "license_url": {
+            "type": "string",
+            "title": "License Url"
+          },
+          "installed": {
+            "type": "boolean",
+            "title": "Installed"
+          }
+        },
+        "type": "object",
+        "required": ["id", "language", "size_mb", "license_name", "license_url", "installed"],
+        "title": "VoiceOut"
       },
       "VoiceProfileIn": {
         "properties": {

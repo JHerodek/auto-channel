@@ -199,7 +199,7 @@ Fichas passo a passo: [Electron e backend](plano/F2-1-electron-e-backend.md) (T0
 - [x] **F2-T13a** · Desinstalar: parar processos, checkpoint, escolher entre **manter dados** (padrão) e **remover tudo** · P0 · 1d · F2-T10a · `desktop/build/installer.nsh`
 - [x] **F2-T13b** · "Remover tudo": backup antes (F2-T08), aviso sobre credenciais, limpeza de registro, atalhos e `%APPDATA%` · P0 · 1d · F2-T13a, F2-T08 · `desktop/build/installer.nsh`
 - [x] **F2-T14** · Reinstalar sobre dados mantidos: detectar `%APPDATA%/Auto-Channel`, migrar e reconectar sem onboarding · P1 · 0,5d · F2-T13a · `desktop/src/main/`
-- [ ] **F2-T15** · Componentes no app: atalho, auto-início e vozes Piper (**só com licença compatível com uso comercial**, licença exibida antes do download) · P1 · 1d · F2-T06, F1-T08 · `frontend/src/features/settings/system/`
+- [x] **F2-T15** · Componentes no app: atalho, auto-início e vozes Piper (**só com licença compatível com uso comercial**, licença exibida antes do download) · P1 · 1d · F2-T06, F1-T08 · `frontend/src/features/settings/system/`
 - [ ] **F2-T18** · Manual: instalação, atualização, reparo, desinstalação, backup e segurança (login opcional, `--reset-login`) · P1 · 0,5d · F2-T17, F0-T27 · `docs/manual/`
 
 ### F3: Produção avançada
@@ -334,6 +334,8 @@ Tudo aqui exige conta, console ou serviço real do usuário (Google Cloud, GitHu
 | Desinstalar mantendo dados, reinstalar e confirmar que o app abre direto na Esteira, sem onboarding (F2-T14) | F2-T14, passo 5 | Migração, detecção de dados, KEK ilegível e banner testados com fakes e pelo `serve` real; a reinstalação no Windows não foi feita |
 | Testar na VM: botão Modificar em Aplicativos instalados, e os comandos `/S`, `/S /repair`, `/S /uninstall /keepdata` e `/S /uninstall` (F2-T10b, passo 5) | F2-T10b, passo 5 | Parâmetros e registro de Modificar testados pelo texto do instalador; o `.exe` compila sem avisos, mas não foi executado no Windows |
 | Testar na VM o reparo pelo app (Configurações, Sobre: Reparar com confirmação, log e reinício do backend) e o pacote de diagnóstico aberto no Windows (F2-T12, passo 3 e 4) | F2-T12, passos 3 e 4 | Repair em Node, tela e pacote testados com fakes; o reparo real com `autochannel-server.exe` e o diálogo do Windows não foram executados |
+| Validar as vozes Piper: ler a licença do modelo e do conjunto de dados de cada voz, marcar `commercial_use_ok` e preencher os SHA-256 (baixar uma vez e calcular) em `backend/src/autochannel/providers/tts/piper_catalog.json`. Enquanto isso o catálogo fica vazio (F2-T15, passo 2) | F2-T15, passo 2 | Catálogo, validação e download testados com fakes; nenhuma voz está liberada até essa validação |
+| Testar na VM o atalho na área de trabalho, o início com o Windows e o download de uma voz validada (F2-T15, passos 1, 3 e 5) | F2-T15, passo 7 | Código e testes prontos; a execução no Windows e a rede real não foram feitas |
 | Fluxo de backup e restauração no desktop (IPC, diálogos, parada e reinício do supervisor) e revisão do `security-auditor` (zip slip, destino do arquivo, IPC) | F2-T08, passos 5 e 7 | Backend, API e tela `/settings/backup` prontos e testados; a restauração fica desativada fora do desktop. Depende de `runTool` (F2-T07, passo 4), que ainda não existe |
 | `tofu plan`/`apply`, `docker push` ao ECR, primeira invocação real do Lambda, domínio e primeiro `setup` do painel (**só se a F6 for usada**) | F6-T03b, F6-T04a (passo 7), F6-T04b (passo 6), F6-T05 | IaC validada com `tofu validate`; testes com `moto` e `FakeLambdaClient` |
 

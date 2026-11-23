@@ -283,6 +283,66 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/voices/catalog': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Catalog
+     * @description Só as vozes com uso comercial confirmado (`commercial_use_ok` verdadeiro).
+     */
+    get: operations['voices_get_catalog'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/voices/{voice_id}/actions/install': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Install Voice
+     * @description Instala a voz. Exige o aceite da licença, que fica registrado na auditoria.
+     */
+    post: operations['voices_install_voice'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/voices/{voice_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Remove Voice
+     * @description Remove o modelo instalado (o catálogo continua igual).
+     */
+    delete: operations['voices_remove_voice'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/projects': {
     parameters: {
       query?: never;
@@ -1659,6 +1719,11 @@ export interface components {
       /** Size Bytes */
       size_bytes: number;
     };
+    /** CatalogOut */
+    CatalogOut: {
+      /** Items */
+      items: components['schemas']['VoiceOut'][];
+    };
     /** ChangePasswordIn */
     ChangePasswordIn: {
       /** Old Password */
@@ -1902,6 +1967,11 @@ export interface components {
        * Format: date-time
        */
       updated_at: string;
+    };
+    /** InstallIn */
+    InstallIn: {
+      /** Accepted License */
+      accepted_license: boolean;
     };
     /** JobAccepted */
     JobAccepted: {
@@ -2646,6 +2716,21 @@ export interface components {
       /** Version */
       version: string;
     };
+    /** VoiceOut */
+    VoiceOut: {
+      /** Id */
+      id: string;
+      /** Language */
+      language: string;
+      /** Size Mb */
+      size_mb: number;
+      /** License Name */
+      license_name: string;
+      /** License Url */
+      license_url: string;
+      /** Installed */
+      installed: boolean;
+    };
     /** VoiceProfileIn */
     VoiceProfileIn: {
       /** Name */
@@ -3111,6 +3196,92 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['BackupItemOut'][];
+        };
+      };
+    };
+  };
+  voices_get_catalog: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CatalogOut'];
+        };
+      };
+    };
+  };
+  voices_install_voice: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        voice_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['InstallIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            [key: string]: string;
+          };
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  voices_remove_voice: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        voice_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
         };
       };
     };

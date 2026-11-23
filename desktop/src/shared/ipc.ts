@@ -8,6 +8,8 @@ export const IPC = {
   gpuInfo: "gpu:info",
   repair: "backend:repair",
   legalText: "legal:read",
+  createShortcut: "components:create-shortcut",
+  componentsState: "components:state",
 } as const;
 
 export interface AutochannelApi {
@@ -25,6 +27,10 @@ export interface AutochannelApi {
   repair(): Promise<RepairOutcome>;
   /** Texto de um documento legal empacotado (lista fixa de nomes). */
   legalText(name: LegalName): Promise<string>;
+  /** Cria o atalho na área de trabalho (só no app instalado). Devolve o caminho do atalho. */
+  createShortcut(): Promise<string>;
+  /** Atalho na área de trabalho e "Iniciar com o Windows". */
+  componentsState(): Promise<{ shortcut: boolean; autoStart: boolean }>;
 }
 
 export type RepairOutcome =
