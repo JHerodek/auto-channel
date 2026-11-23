@@ -38,7 +38,9 @@ export function BulkBar({ selected, transitions, busy, onRun, onClear }: BulkBar
       className="sticky bottom-0 flex flex-wrap items-center gap-2 rounded-[var(--radius-control)] border border-border bg-surface p-3"
     >
       <span className="text-sm font-medium">
-        {t('pipeline.bulk.selected').replace('{count}', String(selected.length))}
+        <span role="status">
+          {t('pipeline.bulk.selected').replace('{count}', String(selected.length))}
+        </span>
       </span>
       {BULK_ACTIONS.map((action) => {
         const rejecting = rejectingCount(selected, action.event, transitions);

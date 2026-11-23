@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { canDrop } from './dropRules';
+import { canDrop, dropOutcome } from './dropRules';
 import type { Transition } from './dropRules';
 
 const TRANSITIONS: Transition[] = [
@@ -33,5 +33,22 @@ describe('canDrop', () => {
   it('recusa soltar na mesma coluna', () => {
     const result = canDrop('IDEA', 'ideas', TRANSITIONS);
     expect(result.ok).toBe(false);
+  });
+});
+
+describe('dropOutcome (o que o arrasto faz)', () => {
+  const transitions = [{ event: 'approve_idea', from: ['IDEA'], to: 'SCRIPTING' }];
+
+  it('uma coluna válida vira move com o evento, que é o único caminho que chama a API', () => {
+    expect(dropOutcome('IDEA', 'script', transitions)).toEqual({
+      type: 'move',
+      event: 'approve_idea',
+    });
+  });
+
+  it('uma coluna inválida vira rejected com o motivo, sem evento', () => {
+    const outcome = dropOutcome('SCRIPT_REVIEW', 'ideas', transitions);
+    expect(outcome.type).toBe('rejected');
+    expect(outcome).toHaveProperty('reason');
   });
 });
