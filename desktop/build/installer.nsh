@@ -54,6 +54,8 @@ Var AcRunning           ; "1" se o app ou o servidor estiver em execução
 ; Instalador
 ;------------------------------------------------------------------------------
 
+!include StrContains.nsh
+
 Var AcExisting          ; "1" se já há uma instalação do Auto-Channel
 Var AcExistingDir       ; pasta da instalação existente
 Var AcChoice            ; "install" | "repair"
@@ -70,6 +72,22 @@ Var AcRadioUninstall
   ${AndIf} ${FileExists} "$AcExistingDir\${PRODUCT_FILENAME}.exe"
     StrCpy $AcExisting "1"
   ${EndIf}
+  ; Parâmetros de linha de comando (F2-T10b). Sem /S, a página de manutenção aparece sozinha.
+  ${GetParameters} $R9
+  ${GetOptions} $R9 "/repair" $R8
+  ${IfNot} ${Errors}
+    StrCpy $AcChoice "repair"
+  ${EndIf}
+  ClearErrors
+  ; /keepdata é o padrão: aceito sem efeito. Desinstalação silenciosa nunca remove dados.
+  ${GetOptions} $R9 "/uninstall" $R8
+  ${IfNot} ${Errors}
+    ${If} $AcExisting == "1"
+      ExecWait '"$AcExistingDir\${UNINSTALL_FILENAME}" /S /currentuser'
+    ${EndIf}
+    Quit
+  ${EndIf}
+  ClearErrors
 !macroend
 
 ; Página de manutenção: aparece só quando já há instalação (PC limpo pula).
@@ -123,6 +141,15 @@ FunctionEnd
 ; Reparo automático em atualizações e no botão Reparar. Roda depois de copiar os
 ; arquivos. Nunca altera dados: o --repair escreve um log e só corrige o que é seguro.
 !macro customInstall
+  ; Cópia do próprio instalador para o botão "Modificar" (F2-T10b). Não copia sobre si mesma.
+  ${StrContains} $R7 "setup-cache" "$EXEPATH"
+  ${If} $R7 == ""
+    CreateDirectory "$INSTDIR\setup-cache"
+    CopyFiles /SILENT "$EXEPATH" "$INSTDIR\setup-cache\AutoChannel-Setup.exe"
+  ${EndIf}
+  WriteRegStr SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}" "ModifyPath" '"$INSTDIR\setup-cache\AutoChannel-Setup.exe" /maintenance'
+  WriteRegDWORD SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}" "NoModify" 0
+
   ${If} $AcExisting == "1"
     nsExec::ExecToLog '"$INSTDIR\resources\backend\autochannel-server.exe" --repair'
     Pop $0

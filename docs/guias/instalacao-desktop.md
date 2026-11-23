@@ -41,6 +41,22 @@ Isso gera `desktop/release/win-unpacked/Auto-Channel.exe`, que roda sem nada ins
 - A tela de instalação mostra a licença (Apache 2.0) e permite escolher a pasta.
 - Os dados ficam em `%APPDATA%\Auto-Channel` e não são apagados na desinstalação.
 
+## Parâmetros do instalador
+
+Para quem instala pela linha de comando ou faz a manutenção sem a janela:
+
+| Comando | Efeito |
+|---|---|
+| `Setup.exe` | Abre o assistente. Se já há instalação, mostra a página de manutenção (Atualizar, Reparar, Desinstalar). |
+| `Setup.exe /S` | Instala ou atualiza em silêncio. **Mantém** os dados. |
+| `Setup.exe /S /repair` | Reinstala os arquivos e roda o reparo em silêncio. |
+| `Setup.exe /S /uninstall /keepdata` | Desinstala mantendo os dados (`/keepdata` é o padrão). |
+| `Setup.exe /S /uninstall` | Desinstala mantendo os dados. Remover tudo só existe pela janela, com backup. |
+
+Regra: **o modo silencioso nunca remove dados**. `--delete-app-data` é recusado pelo instalador e pelo desinstalador.
+
+O botão **Modificar** (Aplicativos instalados) abre a página de manutenção com a cópia do instalador guardada em `setup-cache` dentro da pasta do programa (cerca de 400 MB).
+
 ## Release (CI)
 
 O workflow `.github/workflows/release.yml` roda quando uma tag `v*` é enviada. Ele gera o instalador no Windows e publica o *release* no GitHub.
