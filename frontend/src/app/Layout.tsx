@@ -1,4 +1,4 @@
-import { Outlet } from 'react-router-dom';
+import { Outlet, useMatch, useNavigate } from 'react-router-dom';
 
 import { DevTokenGate } from '@/app/DevTokenGate';
 import { Sidebar } from '@/app/Sidebar';
@@ -7,8 +7,16 @@ import { Topbar } from '@/app/Topbar';
 import { t } from '@/lib/i18n';
 import { HelpPanel } from '@/features/help/HelpPanel';
 import { TourController } from '@/features/help/tour/TourController';
+import { useChord } from '@/features/pipeline/shortcuts';
 
 export function Layout() {
+  const projectMatch = useMatch('/p/:slug/*');
+  const navigate = useNavigate();
+  // G e depois P: abre a Esteira do projeto atual, de qualquer tela dele.
+  useChord('g', 'p', () => {
+    if (projectMatch) void navigate(`/p/${projectMatch.params.slug ?? ''}/pipeline`);
+  });
+
   return (
     <div className="min-h-screen bg-bg text-text">
       <a

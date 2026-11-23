@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { axe } from 'jest-axe';
 import { describe, expect, it, vi } from 'vitest';
 
 import { BulkBar, rejectingCount } from './BulkBar';
@@ -62,5 +63,20 @@ describe('BulkBar', () => {
     );
     await userEvent.click(screen.getByRole('button', { name: 'Aprovar pautas' }));
     expect(onRun).toHaveBeenCalledWith('approve_idea');
+  });
+});
+
+describe('BulkBar, acessibilidade', () => {
+  it('não tem violações de acessibilidade', async () => {
+    const { container } = render(
+      <BulkBar
+        selected={[row('p1', 'IDEA'), row('p2', 'IDEA')]}
+        transitions={TRANSITIONS}
+        busy={false}
+        onRun={vi.fn()}
+        onClear={vi.fn()}
+      />,
+    );
+    expect(await axe(container)).toHaveNoViolations();
   });
 });

@@ -32,6 +32,14 @@ No cartão você encontra as ações que fazem sentido para aquela etapa: **Apro
 
 A Esteira se atualiza sozinha quando uma produção muda de etapa. Você não precisa recarregar a página.
 
+## Atalhos de teclado
+
+- **A:** aprova a pauta do cartão em foco (só cartões de ideia).
+- **N:** abre a tela de ideias.
+- **G e depois P:** abre a Esteira do projeto atual, de qualquer tela dele. Os dois toques devem vir em até 1 segundo.
+
+Os atalhos não funcionam enquanto você digita em um campo de texto.
+
 ## O que pode dar errado
 
 - **Cartão em "Atenção".** Abra o Estúdio para ver o motivo. A mensagem de falha aparece no cartão como "Parou em" seguido da etapa.

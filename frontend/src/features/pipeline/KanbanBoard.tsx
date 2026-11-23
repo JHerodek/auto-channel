@@ -13,7 +13,7 @@ import type { KeyboardEvent, ReactNode } from 'react';
 
 import { COLUMN_IDS, groupByColumn } from './columns';
 import type { ColumnId } from './columns';
-import { canDrop } from './dropRules';
+import { dropOutcome } from './dropRules';
 import type { Transition } from './dropRules';
 import { ProductionCard } from './ProductionCard';
 import type { CardAction, ProductionRow, RunningJob } from './ProductionCard';
@@ -127,9 +127,9 @@ export function KanbanBoard({
     if (!event.over) return;
     const production = productions.find((item) => item.id === String(event.active.id));
     if (!production) return;
-    const result = canDrop(production.status, event.over.id as ColumnId, transitions);
-    if (result.ok) onMove(production, result.event);
-    else onRejected(result.reason);
+    const outcome = dropOutcome(production.status, event.over.id as ColumnId, transitions);
+    if (outcome.type === 'move') onMove(production, outcome.event);
+    else onRejected(outcome.reason);
   }
 
   function announce(
