@@ -372,6 +372,8 @@ async def _render_junction(
             (clip_a_path, junction.a_tail_from_s, a_tail, clip_a),
             (clip_b_path, junction.b_head_from_s, b_head, clip_b),
         ):
+            # Clipe de vídeo mais curto que a janela: repete em loop, como a cena faz.
+            remaining = float(asset.duration_s or 0.0) - max(0.0, start_s)
             await run_checked(
                 build_handle_args(
                     str(source),
@@ -380,6 +382,7 @@ async def _render_junction(
                     profile,
                     str(target),
                     is_image=asset.kind == "image",
+                    loop=remaining < junction.d / profile.fps,
                 ),
                 timeout_s=SEGMENT_TIMEOUT_S,
                 binary=ffmpeg_path(),

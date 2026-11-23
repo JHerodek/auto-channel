@@ -240,6 +240,19 @@ async def build_timeline(ctx: JobContext, payload: dict[str, Any]) -> dict[str, 
                 scene_ids,
                 transitions_out,
             ) = await _clips_from_draft(session, draft)
+            if any(transition is not None for transition in transitions_out):
+                # Junções (F3-T13) ainda não cobrem 9:16 nem Ken Burns: recusa, não
+                # renderiza errado.
+                if is_short:
+                    raise PermanentError(
+                        "timeline.transition_short_unsupported",
+                        "transições ainda não são suportadas no formato 9:16",
+                    )
+                if any(clip.motion == "ken_burns" for clip in clips):
+                    raise PermanentError(
+                        "timeline.transition_image_unsupported",
+                        "transições ainda não são suportadas com imagens (Ken Burns)",
+                    )
 
         if not boundaries:
             raise PermanentError("audio_master.no_scenes", "o áudio mestre não tem fronteiras")

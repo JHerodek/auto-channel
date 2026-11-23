@@ -39,7 +39,14 @@ def build_junction_args(
 
 
 def build_handle_args(
-    clip: str, from_s: float, count: int, profile: RenderProfile, output: str, *, is_image: bool
+    clip: str,
+    from_s: float,
+    count: int,
+    profile: RenderProfile,
+    output: str,
+    *,
+    is_image: bool,
+    loop: bool = False,
 ) -> list[str]:
     """Trecho de `count` quadros do clipe a partir de `from_s` (segundos), já normalizado.
 
@@ -56,11 +63,14 @@ def build_handle_args(
         args = [*base, "-loop", "1", "-i", clip]
         filters = [*scale, f"fps={fps}", "setsar=1", "format=yuv420p"]
     else:
-        lead = max(0, math.ceil(-from_s * fps))  # quadros repetidos antes do início da fonte
+        # Tolerância de ponto flutuante: 4,0000000001 quadros é 4, não 5.
+        lead = max(0, math.ceil(-from_s * fps - 1e-6))  # quadros repetidos antes da fonte
         seek = max(0.0, from_s)
         args = [*base]
         if seek > 0:
             args += ["-ss", f"{seek:.6f}"]
+        if loop:  # clipe mais curto que a cena: repete o vídeo, como o segmento de cena
+            args += ["-stream_loop", "-1"]
         args += ["-i", clip]
         filters = [
             *scale,

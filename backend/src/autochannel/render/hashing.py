@@ -16,6 +16,9 @@ from autochannel.render.scene_spec import SceneSpec
 # antigo de imagens não pode ser servido. 2 = pré-escala cortada na proporção do vídeo.
 KEN_BURNS_RECIPE_VERSION = 2
 
+# Versão da receita da junção (F3-T13): sobras com tpad + xfade. Mudou a receita, sobe aqui.
+JUNCTION_RECIPE_VERSION = 1
+
 
 def sha256_json(data: Any) -> str:
     payload = json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
@@ -78,5 +81,7 @@ def junction_hash(
             "d": d,
             "transition": kind,
             "profile": profile.hash(),
+            # Versão da receita (sobras + xfade). Mudou a receita, muda aqui: o cache antigo sai.
+            "junction_recipe": JUNCTION_RECIPE_VERSION,
         }
     )
