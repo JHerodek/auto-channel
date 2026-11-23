@@ -1,26 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { api } from '@/api/client';
+import type { components } from '@/api/schema';
 import { apiRequest } from '@/api/pending';
 
-// TODO(F3-T03): trocar pelos tipos gerados quando `pnpm gen:api` incluir as rotas de cenas.
-/** Uma cena do roteiro atual (`GET .../scenes`, `SceneOut` do backend). */
-export interface SceneRow {
-  id: string;
-  position: number;
-  visual_query_en: string;
-  caption_text: string;
-  locked: boolean;
-  asset_override_id: string | null;
-  content_hash: string;
-}
+type Schemas = components['schemas'];
+
+/** Uma cena do roteiro atual (`GET .../scenes`). */
+export type SceneRow = Schemas['SceneOut-Output'];
 
 /** Estimativa do re-render (`GET .../render-plan`, F3-T02). */
-export interface RenderPlan {
-  total: number;
-  to_render: number;
-  cached: number;
-}
+export type RenderPlan = Schemas['RenderPlanOut'];
 
 export interface SceneEdit {
   visual_query_en?: string;
