@@ -1,3 +1,5 @@
+from typing import Any
+
 import pytest
 
 from autochannel.domain.errors import DomainError
@@ -5,7 +7,7 @@ from autochannel.domain.timeline_doc import clone, validate_doc
 from autochannel.domain.timeline_ops import apply_op
 
 
-def _doc() -> dict:
+def _doc() -> dict[str, Any]:
     return {
         "version": 2,
         "variant": "long_16x9",
@@ -40,7 +42,7 @@ def _doc() -> dict:
     }
 
 
-def _starts(doc: dict) -> list[tuple[str, int, int]]:
+def _starts(doc: dict[str, Any]) -> list[tuple[str, int, int]]:
     return [(c["id"], c["start_frame"], c["frame_count"]) for c in doc["clips"]]
 
 
@@ -119,7 +121,7 @@ def test_transition_between_neighbours_only() -> None:
         {"op": "explode"},
     ],
 )
-def test_invalid_operations_are_refused(op: dict) -> None:
+def test_invalid_operations_are_refused(op: dict[str, Any]) -> None:
     with pytest.raises(DomainError):
         apply_op(_doc(), op)
 
