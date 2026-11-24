@@ -51,7 +51,7 @@ Você não precisa fazer nada. A publicação fica com o aviso **"cota esgotada;
 
 No TikTok e no Instagram, a rede não agenda o post. Quem publica no horário é o próprio app. Por isso, **o app precisa estar aberto** no horário marcado. Se ele estiver fechado, a publicação sai quando você o abrir de novo, se o horário ainda valer.
 
-No YouTube e no Facebook, a própria rede publica no horário. Nesse caso, o app pode ficar fechado.
+No YouTube, a própria rede publica no horário, e o app pode ficar fechado. No Facebook, o agendamento nativo só vale depois que a Meta confirmar esse comportamento.
 
 ## Cancelar e tentar de novo
 

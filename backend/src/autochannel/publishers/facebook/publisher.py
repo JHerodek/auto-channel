@@ -39,7 +39,6 @@ MAX_VIDEO_BYTES = 1024 * 1024 * 1024  # SPIKE: reconfirmar
 # Agendamento nativo: intervalo permitido pela Meta. SPIKE: reconfirmar os limites.
 MIN_SCHEDULE_AHEAD = timedelta(minutes=10)
 MAX_SCHEDULE_AHEAD = timedelta(days=75)
-POLL_ATTEMPTS = 60
 
 
 class FacebookPublisher:

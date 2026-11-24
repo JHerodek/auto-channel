@@ -1,5 +1,7 @@
 """Login e token de Página do Facebook (F5-T07 passo 2) com a Meta simulada. Sem rede real."""
 
+from collections.abc import Mapping
+from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 import httpx
@@ -17,7 +19,7 @@ from autochannel.publishers.facebook.auth import (
 USER_TOKEN = "test-user-0000"  # noqa: S105 (valor inventado)
 
 
-def _transport(body: dict[str, object], status: int = 200) -> httpx.MockTransport:
+def _transport(body: Mapping[str, Any], status: int = 200) -> httpx.MockTransport:
     def handle(request: httpx.Request) -> httpx.Response:
         assert request.url.host == "graph.facebook.com"
         assert request.url.path.endswith("/me/accounts")

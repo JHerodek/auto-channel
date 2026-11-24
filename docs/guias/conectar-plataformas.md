@@ -91,13 +91,13 @@ Roteiro do spike (feito pelo usuário, com a **própria** conta como testador, B
 
 **Tokens.** O token de longa duração vale cerca de **60 dias** e é **trocado** antes de vencer (o app renova com 7 dias de folga). Não há `refresh_token` na Meta.
 
-**Limite de publicações.** A Meta limita as publicações por conta a cada 24 horas. O app usa **25** como teto conservador e reagenda quando o limite estoura.
+**Limite de publicações.** Há um limite de publicações por conta (**SPIKE:** a Meta deve confirmar o número e a janela). O app usa **25** como teto conservador e reagenda quando o limite estoura.
 
 ## Facebook (Página)
 
-**Verificado em:** não conferido nesta sessão, porque o site da Meta (`developers.facebook.com`) não estava acessível. Os valores abaixo são os que o código assume (F5-T07); **cada um é SPIKE** e precisa de confirmação na documentação oficial e na conta real antes de liberar o publicador. Links oficiais a conferir: [Graph API: vídeo e Reels de Página](https://developers.facebook.com/docs/video-api) e [permissões](https://developers.facebook.com/docs/permissions).
+**Verificado em:** 24/11/2026, sem acesso ao site da Meta nesta sessão (`developers.facebook.com` não resolvia). Nada abaixo foi conferido na documentação oficial. Os valores abaixo são os que o código assume (F5-T07); **cada um é SPIKE** e precisa de confirmação na documentação oficial e na conta real antes de liberar o publicador. Links oficiais a conferir: [Graph API: vídeo e Reels de Página](https://developers.facebook.com/docs/video-api) e [permissões](https://developers.facebook.com/docs/permissions).
 
-**Pré-requisitos.** Conta do Facebook que administra a Página, app Meta (o mesmo do Instagram, se houver) e permissão de publicação na Página. Publicar com contas que não são de testador exige revisão do app pela Meta.
+**Pré-requisitos.** Conta do Facebook que administra a Página, app Meta (o mesmo do Instagram, se houver) e permissão de publicação na Página. **SPIKE:** a exigência de revisão do app para contas que não são de testador precisa ser confirmada na Meta.
 
 **Fluxo assumido pelo código (SPIKE: incerto nos nomes):**
 1. `POST /{page-id}/video_reels` com `upload_phase=start`: devolve `video_id` e `upload_url`.
@@ -109,7 +109,7 @@ Roteiro do spike (feito pelo usuário, com a **própria** conta como testador, B
 
 **Agendamento nativo.** A Meta publica no horário, sem o app aberto. O app só agenda dentro do intervalo permitido. **SPIKE:** o app assume entre **10 minutos e 75 dias** à frente; confirme os limites atuais.
 
-**Formato e limites assumidos (SPIKE):** Reel vertical 9:16, de 3 s a 90 s, até 1 GB. Legenda sem limite curto relevante; o app envia a legenda como descrição.
+**Formato e limites assumidos (SPIKE):** Reel vertical 9:16, de 3 s a 90 s, até 1 GB. **Suposição (SPIKE):** o app usa 5000 caracteres e 10 hashtags (`seo_rules`) como teto; confirme o limite da Meta. O app envia a legenda como descrição.
 
 **Permissões assumidas (SPIKE):** `pages_show_list`, `pages_manage_posts` e `pages_read_engagement`. **O que o usuário deve testar:** se a publicação de Reels exige outra permissão, e se o app precisa de revisão para contas que não são de testador.
 
