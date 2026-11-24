@@ -1,7 +1,7 @@
 """analytics_snapshots e publications.published_at (F4-T01)
 
-Revision ID: 0026
-Revises: 0025
+Revision ID: 2417148b3f1a
+Revises: 1fe308662352
 """
 
 from collections.abc import Sequence
@@ -10,8 +10,8 @@ import sqlalchemy as sa
 from alembic import op
 
 # revision identifiers, used by Alembic.
-revision: str = "0026a"
-down_revision: str | Sequence[str] | None = "0025"
+revision: str = "2417148b3f1a"
+down_revision: str | Sequence[str] | None = "1fe308662352"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

@@ -41,9 +41,6 @@ async def test_seeding_twice_does_not_duplicate(engine: AsyncEngine) -> None:
         second = await seed_prompts(session)
         await session.commit()
         total = await _count(session)
-    assert first == len(load_seed_files())
-    assert second == 0
-    assert total == len(load_seed_files())
     expected = len(load_seed_files(SEEDS_DIR))  # conta os seeds em disco, não um número fixo
     assert first == expected
     assert second == 0
