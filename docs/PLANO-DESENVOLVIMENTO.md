@@ -20,7 +20,7 @@ Princípios da adaptação:
 2. **Cada passo traz o teste junto** e termina com o resultado real do comando, nunca "deve passar".
 3. **Exemplos concretos** (valores, JSON, tabelas de casos) em vez de descrições abstratas; os blocos de código são esboços que o executor confere no Context7 antes de usar.
 4. **Escopo fechado e pontos de parada** explícitos: o executor não decide arquitetura, não troca dependência, não faz commit/push.
-5. **Tarefas com ação humana** (Etapa final: F0-T22 a F0-T24, F1-T30, F2-T16, F4-T09, F5-T03 e F5-T08; push e PR da F0-T06) estão marcadas na ficha como "Ação do usuário". Na Fase 5, a lista completa do que depende de você está em "Ações do usuário na Fase 5", dentro da Etapa final.
+5. **Tarefas com ação humana** (Etapa final: F0-T22 a F0-T24, F1-T30, F2-T16, F4-T09, F5-T03, F5-T08 e F5-T09; push e PR da F0-T06) estão marcadas na ficha como "Ação do usuário". Na Fase 5, a lista completa do que depende de você está em "Ações do usuário na Fase 5", dentro da Etapa final.
 6. O cálculo de tempo das fichas é por passo; some os passos para recalibrar a estimativa da tarefa após a F0.
 
 ## 1. Objetivo e escopo
@@ -316,7 +316,7 @@ Fichas passo a passo: [agente, storage e Lambda](plano/F6-1-agente-storage-lambd
 Tudo aqui exige conta, console ou serviço real do usuário (Google Cloud, GitHub Pages, formulários, redes sociais, canal no YPP, assinatura de código). Por isso fica **por último**: o primeiro uso é local e o código de todas as fases anteriores é testado com fakes. Os IDs não mudaram e a ficha de cada tarefa continua na fase de origem.
 
 - As tarefas de código que dependiam destas passam a depender só do código. Elas usam fakes (nunca chamar API real em teste) e a confirmação real acontece nesta etapa.
-- Ordem sugerida: F0-T23, F0-T22, F0-T24, F1-T30, F5-T03, F5-T08, F4-T09, F2-T16.
+- Ordem sugerida: F0-T23, F0-T22, F0-T24, F1-T30, F5-T03, F5-T08, F5-T09, F4-T09, F2-T16.
 - Sem esta etapa o sistema roda inteiro no computador local. No YouTube, a produção fica privada ou é exportada para publicação manual (F1-T25) até a auditoria ser aprovada.
 - Estimativa da etapa: ~5d, mais o tempo de espera de terceiros (aprovação da auditoria, elegibilidade de assinatura).
 
