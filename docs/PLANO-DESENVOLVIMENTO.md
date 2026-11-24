@@ -271,13 +271,15 @@ Fichas passo a passo: [analytics e insights](plano/F4-1-analytics-e-insights.md)
 
 Fichas passo a passo: [publishers](plano/F5-1-publishers.md) (T01–T07), [cota, UI e guias](plano/F5-2-quota-ui-e-guias.md) (T08–T13).
 
+Pendências que dependem de conta, console ou decisão sua (F5-T03, F5-T08 e a validação com conta real de T04, T05 e T07) estão na **Etapa final**, não aqui.
+
 - [x] **F5-T01** · Porta `Publisher` generalizada + matriz de distribuição + `publications` por plataforma · P0 · 1d · F1-T24b · `publishers/base.py`
 - [x] **F5-T02** · SEO por plataforma · P0 · 1d · F5-T01 · `pipeline/seo.py`
-- [x] **F5-T04** · Publisher TikTok: **`FILE_UPLOAD` em partes**; aviso de `SELF_ONLY` sem auditoria; as regras de redirect são validadas no spike F5-T03 (Etapa final), até lá com fake · P1 · 1d · F5-T01, F3-T01 · `publishers/tiktok/`
-- [x] **F5-T05** · Publisher Instagram Reels: **upload resumable** (`rupload`); validar o tipo de login exigido; as regras de redirect são validadas no spike F5-T03 (Etapa final), até lá com fake · P1 · 1d · F5-T01, F3-T01 · `publishers/instagram/`
+- [x] **F5-T04** · Publisher TikTok: **`FILE_UPLOAD` em partes**; aviso de `SELF_ONLY` sem auditoria · P1 · 1d · F5-T01, F3-T01 · `publishers/tiktok/`
+- [x] **F5-T05** · Publisher Instagram Reels: **upload resumable** (`rupload`); validar o tipo de login exigido · P1 · 1d · F5-T01, F3-T01 · `publishers/instagram/`
 - [x] **F5-T06** · Fallback de URL pública temporária: túnel efêmero de um único arquivo, token aleatório, encerra após o download ou em 15 min · P2 · 1d · F5-T05 · `publishers/temp_url.py`
-- [x] **F5-T07** · Publisher Facebook (Página: upload resumable, agendamento nativo); as regras de redirect são validadas no spike F5-T03 (Etapa final), até lá com fake · P2 · 1d · F5-T01 · `publishers/facebook/`
-- [x] **F5-T09** · Publisher X (**só se a F5-T08 aprovar**; senão, adaptador desativado e documentado); o spike F5-T08 roda na Etapa final, então o adaptador nasce desativado · P2 · 1d · F5-T01 · `publishers/x/`
+- [x] **F5-T07** · Publisher Facebook (Página: upload resumable, agendamento nativo) · P2 · 1d · F5-T01 · `publishers/facebook/`
+- [x] **F5-T09** · Publisher X (**só se a F5-T08 aprovar**; hoje, desativado) · P2 · 1d · F5-T01 · `publishers/x/`
 - [x] **F5-T10** · QuotaMeter: regras por plataforma + reagendamento automático (**generaliza a F1-T24b**, sem duplicar) · P0 · 1d · F5-T01, F1-T24b · `publishers/quota.py`
 - [x] **F5-T11** · Tela Publicações · P1 · 1d · F5-T01 · `frontend/src/features/distribution/`
 - [x] **F5-T12** · Guia de conexão por plataforma · P1 · 1d · F5-T04, F5-T05 · `docs/guias/conectar-plataformas.md`
