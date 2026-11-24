@@ -7,6 +7,8 @@ order: 65
 
 # Comentários
 
+![Tela Comentários com um rascunho pronto para aprovar, tema claro](img/comentarios-claro.png)
+![Tela Comentários com um rascunho pronto para aprovar, tema escuro](img/comentarios-escuro.png)
 A tela **Comentários** reúne os comentários dos seus vídeos no YouTube. O sistema sugere uma resposta com IA, mas **nada é enviado sem a sua aprovação**.
 
 ## O que é

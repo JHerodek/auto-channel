@@ -7,6 +7,8 @@ order: 31
 
 # Vídeo por IA
 
+![Aba Cenas com a origem Vídeo por IA, tema claro](img/cenas-ia-claro.png)
+![Aba Cenas com a origem Vídeo por IA, tema escuro](img/cenas-ia-escuro.png)
 O **vídeo por IA** gera um clipe novo para uma cena, em vez de buscar um no banco de imagens. Ele fica **desligado por padrão**. Para ligar, vá em *Configurações › Vídeo por IA*.
 
 ## O que é

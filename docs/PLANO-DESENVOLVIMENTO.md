@@ -239,7 +239,7 @@ Fichas passo a passo: [render incremental](plano/F3-1-render-incremental.md) (T0
 
 - [x] **F3-T22** · Porta `VideoGenProvider` + fake + job `assets.generate_video` (operação longa, cache por prompt, download, registro) · P1 · 1d · F1-T13, F0-T20 · `providers/video/`
 - [x] **F3-T23** · Adaptador **Veo**: namespace `video_gen` (só global e projeto), modelo livre, resolução, duração, áudio, preço/s editável, limites, custo estimado, `usage_records` · P1 · 1d · F3-T22 · `providers/video/veo.py`
-- [ ] **F3-T24** · Adaptador **ComfyUI**: URL, workflows versionados (Wan 2.2 5B, LTX-Video), timeout e cancelamento · P1 · 1d · F3-T22 · `providers/video/comfyui.py`
+- [ ] **F3-T24** · Adaptador **ComfyUI**: URL, workflows versionados (Wan 2.2 5B, LTX-Video), timeout e cancelamento · P1 · 1d · F3-T22 · `providers/video/comfyui.py` _(movida para a Etapa final: depende da documentação externa do ComfyUI)_
 - [x] **F3-T25** · Origem do visual por cena + botão "Gerar com IA" (custo e confirmação) + marcação de conteúdo sintético · P1 · 1d · F3-T23, F3-T03, F1-T22 · `frontend/src/features/production/scenes/`
 - [x] **F3-T26** · Teste de conexão do ComfyUI com GPU/VRAM detectada no desktop · P2 · 0,5d · F3-T24, F2-T07 · `frontend/src/features/settings/`
 - [x] **F3-T27** · Regra automática por tipo de cena (ComfyUI → Veo → stock) respeitando o orçamento · P2 · 0,5d · F3-T25, F3-T24 · `pipeline/assets.py`
