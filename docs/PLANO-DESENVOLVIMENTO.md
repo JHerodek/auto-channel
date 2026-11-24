@@ -257,7 +257,7 @@ Fichas passo a passo: [analytics e insights](plano/F4-1-analytics-e-insights.md)
 - [x] Disparar a geração de insights automaticamente após o snapshot d7 (`insights.generate`, chave `sha256(insights:publicação:d7)`, na mesma transação do snapshot).
 - [x] Trocar o upsert de snapshots por um upsert atômico (há corrida teórica).
 - [ ] Revisar com `platform-compliance` (F4-T01, F4-T10) e `ui-reviewer` (telas).
-- [ ] Revisar ou reverter as alterações em `pipeline/engagement.py` e `publishers/youtube/comments.py`, que estão fora do escopo da F4.
+- [x] Revisar ou reverter as alterações em `pipeline/engagement.py` e `publishers/youtube/comments.py`, que estão fora do escopo da F4.
 - [ ] Achar e corrigir o teste que trava na suíte de integração do backend.
 - [x] Escrever o manual (F4-T14) e remover os `TODO(F4-T14)` do código.
 

@@ -20,9 +20,7 @@ from autochannel.publishers.youtube.upload import UploadAuth, raise_for_status
 COMMENT_THREADS_URL = "https://www.googleapis.com/youtube/v3/commentThreads"
 COMMENTS_URL = "https://www.googleapis.com/youtube/v3/comments"
 PAGE_SIZE = 100
-# Limite por vídeo e por varredura (300 comentários). Protege a cota de upload: na primeira
-# coleta, comentários mais antigos que isso ficam de fora; as varreduras seguintes param no
-# primeiro comentário já conhecido.
+# Page cap per video and sweep (F3-T07a, 0f1feb1): protects the upload quota, 300 comments max.
 MAX_PAGES = 3
 REQUEST_TIMEOUT = httpx.Timeout(60.0, connect=30.0)
 
