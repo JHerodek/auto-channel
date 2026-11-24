@@ -790,7 +790,7 @@
   "distribution.action.error": "Não foi possível concluir a ação.",
   "distribution.unavailable.body": "Esta rede ainda não está disponível para publicar.",
   "distribution.projectMissing": "Projeto não encontrado.",
-  "distribution.tableLabel": "Lista de publicações"
+  "distribution.tableLabel": "Lista de publicações",
   "strategy.keywords.title": "Estratégia · Palavras-chave",
   "strategy.keywords.seed": "Tema",
   "strategy.keywords.seedHint": "Use de 2 a 120 caracteres, por exemplo: sono profundo.",
