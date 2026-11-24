@@ -104,3 +104,30 @@ def test_fixture_response_round_trips_through_json() -> None:
         '"rows":[[1240, 3110]]}'
     )
     assert yt.parse_rows(json.loads(raw)) == {"views": 1240.0, "estimatedMinutesWatched": 3110.0}
+
+
+def test_channel_totals_params_have_no_dimensions() -> None:
+    params = yt.channel_totals_params("2025-11-24", "2026-11-24")
+    assert "dimensions" not in params
+    assert params["ids"] == "channel==MINE"
+    assert params["metrics"] == "subscribersGained,subscribersLost,estimatedMinutesWatched"
+
+
+async def test_fetch_subscriber_count_reads_statistics() -> None:
+    body = {"items": [{"statistics": {"subscriberCount": "640"}}]}
+    assert await yt.fetch_subscriber_count("test-token", transport=_transport(200, body)) == 640
+
+
+async def test_fetch_subscriber_count_none_when_hidden() -> None:
+    body = {"items": [{"statistics": {"hiddenSubscriberCount": True}}]}
+    assert await yt.fetch_subscriber_count("test-token", transport=_transport(200, body)) is None
+
+
+async def test_fetch_subscriber_count_401_is_permanent() -> None:
+    with pytest.raises(PermanentError):
+        await yt.fetch_subscriber_count("test-token", transport=_transport(401))
+
+
+async def test_fetch_subscriber_count_429_is_retryable() -> None:
+    with pytest.raises(RetryableError):
+        await yt.fetch_subscriber_count("test-token", transport=_transport(429))

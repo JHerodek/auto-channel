@@ -240,7 +240,7 @@
 │          ▮Sh 18:45           (janela ideal)                                          │
 └──────────────────────────────────────────────────────────────────────────────────────┘
 ```
-Arrastar reagenda. As janelas ideais (Estratégia) ficam destacadas. Conflitos de cota da plataforma aparecem com alerta.
+Arrastar reagenda. As janelas ideais (Estratégia) ficam destacadas. No painel "Pronto para publicar", as próximas sugestões de horário (F4-T05) preenchem a data com um clique e informam se vêm dos próprios vídeos ou do padrão do nicho. Conflitos de cota da plataforma aparecem com alerta.
 
 ### 4.6 Comentários (`/p/:slug/engagement`)
 
@@ -287,7 +287,7 @@ Período e plataforma no topo. Cards: views, horas assistidas, inscritos, CTR e 
 
 ### 4.8 Estratégia (`/p/:slug/strategy`)
 
-Abas: **Palavras-chave** (clusters, volume relativo, concorrência, botão "virar ideia"), **Horários** (heatmap dia × hora), **Ganchos e CTAs** (biblioteca com desempenho), **Monetização** (estágio atual frente aos requisitos do YPP, fontes de receita sugeridas, biblioteca de afiliados) e **Relatórios** (histórico de análises geradas).
+Abas: **Palavras-chave** (clusters, volume relativo, concorrência, botão "virar ideia"), **Horários** (heatmap dia × hora, com o valor de cada célula em texto; células sem dado aparecem como "sem dados"), **Ganchos e CTAs** (biblioteca com desempenho), **Monetização** (estágio atual frente aos requisitos do YPP, fontes de receita sugeridas, biblioteca de afiliados) e **Relatórios** (histórico de análises geradas).
 
 ### 4.9 Fila de processamento (`/queue`)
 

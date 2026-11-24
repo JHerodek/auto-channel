@@ -104,11 +104,13 @@ def create_app(
             import autochannel.pipeline.publish
             import autochannel.pipeline.render_assemble
             import autochannel.pipeline.render_segments
+            import autochannel.pipeline.revenue
             import autochannel.pipeline.scene_swap
             import autochannel.pipeline.script
             import autochannel.pipeline.seo
             import autochannel.pipeline.storyboard
             import autochannel.pipeline.strategy.keywords
+            import autochannel.pipeline.strategy.monetization
             import autochannel.pipeline.thumbnails
             import autochannel.pipeline.timeline
             import autochannel.pipeline.video_gen

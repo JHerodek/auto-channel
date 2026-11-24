@@ -20,6 +20,11 @@ describe('manual', () => {
     ['/p/canal/ideas', 'ideias'],
     ['/p/canal/productions/abc-123', 'producao'],
     ['/p/canal/settings/voice', 'ajustes-do-projeto'],
+    ['/p/canal/analytics', 'analytics'],
+    ['/p/canal/strategy', 'estrategia'],
+    ['/p/canal/strategy/hooks', 'estrategia'],
+    ['/p/canal/strategy/monetization', 'estrategia'],
+    ['/p/canal/revenue', 'receita'],
     ['/queue', 'fila'],
   ])('a tela %s abre o capítulo %s (segmentos :param casam com qualquer valor)', (path, id) => {
     expect(chapterForPath(path)?.id).toBe(id);

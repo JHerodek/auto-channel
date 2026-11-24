@@ -47,6 +47,7 @@ YOUTUBE = QuotaRule(
         "comments.insert": 50,
         "search.list": 100,
         "videos.list": 1,
+        "channels.list": 1,
         "commentThreads.list": 1,
         "playlists.insert": 50,
         "playlistItems.insert": 50,

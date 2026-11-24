@@ -189,7 +189,6 @@ class LLMKeywordSource:
         ]
 
 
-# TODO(F4-T14): search.list devolve títulos, não sugestões: revisar a fonte com dados reais.
 class YouTubeSuggestSource:
     """Fonte pelo `search.list`: os títulos dos vídeos mais relevantes viram termos.
 

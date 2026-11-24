@@ -8,6 +8,8 @@ import {
   usePublishingStatus,
   useYoutubeDisconnect,
 } from '@/features/publishing/useYoutubeConnection';
+import { formatSlot } from '@/features/strategy/PostingTimesTab';
+import { usePostingTimes } from '@/features/strategy/usePostingTimes';
 import { t } from '@/lib/i18n';
 
 import { zonedToUtc } from '@/lib/zoned';
@@ -33,6 +35,7 @@ export function FinalApproval({
   const path = { project_id: projectId, production_id: productionId };
   const queryClient = useQueryClient();
   const publishing = usePublishingStatus(projectId);
+  const postingTimes = usePostingTimes(projectId);
   const act = api.useMutation('post', ACTION_PATH, {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['get', PRODUCTION_PATH] }),
   });
@@ -101,6 +104,36 @@ export function FinalApproval({
             className="rounded-md border border-border bg-bg p-2 text-text"
           />
         </label>
+        {postingTimes.data && postingTimes.data.suggestions.length > 0 ? (
+          <div className="flex flex-col gap-1">
+            <span className="text-sm text-muted">
+              {t('studio.final.suggestions')} ·{' '}
+              {postingTimes.data.source === 'own_data'
+                ? t('strategy.posting.basedOn').replace(
+                    '{count}',
+                    String(postingTimes.data.sample_size),
+                  )
+                : t('strategy.posting.nicheDefault')}
+            </span>
+            <div className="flex flex-wrap gap-2">
+              {postingTimes.data.suggestions.map((slot) => (
+                <button
+                  key={slot.starts_at}
+                  type="button"
+                  onClick={() => {
+                    setWhen(slot.local_time);
+                  }}
+                  className="rounded-md border border-border px-2 py-1 text-sm text-text"
+                >
+                  {t('studio.final.useSlot').replace(
+                    '{when}',
+                    formatSlot(slot.starts_at, timeZone),
+                  )}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"

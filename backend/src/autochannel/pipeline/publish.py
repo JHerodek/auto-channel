@@ -388,7 +388,7 @@ async def upload_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[s
         row.upload_state = None
         if publish_at is not None:
             row.status = "scheduled_remote"  # o YouTube publica sozinho em `publishAt`
-        elif result.privacy == "SELF_ONLY" and platform != PLATFORM:
+        elif result.privacy == "SELF_ONLY":
             row.status = "private_unaudited"  # SELF_ONLY até a auditoria da rede
         elif not audited:
             row.status = "private_unaudited"  # sem auditoria da API o vídeo fica privado
@@ -397,7 +397,7 @@ async def upload_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[s
         warnings = []
         if not audited:
             warnings.append("sem auditoria da API: o vídeo fica privado no YouTube")
-        if result.privacy == "SELF_ONLY" and platform != PLATFORM:
+        if result.privacy == "SELF_ONLY":
             label = NETWORK_LABELS.get(platform, platform)
             warnings.append(f"privado (SELF_ONLY) até a auditoria do {label}")
         if result.thumbnail_error:

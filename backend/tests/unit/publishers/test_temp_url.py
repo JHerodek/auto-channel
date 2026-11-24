@@ -134,3 +134,22 @@ async def test_a_suffix_range_does_not_spend_the_token(storage: Path) -> None:
     assert tail.status_code == 206
     assert tail.content == PAYLOAD[-1:]
     assert again.status_code == 200  # a entrega parcial não encerrou o link
+
+
+async def test_the_file_is_served_on_a_loopback_port_that_closes_after_use(storage: Path) -> None:
+    # O arquivo sobe num listener próprio em 127.0.0.1 (nunca na API), sem log de acesso,
+    # e a porta fecha quando a sessão termina.
+    tunnel = FakeTunnelProvider()
+    session = open_public_url(storage, "renders/short.mp4", tunnel, clock=Clock())
+    async with session as url:
+        port = tunnel.opened[0]
+        assert port > 0
+        path = url.removeprefix("https://example.invalid")
+        async with httpx.AsyncClient() as client:
+            response = await client.get(f"http://127.0.0.1:{port}{path}")
+        assert response.status_code == 200
+        assert response.content == PAYLOAD
+        assert response.headers["cache-control"] == "no-store, private"
+    async with httpx.AsyncClient() as client:
+        with pytest.raises(httpx.ConnectError):
+            await client.get(f"http://127.0.0.1:{port}{path}")

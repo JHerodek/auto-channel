@@ -1857,6 +1857,274 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/projects/{project_id}/strategy/posting-times': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read Posting Times
+     * @description Heatmap 7x24 e próximos horários sugeridos, a partir das views em D+7 do projeto.
+     */
+    get: operations['strategy_read_posting_times'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/strategy/hooks': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read Hooks
+     * @description Ganchos por tipo (com desempenho medido em D+7) e os melhores exemplos reais (F4-T06).
+     */
+    get: operations['strategy_read_hooks'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/strategy/hooks/actions/apply-directive': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Apply Hook Directive
+     * @description Botão "Usar como diretriz": nova versão do template de roteiro, via `apply_insight`.
+     */
+    post: operations['strategy_apply_hook_directive'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/monetization': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read Monetization */
+    get: operations['monetization_read_monetization'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/monetization/actions/collect': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Collect */
+    post: operations['monetization_collect'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/monetization/links': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Links */
+    get: operations['monetization_list_links'];
+    put?: never;
+    /** Create Link */
+    post: operations['monetization_create_link'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/monetization/links/{link_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Delete Link */
+    delete: operations['monetization_delete_link'];
+    options?: never;
+    head?: never;
+    /** Update Link */
+    patch: operations['monetization_update_link'];
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/revenue/imports': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Import Revenue Csv */
+    post: operations['revenue_import_revenue_csv'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/revenue/entries': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Entries */
+    get: operations['revenue_list_entries'];
+    put?: never;
+    /** Create Entry */
+    post: operations['revenue_create_entry'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/revenue/entries/{entry_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Delete Entry */
+    delete: operations['revenue_delete_entry'];
+    options?: never;
+    head?: never;
+    /** Update Entry */
+    patch: operations['revenue_update_entry'];
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/revenue/summary': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Revenue Summary */
+    get: operations['revenue_revenue_summary'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/revenue/series': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Revenue Series */
+    get: operations['revenue_revenue_series'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/revenue/monthly': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Revenue Monthly */
+    get: operations['revenue_revenue_monthly'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/revenue/by-video': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Revenue By Video */
+    get: operations['revenue_revenue_by_video'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/overview': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Overview */
+    get: operations['overview_get_overview'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/projects/{project_id}/productions/{production_id}/thumbnails': {
     parameters: {
       query?: never;
@@ -2489,7 +2757,7 @@ export interface components {
       capabilities: {
         [key: string]: unknown;
       };
-      quota: components['schemas']['QuotaOut'] | null;
+      quota: components['schemas']['autochannel__api__distribution__router__QuotaOut'] | null;
     };
     /**
      * ActionIn
@@ -2498,6 +2766,34 @@ export interface components {
     ActionIn: {
       /** Scheduled At */
       scheduled_at?: string | null;
+    };
+    /** AlertOut */
+    AlertOut: {
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: 'budget_alert' | 'quota_exhausted' | 'disk_alert' | 'token_revoked' | 'job_dead';
+      /** Project Id */
+      project_id?: string | null;
+      /** Project Name */
+      project_name?: string | null;
+      /** Project Slug */
+      project_slug?: string | null;
+      /** Platform */
+      platform?: string | null;
+      /** Pct */
+      pct?: number | null;
+      /** Count */
+      count?: number | null;
+    };
+    /** ApplyHookDirectiveIn */
+    ApplyHookDirectiveIn: {
+      /**
+       * Hook Type
+       * @enum {string}
+       */
+      hook_type: 'question' | 'statistic' | 'story' | 'claim';
     };
     /** ApproveIn */
     ApproveIn: {
@@ -2609,6 +2905,11 @@ export interface components {
       slots: number;
       /** Encoder */
       encoder: string;
+    };
+    /** Body_revenue_import_revenue_csv */
+    Body_revenue_import_revenue_csv: {
+      /** File */
+      file: string;
     };
     /** Body_scenes_upload_scene_clip */
     Body_scenes_upload_scene_clip: {
@@ -2991,6 +3292,17 @@ export interface components {
       /** Remote Revoked */
       remote_revoked: boolean;
     };
+    /** DiskOut */
+    DiskOut: {
+      /** Total Bytes */
+      total_bytes: number;
+      /** Quota Bytes */
+      quota_bytes: number;
+      /** Percent */
+      percent: number;
+      /** State */
+      state: string;
+    };
     /** DraftOut */
     DraftOut: {
       /** Version */
@@ -3005,6 +3317,91 @@ export interface components {
       can_undo: boolean;
       /** Can Redo */
       can_redo: boolean;
+    };
+    /** EntryIn */
+    EntryIn: {
+      /** Stream */
+      stream: string;
+      /**
+       * Occurred On
+       * Format: date
+       */
+      occurred_on: string;
+      /** Amount */
+      amount: number | string;
+      /** Currency */
+      currency: string;
+      /** Fx Rate */
+      fx_rate?: number | string | null;
+      /** Monetization Link Id */
+      monetization_link_id?: string | null;
+      /** Publication Id */
+      publication_id?: string | null;
+      /**
+       * Note
+       * @default
+       */
+      note: string;
+    };
+    /** EntryOut */
+    EntryOut: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Source */
+      source: string;
+      /** Stream */
+      stream: string;
+      /**
+       * Occurred On
+       * Format: date
+       */
+      occurred_on: string;
+      /** Amount */
+      amount: string;
+      /** Currency */
+      currency: string;
+      /** Amount Usd */
+      amount_usd: string | null;
+      /** Fx Rate */
+      fx_rate: string | null;
+      /** Is Estimated */
+      is_estimated: boolean;
+      /** Monetization Link Id */
+      monetization_link_id: string | null;
+      /** Publication Id */
+      publication_id: string | null;
+      /** Note */
+      note: string;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+    };
+    /**
+     * EntryPatch
+     * @description Campos enviados substituem os atuais. `fx_rate`, o link e o vídeo aceitam `null`.
+     */
+    EntryPatch: {
+      /** Stream */
+      stream?: string | null;
+      /** Occurred On */
+      occurred_on?: string | null;
+      /** Amount */
+      amount?: number | string | null;
+      /** Currency */
+      currency?: string | null;
+      /** Fx Rate */
+      fx_rate?: number | string | null;
+      /** Monetization Link Id */
+      monetization_link_id?: string | null;
+      /** Publication Id */
+      publication_id?: string | null;
+      /** Note */
+      note?: string | null;
     };
     /**
      * ExportOut
@@ -3061,6 +3458,55 @@ export interface components {
       ref_id: string;
       /** Actor */
       actor: string;
+    };
+    /** HookDirectiveOut */
+    HookDirectiveOut: {
+      /**
+       * Template Id
+       * Format: uuid
+       */
+      template_id: string;
+      /** Version */
+      version: number;
+    };
+    /** HookExampleOut */
+    HookExampleOut: {
+      /** Text */
+      text: string;
+      /**
+       * Hook Type
+       * @enum {string}
+       */
+      hook_type: 'question' | 'statistic' | 'story' | 'claim';
+      /** Avg View Pct */
+      avg_view_pct: number;
+    };
+    /** HookTypeOut */
+    HookTypeOut: {
+      /**
+       * Hook Type
+       * @enum {string}
+       */
+      hook_type: 'question' | 'statistic' | 'story' | 'claim';
+      /** Sample Size */
+      sample_size: number;
+      /** Enough Data */
+      enough_data: boolean;
+      /** Mean Avg View Pct */
+      mean_avg_view_pct: number | null;
+      /** Mean Retention 15S */
+      mean_retention_15s: number | null;
+    };
+    /** HooksOut */
+    HooksOut: {
+      /** Min Samples */
+      min_samples: number;
+      /** Sample Size */
+      sample_size: number;
+      /** Types */
+      types: components['schemas']['HookTypeOut'][];
+      /** Examples */
+      examples: components['schemas']['HookExampleOut'][];
     };
     /** IdeaOut */
     IdeaOut: {
@@ -3294,6 +3740,72 @@ export interface components {
       /** Version */
       version: number | null;
     };
+    /**
+     * LinkIn
+     * @description Link de afiliado. `disclosure_text` é obrigatório: sem aviso, a API responde 422.
+     */
+    LinkIn: {
+      /** Name */
+      name: string;
+      /** Url */
+      url: string;
+      /**
+       * Network
+       * @default
+       */
+      network: string;
+      /** Tags */
+      tags?: string[];
+      /** Disclosure Text */
+      disclosure_text: string;
+      /**
+       * Is Active
+       * @default true
+       */
+      is_active: boolean;
+    };
+    /** LinkOut */
+    LinkOut: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Name */
+      name: string;
+      /** Url */
+      url: string;
+      /** Network */
+      network: string;
+      /** Tags */
+      tags: string[];
+      /** Disclosure Text */
+      disclosure_text: string;
+      /** Is Active */
+      is_active: boolean;
+      /** Clicks */
+      clicks: number | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+    };
+    /** LinkPatch */
+    LinkPatch: {
+      /** Name */
+      name?: string | null;
+      /** Url */
+      url?: string | null;
+      /** Network */
+      network?: string | null;
+      /** Tags */
+      tags?: string[] | null;
+      /** Disclosure Text */
+      disclosure_text?: string | null;
+      /** Is Active */
+      is_active?: boolean | null;
+    };
     /** ManualIdeaIn */
     ManualIdeaIn: {
       /** Title */
@@ -3344,6 +3856,23 @@ export interface components {
       /** Help Seen */
       help_seen?: string[] | null;
     };
+    /** MonetizationOut */
+    MonetizationOut: {
+      thresholds: components['schemas']['ThresholdsOut'];
+      /** Collected On */
+      collected_on: string | null;
+      /** Subscribers */
+      subscribers: number | null;
+      /** Watch Hours 12M */
+      watch_hours_12m: number | null;
+      /** Estimate Notice */
+      estimate_notice: string;
+      progress: components['schemas']['ProgressOut'] | null;
+      /** Plan */
+      plan: string;
+      /** Links */
+      links: components['schemas']['LinkOut'][];
+    };
     /** OnboardingOut */
     OnboardingOut: {
       /** Vault Ready */
@@ -3363,6 +3892,30 @@ export interface components {
       op: {
         [key: string]: unknown;
       };
+    };
+    /** OverviewOut */
+    OverviewOut: {
+      /** Projects */
+      projects: components['schemas']['ProjectCardOut'][];
+      quota: components['schemas']['autochannel__api__overview__router__QuotaOut'];
+      disk: components['schemas']['DiskOut'];
+      /** Alerts */
+      alerts: components['schemas']['AlertOut'][];
+      revenue_month: components['schemas']['OverviewRevenueOut'];
+    };
+    /**
+     * OverviewRevenueOut
+     * @description Receita estimada do mês somada entre os projetos (F4-T13); estimativa, em USD.
+     */
+    OverviewRevenueOut: {
+      /** Revenue Usd */
+      revenue_usd: string;
+      /** Cost Usd */
+      cost_usd: string;
+      /** Margin Usd */
+      margin_usd: string;
+      /** Margin Pct */
+      margin_pct: string | null;
     };
     /** Page[AuditLogOut] */
     Page_AuditLogOut_: {
@@ -3432,6 +3985,37 @@ export interface components {
       /** Unavailable */
       unavailable: components['schemas']['UnavailableOut'][];
     };
+    /** PostingSlotOut */
+    PostingSlotOut: {
+      /**
+       * Starts At
+       * Format: date-time
+       */
+      starts_at: string;
+      /** Local Time */
+      local_time: string;
+      /** Weekday */
+      weekday: number;
+      /** Hour */
+      hour: number;
+      /** Source */
+      source: string;
+    };
+    /** PostingTimesOut */
+    PostingTimesOut: {
+      /** Matrix */
+      matrix: (number | null)[][];
+      /** Mean Views */
+      mean_views: (number | null)[][];
+      /** Counts */
+      counts: number[][];
+      /** Suggestions */
+      suggestions: components['schemas']['PostingSlotOut'][];
+      /** Sample Size */
+      sample_size: number;
+      /** Source */
+      source: string;
+    };
     /** ProductionOut */
     ProductionOut: {
       /**
@@ -3474,6 +4058,39 @@ export interface components {
       updated_at: string;
       /** Allowed Actions */
       allowed_actions?: string[];
+    };
+    /** ProgressOut */
+    ProgressOut: {
+      /** Pct Subscribers */
+      pct_subscribers: number;
+      /** Pct Hours */
+      pct_hours: number;
+      /** Pct Shorts */
+      pct_shorts: number | null;
+      /** Eligible Long */
+      eligible_long: boolean;
+      /** Eligible Shorts */
+      eligible_shorts: boolean | null;
+      /** Eta Days */
+      eta_days: number | null;
+    };
+    /** ProjectCardOut */
+    ProjectCardOut: {
+      project: components['schemas']['ProjectRefOut'];
+      /** Productions By Status */
+      productions_by_status: {
+        [key: string]: number;
+      };
+      /** Pending Approvals */
+      pending_approvals: number;
+      /** Spent Month Usd */
+      spent_month_usd: number;
+      /** Budget Pct */
+      budget_pct: number | null;
+      /** Views 28D */
+      views_28d: number;
+      /** Revenue Month Usd */
+      revenue_month_usd: string;
     };
     /** ProjectCreate */
     ProjectCreate: {
@@ -3545,6 +4162,17 @@ export interface components {
        * Format: date-time
        */
       updated_at: string;
+    };
+    /** ProjectRefOut */
+    ProjectRefOut: {
+      /** Id */
+      id: string;
+      /** Slug */
+      slug: string;
+      /** Name */
+      name: string;
+      /** Accent Color */
+      accent_color: string | null;
     };
     /**
      * ProjectStatus
@@ -3681,15 +4309,6 @@ export interface components {
     /** PublishingStatusOut */
     PublishingStatusOut: {
       youtube: components['schemas']['YouTubePublishingOut'];
-    };
-    /** QuotaOut */
-    QuotaOut: {
-      /** Used */
-      used: number;
-      /** Limit */
-      limit: number;
-      /** Resets At */
-      resets_at: string | null;
     };
     /** RangeIn */
     RangeIn: {
@@ -3844,6 +4463,120 @@ export interface components {
        * @default true
        */
       estimated: boolean;
+    };
+    /** RevenueByVideoOut */
+    RevenueByVideoOut: {
+      /** Items */
+      items: components['schemas']['RevenueVideoRowOut'][];
+    };
+    /** RevenueImportOut */
+    RevenueImportOut: {
+      /** Rows */
+      rows: number;
+      /** Inserted */
+      inserted: number;
+      /** Updated */
+      updated: number;
+      /** Unchanged */
+      unchanged: number;
+      /** Ignored Columns */
+      ignored_columns: string[];
+      /** Warnings */
+      warnings: string[];
+    };
+    /** RevenueMonthOut */
+    RevenueMonthOut: {
+      /** Month */
+      month: string;
+      /** Revenue Usd */
+      revenue_usd: string;
+      /** Cost Usd */
+      cost_usd: string;
+      /** Margin Usd */
+      margin_usd: string;
+    };
+    /** RevenueMonthlyOut */
+    RevenueMonthlyOut: {
+      /** Months */
+      months: components['schemas']['RevenueMonthOut'][];
+    };
+    /** RevenueSeriesDayOut */
+    RevenueSeriesDayOut: {
+      /**
+       * Day
+       * Format: date
+       */
+      day: string;
+      /** Total Usd */
+      total_usd: string;
+      /** Values */
+      values: {
+        [key: string]: string;
+      };
+    };
+    /** RevenueSeriesOut */
+    RevenueSeriesOut: {
+      /**
+       * Group
+       * @enum {string}
+       */
+      group: 'source' | 'stream';
+      /** Keys */
+      keys: string[];
+      /** Days */
+      days: components['schemas']['RevenueSeriesDayOut'][];
+    };
+    /** RevenueSummaryOut */
+    RevenueSummaryOut: {
+      /**
+       * Start
+       * Format: date
+       */
+      start: string;
+      /**
+       * End
+       * Format: date
+       */
+      end: string;
+      /** Revenue Usd */
+      revenue_usd: string;
+      /** Estimated Usd */
+      estimated_usd: string;
+      /** Estimated Share Pct */
+      estimated_share_pct: string | null;
+      /** Cost Usd */
+      cost_usd: string;
+      /** Margin Usd */
+      margin_usd: string;
+      /** Margin Pct */
+      margin_pct: string | null;
+      /** Rpm */
+      rpm: string | null;
+      /** Cpm Avg */
+      cpm_avg: string | null;
+      /** Views */
+      views: number;
+      /** Videos Published */
+      videos_published: number;
+      /** Revenue Per Video Usd */
+      revenue_per_video_usd: string | null;
+      /** Monetized */
+      monetized: boolean;
+      /** Unconverted Count */
+      unconverted_count: number;
+    };
+    /** RevenueVideoRowOut */
+    RevenueVideoRowOut: {
+      /** Publication Id */
+      publication_id: string | null;
+      /** Label */
+      label: string;
+      /** Revenue Usd */
+      revenue_usd: string;
+      /** Views */
+      views: number;
+      /** Rpm */
+      rpm: string | null;
     };
     /** SceneDiffOut */
     SceneDiffOut: {
@@ -4271,6 +5004,19 @@ export interface components {
       /** Job Ids */
       job_ids: string[];
     };
+    /** ThresholdsOut */
+    ThresholdsOut: {
+      /** Subscribers */
+      subscribers: number;
+      /** Watch Hours 12M */
+      watch_hours_12m: number;
+      /** Shorts Views 90D */
+      shorts_views_90d: number;
+      /** Verified On */
+      verified_on: string;
+      /** Verification Status */
+      verification_status: string;
+    };
     /** ThumbnailOut */
     ThumbnailOut: {
       /** Id */
@@ -4418,6 +5164,27 @@ export interface components {
       connected: boolean;
       /** Audit Approved */
       audit_approved: boolean;
+    };
+    /** QuotaOut */
+    autochannel__api__distribution__router__QuotaOut: {
+      /** Used */
+      used: number;
+      /** Limit */
+      limit: number;
+      /** Resets At */
+      resets_at: string | null;
+    };
+    /** QuotaOut */
+    autochannel__api__overview__router__QuotaOut: {
+      /** Youtube Used */
+      youtube_used: number;
+      /** Youtube Limit */
+      youtube_limit: number;
+      /**
+       * Next Reset At
+       * Format: date-time
+       */
+      next_reset_at: string;
     };
     /** VersionOut */
     autochannel__api__timeline__VersionOut: {
@@ -8156,6 +8923,625 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  strategy_read_posting_times: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PostingTimesOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  strategy_read_hooks: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HooksOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  strategy_apply_hook_directive: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ApplyHookDirectiveIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HookDirectiveOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  monetization_read_monetization: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MonetizationOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  monetization_collect: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['JobAccepted'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  monetization_list_links: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['LinkOut'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  monetization_create_link: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['LinkIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['LinkOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  monetization_delete_link: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        link_id: string;
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  monetization_update_link: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        link_id: string;
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['LinkPatch'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['LinkOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  revenue_import_revenue_csv: {
+    parameters: {
+      query?: {
+        dry_run?: boolean;
+      };
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'multipart/form-data': components['schemas']['Body_revenue_import_revenue_csv'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RevenueImportOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  revenue_list_entries: {
+    parameters: {
+      query?: {
+        source?: string | null;
+      };
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EntryOut'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  revenue_create_entry: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['EntryIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EntryOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  revenue_delete_entry: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        entry_id: string;
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  revenue_update_entry: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        entry_id: string;
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['EntryPatch'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EntryOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  revenue_revenue_summary: {
+    parameters: {
+      query?: {
+        from?: string | null;
+        to?: string | null;
+      };
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RevenueSummaryOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  revenue_revenue_series: {
+    parameters: {
+      query?: {
+        from?: string | null;
+        to?: string | null;
+        group?: 'source' | 'stream';
+      };
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RevenueSeriesOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  revenue_revenue_monthly: {
+    parameters: {
+      query?: {
+        from?: string | null;
+        to?: string | null;
+      };
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RevenueMonthlyOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  revenue_revenue_by_video: {
+    parameters: {
+      query?: {
+        from?: string | null;
+        to?: string | null;
+      };
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RevenueByVideoOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  overview_get_overview: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['OverviewOut'];
         };
       };
     };

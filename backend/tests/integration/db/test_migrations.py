@@ -50,3 +50,19 @@ def test_upgrade_downgrade_upgrade_round_trip(db_file: Path) -> None:
 
     assert _query_one(db_file, "SELECT count(*) FROM users") == 1
     assert _query_one(db_file, "SELECT count(*) FROM projects") == 0
+
+
+def test_monetization_links_table_appears_and_is_dropped(db_file: Path) -> None:
+    cfg = _alembic_config()
+
+    command.upgrade(cfg, "head")
+    assert _query_one(db_file, _TABLE_EXISTS_SQL) == 1
+    command.downgrade(cfg, "a3f1c7d2e9b4")
+    assert _query_one(db_file, _TABLE_EXISTS_SQL) == 0
+    command.upgrade(cfg, "head")
+    assert _query_one(db_file, _TABLE_EXISTS_SQL) == 1
+
+
+_TABLE_EXISTS_SQL = (
+    "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='monetization_links'"
+)

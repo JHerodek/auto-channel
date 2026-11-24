@@ -1,0 +1,261 @@
+// Painel de Receita (F4-T13, UI-UX §4.7.1, rota /p/:slug/revenue). Valores em USD (moeda do
+// canal). A receita do YouTube é estimativa e pode ser revisada por alguns dias; o aviso fica sempre
+// visível e cada valor estimado diz isso no texto.
+import { useState } from 'react';
+import { useParams, useSearchParams } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
+
+import { api } from '@/api/client';
+import { EmptyState } from '@/components/EmptyState';
+import { QueryError } from '@/components/QueryError';
+import { StatCard } from '@/components/StatCard';
+import { useEventStream } from '@/hooks/useEventStream';
+import type { InvalidationRule } from '@/hooks/useEventStream';
+import { t } from '@/lib/i18n';
+
+import { ByVideoTable } from './ByVideoTable';
+import { ManualEntryDialog } from './ManualEntryDialog';
+import { MarginChart } from './MarginChart';
+import { RevenueChart } from './RevenueChart';
+import { formatPct, formatSignedUsd, formatUsd } from './money';
+import { PERIOD_KEYS, periodFor, todayIn, type PeriodKey } from './periods';
+
+const BASE = '/api/v1/projects/{project_id}/revenue';
+const PERIOD_LABELS: Record<PeriodKey, string> = {
+  month: t('revenue.page.period.month'),
+  quarter: t('revenue.page.period.quarter'),
+  year: t('revenue.page.period.year'),
+};
+
+/** Eventos `revenue.updated` (coleta diária) refazem as consultas da tela, sem polling. */
+const REVENUE_RULES: readonly InvalidationRule[] = [
+  { event: 'revenue.updated', queryKey: ['get', `${BASE}/summary`] },
+  { event: 'revenue.updated', queryKey: ['get', `${BASE}/series`] },
+  { event: 'revenue.updated', queryKey: ['get', `${BASE}/monthly`] },
+  { event: 'revenue.updated', queryKey: ['get', `${BASE}/by-video`] },
+];
+
+const REFRESH_PREFIXES = ['summary', 'series', 'monthly', 'by-video'] as const;
+
+function readPeriod(raw: string | null): PeriodKey {
+  return (PERIOD_KEYS as readonly string[]).includes(raw ?? '') ? (raw as PeriodKey) : 'month';
+}
+
+export default function RevenuePage() {
+  const { slug = '' } = useParams();
+  const [params, setParams] = useSearchParams();
+  const period = readPeriod(params.get('periodo'));
+  const [entryOpen, setEntryOpen] = useState(false);
+  const queryClient = useQueryClient();
+
+  useEventStream(undefined, REVENUE_RULES);
+  const projects = api.useQuery('get', '/api/v1/projects', { params: { query: { limit: 100 } } });
+  const project = projects.data?.items.find((item) => item.slug === slug);
+  const projectId = project?.id ?? '';
+  const { from, to } = periodFor(period, todayIn(project?.timezone ?? 'UTC'));
+  const enabled = projectId !== '';
+  const path = { project_id: projectId };
+
+  const summary = api.useQuery(
+    'get',
+    `${BASE}/summary`,
+    { params: { path, query: { from, to } } },
+    { enabled },
+  );
+  const series = api.useQuery(
+    'get',
+    `${BASE}/series`,
+    { params: { path, query: { from, to, group: 'source' } } },
+    { enabled },
+  );
+  const monthly = api.useQuery(
+    'get',
+    `${BASE}/monthly`,
+    { params: { path, query: { from, to } } },
+    { enabled },
+  );
+  const byVideo = api.useQuery(
+    'get',
+    `${BASE}/by-video`,
+    { params: { path, query: { from, to } } },
+    { enabled },
+  );
+
+  if (projects.isError || summary.isError) {
+    return (
+      <QueryError
+        message={t('revenue.page.error')}
+        onRetry={() => {
+          void projects.refetch();
+          void summary.refetch();
+        }}
+      />
+    );
+  }
+
+  const setPeriod = (next: PeriodKey) => {
+    const copy = new URLSearchParams(params);
+    copy.set('periodo', next);
+    setParams(copy, { replace: true });
+  };
+
+  const refresh = () => {
+    for (const prefix of REFRESH_PREFIXES) {
+      void queryClient.invalidateQueries({ queryKey: ['get', `${BASE}/${prefix}`] });
+    }
+  };
+
+  const s = summary.data;
+  const monetized = s?.monetized ?? true;
+  const hasRevenue = s !== undefined && Number(s.revenue_usd) > 0;
+  const estimatedShare = s?.estimated_share_pct ?? null;
+
+  return (
+    <div className="flex flex-col gap-6">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-semibold text-text">{t('revenue.page.title')}</h1>
+        <div className="flex flex-wrap gap-2">
+          <div role="group" aria-label={t('revenue.page.period.label')} className="flex gap-2">
+            {PERIOD_KEYS.map((key) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={period === key}
+                onClick={() => {
+                  setPeriod(key);
+                }}
+                className={`rounded-[var(--radius-control)] border px-3 py-1 text-sm ${
+                  period === key
+                    ? 'border-accent bg-accent text-accent-fg'
+                    : 'border-border bg-surface text-text'
+                }`}
+              >
+                {PERIOD_LABELS[key]}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setEntryOpen(true);
+            }}
+            disabled={!enabled}
+            className="rounded-[var(--radius-control)] bg-accent px-3 py-1 text-sm text-accent-fg disabled:opacity-50"
+          >
+            {t('revenue.page.newEntry')}
+          </button>
+        </div>
+      </header>
+
+      <p className="text-sm text-muted">{t('revenue.page.estimateNotice')}</p>
+      {s !== undefined && !monetized ? (
+        <p
+          role="status"
+          className="rounded-[var(--radius-card)] border border-border bg-surface p-3 text-sm text-text"
+        >
+          {t('revenue.page.notMonetized')}
+        </p>
+      ) : null}
+      {s?.unconverted_count ? (
+        <p role="status" className="text-sm text-warning-fg">
+          {t('revenue.page.unconverted')}
+        </p>
+      ) : null}
+
+      <section
+        aria-label={t('revenue.page.title')}
+        className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+      >
+        <StatCard
+          label={t('revenue.card.revenue')}
+          value={formatUsd(s?.revenue_usd)}
+          hint={
+            estimatedShare !== null && Number(estimatedShare) > 0
+              ? `${t('revenue.card.estimatedHint')}: ${formatPct(estimatedShare)}`
+              : ''
+          }
+        />
+        {monetized ? (
+          <StatCard
+            label={t('revenue.card.rpm')}
+            value={formatUsd(s?.rpm)}
+            hint={t('revenue.card.rpmHint')}
+          />
+        ) : null}
+        {monetized ? (
+          <StatCard
+            label={t('revenue.card.cpm')}
+            value={s?.cpm_avg ? formatUsd(s.cpm_avg) : t('revenue.card.noData')}
+            hint={s?.cpm_avg ? t('revenue.card.cpmHint') : t('revenue.card.cpmNoData')}
+          />
+        ) : null}
+        <StatCard
+          label={t('revenue.card.perVideo')}
+          value={formatUsd(s?.revenue_per_video_usd)}
+          hint={t('revenue.card.perVideoHint')}
+        />
+        <StatCard
+          label={t('revenue.card.cost')}
+          value={formatUsd(s?.cost_usd)}
+          hint={t('revenue.card.costHint')}
+        />
+        <StatCard
+          label={t('revenue.card.margin')}
+          value={s ? formatSignedUsd(s.margin_usd) : '—'}
+          hint={`${t('revenue.card.marginHint')}${s?.margin_pct ? ` · ${formatPct(s.margin_pct, true)}` : ''}`}
+        />
+      </section>
+
+      {hasRevenue || (series.data?.days.length ?? 0) > 0 ? (
+        <>
+          <section aria-labelledby="revenue-chart-title" className="flex flex-col gap-2">
+            <h2 id="revenue-chart-title" className="text-lg font-medium text-text">
+              {t('revenue.chart.title')}
+            </h2>
+            <RevenueChart
+              days={series.data?.days ?? []}
+              keys={series.data?.keys ?? []}
+              group="source"
+            />
+          </section>
+          <section aria-labelledby="margin-title" className="flex flex-col gap-2">
+            <h2 id="margin-title" className="text-lg font-medium text-text">
+              {t('revenue.margin.title')}
+            </h2>
+            <MarginChart months={monthly.data?.months ?? []} />
+          </section>
+          <section aria-labelledby="video-title" className="flex flex-col gap-2">
+            <h2 id="video-title" className="text-lg font-medium text-text">
+              {t('revenue.video.title')}
+            </h2>
+            <ByVideoTable rows={byVideo.data?.items ?? []} />
+          </section>
+        </>
+      ) : (
+        <EmptyState
+          title={t('revenue.page.empty.title')}
+          description={t('revenue.page.empty.description')}
+          action={{
+            label: t('revenue.page.empty.action'),
+            onClick: () => {
+              setEntryOpen(true);
+            },
+          }}
+        />
+      )}
+
+      {entryOpen ? (
+        <ManualEntryDialog
+          projectId={projectId}
+          onSaved={() => {
+            setEntryOpen(false);
+            refresh();
+          }}
+          onCancel={() => {
+            setEntryOpen(false);
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}

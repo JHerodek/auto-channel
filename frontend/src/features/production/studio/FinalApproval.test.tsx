@@ -8,6 +8,7 @@ import { FinalApproval } from './FinalApproval';
 
 const STATUS = '/api/v1/projects/p1/publishing-status';
 const DISCONNECT = '/api/v1/projects/p1/oauth/youtube/actions/disconnect';
+const POSTING = '/api/v1/projects/p1/strategy/posting-times';
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -24,6 +25,25 @@ function stub(options: { fail?: boolean }, calls: string[]): void {
       input instanceof Request ? input.method : (init?.method ?? 'GET')
     ).toUpperCase();
     calls.push(`${method} ${path}`);
+    if (path === POSTING)
+      return Promise.resolve(
+        json({
+          matrix: [],
+          mean_views: [],
+          counts: [],
+          suggestions: [
+            {
+              starts_at: '2026-11-26T22:00:00Z',
+              local_time: '2026-11-26T19:00',
+              weekday: 3,
+              hour: 19,
+              source: 'own_data',
+            },
+          ],
+          sample_size: 8,
+          source: 'own_data',
+        }),
+      );
     if (path === STATUS)
       return Promise.resolve(
         json({ youtube: { connected: state.connected, audit_approved: true } }),
@@ -101,5 +121,21 @@ describe('FinalApproval: desconectar o YouTube', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Desconectar' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível desconectar');
+  });
+});
+
+describe('FinalApproval: sugestões de horário', () => {
+  it('preenche a data com a sugestão e mostra de onde ela vem', async () => {
+    stub({}, []);
+    const user = userEvent.setup();
+    const { container } = renderPanel();
+
+    expect(await screen.findByText('Baseado em 8 vídeos', { exact: false })).toBeInTheDocument();
+    await user.click(
+      await screen.findByRole('button', { name: /Usar quinta-feira, 26\/11, 19:00/ }),
+    );
+
+    const input = container.querySelector('input[type="datetime-local"]');
+    expect(input).toHaveValue('2026-11-26T19:00');
   });
 });

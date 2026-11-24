@@ -69,6 +69,11 @@ Notas:
 - A cota de TikTok, Instagram e Facebook é contada pelas publicações da própria conta (`publications` em envio ou enviadas). O YouTube segue a cota por cliente OAuth em `usage_records`.
 - A janela móvel usa a data de atualização da publicação, porque `usage_records` guarda só o dia.
 
+## Programa de Parcerias do YouTube (F4-T07)
+
+Limites usados no estágio do YPP (`backend/src/autochannel/pipeline/strategy/monetization.py`, `YppThresholds`): 1.000 inscritos e 4.000 horas de exibição pública em 12 meses, ou 10 milhões de visualizações de Shorts em 90 dias. Valores vindos da ficha F4-T07.
+
+Status: **conferência na página oficial pendente**. A tentativa de acesso a `support.google.com` falhou por bloqueio de rede da sessão (domínio fora da lista permitida), em 2026-11-24. Até a conferência, a UI mostra os limites como estimativa. Revisão do agente `platform-compliance` também pendente.
 ## Fontes adicionais da F3 (registradas em 24/11/2026)
 
 Status: **pendente de verificação** nas páginas oficiais. Esta seção foi escrita a partir do código e das fichas; a conferência do `platform-compliance` ainda não foi feita.

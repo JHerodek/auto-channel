@@ -66,3 +66,23 @@ async def spent_usd(
         statement = statement.where(UsageRecord.provider == provider)
     total = (await session.execute(statement)).scalar_one()
     return Decimal(str(total)).quantize(CENT)
+
+
+async def daily_cost_usd(
+    session: AsyncSession, project_id: uuid.UUID, start: date, end: date
+) -> dict[date, Decimal]:
+    """Custo do projeto por dia no período [start, end] (F4-T13: receita e custo).
+
+    Só os dias com registro aparecem. A soma por período fica com quem chama.
+    """
+    statement = (
+        select(UsageRecord.occurred_on, func.sum(UsageRecord.cost_usd))
+        .where(
+            UsageRecord.project_id == project_id,
+            UsageRecord.occurred_on >= start,
+            UsageRecord.occurred_on <= end,
+        )
+        .group_by(UsageRecord.occurred_on)
+    )
+    rows = (await session.execute(statement)).all()
+    return {day: Decimal(str(total)).quantize(CENT) for day, total in rows}
