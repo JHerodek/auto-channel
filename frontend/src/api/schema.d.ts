@@ -1616,6 +1616,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/projects/{project_id}/strategy/posting-times': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read Posting Times
+     * @description Heatmap 7x24 e próximos horários sugeridos, a partir das views em D+7 do projeto.
+     */
+    get: operations['strategy_read_posting_times'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/projects/{project_id}/productions/{production_id}/thumbnails': {
     parameters: {
       query?: never;
@@ -3082,6 +3102,37 @@ export interface components {
       query: string;
       /** External Id */
       external_id: string;
+    };
+    /** PostingSlotOut */
+    PostingSlotOut: {
+      /**
+       * Starts At
+       * Format: date-time
+       */
+      starts_at: string;
+      /** Local Time */
+      local_time: string;
+      /** Weekday */
+      weekday: number;
+      /** Hour */
+      hour: number;
+      /** Source */
+      source: string;
+    };
+    /** PostingTimesOut */
+    PostingTimesOut: {
+      /** Matrix */
+      matrix: (number | null)[][];
+      /** Mean Views */
+      mean_views: (number | null)[][];
+      /** Counts */
+      counts: number[][];
+      /** Suggestions */
+      suggestions: components['schemas']['PostingSlotOut'][];
+      /** Sample Size */
+      sample_size: number;
+      /** Source */
+      source: string;
     };
     /** ProductionOut */
     ProductionOut: {
@@ -7230,6 +7281,37 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['IdeaOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  strategy_read_posting_times: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PostingTimesOut'];
         };
       };
       /** @description Validation Error */

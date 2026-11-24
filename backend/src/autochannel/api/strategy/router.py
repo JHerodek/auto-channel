@@ -6,9 +6,11 @@ ideia grava uma `ideas` com `source="trend"`. Nenhuma rota chama provedor de IA 
 
 import hashlib
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
+from sqlalchemy import and_, select
 
 from autochannel.api.deps import ProjectContextDep, SessionDep
 from autochannel.api.ideas.schemas import IdeaOut, JobAccepted
@@ -17,11 +19,23 @@ from autochannel.api.strategy.schemas import (
     KeywordItemOut,
     KeywordReportOut,
     KeywordSearchIn,
+    PostingSlotOut,
+    PostingTimesOut,
 )
 from autochannel.audit.service import audit_request
 from autochannel.db.base import utcnow
+from autochannel.db.models.analytics_snapshot import AnalyticsSnapshot
+from autochannel.db.models.project import Project
+from autochannel.db.models.publication import Publication
 from autochannel.jobs.queue import enqueue
+from autochannel.pipeline.analytics_schedule import as_utc
 from autochannel.pipeline.strategy.keywords import SEARCH_JOB, latest_report, trend_idea
+from autochannel.pipeline.strategy.posting_times import (
+    PostPerf,
+    cell_stats,
+    heat_matrix,
+    suggest_slots,
+)
 from autochannel.providers.registry import apply_limits, provider_rate_key
 from autochannel.settings.service import SettingsService
 
@@ -105,3 +119,51 @@ async def create_idea(
     )
     await session.commit()
     return IdeaOut.model_validate(row)
+
+
+@router.get("/posting-times", response_model=PostingTimesOut)
+async def read_posting_times(session: SessionDep, context: ProjectContextDep) -> PostingTimesOut:
+    """Heatmap 7x24 e próximos horários sugeridos, a partir das views em D+7 do projeto."""
+    project = await session.get(Project, context.project_id)
+    tz = project.timezone if project is not None else "America/Sao_Paulo"
+    rows = (
+        await session.execute(
+            select(Publication.published_at, AnalyticsSnapshot.views)
+            .join(
+                AnalyticsSnapshot,
+                and_(
+                    AnalyticsSnapshot.publication_id == Publication.id,
+                    AnalyticsSnapshot.window == "d7",
+                ),
+            )
+            .where(
+                Publication.project_id == context.project_id,
+                Publication.published_at.is_not(None),
+            )
+        )
+    ).all()
+    posts = [
+        PostPerf(published_at_utc=as_utc(published_at), views_d7=float(views))
+        for published_at, views in rows
+        if published_at is not None
+    ]
+    zone = ZoneInfo(tz)
+    slots = suggest_slots(posts, tz, utcnow(), count=3)
+    stats = cell_stats(posts, tz)
+    return PostingTimesOut(
+        matrix=heat_matrix(posts, tz),
+        mean_views=[[None if cell is None else cell.mean_views for cell in row] for row in stats],
+        counts=[[0 if cell is None else cell.count for cell in row] for row in stats],
+        suggestions=[
+            PostingSlotOut(
+                starts_at=slot.starts_at_utc,
+                local_time=slot.starts_at_utc.astimezone(zone).strftime("%Y-%m-%dT%H:%M"),
+                weekday=slot.weekday,
+                hour=slot.hour,
+                source=slot.source,
+            )
+            for slot in slots
+        ],
+        sample_size=len(posts),
+        source=slots[0].source if slots else "niche_default",
+    )

@@ -5296,6 +5296,48 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/strategy/posting-times": {
+      "get": {
+        "tags": ["strategy"],
+        "summary": "Read Posting Times",
+        "description": "Heatmap 7x24 e próximos horários sugeridos, a partir das views em D+7 do projeto.",
+        "operationId": "strategy_read_posting_times",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostingTimesOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project_id}/productions/{production_id}/thumbnails": {
       "get": {
         "tags": ["thumbnails"],
@@ -9393,6 +9435,100 @@
         "type": "object",
         "required": ["query", "external_id"],
         "title": "PickIn"
+      },
+      "PostingSlotOut": {
+        "properties": {
+          "starts_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Starts At"
+          },
+          "local_time": {
+            "type": "string",
+            "title": "Local Time"
+          },
+          "weekday": {
+            "type": "integer",
+            "title": "Weekday"
+          },
+          "hour": {
+            "type": "integer",
+            "title": "Hour"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          }
+        },
+        "type": "object",
+        "required": ["starts_at", "local_time", "weekday", "hour", "source"],
+        "title": "PostingSlotOut"
+      },
+      "PostingTimesOut": {
+        "properties": {
+          "matrix": {
+            "items": {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Matrix"
+          },
+          "mean_views": {
+            "items": {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Mean Views"
+          },
+          "counts": {
+            "items": {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Counts"
+          },
+          "suggestions": {
+            "items": {
+              "$ref": "#/components/schemas/PostingSlotOut"
+            },
+            "type": "array",
+            "title": "Suggestions"
+          },
+          "sample_size": {
+            "type": "integer",
+            "title": "Sample Size"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          }
+        },
+        "type": "object",
+        "required": ["matrix", "mean_views", "counts", "suggestions", "sample_size", "source"],
+        "title": "PostingTimesOut"
       },
       "ProductionOut": {
         "properties": {
