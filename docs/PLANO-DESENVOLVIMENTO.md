@@ -273,9 +273,9 @@ Fichas passo a passo: [publishers](plano/F5-1-publishers.md) (T01–T07), [cota,
 
 - [x] **F5-T01** · Porta `Publisher` generalizada + matriz de distribuição + `publications` por plataforma · P0 · 1d · F1-T24b · `publishers/base.py`
 - [x] **F5-T02** · SEO por plataforma · P0 · 1d · F5-T01 · `pipeline/seo.py`
-- [ ] **F5-T04** · Publisher TikTok: **`FILE_UPLOAD` em partes**; aviso de `SELF_ONLY` sem auditoria; as regras de redirect são validadas no spike F5-T03 (Etapa final), até lá com fake · P1 · 1d · F5-T01, F3-T01 · `publishers/tiktok/`
-- [ ] **F5-T05** · Publisher Instagram Reels: **upload resumable** (`rupload`); validar o tipo de login exigido; as regras de redirect são validadas no spike F5-T03 (Etapa final), até lá com fake · P1 · 1d · F5-T01, F3-T01 · `publishers/instagram/`
-- [ ] **F5-T06** · Fallback de URL pública temporária: túnel efêmero de um único arquivo, token aleatório, encerra após o download ou em 15 min · P2 · 1d · F5-T05 · `publishers/temp_url.py`
+- [x] **F5-T04** · Publisher TikTok: **`FILE_UPLOAD` em partes**; aviso de `SELF_ONLY` sem auditoria; as regras de redirect são validadas no spike F5-T03 (Etapa final), até lá com fake · P1 · 1d · F5-T01, F3-T01 · `publishers/tiktok/`
+- [x] **F5-T05** · Publisher Instagram Reels: **upload resumable** (`rupload`); validar o tipo de login exigido; as regras de redirect são validadas no spike F5-T03 (Etapa final), até lá com fake · P1 · 1d · F5-T01, F3-T01 · `publishers/instagram/`
+- [x] **F5-T06** · Fallback de URL pública temporária: túnel efêmero de um único arquivo, token aleatório, encerra após o download ou em 15 min · P2 · 1d · F5-T05 · `publishers/temp_url.py`
 - [ ] **F5-T07** · Publisher Facebook (Página: upload resumable, agendamento nativo); as regras de redirect são validadas no spike F5-T03 (Etapa final), até lá com fake · P2 · 1d · F5-T01 · `publishers/facebook/`
 - [ ] **F5-T09** · Publisher X (**só se a F5-T08 aprovar**; senão, adaptador desativado e documentado); o spike F5-T08 roda na Etapa final, então o adaptador nasce desativado · P2 · 1d · F5-T01 · `publishers/x/`
 - [x] **F5-T10** · QuotaMeter: regras por plataforma + reagendamento automático (**generaliza a F1-T24b**, sem duplicar) · P0 · 1d · F5-T01, F1-T24b · `publishers/quota.py`

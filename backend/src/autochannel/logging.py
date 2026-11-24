@@ -13,6 +13,9 @@ def configure_logging(profile: str, level: int = logging.INFO) -> None:
     else:
         renderer = structlog.processors.JSONRenderer()
 
+    # O httpx registra a URL completa de cada pedido em INFO: a Meta recebe segredos na URL
+    # em algumas trocas. Só avisos e erros desse logger.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     structlog.configure(
         processors=[
             structlog.contextvars.merge_contextvars,
