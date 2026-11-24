@@ -35,3 +35,16 @@ def test_factories_are_lazy_and_can_be_replaced() -> None:
 def test_default_registry_knows_youtube() -> None:
     assert "youtube" in default_registry().platforms()
     assert default_registry().get("youtube").platform == "youtube"
+
+
+def test_default_registry_builds_facebook_without_arguments() -> None:
+    assert default_registry().get("facebook").platform == "facebook"
+
+
+def test_x_stays_unavailable_until_the_spike_decides() -> None:
+    # F5-T09: sem decisão do spike (F5-T08), o X não tem fábrica; a matriz o marca como bloqueado.
+    registry = default_registry()
+    assert "x" not in registry.platforms()
+    with pytest.raises(DomainError) as info:
+        registry.get("x")
+    assert info.value.code == "publisher.not_available"

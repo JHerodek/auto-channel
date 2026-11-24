@@ -163,3 +163,48 @@ def test_meta_errors_become_actionable_messages(body: dict[str, Any], expected: 
 
 def test_status_error_mentions_the_failure() -> None:
     assert "falhou" in status_error_message({"status": "bad codec"})
+
+
+async def test_retry_after_a_publish_that_reached_meta_does_not_publish_twice(
+    tmp_path: Path,
+) -> None:
+    publishes: list[int] = []
+    container = {"status": "FINISHED"}
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if request.url.host == UPLOAD:
+            return httpx.Response(200, json={"success": True})
+        if request.method == "POST" and path.endswith("/media_publish"):
+            publishes.append(1)
+            container["status"] = "PUBLISHED"  # a Meta publicou...
+            return httpx.Response(503)  # ...e a resposta se perdeu na rede
+        if request.method == "POST" and path.endswith("/media"):
+            return httpx.Response(
+                200, json={"id": "cont-1", "uri": f"https://{UPLOAD}/ig-api-upload/v21.0/cont-1"}
+            )
+        if request.method == "GET":
+            return httpx.Response(200, json={"status_code": container["status"]})
+        raise AssertionError(f"chamada inesperada: {request.method} {request.url}")
+
+    saved: list[dict[str, Any]] = []
+
+    async def save(state: dict[str, Any]) -> None:
+        saved.append(dict(state))
+
+    def ctx(resume: dict[str, Any] | None) -> UploadContext:
+        return UploadContext(
+            access_token=STUB_TOKEN,
+            save_state=save,
+            resume_state=resume,
+            transport=httpx.MockTransport(handle),
+        )
+
+    publisher, pub = _publisher(), _pub(tmp_path / "a.mp4")
+    with pytest.raises(RetryableError):
+        await publisher.upload(pub, ctx(None))
+    assert saved[-1]["publishing"] is True
+
+    result = await publisher.upload(pub, ctx(saved[-1]))
+    assert result.external_id == "cont-1"
+    assert publishes == [1]  # só uma publicação chegou à Meta

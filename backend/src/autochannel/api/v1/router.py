@@ -13,6 +13,7 @@ from autochannel.api.engagement import router as engagement
 from autochannel.api.ideas import router as ideas
 from autochannel.api.insights import router as insights
 from autochannel.api.monetization import router as monetization
+from autochannel.api.oauth import relay as oauth_relay
 from autochannel.api.oauth import youtube as oauth_youtube
 from autochannel.api.overview import router as overview
 from autochannel.api.productions import bulk, history, media, storyboard
@@ -26,6 +27,7 @@ from autochannel.api.scenes import router as scenes
 from autochannel.api.scripts import router as scripts
 from autochannel.api.seo import router as seo
 from autochannel.api.settings import router as settings
+from autochannel.api.shorts import router as shorts
 from autochannel.api.storage import router as storage
 from autochannel.api.strategy import router as strategy
 from autochannel.api.thumbnails import router as thumbnails
@@ -55,12 +57,14 @@ api_v1.include_router(ideas.router)
 api_v1.include_router(scripts.router)
 api_v1.include_router(approvals.router)
 api_v1.include_router(distribution.router)
+api_v1.include_router(distribution.publications_router)
 api_v1.include_router(media.router)
 api_v1.include_router(history.router)
 api_v1.include_router(bulk.router)
 api_v1.include_router(bulk.transitions_router)
 api_v1.include_router(calendar.router)
 api_v1.include_router(timeline_api.router)
+api_v1.include_router(shorts.router)
 api_v1.include_router(media.project_router)
 api_v1.include_router(storage.router)
 api_v1.include_router(assets.router)
@@ -82,6 +86,7 @@ api_v1.include_router(overview.router)
 api_v1.include_router(thumbnails.router)
 api_v1.include_router(oauth_youtube.start_router)
 api_v1.include_router(oauth_youtube.callback_router)
+api_v1.include_router(oauth_relay.router)
 api_v1.include_router(credentials.global_router)
 api_v1.include_router(credentials.project_router)
 api_v1.include_router(settings.global_router)

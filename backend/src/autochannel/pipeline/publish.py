@@ -344,6 +344,7 @@ async def upload_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[s
         publication.updated_at = utcnow()
         await session.commit()
         production_id, project_id = production.id, production.project_id
+        _announce(ctx, publication_id, project_id, "uploading")
 
     async def save_state(state: dict[str, Any]) -> None:
         async with ctx.session_factory() as session:
@@ -387,7 +388,7 @@ async def upload_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[s
         row.upload_state = None
         if publish_at is not None:
             row.status = "scheduled_remote"  # o YouTube publica sozinho em `publishAt`
-        elif result.privacy == "SELF_ONLY" and platform != PLATFORM:
+        elif result.privacy == "SELF_ONLY":
             row.status = "private_unaudited"  # SELF_ONLY até a auditoria da rede
         elif not audited:
             row.status = "private_unaudited"  # sem auditoria da API o vídeo fica privado
@@ -396,7 +397,7 @@ async def upload_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[s
         warnings = []
         if not audited:
             warnings.append("sem auditoria da API: o vídeo fica privado no YouTube")
-        if result.privacy == "SELF_ONLY" and platform != PLATFORM:
+        if result.privacy == "SELF_ONLY":
             label = NETWORK_LABELS.get(platform, platform)
             warnings.append(f"privado (SELF_ONLY) até a auditoria do {label}")
         if result.thumbnail_error:
@@ -408,6 +409,7 @@ async def upload_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[s
         elif row.status == "scheduled_remote":
             row.published_at = publish_at
         row.updated_at = utcnow()
+        final_status = row.status
         now = utcnow()
         applied = None
         try:
@@ -424,6 +426,7 @@ async def upload_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[s
         await session.commit()
         if applied is not None and ctx.event_bus is not None:
             production_service.publish_updated(ctx.event_bus, project_id, applied)
+    _announce(ctx, publication_id, project_id, final_status)
     await _enqueue_playlist(ctx, project_id, production_id, publication_id, result.external_id)
     return {"cached": False, "external_id": result.external_id, "url": result.url}
 
@@ -614,17 +617,34 @@ async def _defer_for_quota(
             },
             project_id=project_id,
         )
+    _announce(ctx, publication_id, project_id, "queued")
     raise DeferredError("quota.exhausted", next_at, "cota diária esgotada")
 
 
 async def _mark(ctx: JobContext, publication_id: uuid.UUID, *, status: str, error: str) -> None:
+    project_id: uuid.UUID | None = None
     async with ctx.session_factory() as session:
         row = await session.get(Publication, publication_id)
         if row is not None:
+            project_id = row.project_id
             row.status = status
             row.last_error = sanitize_error_message(error)
             row.updated_at = utcnow()
             await session.commit()
+    if project_id is not None:
+        _announce(ctx, publication_id, project_id, status)
+
+
+def _announce(
+    ctx: JobContext, publication_id: uuid.UUID, project_id: uuid.UUID, status: str
+) -> None:
+    """Avisa a tela Publicações (SSE) de uma mudança de status. Sem barramento, não faz nada."""
+    if ctx.event_bus is not None:
+        ctx.event_bus.publish(
+            "publication.updated",
+            {"publication_id": str(publication_id), "status": status},
+            project_id=project_id,
+        )
 
 
 async def _video_info(path: Path, platform: str) -> VideoInfo | None:

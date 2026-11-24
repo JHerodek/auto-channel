@@ -16,7 +16,9 @@ import HelpPage from '@/features/help/HelpPage';
 import IdeasPage from '@/features/ideas/IdeasPage';
 import OverviewPage from '@/features/overview/OverviewPage';
 import CalendarPage from '@/features/calendar/CalendarPage';
+import PublicationsPage from '@/features/distribution/PublicationsPage';
 import SeriesPage from '@/features/series/SeriesPage';
+import EngagementPage from '@/features/engagement/EngagementPage';
 import PipelinePage from '@/features/pipeline/PipelinePage';
 import PipelineRedirect from '@/features/pipeline/PipelineRedirect';
 import StudioPage from '@/features/production/studio/StudioPage';
@@ -28,6 +30,7 @@ import AboutPage from '@/features/settings/about/AboutPage';
 import SystemPage from '@/features/settings/system/SystemPage';
 import { BackupPage } from '@/features/settings/backup/BackupPage';
 import { SettingsLayout } from '@/features/settings/SettingsLayout';
+import { VideoGenSettingsPage } from '@/features/settings/video-gen/VideoGenSettingsPage';
 import ProvidersPage from '@/features/settings/ProvidersPage';
 import {
   AiSettingsPage,
@@ -80,6 +83,8 @@ export const routes: RouteObject[] = [
           { path: '/p/:slug/calendar', element: <PlaceholderPage /> },
           { path: '/p/:slug/calendar', element: <CalendarPage /> },
           { path: '/p/:slug/series', element: <SeriesPage /> },
+          { path: '/p/:slug/engagement', element: <EngagementPage /> },
+          { path: '/p/:slug/distribution', element: <PublicationsPage /> },
           ...PROJECT_SECTIONS.map((section) => ({
             path: `/p/:slug/settings/${section}`,
             element: <ProjectSettingsPage section={section} />,
@@ -95,6 +100,7 @@ export const routes: RouteObject[] = [
               { path: '/settings/models', element: <AiSettingsPage /> },
               { path: '/settings/voices', element: <VoiceSettingsPage /> },
               { path: '/settings/render', element: <RenderSettingsPage /> },
+              { path: '/settings/video', element: <VideoGenSettingsPage /> },
               { path: '/settings/storage', element: <StorageSettingsPage /> },
               { path: '/settings/backup', element: <BackupPage /> },
               { path: '/settings/about', element: <AboutPage /> },

@@ -2,7 +2,7 @@
 
 import uuid
 from collections.abc import AsyncIterator
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pytest
@@ -17,6 +17,7 @@ from autochannel.db.models.job import Job
 from autochannel.db.models.production import Production
 from autochannel.db.models.scene import Scene
 from autochannel.db.models.script import Script
+from autochannel.db.models.usage_record import UsageRecord
 from autochannel.db.repositories import projects
 from autochannel.jobs.errors import PermanentError
 from autochannel.jobs.queue import enqueue
@@ -25,6 +26,7 @@ from autochannel.pipeline import video_gen
 from autochannel.providers.registry import ProviderRegistry
 from autochannel.providers.video.fake import FakeVideoGenProvider
 from autochannel.providers.video.port import ContentBlockedError, VideoGenRequest
+from autochannel.usage.service import spent_usd
 
 NOW = datetime(2026, 11, 18, 12, 0, tzinfo=UTC)
 
@@ -156,9 +158,9 @@ async def test_budget_refusal_happens_before_submit(
 
     monkeypatch.setattr(JobContext, "require_budget", refuse)
 
-    with pytest.raises(PermanentError) as error:
-        await video_gen.generate_scene_video(ctx, payload)
-    assert error.value.code == "budget.exceeded"
+    result = await video_gen.generate_scene_video(ctx, payload)
+
+    assert result["reason"] == "budget.exceeded"  # volta para stock (F3-T27), sem pagar
     assert provider.calls == []
 
 
@@ -207,3 +209,78 @@ async def test_content_blocked_marks_the_failure_permanently(
     async with factory() as session:
         assets = await session.scalar(select(func.count()).select_from(Asset))
     assert assets == 0
+
+
+async def test_two_scenes_record_two_usage_rows_that_add_up(
+    engine: AsyncEngine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Uso por cena (F3-T23, passo 5): cada geração grava um registro e o total fecha."""
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, production_id, scene_id = await _setup(factory)
+    async with factory() as session:
+        first_scene = await session.get(Scene, scene_id)
+        assert first_scene is not None
+        second = Scene(
+            project_id=project_id,
+            script_id=first_scene.script_id,
+            position=1,
+            section="body",
+            narration_text="Outra cena curta.",
+            visual_source="ai_video",
+            visual_query_en="calm river",
+            video_prompt="A calm river at dawn",
+            target_duration_s=3.0,
+            content_hash="y",
+            created_at=NOW,
+            updated_at=NOW,
+        )
+        session.add(second)
+        await session.commit()
+        second_id = second.id
+
+    provider = FakeVideoGenProvider(steps=1)
+    _use(monkeypatch, provider)
+    for target in (scene_id, second_id):
+        ctx, payload = await _job_context(factory, project_id, production_id, target, tmp_path)
+        await video_gen.generate_scene_video(ctx, payload)
+
+    one_cost = provider.estimate_cost_usd(
+        VideoGenRequest(prompt="x", duration_s=3.0, width=1280, height=720)
+    )
+    async with factory() as session:
+        total = await spent_usd(session, project_id, provider.name, date.today())
+        rows = (
+            await session.scalars(select(UsageRecord).where(UsageRecord.project_id == project_id))
+        ).all()
+    assert len(rows) == 2
+    assert float(total) == pytest.approx(2 * one_cost, abs=0.01)
+
+
+async def test_budget_refusal_moves_the_scene_back_to_stock(
+    engine: AsyncEngine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Sem orçamento, a cena volta para stock e a resolução de stock fica na fila (F3-T27)."""
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, production_id, scene_id = await _setup(factory)
+    provider = FakeVideoGenProvider()
+    _use(monkeypatch, provider)
+    ctx, payload = await _job_context(factory, project_id, production_id, scene_id, tmp_path)
+
+    async def refuse(self: JobContext, name: str, cost: object) -> None:
+        raise PermanentError("budget.exceeded", "teto mensal estourado")
+
+    monkeypatch.setattr(JobContext, "require_budget", refuse)
+
+    result = await video_gen.generate_scene_video(ctx, payload)
+
+    assert result == {"fallback": "stock", "reason": "budget.exceeded"}
+    assert provider.calls == []  # nada foi pago
+    async with factory() as session:
+        scene = await session.get(Scene, scene_id)
+        resolve_jobs = (
+            await session.scalars(select(Job).where(Job.type == "assets.resolve"))
+        ).all()
+    assert scene is not None
+    assert scene.visual_source == "stock"
+    assert len(resolve_jobs) == 1
+    assert resolve_jobs[0].payload["scene_ids"] == [str(scene_id)]

@@ -24,3 +24,7 @@ order: 60
 - **Exportação.** A pasta com vídeo, thumbnail e metadados para você publicar à mão.
 - **Fila.** Onde ficam os trabalhos em andamento, como gerar roteiro ou render. Veja o capítulo Fila de jobs.
 - **Armazenamento e cache.** O espaço usado pelos arquivos de mídia. O cache pode ser limpo, porque é recriado quando preciso.
+- **Junção.** A transição entre dois clipes (fade, dissolve, deslizar). É montada no render, sem mudar a duração do vídeo.
+- **Proxy.** Uma cópia leve (360p) de um clipe, usada só para tocar a prévia do editor. O vídeo final não usa proxy.
+- **Rascunho.** A versão editável da timeline. Suas edições ficam no rascunho até você renderizar.
+- **Trecho.** Um intervalo de até 10 segundos da timeline, renderizado com o mesmo compilador do vídeo final, para conferir antes do render completo.

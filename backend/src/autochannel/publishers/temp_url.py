@@ -11,15 +11,20 @@ O túnel real (ex.: `cloudflared`) não existe neste código: a porta e o `FakeT
 que há até a Etapa final, e o fallback fica **desligado** sem túnel configurado.
 """
 
+import asyncio
+import contextlib
 import re
 import secrets
 import threading
-from collections.abc import Awaitable, Callable, MutableMapping
+from collections.abc import Awaitable, Callable, Iterator, MutableMapping
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Protocol
 
+import uvicorn
+
 from autochannel.domain.errors import DomainError
+from autochannel.jobs.errors import RetryableError
 from autochannel.storage.local import LocalStorage
 
 TOKEN_BYTES = 32
@@ -104,7 +109,8 @@ class OneFileServer:
         if method not in ("GET", "HEAD"):
             await _respond(send, 405, b"")
             return
-        if not self._live() or not secrets.compare_digest(str(scope.get("path")), self.path):
+        requested = str(scope.get("path")).encode("utf-8", "surrogatepass")
+        if not self._live() or not secrets.compare_digest(requested, self.path.encode("utf-8")):
             await _respond(send, 404, b"")
             return
         size = self._file.stat().st_size
@@ -119,6 +125,7 @@ class OneFileServer:
         start, end = span
         status = 206 if "range" in headers else 200
         extra = [
+            *NO_CACHE,
             (b"content-type", b"video/mp4"),
             (b"content-length", str(end - start + 1).encode()),
             (b"accept-ranges", b"bytes"),
@@ -147,6 +154,12 @@ class OneFileServer:
             self.completed = True  # download completo: o token não vale mais
 
 
+NO_CACHE: list[tuple[bytes, bytes]] = [
+    (b"cache-control", b"no-store, private"),
+    (b"cdn-cache-control", b"no-store"),  # o túnel/CDN não pode guardar o vídeo
+]
+
+
 async def _respond(
     send: Send, status: int, body: bytes, extra: list[tuple[bytes, bytes]] | None = None
 ) -> None:
@@ -154,7 +167,11 @@ async def _respond(
         {
             "type": "http.response.start",
             "status": status,
-            "headers": [(b"content-length", str(len(body)).encode()), *(extra or [])],
+            "headers": [
+                (b"content-length", str(len(body)).encode()),
+                *NO_CACHE,
+                *(extra or []),
+            ],
         }
     )
     await send({"type": "http.response.body", "body": body})
@@ -167,17 +184,21 @@ class PublicUrlSession:
         self.tunnel = tunnel
         self.server = server
         self.url: str | None = None
+        self._listener: uvicorn.Server | None = None
+        self._listener_task: asyncio.Task[None] | None = None
 
     async def __aenter__(self) -> str:
         if not _active.acquire(blocking=False):
-            raise DomainError(
-                code="temp_url.busy",
-                title="Já existe um arquivo sendo enviado por URL temporária",
-                status=409,
+            raise RetryableError(
+                "temp_url.busy", "já existe um arquivo sendo enviado por URL temporária"
             )
         try:
-            base = await self.tunnel.open(local_port=0)
+            self._listener, self._listener_task, port = await _serve_on_loopback(self.server)
+            base = await self.tunnel.open(local_port=port)
         except BaseException:
+            with contextlib.suppress(Exception):
+                await self.tunnel.close()  # um processo pode ter subido antes da falha
+            await self._stop_listener()
             _active.release()
             raise
         self.url = f"{base}{self.server.path}"
@@ -188,7 +209,49 @@ class PublicUrlSession:
             self.server.closed = True
             await self.tunnel.close()
         finally:
+            await self._stop_listener()
             _active.release()
+
+    async def _stop_listener(self) -> None:
+        """Encerra só o listener deste arquivo: nunca a API, que roda em outro servidor."""
+        listener, task = self._listener, self._listener_task
+        if listener is None or task is None:
+            return
+        listener.should_exit = True
+        with contextlib.suppress(Exception):
+            await asyncio.wait_for(task, timeout=5)
+        self._listener = None
+        self._listener_task = None
+
+
+class _SignalFreeServer(uvicorn.Server):
+    """Listener embutido: não instala handlers de sinal, que são do processo da API."""
+
+    @contextlib.contextmanager
+    def capture_signals(self) -> Iterator[None]:
+        yield
+
+
+async def _serve_on_loopback(app: Any) -> tuple[uvicorn.Server, asyncio.Task[None], int]:
+    """Sobe o arquivo em 127.0.0.1, porta efêmera, sem log de acesso (o caminho tem o token)."""
+    config = uvicorn.Config(
+        app, host="127.0.0.1", port=0, log_level="warning", access_log=False, lifespan="off"
+    )
+    listener = _SignalFreeServer(config)
+    task = asyncio.create_task(listener.serve())
+    for _ in range(500):  # até ~5 s
+        if listener.started:
+            break
+        if task.done():
+            break
+        await asyncio.sleep(0.01)
+    if not listener.started:
+        listener.should_exit = True
+        with contextlib.suppress(Exception):
+            await asyncio.wait_for(task, timeout=5)
+        raise RetryableError("temp_url.listen", "não foi possível abrir o servidor local")
+    socket = listener.servers[0].sockets[0]
+    return listener, task, int(socket.getsockname()[1])
 
 
 def open_public_url(

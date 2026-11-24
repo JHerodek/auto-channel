@@ -67,10 +67,7 @@ def markdown_files() -> list[Path]:
 MANUAL_EXEMPT: frozenset[str] = frozenset(
     {
     "/notifications",
-    "/p/:slug/calendar",
     "/p/:slug/dashboard",
-    "/p/:slug/distribution",
-    "/p/:slug/engagement",
     "/p/:slug/library",
     "/p/:slug/series",
     }

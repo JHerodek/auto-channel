@@ -13,9 +13,14 @@ WAVE_MAX_BYTES = 200 * 1024
 PROXY_TAG = "proxy360"
 
 
+def derived_hash(asset_sha256: str, recipe: str) -> str:
+    """Identidade de um derivado: o SHA do asset fonte mais a receita (ex.: `proxy360`)."""
+    return hashlib.sha256(f"{asset_sha256}|{recipe}".encode()).hexdigest()
+
+
 def proxy_hash(asset_sha256: str) -> str:
-    """Identidade do proxy: o SHA do asset fonte mais a receita (`proxy360`)."""
-    return hashlib.sha256(f"{asset_sha256}|{PROXY_TAG}".encode()).hexdigest()
+    """Identidade do proxy: o SHA do asset fonte mais a receita `proxy360`."""
+    return derived_hash(asset_sha256, PROXY_TAG)
 
 
 def build_proxy_command(source: str, output: str) -> list[str]:

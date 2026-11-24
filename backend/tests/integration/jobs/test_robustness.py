@@ -191,3 +191,15 @@ def test_sanitize_error_message_truncates_long_text() -> None:
 
     assert len(cleaned) == 500
     assert cleaned.endswith("…")
+
+
+def test_oauth_authorization_header_is_redacted_like_bearer() -> None:
+    # O upload da Meta envia `Authorization: OAuth <token>`; o token não pode ir para o erro.
+    from autochannel.jobs.errors import sanitize_error_message
+
+    message = sanitize_error_message(
+        "falhou com Authorization: OAuth abc123-SECRET e Bearer xyz-SECRET"
+    )
+    assert "SECRET" not in message
+    assert "OAuth ***" in message
+    assert "Bearer ***" in message

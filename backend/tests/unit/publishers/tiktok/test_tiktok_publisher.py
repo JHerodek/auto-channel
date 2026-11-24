@@ -25,6 +25,7 @@ class FakeTikTok:
         self.inits: list[dict[str, Any]] = []
         self.parts: list[tuple[int, int, int]] = []
         self.fail_parts_once: set[int] = set()  # início da parte que responde 503 uma vez
+        self.range_fail_once: set[int] = set()  # início da parte que responde 416 uma vez
         self.expire_first_put = False  # responde 403 ao primeiro PUT (upload_url vencido)
         self.init_error: str | None = None
 
@@ -55,6 +56,9 @@ class FakeTikTok:
             if start in self.fail_parts_once:
                 self.fail_parts_once.discard(start)
                 return httpx.Response(503)
+            if start in self.range_fail_once:
+                self.range_fail_once.discard(start)
+                return httpx.Response(416)  # progresso diferente do informado
             self.parts.append((start, end, total))
             return httpx.Response(201 if end + 1 == total else 206)
         if request.method == "POST" and request.url.path.endswith("/status/fetch/"):
@@ -195,3 +199,38 @@ def test_small_file_goes_in_one_part_as_its_own_chunk_size() -> None:
     from autochannel.publishers.tiktok.chunks import plan_chunks
 
     assert plan_chunks(1 * MB, 1 * MB) == [(0, MB - 1)]
+
+
+async def test_resume_after_the_file_changed_starts_a_new_init(tmp_path: Path) -> None:
+    # O `Content-Range` declarado no `init` precisa bater com as partes que serão enviadas.
+    fake = FakeTikTok()
+    fake.fail_parts_once = {CHUNK_BYTES}
+    saved: list[dict[str, Any]] = []
+    path = _video(tmp_path)
+    with pytest.raises(RetryableError):
+        await TikTokPublisher().upload(_pub(path), _ctx(fake, saved))
+    last_saved = saved[-1]
+
+    changed = _video(tmp_path, size=SIZE + 10)  # outro arquivo: outra partição
+    new_size = PublicationInput(
+        video_path=changed,
+        title="Sono",
+        description="",
+        tags=[],
+        caption="Dormir melhor",
+        video_info=VideoInfo(size_bytes=SIZE + 10, duration_s=40.0, width=1080, height=1920),
+    )
+    result = await TikTokPublisher().upload(new_size, _ctx(fake, [], resume=last_saved))
+
+    assert result.external_id == "pub-2"  # o envio novo tem outro publish_id
+    assert len(fake.inits) == 2  # não reaproveitou o init antigo
+    assert fake.inits[-1]["source_info"]["video_size"] == SIZE + 10
+
+
+async def test_a_range_mismatch_restarts_the_upload_with_one_new_init(tmp_path: Path) -> None:
+    fake = FakeTikTok()
+    fake.range_fail_once = {CHUNK_BYTES}  # o TikTok diz que o progresso está diferente
+    result = await TikTokPublisher().upload(_pub(_video(tmp_path)), _ctx(fake, []))
+
+    assert result.external_id == "pub-2"  # um init novo, não uma retentativa com o mesmo
+    assert len(fake.inits) == 2

@@ -134,7 +134,14 @@ async def generate_scene_video(ctx: JobContext, payload: dict[str, Any]) -> dict
         async with ctx.session_factory() as session:
             used = await _veo_seconds_used(session, production_id)
         check_production_limit(used, round(min(duration, provider.cfg.clip_seconds)), provider.cfg)
-    await ctx.require_budget(provider.name, Decimal(str(cost)))
+    try:
+        await ctx.require_budget(provider.name, Decimal(str(cost)))
+    except PermanentError as error:
+        if error.code != "budget.exceeded":
+            raise
+        # F3-T27: sem orçamento, a cena volta para stock em vez de falhar a produção
+        await _fall_back_to_stock(ctx, production_id, scene_id)
+        return {"fallback": "stock", "reason": "budget.exceeded"}
 
     # 3) submete (ou retoma a operação já gravada no job)
     async with ctx.session_factory() as session:
@@ -147,7 +154,11 @@ async def generate_scene_video(ctx: JobContext, payload: dict[str, Any]) -> dict
             await _store_operation(session, ctx.job_id, handle)
 
     # 4) aguarda com intervalo crescente e teto de tempo
-    timeout_s = 15 * 60
+    async with ctx.session_factory() as session:
+        settings_values = (
+            await SettingsService(session).resolve_for("video_gen", project_id)
+        ).values
+    timeout_s = int(settings_values["timeout_min"]) * 60  # video_gen.timeout_min (padrão 15)
     started = time.monotonic()
     attempt = 0
     while True:
@@ -214,3 +225,24 @@ async def generate_scene_video(ctx: JobContext, payload: dict[str, Any]) -> dict
     finally:
         await asyncio.to_thread(shutil.rmtree, work, True)
     return {"asset_id": str(asset.id), "scene_position": scene_position, "cost_usd": cost}
+
+
+async def _fall_back_to_stock(
+    ctx: JobContext, production_id: uuid.UUID, scene_id: uuid.UUID
+) -> None:
+    """Troca a origem da cena para stock e enfileira a resolução de stock dela (F3-T27)."""
+    async with ctx.session_factory() as session:
+        scene = await session.get(Scene, scene_id)
+        if scene is None or scene.project_id != ctx.project_id:
+            return
+        scene.visual_source = "stock"
+        scene.updated_at = utcnow()
+        await enqueue(
+            session,
+            "assets.resolve",
+            {"production_id": str(production_id), "scene_ids": [str(scene_id)]},
+            now=utcnow(),
+            project_id=ctx.project_id,
+            rate_key="pexels:default",
+        )
+        await session.commit()

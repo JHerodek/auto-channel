@@ -122,3 +122,18 @@ def test_logout_revokes_the_session(auth_client: tuple[TestClient, Path]) -> Non
     client.cookies.set("ac_session", token)
 
     assert client.get("/api/v1/projects").status_code == 401
+
+
+def test_oauth_relay_callback_passes_the_session_guard_when_login_is_enabled(
+    auth_client: tuple[TestClient, Path],
+) -> None:
+    # Retorno do OAuth chega do navegador do sistema, sem o cookie `ac_session` (SameSite=Strict).
+    # Sem essa isenção, o login ligado derruba o fluxo do TikTok, Instagram, Facebook e X.
+    client, _ = auth_client
+    _enable(client)
+    client.cookies.delete("ac_session")
+    client.app.state.oauth_port = 49213  # type: ignore[attr-defined]
+    response = client.get(
+        "/api/v1/oauth/tiktok/callback", params={"code": "c-0000", "state": "49213.n-0000"}
+    )
+    assert response.status_code == 409  # chegou ao handler: sem fluxo registrado, sem 401

@@ -38,6 +38,32 @@ VARIANT = "long_16x9"
 SHORT_VARIANT = "short_9x16"  # áudio mestre próprio do Short (F3-T01)
 
 
+AUDIO_TUNING_DEFAULTS = {"duck_threshold": 0.05, "duck_ratio": 8.0}
+
+
+def mix_tuning(payload: dict[str, Any], music_volume: float, fps: int) -> dict[str, float]:
+    """Ajustes da mixagem: os do documento da timeline (quando vierem) ou os padrões (F3-T19).
+
+    Fades chegam em quadros e viram segundos aqui; quadros são o que a timeline usa.
+    """
+    overrides = payload.get("mix") or {}
+    return {
+        "music_volume": float(overrides.get("music_volume", music_volume)),
+        "duck_threshold": float(
+            overrides.get("duck_threshold", AUDIO_TUNING_DEFAULTS["duck_threshold"])
+        ),
+        "duck_ratio": float(overrides.get("duck_ratio", AUDIO_TUNING_DEFAULTS["duck_ratio"])),
+        "fade_in_s": float(overrides.get("fade_in_frames", 0)) / fps,
+        "fade_out_s": float(overrides.get("fade_out_frames", 0)) / fps,
+    }
+
+
+def scene_narration_volumes(payload: dict[str, Any], scene_ids: list[uuid.UUID]) -> list[float]:
+    """Volume de cada narração, na ordem das cenas (1,0 quando a cena não tem ajuste) (F3-T19)."""
+    overrides = (payload.get("mix") or {}).get("scene_volumes") or {}
+    return [float(overrides.get(str(scene_id), 1.0)) for scene_id in scene_ids]
+
+
 def content_hash_of(narration_shas: list[str], music_sha: str | None, mix: dict[str, Any]) -> str:
     """Hash dos insumos e dos parâmetros: se algo muda, a mixagem é refeita."""
     payload = {"narrations": narration_shas, "music": music_sha, "mix": mix}
@@ -102,9 +128,12 @@ async def build_audio_master(ctx: JobContext, payload: dict[str, Any]) -> dict[s
             music = await session.get(Asset, uuid.UUID(video.music_asset_id))
             if music is None or music.kind != "music":
                 raise PermanentError("music.not_found", "a trilha escolhida não existe mais")
+        tuning = mix_tuning(payload, video.music_volume, profile.fps)
+        narration_volumes = scene_narration_volumes(payload, scene_ids)
         mix = {
+            "narration_volumes": narration_volumes,
             "loudness_lufs": loudness,
-            "music_volume": video.music_volume,
+            **tuning,
             "music_asset_id": str(music.id) if music else None,
             "fps": profile.fps,
         }
@@ -152,7 +181,8 @@ async def build_audio_master(ctx: JobContext, payload: dict[str, Any]) -> dict[s
             total_s=total_s,
             loudness_lufs=loudness,
             music=music_path,
-            music_volume=video.music_volume,
+            **tuning,
+            narration_volumes=narration_volumes,
         )
         scene_boundaries = [
             {

@@ -2299,6 +2299,252 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/publications": {
+      "get": {
+        "tags": ["distribution"],
+        "summary": "List Publications",
+        "operationId": "distribution_list_publications",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "platform",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 16
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Platform"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 24
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_PublicationRowOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/platforms": {
+      "get": {
+        "tags": ["distribution"],
+        "summary": "List Platforms",
+        "operationId": "distribution_list_platforms",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/publications/{publication_id}/actions/cancel": {
+      "post": {
+        "tags": ["distribution"],
+        "summary": "Cancel Publication",
+        "operationId": "distribution_cancel_publication",
+        "parameters": [
+          {
+            "name": "publication_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Publication Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationRowOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/publications/{publication_id}/actions/retry": {
+      "post": {
+        "tags": ["distribution"],
+        "summary": "Retry Publication",
+        "operationId": "distribution_retry_publication",
+        "parameters": [
+          {
+            "name": "publication_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Publication Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationRowOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project_id}/productions/{production_id}/render": {
       "get": {
         "tags": ["productions"],
@@ -3148,6 +3394,381 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DraftOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/productions/{production_id}/timeline/media": {
+      "get": {
+        "tags": ["timeline"],
+        "summary": "Get Timeline Media",
+        "description": "Mídia da prévia do editor. Enfileira (uma vez por derivado) o que ainda não existe.",
+        "operationId": "timeline_get_timeline_media",
+        "parameters": [
+          {
+            "name": "production_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Production Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimelineMediaOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/productions/{production_id}/timeline/actions/render-range": {
+      "post": {
+        "tags": ["timeline"],
+        "summary": "Render Range",
+        "description": "\"Renderizar trecho\" (F3-T21): render fiel do intervalo, pelo mesmo caminho do final.\n\nO intervalo é validado aqui (até 10 s, dentro da timeline) antes de enfileirar.",
+        "operationId": "timeline_render_range",
+        "parameters": [
+          {
+            "name": "production_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Production Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RangeIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/productions/{production_id}/timeline/range-render": {
+      "get": {
+        "tags": ["timeline"],
+        "summary": "Get Range Render",
+        "description": "Último \"renderizar trecho\" da produção: status e, quando pronto, o vídeo (F3-T21).",
+        "operationId": "timeline_get_range_render",
+        "parameters": [
+          {
+            "name": "production_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Production Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RangeRenderOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/productions/{production_id}/shorts": {
+      "get": {
+        "tags": ["shorts"],
+        "summary": "Get Shorts",
+        "operationId": "shorts_get_shorts",
+        "parameters": [
+          {
+            "name": "production_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Production Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShortsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/productions/{production_id}/shorts/actions/generate-script": {
+      "post": {
+        "tags": ["shorts"],
+        "summary": "Generate Short Script",
+        "operationId": "shorts_generate_short_script",
+        "parameters": [
+          {
+            "name": "production_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Production Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/productions/{production_id}/shorts/actions/render": {
+      "post": {
+        "tags": ["shorts"],
+        "summary": "Render Short",
+        "operationId": "shorts_render_short",
+        "parameters": [
+          {
+            "name": "production_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Production Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/productions/{production_id}/shorts/vertical-mode": {
+      "put": {
+        "tags": ["shorts"],
+        "summary": "Set Vertical Mode",
+        "description": "Muda só `vertical_mode` na camada do projeto; as outras configurações de vídeo ficam.",
+        "operationId": "shorts_set_vertical_mode",
+        "parameters": [
+          {
+            "name": "production_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Production Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerticalModeIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShortsOut"
                 }
               }
             }
@@ -6632,6 +7253,68 @@
         }
       }
     },
+    "/api/v1/oauth/{platform}/callback": {
+      "get": {
+        "tags": ["oauth"],
+        "summary": "Relay Callback",
+        "operationId": "oauth_relay_callback",
+        "parameters": [
+          {
+            "name": "platform",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Platform"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 128,
+              "default": "",
+              "title": "State"
+            }
+          },
+          {
+            "name": "code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 2048,
+              "default": "",
+              "title": "Code"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/credentials": {
       "get": {
         "tags": ["credentials"],
@@ -7189,6 +7872,48 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settings/video_gen/actions/test-comfyui": {
+      "post": {
+        "tags": ["settings"],
+        "summary": "Test Comfyui Connection",
+        "description": "Testa o ComfyUI: alcance, GPU/VRAM e o workflow (F3-T26). Só leitura; não salva nada.",
+        "operationId": "settings_test_comfyui_connection",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ComfyTestIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Settings Test Comfyui Connection"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -8276,6 +9001,45 @@
   },
   "components": {
     "schemas": {
+      "AccountOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "platform": {
+            "type": "string",
+            "title": "Platform"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "capabilities": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Capabilities"
+          },
+          "quota": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/autochannel__api__distribution__router__QuotaOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": ["id", "platform", "label", "status", "capabilities", "quota"],
+        "title": "AccountOut"
+      },
       "ActionIn": {
         "properties": {
           "scheduled_at": {
@@ -9067,6 +9831,78 @@
         "type": "object",
         "required": ["dry_run", "deleted", "bytes", "reasons"],
         "title": "CleanCacheOut"
+      },
+      "ClipMediaOut": {
+        "properties": {
+          "asset_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Asset Id"
+          },
+          "proxy_asset_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxy Asset Id"
+          },
+          "sprite_asset_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sprite Asset Id"
+          },
+          "sprite": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sprite"
+          }
+        },
+        "type": "object",
+        "required": ["asset_id", "proxy_asset_id", "sprite_asset_id", "sprite"],
+        "title": "ClipMediaOut"
+      },
+      "ComfyTestIn": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Url"
+          },
+          "workflow": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "Workflow",
+            "default": "wan22_5b_t2v@v1"
+          },
+          "allow_remote": {
+            "type": "boolean",
+            "title": "Allow Remote",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": ["url"],
+        "title": "ComfyTestIn"
       },
       "CommentOut": {
         "properties": {
@@ -11050,7 +11886,7 @@
             "title": "Projects"
           },
           "quota": {
-            "$ref": "#/components/schemas/QuotaOut"
+            "$ref": "#/components/schemas/autochannel__api__overview__router__QuotaOut"
           },
           "disk": {
             "$ref": "#/components/schemas/DiskOut"
@@ -11251,6 +12087,31 @@
         "required": ["items", "next_cursor"],
         "title": "Page[ProjectOut]"
       },
+      "Page_PublicationRowOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PublicationRowOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "type": "object",
+        "required": ["items", "next_cursor"],
+        "title": "Page[PublicationRowOut]"
+      },
       "PasswordIn": {
         "properties": {
           "password": {
@@ -11282,6 +12143,27 @@
         "type": "object",
         "required": ["query", "external_id"],
         "title": "PickIn"
+      },
+      "PlatformsOut": {
+        "properties": {
+          "accounts": {
+            "items": {
+              "$ref": "#/components/schemas/AccountOut"
+            },
+            "type": "array",
+            "title": "Accounts"
+          },
+          "unavailable": {
+            "items": {
+              "$ref": "#/components/schemas/UnavailableOut"
+            },
+            "type": "array",
+            "title": "Unavailable"
+          }
+        },
+        "type": "object",
+        "required": ["accounts", "unavailable"],
+        "title": "PlatformsOut"
       },
       "PostingSlotOut": {
         "properties": {
@@ -12129,6 +13011,80 @@
         ],
         "title": "PublicationRow"
       },
+      "PublicationRowOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "production_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Production Id"
+          },
+          "social_account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Social Account Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "platform": {
+            "type": "string",
+            "title": "Platform"
+          },
+          "format": {
+            "type": "string",
+            "title": "Format"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "scheduled_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduled At"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "last_error": {
+            "type": "string",
+            "title": "Last Error"
+          },
+          "quota_units_used": {
+            "type": "integer",
+            "title": "Quota Units Used"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "production_id",
+          "social_account_id",
+          "title",
+          "platform",
+          "format",
+          "status",
+          "scheduled_at",
+          "url",
+          "last_error",
+          "quota_units_used"
+        ],
+        "title": "PublicationRowOut"
+      },
       "PublicationsOut": {
         "properties": {
           "items": {
@@ -12153,25 +13109,74 @@
         "required": ["youtube"],
         "title": "PublishingStatusOut"
       },
-      "QuotaOut": {
+      "RangeIn": {
         "properties": {
-          "youtube_used": {
+          "start_frame": {
             "type": "integer",
-            "title": "Youtube Used"
+            "minimum": 0.0,
+            "title": "Start Frame"
           },
-          "youtube_limit": {
+          "end_frame": {
             "type": "integer",
-            "title": "Youtube Limit"
-          },
-          "next_reset_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Next Reset At"
+            "exclusiveMinimum": 0.0,
+            "title": "End Frame"
           }
         },
         "type": "object",
-        "required": ["youtube_used", "youtube_limit", "next_reset_at"],
-        "title": "QuotaOut"
+        "required": ["start_frame", "end_frame"],
+        "title": "RangeIn"
+      },
+      "RangeRenderOut": {
+        "properties": {
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "asset_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asset Id"
+          },
+          "start_frame": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Frame"
+          },
+          "end_frame": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Frame"
+          }
+        },
+        "type": "object",
+        "required": ["status", "asset_id"],
+        "title": "RangeRenderOut"
       },
       "RateBucketOut": {
         "properties": {
@@ -12994,6 +13999,32 @@
           "content_hash": {
             "type": "string",
             "title": "Content Hash"
+          },
+          "visual_source": {
+            "type": "string",
+            "title": "Visual Source",
+            "default": "stock"
+          },
+          "video_prompt": {
+            "type": "string",
+            "title": "Video Prompt",
+            "default": ""
+          },
+          "video_gen_provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Gen Provider"
+          },
+          "target_duration_s": {
+            "type": "number",
+            "title": "Target Duration S",
+            "default": 0.0
           }
         },
         "type": "object",
@@ -13522,6 +14553,85 @@
         "required": ["date", "value"],
         "title": "SeriesPoint"
       },
+      "ShortRenderOut": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "asset_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asset Id"
+          }
+        },
+        "type": "object",
+        "required": ["status", "asset_id"],
+        "title": "ShortRenderOut"
+      },
+      "ShortScriptOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "stale": {
+            "type": "boolean",
+            "title": "Stale"
+          }
+        },
+        "type": "object",
+        "required": ["id", "version", "stale"],
+        "title": "ShortScriptOut"
+      },
+      "ShortsOut": {
+        "properties": {
+          "can_generate_script": {
+            "type": "boolean",
+            "title": "Can Generate Script"
+          },
+          "script": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ShortScriptOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "render": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ShortRenderOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "vertical_mode": {
+            "type": "string",
+            "enum": ["blur_bg", "crop_center"],
+            "title": "Vertical Mode"
+          }
+        },
+        "type": "object",
+        "required": ["can_generate_script", "script", "render", "vertical_mode"],
+        "title": "ShortsOut"
+      },
       "StatusOut": {
         "properties": {
           "credentials_need_reconnect": {
@@ -13827,6 +14937,51 @@
         "required": ["id", "variant_index", "text", "layout", "asset_id", "is_selected"],
         "title": "ThumbnailOut"
       },
+      "TimelineMediaOut": {
+        "properties": {
+          "clips": {
+            "items": {
+              "$ref": "#/components/schemas/ClipMediaOut"
+            },
+            "type": "array",
+            "title": "Clips"
+          },
+          "waveform_asset_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waveform Asset Id"
+          },
+          "pending": {
+            "type": "boolean",
+            "title": "Pending"
+          }
+        },
+        "type": "object",
+        "required": ["clips", "waveform_asset_id", "pending"],
+        "title": "TimelineMediaOut"
+      },
+      "UnavailableOut": {
+        "properties": {
+          "platform": {
+            "type": "string",
+            "title": "Platform"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": ["platform", "reason"],
+        "title": "UnavailableOut"
+      },
       "UsageSummaryOut": {
         "properties": {
           "month": {
@@ -13912,6 +15067,18 @@
         "type": "object",
         "required": ["loc", "msg", "type"],
         "title": "ValidationError"
+      },
+      "VerticalModeIn": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": ["blur_bg", "crop_center"],
+            "title": "Mode"
+          }
+        },
+        "type": "object",
+        "required": ["mode"],
+        "title": "VerticalModeIn"
       },
       "VoiceOut": {
         "properties": {
@@ -14121,6 +15288,53 @@
         "type": "object",
         "required": ["connected", "audit_approved"],
         "title": "YouTubePublishingOut"
+      },
+      "autochannel__api__distribution__router__QuotaOut": {
+        "properties": {
+          "used": {
+            "type": "integer",
+            "title": "Used"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "resets_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resets At"
+          }
+        },
+        "type": "object",
+        "required": ["used", "limit", "resets_at"],
+        "title": "QuotaOut"
+      },
+      "autochannel__api__overview__router__QuotaOut": {
+        "properties": {
+          "youtube_used": {
+            "type": "integer",
+            "title": "Youtube Used"
+          },
+          "youtube_limit": {
+            "type": "integer",
+            "title": "Youtube Limit"
+          },
+          "next_reset_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Next Reset At"
+          }
+        },
+        "type": "object",
+        "required": ["youtube_used", "youtube_limit", "next_reset_at"],
+        "title": "QuotaOut"
       },
       "autochannel__api__timeline__VersionOut": {
         "properties": {

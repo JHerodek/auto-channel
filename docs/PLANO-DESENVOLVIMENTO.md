@@ -20,7 +20,7 @@ Princípios da adaptação:
 2. **Cada passo traz o teste junto** e termina com o resultado real do comando, nunca "deve passar".
 3. **Exemplos concretos** (valores, JSON, tabelas de casos) em vez de descrições abstratas; os blocos de código são esboços que o executor confere no Context7 antes de usar.
 4. **Escopo fechado e pontos de parada** explícitos: o executor não decide arquitetura, não troca dependência, não faz commit/push.
-5. **Tarefas com ação humana** (Etapa final: F0-T22 a F0-T24, F1-T30, F2-T16, F4-T09, F5-T03 e F5-T08; push e PR da F0-T06) estão marcadas na ficha como "Ação do usuário".
+5. **Tarefas com ação humana** (Etapa final: F0-T22 a F0-T24, F1-T30, F2-T16, F4-T09, F5-T03, F5-T08 e F5-T09; push e PR da F0-T06) estão marcadas na ficha como "Ação do usuário". Na Fase 5, a lista completa do que depende de você está em "Ações do usuário na Fase 5", dentro da Etapa final.
 6. O cálculo de tempo das fichas é por passo; some os passos para recalibrar a estimativa da tarefa após a F0.
 
 ## 1. Objetivo e escopo
@@ -213,10 +213,10 @@ Fichas passo a passo: [render incremental](plano/F3-1-render-incremental.md) (T0
 - [x] **F3-T05** · Kanban completo: arrastar com validação, visão Lista, ações em massa, teclado · P1 · 1d · F1-T27 · `frontend/src/features/pipeline/`
 - [x] **F3-T06** · Calendário editorial · P1 · 1d · F1-T24a · `frontend/src/features/calendar/`
 - [x] **F3-T07a** · Comentários: varredura agendada + classificação de risco · P0 · 1d · F1-T24a · `pipeline/engagement.py`
-- [ ] **F3-T07b** · Comentários: rascunho por IA, aprovação e envio + tela · P0 · 1d · F3-T07a · `frontend/src/features/engagement/`
-- [ ] **F3-T08** · Séries e playlists · P2 · 0,5d · F1-T24a · `publishers/youtube/playlists.py`
-- [ ] **F3-T09** · Imagem por IA + Pixabay · P2 · 1d · F1-T13 · `providers/image/`, `providers/stock/`
-- [ ] **F3-T10** · Conformidade completa: licenças de trilha, originalidade/YPP, afiliados (evolui F1-T22) · P1 · 1d · F1-T22 · `domain/compliance.py`
+- [x] **F3-T07b** · Comentários: rascunho por IA, aprovação e envio + tela · P0 · 1d · F3-T07a · `frontend/src/features/engagement/`
+- [x] **F3-T08** · Séries e playlists · P2 · 0,5d · F1-T24a · `publishers/youtube/playlists.py`
+- [x] **F3-T09** · Imagem por IA + Pixabay · P2 · 1d · F1-T13 · `providers/image/`, `providers/stock/`
+- [x] **F3-T10** · Conformidade completa: licenças de trilha, originalidade/YPP, afiliados (evolui F1-T22) · P1 · 1d · F1-T22 · `domain/compliance.py`
 
 **Editor de timeline**
 
@@ -224,13 +224,13 @@ Fichas passo a passo: [render incremental](plano/F3-1-render-incremental.md) (T0
 - [x] **F3-T11b** · Desfazer/refazer no servidor + versões por autosave · P0 · 1d · F3-T11a · `domain/timeline_ops.py`
 - [x] **F3-T12** · Compilador: textos sobrepostos (ASS/`drawtext`, presets do brand kit) · P0 · 1d · F3-T11a · `render/ffmpeg/`
 - [x] **F3-T13** · Compilador: **segmentos de junção** com `xfade`, invalidando só as junções vizinhas, com golden tests · P0 · 1d · F3-T11a · `render/ffmpeg/transitions.py`
-- [ ] **F3-T14** · Proxies 360p, miniaturas e forma de onda · P1 · 1d · F3-T02 · `render/proxies.py`
-- [ ] **F3-T15a** · UI: timeline multitrilha (régua, zoom, trilhas) · P0 · 1d · F3-T11a, F3-T14 · `frontend/src/features/editor/`
-- [ ] **F3-T15b** · UI: playhead sincronizado ao player + snap · P0 · 1d · F3-T15a · `frontend/src/features/editor/`
-- [ ] **F3-T16a** · UI: aparar e dividir · P0 · 1d · F3-T15b, F3-T11b · `frontend/src/features/editor/`
-- [ ] **F3-T16b** · UI: mover, excluir (*ripple*), atalhos, desfazer/refazer · P0 · 1d · F3-T16a · `frontend/src/features/editor/`
-- [ ] **F3-T17** · UI: textos com presets e prévia sobre o player · P1 · 1d · F3-T12, F3-T15b · `frontend/src/features/editor/text/`
-- [ ] **F3-T18** · UI: transições com presets · P1 · 1d · F3-T13, F3-T15b · `frontend/src/features/editor/transitions/`
+- [x] **F3-T14** · Proxies 360p, miniaturas e forma de onda · P1 · 1d · F3-T02 · `render/proxies.py`
+- [x] **F3-T15a** · UI: timeline multitrilha (régua, zoom, trilhas) · P0 · 1d · F3-T11a, F3-T14 · `frontend/src/features/editor/`
+- [x] **F3-T15b** · UI: playhead sincronizado ao player + snap · P0 · 1d · F3-T15a · `frontend/src/features/editor/`
+- [x] **F3-T16a** · UI: aparar e dividir · P0 · 1d · F3-T15b, F3-T11b · `frontend/src/features/editor/`
+- [x] **F3-T16b** · UI: mover, excluir (*ripple*), atalhos, desfazer/refazer · P0 · 1d · F3-T16a · `frontend/src/features/editor/`
+- [x] **F3-T17** · UI: textos com presets e prévia sobre o player · P1 · 1d · F3-T12, F3-T15b · `frontend/src/features/editor/text/`
+- [x] **F3-T18** · UI: transições com presets · P1 · 1d · F3-T13, F3-T15b · `frontend/src/features/editor/transitions/`
 - [ ] **F3-T19** · Áudio: volume por trilha e clipe, fades, ducking editável (refaz o áudio mestre) · P2 · 1d · F3-T15b, F1-T16 · `render/audio_master.py`, `frontend/src/features/editor/audio/`
 - [ ] **F3-T20** · *Rebase* das edições ao regenerar roteiro ou narração, com conflitos por cena · P1 · 1d · F3-T11b, F3-T03 · `domain/timeline_rebase.py`
 - [ ] **F3-T21** · "Renderizar trecho" (prévia fiel) + E2E do editor · P0 · 1d · F3-T16b, F3-T17, F3-T18 · `frontend/e2e/`
@@ -238,11 +238,11 @@ Fichas passo a passo: [render incremental](plano/F3-1-render-incremental.md) (T0
 **Vídeo por IA (opcional; desligado por padrão)**
 
 - [x] **F3-T22** · Porta `VideoGenProvider` + fake + job `assets.generate_video` (operação longa, cache por prompt, download, registro) · P1 · 1d · F1-T13, F0-T20 · `providers/video/`
-- [ ] **F3-T23** · Adaptador **Veo**: namespace `video_gen` (só global e projeto), modelo livre, resolução, duração, áudio, preço/s editável, limites, custo estimado, `usage_records` · P1 · 1d · F3-T22 · `providers/video/veo.py`
+- [x] **F3-T23** · Adaptador **Veo**: namespace `video_gen` (só global e projeto), modelo livre, resolução, duração, áudio, preço/s editável, limites, custo estimado, `usage_records` · P1 · 1d · F3-T22 · `providers/video/veo.py`
 - [ ] **F3-T24** · Adaptador **ComfyUI**: URL, workflows versionados (Wan 2.2 5B, LTX-Video), timeout e cancelamento · P1 · 1d · F3-T22 · `providers/video/comfyui.py`
-- [ ] **F3-T25** · Origem do visual por cena + botão "Gerar com IA" (custo e confirmação) + marcação de conteúdo sintético · P1 · 1d · F3-T23, F3-T03, F1-T22 · `frontend/src/features/production/scenes/`
-- [ ] **F3-T26** · Teste de conexão do ComfyUI com GPU/VRAM detectada no desktop · P2 · 0,5d · F3-T24, F2-T07 · `frontend/src/features/settings/`
-- [ ] **F3-T27** · Regra automática por tipo de cena (ComfyUI → Veo → stock) respeitando o orçamento · P2 · 0,5d · F3-T25, F3-T24 · `pipeline/assets.py`
+- [x] **F3-T25** · Origem do visual por cena + botão "Gerar com IA" (custo e confirmação) + marcação de conteúdo sintético · P1 · 1d · F3-T23, F3-T03, F1-T22 · `frontend/src/features/production/scenes/`
+- [x] **F3-T26** · Teste de conexão do ComfyUI com GPU/VRAM detectada no desktop · P2 · 0,5d · F3-T24, F2-T07 · `frontend/src/features/settings/`
+- [x] **F3-T27** · Regra automática por tipo de cena (ComfyUI → Veo → stock) respeitando o orçamento · P2 · 0,5d · F3-T25, F3-T24 · `pipeline/assets.py`
 - [ ] **F3-T28** · Manual: cenas, editor de timeline (atalhos), vídeo por IA (ComfyUI e Veo, custos), comentários · P1 · 0,5d · F3-T21, F3-T25, F0-T27 · `docs/manual/`
 
 ### F4: Inteligência
@@ -291,12 +291,11 @@ Fichas passo a passo: [publishers](plano/F5-1-publishers.md) (T01–T07), [cota,
 - [x] **F5-T04** · Publisher TikTok: **`FILE_UPLOAD` em partes**; aviso de `SELF_ONLY` sem auditoria; as regras de redirect são validadas no spike F5-T03 (Etapa final), até lá com fake · P1 · 1d · F5-T01, F3-T01 · `publishers/tiktok/`
 - [x] **F5-T05** · Publisher Instagram Reels: **upload resumable** (`rupload`); validar o tipo de login exigido; as regras de redirect são validadas no spike F5-T03 (Etapa final), até lá com fake · P1 · 1d · F5-T01, F3-T01 · `publishers/instagram/`
 - [x] **F5-T06** · Fallback de URL pública temporária: túnel efêmero de um único arquivo, token aleatório, encerra após o download ou em 15 min · P2 · 1d · F5-T05 · `publishers/temp_url.py`
-- [ ] **F5-T07** · Publisher Facebook (Página: upload resumable, agendamento nativo); as regras de redirect são validadas no spike F5-T03 (Etapa final), até lá com fake · P2 · 1d · F5-T01 · `publishers/facebook/`
-- [ ] **F5-T09** · Publisher X (**só se a F5-T08 aprovar**; senão, adaptador desativado e documentado); o spike F5-T08 roda na Etapa final, então o adaptador nasce desativado · P2 · 1d · F5-T01 · `publishers/x/`
+- [x] **F5-T07** · Publisher Facebook (Página: upload resumable, agendamento nativo); as regras de redirect são validadas no spike F5-T03 (Etapa final), até lá com fake · P2 · 1d · F5-T01 · `publishers/facebook/`
 - [x] **F5-T10** · QuotaMeter: regras por plataforma + reagendamento automático (**generaliza a F1-T24b**, sem duplicar) · P0 · 1d · F5-T01, F1-T24b · `publishers/quota.py`
-- [ ] **F5-T11** · Tela Publicações · P1 · 1d · F5-T01 · `frontend/src/features/distribution/`
-- [ ] **F5-T12** · Guia de conexão por plataforma · P1 · 1d · F5-T04, F5-T05 · `docs/guias/conectar-plataformas.md`
-- [ ] **F5-T13** · Manual: conectar e publicar em cada plataforma (resume o guia técnico F5-T12 em linguagem de usuário) · P1 · 0,5d · F5-T12, F0-T27 · `docs/manual/`
+- [x] **F5-T11** · Tela Publicações · P1 · 1d · F5-T01 · `frontend/src/features/distribution/`
+- [x] **F5-T12** · Guia de conexão por plataforma · P1 · 1d · F5-T04, F5-T05 · `docs/guias/conectar-plataformas.md`
+- [x] **F5-T13** · Manual: conectar e publicar em cada plataforma (resume o guia técnico F5-T12 em linguagem de usuário) · P1 · 0,5d · F5-T12, F0-T27 · `docs/manual/`
 
 ### F6: Nuvem (opcional; exceção ao orçamento zero após o Free Tier)
 
@@ -317,7 +316,7 @@ Fichas passo a passo: [agente, storage e Lambda](plano/F6-1-agente-storage-lambd
 Tudo aqui exige conta, console ou serviço real do usuário (Google Cloud, GitHub Pages, formulários, redes sociais, canal no YPP, assinatura de código). Por isso fica **por último**: o primeiro uso é local e o código de todas as fases anteriores é testado com fakes. Os IDs não mudaram e a ficha de cada tarefa continua na fase de origem.
 
 - As tarefas de código que dependiam destas passam a depender só do código. Elas usam fakes (nunca chamar API real em teste) e a confirmação real acontece nesta etapa.
-- Ordem sugerida: F0-T23, F0-T22, F0-T24, F1-T30, F5-T03, F5-T08, F4-T09, F2-T16.
+- Ordem sugerida: F0-T23, F0-T22, F0-T24, F1-T30, F5-T03, F5-T08, F5-T09, F4-T09, F2-T16.
 - Sem esta etapa o sistema roda inteiro no computador local. No YouTube, a produção fica privada ou é exportada para publicação manual (F1-T25) até a auditoria ser aprovada.
 - Estimativa da etapa: ~5d, mais o tempo de espera de terceiros (aprovação da auditoria, elegibilidade de assinatura).
 
@@ -325,11 +324,34 @@ Tudo aqui exige conta, console ou serviço real do usuário (Google Cloud, GitHu
 - [ ] **F0-T22** · Google Cloud: projeto, YouTube Data API v3 + YouTube Analytics API, cliente OAuth "Desktop app", tela de consentimento **"Em produção"** (evita a expiração de refresh token em 7 dias do modo Teste) · P0 · 0,5d · — · `docs/guias/conectar-plataformas.md`
 - [ ] **F0-T24** · **Enviar o formulário de auditoria da YouTube API** com descrição de uso, escopos, links do site e capturas de tela/mockups · P0 · 0,5d · F0-T22, F0-T23 · `docs/guias/conectar-plataformas.md`
 - [ ] **F1-T30** · Auditoria YouTube: gravar screencast do fluxo real e responder ao Google · P1 · 0,5d · F1-T24a, F0-T24 · `docs/guias/conectar-plataformas.md`
-- [ ] **F5-T03** · Spike OAuth (ADR-013): relay HTTPS estático (F0-T23) para o loopback, `state` com porta, PKCE; validar as regras de redirect de TikTok, Meta e X · P0 · 1d · F0-T23, F1-T23 · `site/oauth/`, `docs/adr/0013-*.md`
-- [ ] **F5-T08** · **Spike X**: verificar o tier gratuito atual e a permissão de upload de mídia; registrar a decisão · P1 · 0,5d · F5-T03 · `docs/guias/conectar-plataformas.md`
+- [ ] **F5-T03** · Spike OAuth (ADR-013): relay HTTPS estático (F0-T23) para o loopback, `state` com porta, PKCE; validar as regras de redirect de TikTok, Meta e X · P0 · 1d · F0-T23, F1-T23 · `site/oauth/`, `docs/adr/0013-*.md` · código dos passos 1 a 3 pronto; passos 4 e 5 são ações do usuário (ver "Ações do usuário na Fase 5")
+- [ ] **F5-T08** · **Spike X**: verificar o tier gratuito atual e a permissão de upload de mídia; registrar a decisão · P1 · 0,5d · F5-T03 · `docs/guias/conectar-plataformas.md` · o roteiro já está escrito; as respostas e a decisão são ações do usuário (ver "Ações do usuário na Fase 5")
+- [ ] **F5-T09** · Publisher X (**só se a F5-T08 aprovar**; senão, adaptador desativado e documentado); depende da decisão do F5-T08 (ação do usuário); até lá, o adaptador segue desativado · P2 · 1d · F5-T01 · `publishers/x/`
 - [ ] **F4-T09** · **Spike de receita do YouTube**: com um canal do YPP, verificar se `reports.query` com `yt-analytics-monetary.readonly` devolve `estimatedRevenue`, `estimatedAdRevenue`, `estimatedRedPartnerRevenue`, `grossRevenue`, `cpm`, `playbackBasedCpm`, `monetizedPlaybacks` e `adImpressions` em relatório de **canal** (a doc do Google é contraditória); registrar a decisão em ADR. Sem canal no YPP, a tarefa fica bloqueada e o painel usa só CSV/manual · P1 · 0,5d · F0-T22, F1-T23, F4-T01 · `docs/adr/0017-receita-youtube.md` — bloqueada: sem canal no YPP (ação do usuário)
 - [ ] **F2-T17** · Teste de fumaça em VM limpa: instalar, atualizar, reparar (arquivo apagado, banco travado), desinstalar mantendo e removendo, reinstalar sobre dados · P0 · 1d · F2-T10b, F2-T11, F2-T13b, F2-T14, F2-T15 · `docs/guias/instalacao-desktop.md`
 - [ ] **F2-T16** · Assinatura de código: pedir assinatura gratuita para open source (ex.: SignPath Foundation, verificar elegibilidade); publicar SHA-256 de cada instalador · P2 · 0,5d · F2-T09 · `.github/workflows/release.yml`
+
+#### Ações do usuário na Fase 5
+
+O que depende de você para fechar a Fase 5. Cada item diz em qual passo da ficha entra. O código dessas tarefas já está pronto com fakes; o que falta é a confirmação real, que só você pode fazer. Nada disto deve ser feito pelo executor sem o seu pedido.
+
+- **Consoles de TikTok, Meta e X (F5-T03, passo 1):** registrar os apps e informar se cada console aceita o `redirect_uri` HTTPS do relay (`https://<usuário>.github.io/…/oauth/<rede>/`). Depende do site no ar (F0-T23).
+- **Matriz de redirect (F5-T03, passo 4):** preencher a tabela de `docs/adr/0013-oauth-relay.md` com Sim, Não ou Incerto, a data e o link da página oficial de cada resposta. "Incerto" é uma resposta válida e vira pergunta ao executor.
+- **Decisão por plataforma (F5-T03, passo 5):** relay ou plano B (dispositivo, código colado no app, ou adiar a rede). Se alguma rede ficar sem caminho, o executor para e volta a você antes de seguir.
+- **Spike do X (F5-T08, passo 2):** responder as cinco perguntas do roteiro em `docs/guias/conectar-plataformas.md` (seção "X (Twitter): spike"), cada resposta com data e link.
+- **Teste manual do X (F5-T08, passo 3, opcional):** um `initialize` de mídia com a sua conta, sem publicar nada. Registrar o código HTTP e o texto do erro, sem tokens.
+- **Decisão sobre o X (F5-T08, passo 4):** implementar (com a autenticação e o custo aceitos) ou não. Se implementar, a F5-T09 segue nos passos 1 a 4; se não, só o passo 5 (adaptador desativado e documentado).
+- **Tipo de login do Instagram (F5-T05, passo 1):** com uma conta Business ou Creator ligada a uma Página e um app Meta, criar um contêiner `upload_type=resumable` para cada tipo de login e registrar qual funcionou. O resultado define o padrão do `login_type`.
+- **Auditoria do TikTok (F5-T04 e F5-T12):** solicitar a auditoria do app no TikTok for Developers. Até aprovada, todo post sai `SELF_ONLY` e a tela avisa.
+- **Página do Facebook e app Meta (F5-T07, passos 1 e 2):** criar a Página e confirmar, na documentação oficial, os endpoints de Reels e as permissões. Se a Meta exigir revisão do app para publicar com contas que não são de testador, essa revisão é sua.
+- **Túnel para URL pública temporária (F5-T06, passos 1 e 3):** escolher o túnel (por exemplo `cloudflared`) e aceitar instalá-lo. Sem essa escolha, o fallback fica desligado.
+- **Publicação real de teste:** só com um pedido explícito seu, na sua conta. Nenhuma publicação real é feita durante o desenvolvimento.
+- **Decisões registradas (adiadas para a auditoria do TikTok):** conferir na documentação oficial do Direct Post o `creator_info`, o consentimento do usuário e o rótulo de conteúdo gerado por IA (`is_aigc`); ver se é exigido antes de solicitar a auditoria. Até lá, o publicador envia `SELF_ONLY` e não há escolha de privacidade. O host de upload do TikTok continua validado só pelo sufixo `tiktokapis.com`, sem lista exata; fechar a lista quando o host oficial for confirmado.
+- **X e relay OAuth (F5-T03 passos 4 e 5, F5-T08):** mandados para a Etapa final, como você decidiu.
+- **Privacidade dos posts no TikTok (F5-T04):** hoje todo post sai `SELF_ONLY`, mesmo após a auditoria. Decidir, depois da aprovação da auditoria, se o app passa a permitir escolher a privacidade por publicação (depende do `creator_info`, ver acima).
+- **Números e endpoints marcados como SPIKE nos guias e publishers (F5-T04, T05, T07, T09, T10):** confirmar na documentação oficial e registrar a data e o link. Inclui o limite de 15 publicações por dia no TikTok, 25 em 24 h no Instagram, 10 por dia na Página do Facebook, a versão v21.0 da Graph API, os escopos de Facebook e Instagram, os 60 dias de validade do token, a janela de agendamento do Facebook e os limites de duração e tamanho. Lista em `docs/guias/conectar-plataformas.md`.
+- **Códigos de erro da Meta (F5-T05 e T07):** confirmar o significado dos códigos 190, 10, 200, 4, 17, 32 e 613 na documentação; hoje o código 200 é traduzido como "revisão do app", o que pode ser mais amplo que isso.
+- **Auditoria do X e preço por uso (F5-T08):** conferir o plano gratuito e o custo por post e por upload na página oficial de preços, antes da decisão.
 
 **Passos reais embutidos em tarefas de código.** Não têm ID próprio: a tarefa continua na fase de origem, fecha só com fakes (`MockTransport`, `FakeTunnelProvider`, `FakeLambdaClient`, `tofu validate`) e o passo real roda aqui, depois do uso local. Cada um está marcado como "Etapa final" na ficha.
 
