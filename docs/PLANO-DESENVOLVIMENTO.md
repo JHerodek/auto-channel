@@ -251,8 +251,8 @@ Fichas passo a passo: [analytics e insights](plano/F4-1-analytics-e-insights.md)
 
 **O que falta fazer na F4:**
 
-- [ ] F4-T04 (palavras-chave): concluir o código e rodar os gates.
-- [ ] F4-T05 a F4-T08 e F4-T10 a F4-T14.
+- [x] **F4-T04** (palavras-chave): código concluído e gates rodados.
+- [x] F4-T11 a F4-T14.
 - [ ] F4-T09: rodar o spike com canal no YPP e decidir o ADR-017.
 - [ ] `publications`: adicionar data real de publicação e trocar a âncora da coleta (hoje `scheduled_at`/`updated_at`).
 - [ ] Confirmar o limite da cota `YOUTUBE_ANALYTICS` (hoje 10.000/dia, provisório).
@@ -262,25 +262,25 @@ Fichas passo a passo: [analytics e insights](plano/F4-1-analytics-e-insights.md)
 - [ ] Revisar com `platform-compliance` (F4-T01, F4-T10) e `ui-reviewer` (telas).
 - [ ] Revisar ou reverter as alterações em `pipeline/engagement.py` e `publishers/youtube/comments.py`, que estão fora do escopo da F4.
 - [ ] Achar e corrigir o teste que trava na suíte de integração do backend.
-- [ ] Escrever o manual (F4-T14) e remover os `TODO(F4-T14)` do código.
+- [x] Escrever o manual (F4-T14) e remover os `TODO(F4-T14)` do código.
 
 - [x] **F4-T01** · Coleta do YouTube Analytics (D+1/D+7/D+28) · P0 · 1d · F1-T24a, F1-T23 · `publishers/youtube/analytics.py`
 - [x] **F4-T02a** · Tela Analytics: cards, série temporal, tabela · P0 · 1d · F4-T01 · `frontend/src/features/analytics/`
 - [x] **F4-T02b** · Curva de retenção com marcadores de cena · P1 · 1d · F4-T02a · `frontend/src/features/analytics/`
 - [x] **F4-T03** · Insights de retenção + "aplicar ao prompt" · P1 · 1d · F4-T01, F1-T03 · `pipeline/insights.py`
-- [ ] **F4-T04** · Palavras-chave e tendências · P1 · 1d · F1-T01 · `pipeline/strategy/keywords.py`
-- [ ] **F4-T05** · Heatmap de horários + sugestão de agendamento · P1 · 1d · F4-T01 · `pipeline/strategy/posting_times.py`
-- [ ] **F4-T06** · Ganchos e CTAs com desempenho · P2 · 1d · F4-T01 · `pipeline/strategy/hooks.py`
-- [ ] **F4-T07** · Monetização: estágio frente ao YPP (inscritos e horas do analytics), plano, links de afiliado · P1 · 1d · F4-T01, F1-T21 · `pipeline/strategy/monetization.py`
-- [ ] **F4-T08** · Visão Geral global (projetos, custos, cotas, disco, alertas) · P1 · 1d · F0-T20, F4-T01, F1-T28 · `frontend/src/features/overview/`
+- [x] **F4-T04** · Palavras-chave e tendências · P1 · 1d · F1-T01 · `pipeline/strategy/keywords.py`
+- [x] **F4-T05** · Heatmap de horários + sugestão de agendamento · P1 · 1d · F4-T01 · `pipeline/strategy/posting_times.py`
+- [x] **F4-T06** · Ganchos e CTAs com desempenho · P2 · 1d · F4-T01 · `pipeline/strategy/hooks.py`
+- [x] **F4-T07** · Monetização: estágio frente ao YPP (inscritos e horas do analytics), plano, links de afiliado · P1 · 1d · F4-T01, F1-T21 · `pipeline/strategy/monetization.py`
+- [x] **F4-T08** · Visão Geral global (projetos, custos, cotas, disco, alertas) · P1 · 1d · F0-T20, F4-T01, F1-T28 · `frontend/src/features/overview/`
 
 **Painel de receita (monetização)**
 
-- [ ] **F4-T10** · Tabela `revenue_entries` + coletor diário da API (por dia e por vídeo, D-3 a D-0 regravados porque a receita é estimada e revisada), via rate limiter; 403/fora do YPP vira estado "não monetizado", sem erro; a hipótese da API é validada pelo spike F4-T09 na Etapa final (até lá, fake; o painel já funciona com CSV e lançamentos manuais) · P1 · 1d · F1-T23, F4-T01 · `publishers/youtube/revenue.py`, migração
-- [ ] **F4-T11** · Importação do CSV exportado do YouTube Studio (Analytics › Receita) como fonte alternativa ou complementar, com deduplicação por dia/vídeo · P1 · 1d · F4-T10 · `pipeline/revenue_import.py`
-- [ ] **F4-T12** · Lançamentos manuais e de afiliados/patrocínios/produtos (valor, data, fonte, link de `monetization_links`, vídeo opcional) + conversão de moeda com taxa informada pelo usuário · P1 · 1d · F4-T10, F4-T07 · `api/revenue.py`
-- [ ] **F4-T13** · **Painel de Receita** do projeto: cards (receita do mês, RPM, CPM, receita/vídeo), série temporal por fonte, receita × custo (`usage_records`) = margem, tabela por vídeo; visão consolidada na Visão Geral · P1 · 1d · F4-T10, F4-T12, F4-T08 · `frontend/src/features/revenue/`
-- [ ] **F4-T14** · Manual: analytics, estratégia e **receita** (fontes, importação do CSV do Studio, lançamentos, estimativas) · P1 · 0,5d · F4-T13, F0-T27 · `docs/manual/`
+- [x] **F4-T10** · Tabela `revenue_entries` + coletor diário da API (por dia e por vídeo, D-3 a D-0 regravados porque a receita é estimada e revisada), via rate limiter; 403/fora do YPP vira estado "não monetizado", sem erro; a hipótese da API é validada pelo spike F4-T09 na Etapa final (até lá, fake; o painel já funciona com CSV e lançamentos manuais) · P1 · 1d · F1-T23, F4-T01 · `publishers/youtube/revenue.py`, migração
+- [x] **F4-T11** · Importação do CSV exportado do YouTube Studio (Analytics › Receita) como fonte alternativa ou complementar, com deduplicação por dia/vídeo · P1 · 1d · F4-T10 · `pipeline/revenue_import.py`
+- [x] **F4-T12** · Lançamentos manuais e de afiliados/patrocínios/produtos (valor, data, fonte, link de `monetization_links`, vídeo opcional) + conversão de moeda com taxa informada pelo usuário · P1 · 1d · F4-T10, F4-T07 · `api/revenue.py`
+- [x] **F4-T13** · **Painel de Receita** do projeto: cards (receita do mês, RPM, CPM, receita/vídeo), série temporal por fonte, receita × custo (`usage_records`) = margem, tabela por vídeo; visão consolidada na Visão Geral · P1 · 1d · F4-T10, F4-T12, F4-T08 · `frontend/src/features/revenue/`
+- [x] **F4-T14** · Manual: analytics, estratégia e **receita** (fontes, importação do CSV do Studio, lançamentos, estimativas) · P1 · 0,5d · F4-T13, F0-T27 · `docs/manual/`
 
 ### F5: Omnichannel
 

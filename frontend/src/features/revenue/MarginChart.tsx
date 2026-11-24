@@ -1,0 +1,120 @@
+import {
+  CartesianGrid,
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+
+import type { components } from '@/api/schema';
+import { t } from '@/lib/i18n';
+
+import { formatSignedUsd, formatUsd } from './money';
+
+type MonthRow = components['schemas']['RevenueMonthOut'];
+
+interface MarginChartProps {
+  months: MonthRow[];
+}
+
+const NUMBER = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
+
+/** Mês AAAA-MM para o rótulo do eixo, ex.: "11/2026". */
+function monthLabel(month: string): string {
+  const [year = '', mm = ''] = month.split('-');
+  return `${mm}/${year}`;
+}
+
+/**
+ * Receita e custo por mês, com a margem em texto: valor com sinal (`+`/`−`) e a palavra
+ * lucro ou prejuízo, nunca só a cor.
+ */
+export function MarginChart({ months }: MarginChartProps) {
+  if (months.length === 0) return null;
+  const data = months.map((row) => ({
+    month: row.month,
+    revenue: Number(row.revenue_usd),
+    cost: Number(row.cost_usd),
+  }));
+
+  return (
+    <div className="flex flex-col gap-4">
+      <figure aria-label={t('revenue.margin.label')} className="m-0 h-56 w-full">
+        <ResponsiveContainer width="100%" height="100%">
+          <LineChart data={data} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
+            <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" />
+            <XAxis dataKey="month" tickFormatter={monthLabel} stroke="var(--muted)" />
+            <YAxis stroke="var(--muted)" tickFormatter={(value: number) => NUMBER.format(value)} />
+            <Tooltip
+              labelFormatter={(value) => (typeof value === 'string' ? monthLabel(value) : '')}
+              formatter={(value, name) => [
+                formatUsd(String(value)),
+                name === 'revenue' ? t('revenue.margin.revenue') : t('revenue.margin.cost'),
+              ]}
+            />
+            <Line
+              type="monotone"
+              dataKey="revenue"
+              name="revenue"
+              stroke="var(--chart-1)"
+              strokeWidth={2}
+              dot={false}
+              isAnimationActive={false}
+            />
+            <Line
+              type="monotone"
+              dataKey="cost"
+              name="cost"
+              stroke="var(--chart-2)"
+              strokeWidth={2}
+              strokeDasharray="5 4"
+              dot={false}
+              isAnimationActive={false}
+            />
+          </LineChart>
+        </ResponsiveContainer>
+      </figure>
+      <table className="w-full border-collapse text-left text-sm">
+        <caption className="sr-only">{t('revenue.margin.label')}</caption>
+        <thead>
+          <tr className="border-b border-border">
+            <th scope="col" className="py-2 font-medium text-muted">
+              {t('revenue.margin.month')}
+            </th>
+            <th scope="col" className="py-2 font-medium text-muted">
+              {t('revenue.margin.revenue')}
+            </th>
+            <th scope="col" className="py-2 font-medium text-muted">
+              {t('revenue.margin.cost')}
+            </th>
+            <th scope="col" className="py-2 font-medium text-muted">
+              {t('revenue.margin.margin')}
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {months.map((row) => {
+            const negative = row.margin_usd.startsWith('-');
+            return (
+              <tr key={row.month} className="border-b border-border">
+                <td className="py-2 text-text">{monthLabel(row.month)}</td>
+                <td className="py-2 text-text">{formatUsd(row.revenue_usd)}</td>
+                <td className="py-2 text-text">{formatUsd(row.cost_usd)}</td>
+                <td
+                  className={`py-2 font-medium ${negative ? 'text-danger-fg' : 'text-success-fg'}`}
+                >
+                  {formatSignedUsd(row.margin_usd)}{' '}
+                  <span className="font-normal text-muted">
+                    ({negative ? t('revenue.margin.loss') : t('revenue.margin.profit')})
+                  </span>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}

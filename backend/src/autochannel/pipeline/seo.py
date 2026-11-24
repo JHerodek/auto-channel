@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from autochannel.db.base import utcnow
 from autochannel.db.models.asset import Asset
+from autochannel.db.models.monetization_link import MonetizationLink
 from autochannel.db.models.production import Production
 from autochannel.db.models.project import Project
 from autochannel.db.models.scene import Scene
@@ -55,6 +56,21 @@ def build_attribution_block(credits: list[tuple[str, str]]) -> str:
     return "\n".join(lines)
 
 
+def build_affiliate_block(links: list[tuple[str, str, str]]) -> str:
+    """Links de afiliado ativos: `(nome, url, disclosure_text)`. Sem aviso ou URL http(s), o link
+    não entra (F4-T07): o aviso de divulgação é obrigatório para qualquer link de afiliado."""
+    usable = [
+        (name.strip(), url.strip(), disclosure.strip())
+        for name, url, disclosure in links
+        if disclosure.strip() and url.strip().startswith(("http://", "https://"))
+    ]
+    if not usable:
+        return ""
+    disclosures = list(dict.fromkeys(disclosure for _, _, disclosure in usable))
+    lines = [f"{name}: {url}" for name, url, _ in usable]
+    return "\n".join([*disclosures, "Links de afiliado:", *lines])
+
+
 def assemble_description(
     intro: str,
     sections: list[tuple[float, str]],
@@ -62,9 +78,18 @@ def assemble_description(
     disclaimer: str,
     hashtags: list[str],
     attribution: str = "",
+    affiliate: str = "",
 ) -> str:
     chapters = build_chapters(sections, total_s) if sections else ""
-    parts = [intro.strip(), chapters, disclaimer.strip(), attribution, " ".join(hashtags)]
+    # O aviso de afiliado fica logo após a introdução, na parte visível antes da dobra.
+    parts = [
+        intro.strip(),
+        affiliate,
+        chapters,
+        disclaimer.strip(),
+        attribution,
+        " ".join(hashtags),
+    ]
     return "\n\n".join(part for part in parts if part)
 
 
@@ -99,6 +124,7 @@ def _build_draft(
     total_s: float | None,
     disclaimer: str,
     credits: list[tuple[str, str]],
+    affiliate: str = "",
 ) -> _Draft:
     """YouTube: título, descrição com capítulos e tags. Outras redes: só a legenda."""
     if platform == PLATFORM:
@@ -109,6 +135,7 @@ def _build_draft(
             disclaimer,
             out.hashtags,
             build_attribution_block(credits),
+            affiliate,
         )
         return _Draft(out.title, description, list(out.tags), list(out.hashtags), out.category_hint)
     caption = str(out.caption).strip()
@@ -168,6 +195,15 @@ async def generate_seo(ctx: JobContext, payload: dict[str, Any]) -> dict[str, An
         user = render(template.user_template, variables)
         disclaimer = str(script.content.get("disclaimer", ""))
         credits = await script_credits(session, script.id)
+        active_links = await session.scalars(
+            select(MonetizationLink).where(
+                MonetizationLink.project_id == project.id,
+                MonetizationLink.is_active.is_(True),
+            )
+        )
+        affiliate = build_affiliate_block(
+            [(link.name, link.url, link.disclosure_text) for link in active_links]
+        )
         # Conformidade já respondida no YouTube: as outras redes herdam, sem perguntar de novo.
         answers = await _compliance_answers(session, production_id)
         answer_flags = (
@@ -197,7 +233,9 @@ async def generate_seo(ctx: JobContext, payload: dict[str, Any]) -> dict[str, An
                 system=system, user=prompt, schema=schema_cls, temperature=temperature
             ),
         )
-        draft = _build_draft(platform, result.parsed, sections, total_s, disclaimer, credits)
+        draft = _build_draft(
+            platform, result.parsed, sections, total_s, disclaimer, credits, affiliate
+        )
         problems = validate_seo(
             platform,
             title=draft.title,
@@ -241,7 +279,7 @@ async def generate_seo(ctx: JobContext, payload: dict[str, Any]) -> dict[str, An
                 language=language,
                 made_for_kids=made_for_kids,
                 synthetic_content=synthetic,
-                affiliate_block=False,
+                affiliate_block=bool(affiliate),
                 extra=extra,
                 created_at=now,
                 updated_at=now,

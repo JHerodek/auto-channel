@@ -8,6 +8,9 @@ import SecurityPage from '@/features/auth/SecurityPage';
 import { OnboardingGate } from '@/features/onboarding/OnboardingGate';
 import OnboardingPage from '@/features/onboarding/OnboardingPage';
 import AnalyticsPage from '@/features/analytics/AnalyticsPage';
+import RevenuePage from '@/features/revenue/RevenuePage';
+import HooksTab from '@/features/strategy/HooksTab';
+import MonetizationTab from '@/features/strategy/MonetizationTab';
 import KeywordsTab from '@/features/strategy/KeywordsTab';
 import HelpPage from '@/features/help/HelpPage';
 import IdeasPage from '@/features/ideas/IdeasPage';
@@ -73,7 +76,10 @@ export const routes: RouteObject[] = [
           { path: '/p/:slug/production/:productionId', element: <StudioPage /> },
           { path: '/p/:slug/ideas', element: <IdeasPage /> },
           { path: '/p/:slug/analytics', element: <AnalyticsPage /> },
+          { path: '/p/:slug/revenue', element: <RevenuePage /> },
           { path: '/p/:slug/strategy', element: <KeywordsTab /> },
+          { path: '/p/:slug/strategy/hooks', element: <HooksTab /> },
+          { path: '/p/:slug/strategy/monetization', element: <MonetizationTab /> },
           { path: '/p/:slug/calendar', element: <PlaceholderPage /> },
           { path: '/p/:slug/calendar', element: <CalendarPage /> },
           { path: '/p/:slug/series', element: <SeriesPage /> },

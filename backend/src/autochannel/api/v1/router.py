@@ -12,12 +12,17 @@ from autochannel.api.distribution import router as distribution
 from autochannel.api.engagement import router as engagement
 from autochannel.api.ideas import router as ideas
 from autochannel.api.insights import router as insights
+from autochannel.api.monetization import router as monetization
 from autochannel.api.oauth import relay as oauth_relay
 from autochannel.api.oauth import youtube as oauth_youtube
+from autochannel.api.overview import router as overview
 from autochannel.api.productions import bulk, history, media, storyboard
 from autochannel.api.productions import compliance as compliance
 from autochannel.api.productions import router as productions
 from autochannel.api.projects import router as projects
+from autochannel.api.revenue import dashboard as revenue_dashboard
+from autochannel.api.revenue import imports as revenue_imports
+from autochannel.api.revenue import router as revenue_entries
 from autochannel.api.scenes import router as scenes
 from autochannel.api.scripts import router as scripts
 from autochannel.api.seo import router as seo
@@ -73,6 +78,11 @@ api_v1.include_router(engagement.router)
 api_v1.include_router(analytics.router)
 api_v1.include_router(insights.router)
 api_v1.include_router(strategy.router)
+api_v1.include_router(monetization.router)
+api_v1.include_router(revenue_imports.router)
+api_v1.include_router(revenue_entries.router)
+api_v1.include_router(revenue_dashboard.router)
+api_v1.include_router(overview.router)
 api_v1.include_router(thumbnails.router)
 api_v1.include_router(oauth_youtube.start_router)
 api_v1.include_router(oauth_youtube.callback_router)

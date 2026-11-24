@@ -77,6 +77,13 @@ async def run_analytics_schedule(session_factory: async_sessionmaker[AsyncSessio
         await session.commit()
 
 
+async def run_revenue_schedule(session_factory: async_sessionmaker[AsyncSession]) -> None:
+    """Agenda a coleta diária de receita (F4-T10): o job enfileira um coletor por projeto."""
+    async with session_factory() as session:
+        await enqueue(session, "revenue.schedule", {}, now=utcnow(), idempotency_key=None)
+        await session.commit()
+
+
 def build_scheduler(session_factory: async_sessionmaker[AsyncSession]) -> AsyncIOScheduler:
     scheduler = AsyncIOScheduler(timezone="UTC")
     scheduler.add_job(
@@ -121,6 +128,14 @@ def build_scheduler(session_factory: async_sessionmaker[AsyncSession]) -> AsyncI
         hour=5,
         args=[session_factory],
         id="analytics_schedule",
+        replace_existing=True,
+    )
+    scheduler.add_job(
+        run_revenue_schedule,
+        "cron",
+        hour=6,
+        args=[session_factory],
+        id="revenue_schedule",
         replace_existing=True,
     )
     return scheduler
