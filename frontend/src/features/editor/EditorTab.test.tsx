@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { axe } from 'jest-axe';
 
 import { urlOf } from '@/lib/text';
 
@@ -236,5 +237,15 @@ describe('EditorTab operations', () => {
 
     expect(await screen.findByText('o clipe zeraria', { exact: false })).toBeInTheDocument();
     expect(calls.filter((call) => call.path === `${BASE}/ops`)).toHaveLength(1);
+  });
+});
+
+describe('EditorTab accessibility', () => {
+  it('has no axe violations once the timeline is loaded', async () => {
+    stubServer();
+    const { container } = renderTab();
+    await screen.findAllByTestId('clip-block');
+
+    expect(await axe(container)).toHaveNoViolations();
   });
 });

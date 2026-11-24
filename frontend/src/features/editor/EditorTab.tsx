@@ -6,6 +6,7 @@ import { EmptyState } from '@/components/EmptyState';
 import { t } from '@/lib/i18n';
 
 import { EditorCanvas } from './EditorCanvas';
+import { PreviewPlayer } from './PreviewPlayer';
 import { Inspector, type TransitionKind } from './Inspector';
 import { SaveStatus } from './SaveStatus';
 import { Toolbar } from './Toolbar';
@@ -41,6 +42,7 @@ export function EditorTab({ projectId, productionId }: EditorTabProps) {
   const [playhead, setPlayhead] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [playing, setPlaying] = useState(false);
   const doc = timeline.doc;
 
   const selectedIndex = doc ? doc.clips.findIndex((clip) => clip.id === selectedId) : -1;
@@ -119,7 +121,8 @@ export function EditorTab({ projectId, productionId }: EditorTabProps) {
           if (clip) submitOp(trimOp(clip, 'end', -(action === 'trimEndIn' ? 1 : current.fps)));
           return;
         case 'playPause':
-          return; // o player entra com a prévia (F3-T15b, passo 1)
+          setPlaying((value) => !value);
+          return;
       }
     }
     window.addEventListener('keydown', onKeyDown);
@@ -195,6 +198,20 @@ export function EditorTab({ projectId, productionId }: EditorTabProps) {
         </p>
       ) : null}
 
+      <PreviewPlayer
+        projectId={projectId}
+        doc={doc}
+        proxyByAsset={proxyMap(media.data?.clips ?? [])}
+        playhead={playhead}
+        playing={playing}
+        onAdvance={(frames) => {
+          setPlayhead((value) => Math.min(total, value + frames));
+        }}
+        onEnd={() => {
+          setPlaying(false);
+        }}
+      />
+
       <EditorCanvas
         doc={doc}
         zoom={zoom}
@@ -236,4 +253,11 @@ export function EditorTab({ projectId, productionId }: EditorTabProps) {
       />
     </section>
   );
+}
+
+/** asset_id do clipe → asset_id do proxy 360p (ou `null` enquanto não existe). */
+function proxyMap(
+  clips: { asset_id: string; proxy_asset_id?: string | null }[],
+): Record<string, string | null> {
+  return Object.fromEntries(clips.map((clip) => [clip.asset_id, clip.proxy_asset_id ?? null]));
 }

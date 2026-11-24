@@ -25,6 +25,7 @@ import AboutPage from '@/features/settings/about/AboutPage';
 import SystemPage from '@/features/settings/system/SystemPage';
 import { BackupPage } from '@/features/settings/backup/BackupPage';
 import { SettingsLayout } from '@/features/settings/SettingsLayout';
+import { VideoGenSettingsPage } from '@/features/settings/video-gen/VideoGenSettingsPage';
 import ProvidersPage from '@/features/settings/ProvidersPage';
 import {
   AiSettingsPage,
@@ -89,6 +90,7 @@ export const routes: RouteObject[] = [
               { path: '/settings/models', element: <AiSettingsPage /> },
               { path: '/settings/voices', element: <VoiceSettingsPage /> },
               { path: '/settings/render', element: <RenderSettingsPage /> },
+              { path: '/settings/video', element: <VideoGenSettingsPage /> },
               { path: '/settings/storage', element: <StorageSettingsPage /> },
               { path: '/settings/backup', element: <BackupPage /> },
               { path: '/settings/about', element: <AboutPage /> },

@@ -215,8 +215,8 @@ Fichas passo a passo: [render incremental](plano/F3-1-render-incremental.md) (T0
 - [x] **F3-T07a** · Comentários: varredura agendada + classificação de risco · P0 · 1d · F1-T24a · `pipeline/engagement.py`
 - [x] **F3-T07b** · Comentários: rascunho por IA, aprovação e envio + tela · P0 · 1d · F3-T07a · `frontend/src/features/engagement/`
 - [x] **F3-T08** · Séries e playlists · P2 · 0,5d · F1-T24a · `publishers/youtube/playlists.py`
-- [ ] **F3-T09** · Imagem por IA + Pixabay · P2 · 1d · F1-T13 · `providers/image/`, `providers/stock/`
-- [ ] **F3-T10** · Conformidade completa: licenças de trilha, originalidade/YPP, afiliados (evolui F1-T22) · P1 · 1d · F1-T22 · `domain/compliance.py`
+- [x] **F3-T09** · Imagem por IA + Pixabay · P2 · 1d · F1-T13 · `providers/image/`, `providers/stock/`
+- [x] **F3-T10** · Conformidade completa: licenças de trilha, originalidade/YPP, afiliados (evolui F1-T22) · P1 · 1d · F1-T22 · `domain/compliance.py`
 
 **Editor de timeline**
 
@@ -225,12 +225,12 @@ Fichas passo a passo: [render incremental](plano/F3-1-render-incremental.md) (T0
 - [x] **F3-T12** · Compilador: textos sobrepostos (ASS/`drawtext`, presets do brand kit) · P0 · 1d · F3-T11a · `render/ffmpeg/`
 - [x] **F3-T13** · Compilador: **segmentos de junção** com `xfade`, invalidando só as junções vizinhas, com golden tests · P0 · 1d · F3-T11a · `render/ffmpeg/transitions.py`
 - [x] **F3-T14** · Proxies 360p, miniaturas e forma de onda · P1 · 1d · F3-T02 · `render/proxies.py`
-- [ ] **F3-T15a** · UI: timeline multitrilha (régua, zoom, trilhas) · P0 · 1d · F3-T11a, F3-T14 · `frontend/src/features/editor/`
-- [ ] **F3-T15b** · UI: playhead sincronizado ao player + snap · P0 · 1d · F3-T15a · `frontend/src/features/editor/`
-- [ ] **F3-T16a** · UI: aparar e dividir · P0 · 1d · F3-T15b, F3-T11b · `frontend/src/features/editor/`
-- [ ] **F3-T16b** · UI: mover, excluir (*ripple*), atalhos, desfazer/refazer · P0 · 1d · F3-T16a · `frontend/src/features/editor/`
+- [x] **F3-T15a** · UI: timeline multitrilha (régua, zoom, trilhas) · P0 · 1d · F3-T11a, F3-T14 · `frontend/src/features/editor/`
+- [x] **F3-T15b** · UI: playhead sincronizado ao player + snap · P0 · 1d · F3-T15a · `frontend/src/features/editor/`
+- [x] **F3-T16a** · UI: aparar e dividir · P0 · 1d · F3-T15b, F3-T11b · `frontend/src/features/editor/`
+- [x] **F3-T16b** · UI: mover, excluir (*ripple*), atalhos, desfazer/refazer · P0 · 1d · F3-T16a · `frontend/src/features/editor/`
 - [ ] **F3-T17** · UI: textos com presets e prévia sobre o player · P1 · 1d · F3-T12, F3-T15b · `frontend/src/features/editor/text/`
-- [ ] **F3-T18** · UI: transições com presets · P1 · 1d · F3-T13, F3-T15b · `frontend/src/features/editor/transitions/`
+- [x] **F3-T18** · UI: transições com presets · P1 · 1d · F3-T13, F3-T15b · `frontend/src/features/editor/transitions/`
 - [ ] **F3-T19** · Áudio: volume por trilha e clipe, fades, ducking editável (refaz o áudio mestre) · P2 · 1d · F3-T15b, F1-T16 · `render/audio_master.py`, `frontend/src/features/editor/audio/`
 - [ ] **F3-T20** · *Rebase* das edições ao regenerar roteiro ou narração, com conflitos por cena · P1 · 1d · F3-T11b, F3-T03 · `domain/timeline_rebase.py`
 - [ ] **F3-T21** · "Renderizar trecho" (prévia fiel) + E2E do editor · P0 · 1d · F3-T16b, F3-T17, F3-T18 · `frontend/e2e/`
@@ -240,9 +240,9 @@ Fichas passo a passo: [render incremental](plano/F3-1-render-incremental.md) (T0
 - [x] **F3-T22** · Porta `VideoGenProvider` + fake + job `assets.generate_video` (operação longa, cache por prompt, download, registro) · P1 · 1d · F1-T13, F0-T20 · `providers/video/`
 - [x] **F3-T23** · Adaptador **Veo**: namespace `video_gen` (só global e projeto), modelo livre, resolução, duração, áudio, preço/s editável, limites, custo estimado, `usage_records` · P1 · 1d · F3-T22 · `providers/video/veo.py`
 - [ ] **F3-T24** · Adaptador **ComfyUI**: URL, workflows versionados (Wan 2.2 5B, LTX-Video), timeout e cancelamento · P1 · 1d · F3-T22 · `providers/video/comfyui.py`
-- [ ] **F3-T25** · Origem do visual por cena + botão "Gerar com IA" (custo e confirmação) + marcação de conteúdo sintético · P1 · 1d · F3-T23, F3-T03, F1-T22 · `frontend/src/features/production/scenes/`
-- [ ] **F3-T26** · Teste de conexão do ComfyUI com GPU/VRAM detectada no desktop · P2 · 0,5d · F3-T24, F2-T07 · `frontend/src/features/settings/`
-- [ ] **F3-T27** · Regra automática por tipo de cena (ComfyUI → Veo → stock) respeitando o orçamento · P2 · 0,5d · F3-T25, F3-T24 · `pipeline/assets.py`
+- [x] **F3-T25** · Origem do visual por cena + botão "Gerar com IA" (custo e confirmação) + marcação de conteúdo sintético · P1 · 1d · F3-T23, F3-T03, F1-T22 · `frontend/src/features/production/scenes/`
+- [x] **F3-T26** · Teste de conexão do ComfyUI com GPU/VRAM detectada no desktop · P2 · 0,5d · F3-T24, F2-T07 · `frontend/src/features/settings/`
+- [x] **F3-T27** · Regra automática por tipo de cena (ComfyUI → Veo → stock) respeitando o orçamento · P2 · 0,5d · F3-T25, F3-T24 · `pipeline/assets.py`
 - [ ] **F3-T28** · Manual: cenas, editor de timeline (atalhos), vídeo por IA (ComfyUI e Veo, custos), comentários · P1 · 0,5d · F3-T21, F3-T25, F0-T27 · `docs/manual/`
 
 ### F4: Inteligência
