@@ -109,7 +109,9 @@ async def start(
     return {"authorize_url": url, "expires_in_s": int(STATE_TTL.total_seconds())}
 
 
-@callback_router.get("/callback", response_class=HTMLResponse, operation_id="oauth_platform_callback")
+@callback_router.get(
+    "/callback", response_class=HTMLResponse, operation_id="oauth_platform_callback"
+)
 async def callback(
     platform: str,
     request: Request,
