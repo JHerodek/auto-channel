@@ -652,6 +652,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/projects/{project_id}/productions/{production_id}/scripts/{version}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Script Version
+     * @description Uma versão específica do roteiro longo, para o Histórico (F3-T04).
+     */
+    get: operations['scripts_get_script_version'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/projects/{project_id}/productions/{production_id}/scripts': {
     parameters: {
       query?: never;
@@ -5084,6 +5104,39 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['SceneDiffOut'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  scripts_get_script_version: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        production_id: string;
+        version: number;
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ScriptDetailOut'];
         };
       };
       /** @description Validation Error */
