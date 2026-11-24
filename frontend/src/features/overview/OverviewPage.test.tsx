@@ -22,6 +22,7 @@ function project(id: string, slug: string, name: string, accent: string | null =
     spent_month_usd: 0,
     budget_pct: null,
     views_28d: 0,
+    revenue_month_usd: '0.00',
   };
 }
 
@@ -57,6 +58,7 @@ function stubOverview(cards: unknown[], overrides: Record<string, unknown> = {})
     quota: { youtube_used: 1600, youtube_limit: 10000, next_reset_at: '2026-11-25T08:00:00Z' },
     disk: { total_bytes: 0, quota_bytes: 21474836480, percent: 0, state: 'ok' },
     alerts: [],
+    revenue_month: { revenue_usd: '0.00', cost_usd: '0.00', margin_usd: '0.00', margin_pct: null },
     ...overrides,
   };
   const fetchMock = vi.fn((input: RequestInfo | URL) => {
@@ -106,6 +108,28 @@ describe('OverviewPage', () => {
       'href',
       '/p/canal-foco/pipeline',
     );
+  });
+
+  it('mostra a receita do mês somada entre os canais, com a margem em texto', async () => {
+    stubOverview(
+      [
+        { ...project('p1', 'canal-sono', 'Canal do sono'), revenue_month_usd: '10.00' },
+        { ...project('p2', 'canal-foco', 'Canal do foco'), revenue_month_usd: '5.50' },
+      ],
+      {
+        revenue_month: {
+          revenue_usd: '15.50',
+          cost_usd: '2.00',
+          margin_usd: '13.50',
+          margin_pct: '87.1',
+        },
+      },
+    );
+    renderPage();
+    expect(await screen.findByText(/US\$\s15,50/)).toBeInTheDocument();
+    expect(screen.getByText('Receita do mês')).toBeInTheDocument();
+    expect(screen.getByText(/\+US\$\s13,50/)).toBeInTheDocument();
+    expect(screen.getByText(/US\$\s10,00/)).toBeInTheDocument();
   });
 
   it('shows the global quota and disk indicators', async () => {

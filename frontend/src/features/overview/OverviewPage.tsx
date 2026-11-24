@@ -8,6 +8,7 @@ import { StatCard } from '@/components/StatCard';
 import { useEventStream } from '@/hooks/useEventStream';
 import { t } from '@/lib/i18n';
 import { formatBytes } from '@/lib/format';
+import { formatPct, formatSignedUsd, formatUsd } from '@/features/revenue/money';
 
 import { ActivityFeed, type ActivityItem } from './ActivityFeed';
 import { AlertsPanel } from './AlertsPanel';
@@ -47,11 +48,20 @@ export default function OverviewPage() {
         <h2 id="stats-title" className="sr-only">
           {t('overview.stats.title')}
         </h2>
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard
             label={t('overview.stats.spent')}
             value={USD.format(spentMonth)}
             hint={t('overview.stats.spentHint')}
+          />
+          <StatCard
+            label={t('overview.stats.revenue')}
+            value={formatUsd(overview.data?.revenue_month.revenue_usd)}
+            hint={
+              overview.data
+                ? `${t('overview.stats.revenueHint')} · ${formatSignedUsd(overview.data.revenue_month.margin_usd)} (${formatPct(overview.data.revenue_month.margin_pct, true)})`
+                : t('overview.stats.revenueHint')
+            }
           />
           <StatCard
             label={t('overview.stats.quota')}
@@ -108,6 +118,12 @@ export default function OverviewPage() {
                 </p>
                 <p className="text-sm text-muted">
                   {USD.format(card.spent_month_usd)} {t('overview.project.spent')}
+                </p>
+                <p className="text-sm text-muted">
+                  {formatUsd(card.revenue_month_usd)} {t('overview.project.revenue')}{' '}
+                  <Link to={`/p/${card.project.slug}/revenue`} className="text-accent-fg underline">
+                    {t('overview.project.revenueLink')}
+                  </Link>
                 </p>
               </li>
             ))}

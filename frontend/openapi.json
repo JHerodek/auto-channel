@@ -5986,6 +5986,317 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/revenue/summary": {
+      "get": {
+        "tags": ["revenue"],
+        "summary": "Revenue Summary",
+        "operationId": "revenue_revenue_summary",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevenueSummaryOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/revenue/series": {
+      "get": {
+        "tags": ["revenue"],
+        "summary": "Revenue Series",
+        "operationId": "revenue_revenue_series",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": ["source", "stream"],
+              "type": "string",
+              "default": "source",
+              "title": "Group"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevenueSeriesOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/revenue/monthly": {
+      "get": {
+        "tags": ["revenue"],
+        "summary": "Revenue Monthly",
+        "operationId": "revenue_revenue_monthly",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevenueMonthlyOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/revenue/by-video": {
+      "get": {
+        "tags": ["revenue"],
+        "summary": "Revenue By Video",
+        "operationId": "revenue_revenue_by_video",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevenueByVideoOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/overview": {
       "get": {
         "tags": ["overview"],
@@ -10750,11 +11061,45 @@
             },
             "type": "array",
             "title": "Alerts"
+          },
+          "revenue_month": {
+            "$ref": "#/components/schemas/OverviewRevenueOut"
           }
         },
         "type": "object",
-        "required": ["projects", "quota", "disk", "alerts"],
+        "required": ["projects", "quota", "disk", "alerts", "revenue_month"],
         "title": "OverviewOut"
+      },
+      "OverviewRevenueOut": {
+        "properties": {
+          "revenue_usd": {
+            "type": "string",
+            "title": "Revenue Usd"
+          },
+          "cost_usd": {
+            "type": "string",
+            "title": "Cost Usd"
+          },
+          "margin_usd": {
+            "type": "string",
+            "title": "Margin Usd"
+          },
+          "margin_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin Pct"
+          }
+        },
+        "type": "object",
+        "required": ["revenue_usd", "cost_usd", "margin_usd", "margin_pct"],
+        "title": "OverviewRevenueOut",
+        "description": "Receita estimada do mês somada entre os projetos (F4-T13); estimativa, em USD."
       },
       "Page_AuditLogOut_": {
         "properties": {
@@ -11250,6 +11595,10 @@
           "views_28d": {
             "type": "integer",
             "title": "Views 28D"
+          },
+          "revenue_month_usd": {
+            "type": "string",
+            "title": "Revenue Month Usd"
           }
         },
         "type": "object",
@@ -11259,7 +11608,8 @@
           "pending_approvals",
           "spent_month_usd",
           "budget_pct",
-          "views_28d"
+          "views_28d",
+          "revenue_month_usd"
         ],
         "title": "ProjectCardOut"
       },
@@ -12151,6 +12501,20 @@
         "required": ["curve", "markers", "drops"],
         "title": "RetentionOut"
       },
+      "RevenueByVideoOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RevenueVideoRowOut"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": ["items"],
+        "title": "RevenueByVideoOut"
+      },
       "RevenueImportOut": {
         "properties": {
           "rows": {
@@ -12187,6 +12551,254 @@
         "type": "object",
         "required": ["rows", "inserted", "updated", "unchanged", "ignored_columns", "warnings"],
         "title": "RevenueImportOut"
+      },
+      "RevenueMonthOut": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "title": "Month"
+          },
+          "revenue_usd": {
+            "type": "string",
+            "title": "Revenue Usd"
+          },
+          "cost_usd": {
+            "type": "string",
+            "title": "Cost Usd"
+          },
+          "margin_usd": {
+            "type": "string",
+            "title": "Margin Usd"
+          }
+        },
+        "type": "object",
+        "required": ["month", "revenue_usd", "cost_usd", "margin_usd"],
+        "title": "RevenueMonthOut"
+      },
+      "RevenueMonthlyOut": {
+        "properties": {
+          "months": {
+            "items": {
+              "$ref": "#/components/schemas/RevenueMonthOut"
+            },
+            "type": "array",
+            "title": "Months"
+          }
+        },
+        "type": "object",
+        "required": ["months"],
+        "title": "RevenueMonthlyOut"
+      },
+      "RevenueSeriesDayOut": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          },
+          "total_usd": {
+            "type": "string",
+            "title": "Total Usd"
+          },
+          "values": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Values"
+          }
+        },
+        "type": "object",
+        "required": ["day", "total_usd", "values"],
+        "title": "RevenueSeriesDayOut"
+      },
+      "RevenueSeriesOut": {
+        "properties": {
+          "group": {
+            "type": "string",
+            "enum": ["source", "stream"],
+            "title": "Group"
+          },
+          "keys": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Keys"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/RevenueSeriesDayOut"
+            },
+            "type": "array",
+            "title": "Days"
+          }
+        },
+        "type": "object",
+        "required": ["group", "keys", "days"],
+        "title": "RevenueSeriesOut"
+      },
+      "RevenueSummaryOut": {
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date",
+            "title": "Start"
+          },
+          "end": {
+            "type": "string",
+            "format": "date",
+            "title": "End"
+          },
+          "revenue_usd": {
+            "type": "string",
+            "title": "Revenue Usd"
+          },
+          "estimated_usd": {
+            "type": "string",
+            "title": "Estimated Usd"
+          },
+          "estimated_share_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Share Pct"
+          },
+          "cost_usd": {
+            "type": "string",
+            "title": "Cost Usd"
+          },
+          "margin_usd": {
+            "type": "string",
+            "title": "Margin Usd"
+          },
+          "margin_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin Pct"
+          },
+          "rpm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rpm"
+          },
+          "cpm_avg": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpm Avg"
+          },
+          "views": {
+            "type": "integer",
+            "title": "Views"
+          },
+          "videos_published": {
+            "type": "integer",
+            "title": "Videos Published"
+          },
+          "revenue_per_video_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue Per Video Usd"
+          },
+          "monetized": {
+            "type": "boolean",
+            "title": "Monetized"
+          },
+          "unconverted_count": {
+            "type": "integer",
+            "title": "Unconverted Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "start",
+          "end",
+          "revenue_usd",
+          "estimated_usd",
+          "estimated_share_pct",
+          "cost_usd",
+          "margin_usd",
+          "margin_pct",
+          "rpm",
+          "cpm_avg",
+          "views",
+          "videos_published",
+          "revenue_per_video_usd",
+          "monetized",
+          "unconverted_count"
+        ],
+        "title": "RevenueSummaryOut"
+      },
+      "RevenueVideoRowOut": {
+        "properties": {
+          "publication_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publication Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "revenue_usd": {
+            "type": "string",
+            "title": "Revenue Usd"
+          },
+          "views": {
+            "type": "integer",
+            "title": "Views"
+          },
+          "rpm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rpm"
+          }
+        },
+        "type": "object",
+        "required": ["publication_id", "label", "revenue_usd", "views", "rpm"],
+        "title": "RevenueVideoRowOut"
       },
       "SceneDiffOut": {
         "properties": {

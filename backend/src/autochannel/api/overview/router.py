@@ -12,6 +12,7 @@ from typing import Literal
 from fastapi import APIRouter
 from pydantic import BaseModel
 from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from autochannel.api.deps import ProjectContext, SessionDep
 from autochannel.api.usage.router import usage_summary
@@ -21,7 +22,10 @@ from autochannel.db.models.production import Production
 from autochannel.db.models.project import Project
 from autochannel.db.models.social_account import SocialAccount
 from autochannel.domain.production import ProductionStatus as S
+from autochannel.jobs.registry import today_in
 from autochannel.pipeline import analytics_read as read
+from autochannel.pipeline import revenue_metrics as revenue_math
+from autochannel.pipeline import revenue_read
 from autochannel.publishers.quota import YOUTUBE, next_reset, used_today
 from autochannel.storage.usage import disk_usage
 from autochannel.usage.budget import check_budget
@@ -50,6 +54,7 @@ class ProjectCardOut(BaseModel):
     spent_month_usd: float
     budget_pct: float | None
     views_28d: int
+    revenue_month_usd: Decimal
 
 
 class QuotaOut(BaseModel):
@@ -75,11 +80,34 @@ class AlertOut(BaseModel):
     count: int | None = None
 
 
+class OverviewRevenueOut(BaseModel):
+    """Receita estimada do mês somada entre os projetos (F4-T13); estimativa, em USD."""
+
+    revenue_usd: Decimal
+    cost_usd: Decimal
+    margin_usd: Decimal
+    margin_pct: Decimal | None
+
+
 class OverviewOut(BaseModel):
     projects: list[ProjectCardOut]
     quota: QuotaOut
     disk: DiskOut
     alerts: list[AlertOut]
+    revenue_month: OverviewRevenueOut
+
+
+async def _month_revenue(
+    session: AsyncSession, project: Project, now: datetime
+) -> tuple[Decimal, Decimal]:
+    """Receita e custo do mês corrente do projeto, no fuso dele (F4-T13)."""
+    today = today_in(project.timezone, now)
+    start = today.replace(day=1)
+    lines, _ = await revenue_read.load_lines(session, project.id, start, today)
+    costs = await revenue_read.period_costs(session, project.id, start, today)
+    revenue = revenue_math.total_usd(lines)
+    cost = revenue_math.money(sum(costs.values(), Decimal(0)))
+    return revenue, cost
 
 
 @router.get("", response_model=OverviewOut)
@@ -101,6 +129,8 @@ async def get_overview(session: SessionDep) -> OverviewOut:
 
     cards: list[ProjectCardOut] = []
     alerts: list[AlertOut] = []
+    revenue_total = Decimal(0)
+    cost_total = Decimal(0)
     for project in projects:
         context = ProjectContext(project_id=project.id, slug=project.slug)
         summary = await usage_summary(context, session)
@@ -110,7 +140,9 @@ async def get_overview(session: SessionDep) -> OverviewOut:
             session, project.id, today - timedelta(days=VIEWS_WINDOW_DAYS - 1), today
         )
         by_status = statuses.get(project.id, {})
-        # TODO(F4-T14): incluir a receita estimada do mês no cartão do projeto.
+        revenue_usd, revenue_cost = await _month_revenue(session, project, now)
+        revenue_total += revenue_usd
+        cost_total += revenue_cost
         cards.append(
             ProjectCardOut(
                 project=ProjectRefOut(
@@ -124,6 +156,7 @@ async def get_overview(session: SessionDep) -> OverviewOut:
                 spent_month_usd=summary.total_spent_usd,
                 budget_pct=summary.project_pct_used,
                 views_28d=int(read.summarize(snapshots)["views"]),
+                revenue_month_usd=revenue_usd,
             )
         )
         if decision.alert:
@@ -179,6 +212,7 @@ async def get_overview(session: SessionDep) -> OverviewOut:
     if disk.state in DISK_ALERT_STATES:
         alerts.append(AlertOut(kind="disk_alert", pct=disk.percent))
 
+    margin_total = revenue_math.margin(revenue_total, cost_total)
     return OverviewOut(
         projects=cards,
         quota=QuotaOut(
@@ -193,4 +227,10 @@ async def get_overview(session: SessionDep) -> OverviewOut:
             state=disk.state,
         ),
         alerts=alerts,
+        revenue_month=OverviewRevenueOut(
+            revenue_usd=revenue_total,
+            cost_usd=cost_total,
+            margin_usd=margin_total,
+            margin_pct=revenue_math.margin_pct(revenue_total, margin_total),
+        ),
     )

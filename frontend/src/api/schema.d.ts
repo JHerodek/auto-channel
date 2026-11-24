@@ -1799,6 +1799,74 @@ export interface paths {
     patch: operations['revenue_update_entry'];
     trace?: never;
   };
+  '/api/v1/projects/{project_id}/revenue/summary': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Revenue Summary */
+    get: operations['revenue_revenue_summary'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/revenue/series': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Revenue Series */
+    get: operations['revenue_revenue_series'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/revenue/monthly': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Revenue Monthly */
+    get: operations['revenue_revenue_monthly'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/revenue/by-video': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Revenue By Video */
+    get: operations['revenue_revenue_by_video'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/overview': {
     parameters: {
       query?: never;
@@ -3498,6 +3566,21 @@ export interface components {
       disk: components['schemas']['DiskOut'];
       /** Alerts */
       alerts: components['schemas']['AlertOut'][];
+      revenue_month: components['schemas']['OverviewRevenueOut'];
+    };
+    /**
+     * OverviewRevenueOut
+     * @description Receita estimada do mês somada entre os projetos (F4-T13); estimativa, em USD.
+     */
+    OverviewRevenueOut: {
+      /** Revenue Usd */
+      revenue_usd: string;
+      /** Cost Usd */
+      cost_usd: string;
+      /** Margin Usd */
+      margin_usd: string;
+      /** Margin Pct */
+      margin_pct: string | null;
     };
     /** Page[AuditLogOut] */
     Page_AuditLogOut_: {
@@ -3657,6 +3740,8 @@ export interface components {
       budget_pct: number | null;
       /** Views 28D */
       views_28d: number;
+      /** Revenue Month Usd */
+      revenue_month_usd: string;
     };
     /** ProjectCreate */
     ProjectCreate: {
@@ -3990,6 +4075,11 @@ export interface components {
        */
       estimated: boolean;
     };
+    /** RevenueByVideoOut */
+    RevenueByVideoOut: {
+      /** Items */
+      items: components['schemas']['RevenueVideoRowOut'][];
+    };
     /** RevenueImportOut */
     RevenueImportOut: {
       /** Rows */
@@ -4004,6 +4094,100 @@ export interface components {
       ignored_columns: string[];
       /** Warnings */
       warnings: string[];
+    };
+    /** RevenueMonthOut */
+    RevenueMonthOut: {
+      /** Month */
+      month: string;
+      /** Revenue Usd */
+      revenue_usd: string;
+      /** Cost Usd */
+      cost_usd: string;
+      /** Margin Usd */
+      margin_usd: string;
+    };
+    /** RevenueMonthlyOut */
+    RevenueMonthlyOut: {
+      /** Months */
+      months: components['schemas']['RevenueMonthOut'][];
+    };
+    /** RevenueSeriesDayOut */
+    RevenueSeriesDayOut: {
+      /**
+       * Day
+       * Format: date
+       */
+      day: string;
+      /** Total Usd */
+      total_usd: string;
+      /** Values */
+      values: {
+        [key: string]: string;
+      };
+    };
+    /** RevenueSeriesOut */
+    RevenueSeriesOut: {
+      /**
+       * Group
+       * @enum {string}
+       */
+      group: 'source' | 'stream';
+      /** Keys */
+      keys: string[];
+      /** Days */
+      days: components['schemas']['RevenueSeriesDayOut'][];
+    };
+    /** RevenueSummaryOut */
+    RevenueSummaryOut: {
+      /**
+       * Start
+       * Format: date
+       */
+      start: string;
+      /**
+       * End
+       * Format: date
+       */
+      end: string;
+      /** Revenue Usd */
+      revenue_usd: string;
+      /** Estimated Usd */
+      estimated_usd: string;
+      /** Estimated Share Pct */
+      estimated_share_pct: string | null;
+      /** Cost Usd */
+      cost_usd: string;
+      /** Margin Usd */
+      margin_usd: string;
+      /** Margin Pct */
+      margin_pct: string | null;
+      /** Rpm */
+      rpm: string | null;
+      /** Cpm Avg */
+      cpm_avg: string | null;
+      /** Views */
+      views: number;
+      /** Videos Published */
+      videos_published: number;
+      /** Revenue Per Video Usd */
+      revenue_per_video_usd: string | null;
+      /** Monetized */
+      monetized: boolean;
+      /** Unconverted Count */
+      unconverted_count: number;
+    };
+    /** RevenueVideoRowOut */
+    RevenueVideoRowOut: {
+      /** Publication Id */
+      publication_id: string | null;
+      /** Label */
+      label: string;
+      /** Revenue Usd */
+      revenue_usd: string;
+      /** Views */
+      views: number;
+      /** Rpm */
+      rpm: string | null;
     };
     /** SceneDiffOut */
     SceneDiffOut: {
@@ -8275,6 +8459,143 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['EntryOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  revenue_revenue_summary: {
+    parameters: {
+      query?: {
+        from?: string | null;
+        to?: string | null;
+      };
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RevenueSummaryOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  revenue_revenue_series: {
+    parameters: {
+      query?: {
+        from?: string | null;
+        to?: string | null;
+        group?: 'source' | 'stream';
+      };
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RevenueSeriesOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  revenue_revenue_monthly: {
+    parameters: {
+      query?: {
+        from?: string | null;
+        to?: string | null;
+      };
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RevenueMonthlyOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  revenue_revenue_by_video: {
+    parameters: {
+      query?: {
+        from?: string | null;
+        to?: string | null;
+      };
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RevenueByVideoOut'];
         };
       };
       /** @description Validation Error */

@@ -1,7 +1,7 @@
 import asyncio
 import uuid
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 
@@ -14,7 +14,9 @@ from autochannel.api.main import create_app
 from autochannel.api.security import SecuritySettings
 from autochannel.db.base import Base, utcnow
 from autochannel.db.engine import create_engine
+from autochannel.db.models.revenue_entry import RevenueEntry
 from autochannel.db.models.social_account import SocialAccount
+from autochannel.jobs.registry import today_in
 from autochannel.usage.service import record_usage
 from tests.conftest import LOCAL_BASE_URL
 
@@ -188,3 +190,54 @@ def test_dead_job_raises_job_dead_with_project_slug(
     assert len(alerts) == 1
     assert alerts[0]["count"] == 1
     assert alerts[0]["project_slug"] == "canal-fila"
+
+
+async def _seed_revenue(db_file: Path, project_id: str, amount: str, day: date) -> None:
+    engine = create_engine(f"sqlite+aiosqlite:///{db_file}")
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    now = utcnow()
+    try:
+        async with factory() as session:
+            value = Decimal(amount)
+            session.add(
+                RevenueEntry(
+                    project_id=uuid.UUID(project_id),
+                    source="manual",
+                    stream="affiliate",
+                    occurred_on=day,
+                    amount=value,
+                    currency="USD",
+                    amount_usd=value,
+                    is_estimated=False,
+                    note="",
+                    imported_at=now,
+                    created_at=now,
+                    updated_at=now,
+                )
+            )
+            await session.commit()
+    finally:
+        await engine.dispose()
+
+
+def test_overview_sums_the_month_revenue_of_all_projects(
+    overview_client: tuple[TestClient, Path],
+) -> None:
+    client, db_file = overview_client
+    first = _project(client, "Canal Receita A")
+    second = _project(client, "Canal Receita B")
+    day = today_in("America/Sao_Paulo", utcnow())
+    asyncio.run(_seed_revenue(db_file, first, "10.00", day))
+    asyncio.run(_seed_revenue(db_file, second, "5.50", day))
+    asyncio.run(_seed(db_file, first, spend="2.00", revoke=False))
+
+    body = client.get("/api/v1/overview").json()
+
+    assert body["revenue_month"] == {
+        "revenue_usd": "15.50",
+        "cost_usd": "2.00",
+        "margin_usd": "13.50",
+        "margin_pct": "87.1",
+    }
+    assert _card(body, first)["revenue_month_usd"] == "10.00"
+    assert _card(body, second)["revenue_month_usd"] == "5.50"

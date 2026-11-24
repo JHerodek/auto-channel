@@ -34,3 +34,42 @@ export function previewUsd(amount: string, rate: string): string | null {
   const fraction = (quotient % SCALE).toString().padStart(4, '0');
   return `${whole.toString()}.${fraction}`;
 }
+
+// Exibição em USD (moeda do canal, F4-T10/T12). O número vem do backend como string decimal; a
+// conversão para `Number` serve só para formatar, nunca para somar ou arredondar dinheiro.
+const USD = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'USD' });
+const USD_SIGNED = new Intl.NumberFormat('pt-BR', {
+  style: 'currency',
+  currency: 'USD',
+  signDisplay: 'exceptZero',
+});
+const PERCENT = new Intl.NumberFormat('pt-BR', {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
+const PERCENT_SIGNED = new Intl.NumberFormat('pt-BR', {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+  signDisplay: 'exceptZero',
+});
+
+/** Valor em USD, como `US$ 15,50`. Sem valor (`null`), `—`. */
+export function formatUsd(value: string | null | undefined): string {
+  if (value === null || value === undefined) return '—';
+  return USD.format(Number(value));
+}
+
+/** Valor com sinal explícito e o sinal de menos tipográfico (`−`), nunca só a cor. */
+export function formatSignedUsd(value: string): string {
+  return USD_SIGNED.format(Number(value)).replace('-', '−');
+}
+
+/**
+ * Porcentagem já em pontos (`76.5` vira `76,5%`). Com `signed`, mostra `+` e `−` como texto
+ * (usado na margem, que pode ser negativa).
+ */
+export function formatPct(value: string | null | undefined, signed = false): string {
+  if (value === null || value === undefined) return '—';
+  const formatter = signed ? PERCENT_SIGNED : PERCENT;
+  return `${formatter.format(Number(value)).replace('-', '−')}%`;
+}
