@@ -51,7 +51,6 @@ class PublicationInput:
     publish_at: datetime | None = None  # só vale com privacidade `private`, em UTC e no futuro
     caption: str = ""  # legenda das redes sem título (TikTok, Instagram, Facebook, X)
     video_info: VideoInfo | None = None
-    external_account_id: str = ""  # id da conta na rede (página, canal, usuário)
 
 
 @dataclass
@@ -70,7 +69,6 @@ class UploadResult:
     url: str
     quota_units_used: int
     thumbnail_error: str | None = None
-    privacy: str | None = None  # nível efetivo no envio; SELF_ONLY = privado até a auditoria
 
 
 @dataclass(frozen=True)

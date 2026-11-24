@@ -7,7 +7,6 @@ repetir (idempotência). Sem auditoria aprovada da API, o YouTube trava o vídeo
 publicação fica `private_unaudited` com aviso, e a exportação manual (F1-T25) continua disponível.
 """
 
-import asyncio
 import contextlib
 import uuid
 from datetime import UTC, datetime
@@ -44,13 +43,11 @@ from autochannel.jobs.registry import JobContext, job_handler
 from autochannel.pipeline import productions as production_service
 from autochannel.pipeline.compliance import compliance_report, latest_seo
 from autochannel.publishers import quota
-from autochannel.publishers.base import PublicationInput, Publisher, UploadContext, VideoInfo
+from autochannel.publishers.base import PublicationInput, Publisher, UploadContext
 from autochannel.publishers.registry import default_registry
-from autochannel.publishers.tiktok import tokens as tiktok_tokens
 from autochannel.publishers.youtube.playlists import add_video, ensure_playlist
 from autochannel.publishers.youtube.tokens import access_token_for
 from autochannel.publishers.youtube.upload import UploadAuth
-from autochannel.storage.assets import probe_media
 from autochannel.storage.local import LocalStorage
 
 FORMAT = "long"
@@ -60,8 +57,6 @@ PLAYLIST_JOB = "publish.playlist"  # F3-T08: vídeo na playlist da série (auto_
 # TODO(F1-T30): a auditoria aprovada vira configuração real; por ora vem da conta (padrão: não).
 AUDIT_FLAG = "api_audit_approved"
 ACCOUNT_DISCONNECTED = "disconnected"
-TOKEN_PLATFORMS = frozenset({"youtube", "tiktok"})  # redes com OAuth neste código
-NETWORK_LABELS = {"tiktok": "TikTok", "instagram": "Instagram", "facebook": "Facebook", "x": "X"}
 DISCONNECTED_MESSAGE = "a conta do YouTube foi desconectada; reconecte o canal para publicar"
 
 
@@ -107,8 +102,8 @@ async def _access_token(session: AsyncSession, ctx: JobContext, account: SocialA
     """Token de acesso da conta. Testes trocam esta função para não tocar no cofre."""
     if account.status == ACCOUNT_DISCONNECTED:
         raise PermanentError("publish.account_disconnected", DISCONNECTED_MESSAGE)
-    if account.platform not in TOKEN_PLATFORMS:
-        # Redes ainda sem OAuth neste código (F5-T05, T07): falha clara, nada é enviado.
+    if account.platform != PLATFORM:
+        # Cada rede entra com o próprio OAuth (F5-T04 a T07); até lá, falha clara.
         raise PermanentError(
             "publish.no_token_provider",
             f"a conexão com {account.platform} ainda não está disponível",
@@ -116,11 +111,9 @@ async def _access_token(session: AsyncSession, ctx: JobContext, account: SocialA
     if ctx.kek is None:
         raise PermanentError("publish.no_kek", "cofre de credenciais não configurado")
     try:
-        if account.platform == "tiktok":
-            return await tiktok_tokens.access_token_for(session, ctx.kek, account)
         return await access_token_for(session, ctx.kek, account)
     except PermanentError as error:
-        if error.code.endswith("token_revoked"):
+        if error.code == "youtube.token_revoked":
             # A conta foi marcada como revogada: grava antes de o erro desfazer a sessão,
             # para a UI pedir a reconexão.
             await session.commit()
@@ -277,8 +270,6 @@ async def upload_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[s
         token = await _access_token(session, ctx, account)
         pub_input = PublicationInput(
             video_path=storage.local_path(video.storage_key),
-            video_info=await _video_info(storage.local_path(video.storage_key), platform),
-            external_account_id=account.external_account_id,
             title=seo.title,
             description=seo.description,
             tags=list(seo.tags),
@@ -387,8 +378,6 @@ async def upload_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[s
         row.upload_state = None
         if publish_at is not None:
             row.status = "scheduled_remote"  # o YouTube publica sozinho em `publishAt`
-        elif result.privacy == "SELF_ONLY" and platform != PLATFORM:
-            row.status = "private_unaudited"  # SELF_ONLY até a auditoria da rede
         elif not audited:
             row.status = "private_unaudited"  # sem auditoria da API o vídeo fica privado
         else:
@@ -396,9 +385,6 @@ async def upload_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[s
         warnings = []
         if not audited:
             warnings.append("sem auditoria da API: o vídeo fica privado no YouTube")
-        if result.privacy == "SELF_ONLY" and platform != PLATFORM:
-            label = NETWORK_LABELS.get(platform, platform)
-            warnings.append(f"privado (SELF_ONLY) até a auditoria do {label}")
         if result.thumbnail_error:
             warnings.append(result.thumbnail_error)
         row.last_error = sanitize_error_message("; ".join(warnings))
@@ -625,17 +611,3 @@ async def _mark(ctx: JobContext, publication_id: uuid.UUID, *, status: str, erro
             row.last_error = sanitize_error_message(error)
             row.updated_at = utcnow()
             await session.commit()
-
-
-async def _video_info(path: Path, platform: str) -> VideoInfo | None:
-    """Tamanho, duração e proporção do arquivo para validar antes do envio (redes sem YouTube)."""
-    if platform == PLATFORM:
-        return None
-    try:
-        size = (await asyncio.to_thread(path.stat)).st_size
-    except OSError:
-        return None
-    duration, width, height = await probe_media(path)
-    if duration is None or width is None or height is None:
-        return None
-    return VideoInfo(size_bytes=size, duration_s=duration, width=width, height=height)
