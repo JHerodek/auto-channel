@@ -1,20 +1,36 @@
 """Coleta os fatos de conformidade de uma produção e calcula o relatório (F1-T22)."""
 
 import uuid
+from datetime import timedelta
+from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from autochannel.db.base import utcnow
+from autochannel.db.models.asset import Asset
 from autochannel.db.models.production import Production
 from autochannel.db.models.project import Project
+from autochannel.db.models.publication import Publication
 from autochannel.db.models.scene import Scene
 from autochannel.db.models.script import Script
 from autochannel.db.models.seo_metadata import SeoMetadata
-from autochannel.domain.compliance import CheckStatus, ComplianceFacts, ComplianceReport, evaluate
+from autochannel.domain.compliance import (
+    SIMILAR_THRESHOLD,
+    CheckStatus,
+    ComplianceFacts,
+    ComplianceReport,
+    disclosed_first,
+    evaluate,
+    has_affiliate_link,
+    script_similarity,
+)
 from autochannel.domain.errors import DomainError
 from autochannel.pipeline.guardrails import rules_for_niche
 from autochannel.pipeline.seo import script_credits
 from autochannel.pipeline.seo_rules import validate_youtube_seo
+from autochannel.settings.schemas import VideoSettings
+from autochannel.settings.service import SettingsService
 
 AI_SOURCES = frozenset({"ai_image", "ai_video"})
 
@@ -28,6 +44,87 @@ async def latest_seo(
         .order_by(SeoMetadata.version.desc())
         .limit(1)
     )
+
+
+async def _music_facts(
+    session: AsyncSession, project_id: uuid.UUID, description: str, authors: list[str]
+) -> dict[str, Any]:
+    """Trilha escolhida nas Configurações de vídeo (asset `music`): licença e crédito."""
+    video = VideoSettings.model_validate(
+        (await SettingsService(session).resolve_for("video", project_id)).values
+    )
+    if not video.music_asset_id:
+        return {}
+    asset = await session.get(Asset, uuid.UUID(video.music_asset_id))
+    if asset is None:
+        return {}
+    source = asset.source or {}
+    license_text = str(source.get("license", "")).strip()
+    attribution = bool(source.get("attribution_required"))
+    credit = str(source.get("author", "")).strip()
+    return {
+        "music_license": license_text,
+        "music_non_commercial": "non" in license_text.lower()
+        and "commercial" in license_text.lower(),
+        "music_attribution_required": attribution,
+        "music_attribution_in_description": bool(credit) and credit in description,
+    }
+
+
+async def _narration(session: AsyncSession, script_id: uuid.UUID) -> str:
+    rows = (
+        (
+            await session.execute(
+                select(Scene.narration_text)
+                .where(Scene.script_id == script_id)
+                .order_by(Scene.position)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return " ".join(str(text) for text in rows)
+
+
+async def _similar_to_previous(
+    session: AsyncSession, production: Production, script: Script | None
+) -> bool:
+    """Compara com o roteiro de produções já publicadas do mesmo projeto."""
+    if script is None:
+        return False
+    narration = await _narration(session, script.id)
+    previous = (
+        (
+            await session.execute(
+                select(Script)
+                .join(Production, Production.id == Script.production_id)
+                .where(
+                    Script.project_id == production.project_id,
+                    Production.status == "PUBLISHED",
+                    Script.production_id != production.id,
+                    Script.kind == "long",
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    for other in previous:
+        other_text = await _narration(session, other.id)
+        if script_similarity(narration, other_text) > SIMILAR_THRESHOLD:
+            return True
+    return False
+
+
+async def _mass_production(session: AsyncSession, project_id: uuid.UUID) -> bool:
+    """5 ou mais publicações criadas nas últimas 24 h."""
+    since = utcnow() - timedelta(hours=24)
+    count = await session.scalar(
+        select(func.count())
+        .select_from(Publication)
+        .where(Publication.project_id == project_id, Publication.created_at >= since)
+    )
+    return int(count or 0) >= 5
 
 
 async def collect_facts(
@@ -49,7 +146,18 @@ async def collect_facts(
     description = seo.description if seo else ""
     credits = await script_credits(session, script.id) if script else []
     authors = [author for author, _ in credits if author]
+    music = await _music_facts(session, project.id, description, authors)
+    description_affiliate = has_affiliate_link(description) or bool(extra.get("affiliate_block"))
     return ComplianceFacts(
+        **music,
+        similar_to_previous=await _similar_to_previous(session, production, script),
+        stock_only=bool(scenes)
+        and all(
+            scene.visual_source == "stock" and scene.asset_override_id is None for scene in scenes
+        ),
+        mass_production=await _mass_production(session, project.id),
+        affiliate_link=description_affiliate,
+        affiliate_disclosed_first=disclosed_first(description),
         has_ai_scene=any(scene.visual_source in AI_SOURCES for scene in scenes),
         synthetic_content=bool(seo and seo.synthetic_content),
         uses_synthetic_voice=True,  # a narração é TTS neste produto

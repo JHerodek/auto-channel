@@ -191,10 +191,29 @@ def _escape(text: str) -> str:
     return text.replace("\\", "\\\\").replace("{", "\\{").replace("}", "\\}").replace("\n", "\\N")
 
 
+OVERLAY_FADE_FRAMES = 8  # fade-in e fade-out de 8 quadros (F3-T12)
+# preset -> (fração da altura, alinhamento ASS, negrito, faixa semitransparente)
+OVERLAY_PRESETS: dict[str, tuple[float, int, int, bool]] = {
+    "title": (0.07, 8, 1, False),  # centro-superior, negrito
+    "lower_third": (0.05, 1, 0, True),  # canto inferior esquerdo, com faixa
+    "caption_top": (0.05, 8, 0, False),  # centro-superior, discreto
+}
+
+
+def overlay_style_name(preset: str) -> str:
+    return "Overlay" + "".join(part.capitalize() for part in preset.split("_"))
+
+
 def write_ass(
-    cues: Sequence[Cue], profile: RenderProfile, style: CaptionStyle = CAPTION_STYLE
+    cues: Sequence[Cue],
+    profile: RenderProfile,
+    style: CaptionStyle = CAPTION_STYLE,
+    overlays: Sequence[Any] = (),
 ) -> str:
-    """Arquivo ASS com `PlayRes` igual à resolução do perfil e uma linha de evento por cue."""
+    """Arquivo ASS com `PlayRes` igual à resolução do perfil e uma linha de evento por cue.
+
+    Textos sobrepostos (`overlays`, F3-T12) usam estilos próprios e o mesmo arquivo do segmento.
+    """
     font_size = round(profile.height * style.font_ratio)
     margin_v = round(profile.height * style.margin_v_at_720 / 720)
     header = [
@@ -208,13 +227,40 @@ def write_ass(
         "Outline, Shadow, Alignment, MarginV",
         f"Style: Default,{style.font_name},{font_size},{style.primary_colour},"
         f"{style.outline_colour},{style.back_colour},1,{style.outline},0,2,{margin_v}",
-        "",
-        "[Events]",
-        "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
     ]
+    if overlays:
+        header.extend(_overlay_style_lines(profile, style))
+    header.extend(
+        [
+            "",
+            "[Events]",
+            "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
+        ]
+    )
     events = [
         f"Dialogue: 0,{ass_time(cue.start_s)},{ass_time(cue.end_s)},Default,,0,0,0,,"
         f"{_escape(cue.text)}"
         for cue in cues
     ]
+    fade_ms = round(OVERLAY_FADE_FRAMES * 1000 / profile.fps)
+    for overlay in overlays:
+        events.append(
+            f"Dialogue: 1,{ass_time(overlay.start_s)},{ass_time(overlay.end_s)},"
+            f"{overlay_style_name(overlay.preset)},,0,0,0,,"
+            f"{{\\fad({fade_ms},{fade_ms})}}{_escape(overlay.text)}"
+        )
     return "\n".join([*header, *events]) + "\n"
+
+
+def _overlay_style_lines(profile: RenderProfile, style: CaptionStyle) -> list[str]:
+    lines: list[str] = []
+    for preset, (ratio, alignment, bold, box) in OVERLAY_PRESETS.items():
+        size = round(profile.height * ratio)
+        back = style.back_colour if box else "&H00000000"
+        border_style = 3 if box else 1
+        lines.append(
+            f"Style: {overlay_style_name(preset)},{style.font_name},{size},"
+            f"{style.primary_colour},{style.outline_colour},{back},{bold},{style.outline},0,"
+            f"{alignment},{border_style}0"
+        )
+    return lines

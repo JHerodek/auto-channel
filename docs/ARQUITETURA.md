@@ -91,7 +91,7 @@ O perfil é escolhido por variável de ambiente: `DEPLOY_PROFILE=desktop|dev|hyb
 | EC2 t3.micro | Painel: o mesmo processo único do desktop, com SQLite no EBS | Free Tier temporário | Modo `standard`; swap de 2 GB; Caddy para HTTPS |
 | EBS gp3 | SO + SQLite + temporários | Free Tier temporário (30 GB) | |
 | Banco | **SQLite no EBS + backup contínuo para S3 (Litestream)** | — | **Sem RDS**: um processo dispensa servidor de banco e a RAM fecha com folga |
-| S3 | Entrega de insumos e saídas aos agentes e ao Lambda; backup do SQLite | Free Tier temporário (5 GB) | Lifecycle: intermediários 1 dia, finais 7 dias após a publicação |
+| S3 | Entrega de insumos e saídas aos agentes e ao Lambda; backup do SQLite | Free Tier temporário (5 GB) | Só área de troca (`render/`) e backup (`backup/`); o storage principal fica no EBS. Lifecycle: `render/` e intermediários 1 dia; `backup/` sem expiração |
 | Lambda (container) | Render por segmento | **Always free** | **Fora de VPC**, sem acesso ao banco: recebe o payload e URLs pré-assinadas e devolve por callback HTTPS assinado. **Sem NAT Gateway** (~US$ 32/mês fora do Free Tier) |
 | ECR | Imagem do render Lambda | Free Tier temporário (500 MB) | Imagem enxuta com o FFmpeg do `ffmpeg.lock` |
 | SSM Parameter Store | KEK e segredos de infra | Parâmetros *standard* gratuitos | Evitar KMS com chave do cliente (US$ 1/chave/mês) |

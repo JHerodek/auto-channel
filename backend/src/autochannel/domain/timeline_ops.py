@@ -1,0 +1,149 @@
+"""Operações do editor sobre o documento da timeline (F3-T11a, passo 3): puras, sem I/O.
+
+`apply_op(doc, op) -> (novo_doc, inversa)`. A inversa é um snapshot do documento anterior
+(`{"op": "restore", "doc": ...}`): desfazer restaura exatamente o estado de antes (F3-T11b).
+Toda operação termina com `validate_doc`; operação inválida levanta `DomainError`.
+"""
+
+from typing import Any
+
+from autochannel.domain.errors import DomainError
+from autochannel.domain.timeline_doc import Doc, clone, next_id, reflow, validate_doc
+
+Op = dict[str, Any]
+
+
+def _invalid(code: str, title: str, field: str, message: str) -> DomainError:
+    return DomainError(
+        code=code, title=title, status=422, errors=[{"field": field, "message": message}]
+    )
+
+
+def _clip_index(doc: Doc, clip_id: str) -> int:
+    for index, clip in enumerate(doc["clips"]):
+        if clip["id"] == clip_id:
+            return index
+    raise _invalid("timeline.unknown_clip", "Clipe não encontrado", "clip", clip_id)
+
+
+def _trim(doc: Doc, op: Op) -> None:
+    index = _clip_index(doc, op["clip"])
+    clip = doc["clips"][index]
+    delta = int(op["delta"])
+    if op["edge"] == "end":
+        clip["frame_count"] += delta
+    elif op["edge"] == "start":
+        clip["in_frame"] += delta
+        clip["frame_count"] -= delta
+    else:
+        raise _invalid("timeline.invalid_edge", "Borda inválida", "edge", str(op["edge"]))
+    if clip["frame_count"] < 1 or clip["in_frame"] < 0:
+        raise _invalid("timeline.trim_too_far", "Aparar demais", "delta", "o clipe zeraria")
+    reflow(doc)
+
+
+def _split(doc: Doc, op: Op) -> None:
+    index = _clip_index(doc, op["clip"])
+    clip = doc["clips"][index]
+    at = int(op["at_frame"])
+    offset = at - clip["start_frame"]
+    if not 0 < offset < clip["frame_count"]:
+        raise _invalid("timeline.split_outside", "Divisão fora do clipe", "at_frame", str(at))
+    if any(t["from_clip"] == clip["id"] or t["to_clip"] == clip["id"] for t in doc["transitions"]):
+        raise _invalid(
+            "timeline.transition_attached",
+            "Remova a transição antes de dividir",
+            "clip",
+            clip["id"],
+        )
+    second = dict(clip)
+    second["id"] = next_id(doc, "c")
+    second["in_frame"] = clip["in_frame"] + offset
+    second["frame_count"] = clip["frame_count"] - offset
+    clip["frame_count"] = offset
+    doc["clips"].insert(index + 1, second)
+    reflow(doc)
+
+
+def _move(doc: Doc, op: Op) -> None:
+    index = _clip_index(doc, op["clip"])
+    target = int(op["to_index"])
+    if not 0 <= target < len(doc["clips"]):
+        raise _invalid("timeline.invalid_index", "Posição inválida", "to_index", str(target))
+    clip = doc["clips"].pop(index)
+    doc["clips"].insert(target, clip)
+    reflow(doc)
+
+
+def _delete(doc: Doc, op: Op) -> None:
+    index = _clip_index(doc, op["clip"])
+    clip = doc["clips"].pop(index)
+    doc["transitions"] = [
+        t for t in doc["transitions"] if clip["id"] not in (t["from_clip"], t["to_clip"])
+    ]
+    # ripple: o modelo é magnético, então o buraco sempre fecha
+    reflow(doc)
+
+
+def _add_text(doc: Doc, op: Op) -> None:
+    doc["texts"].append(
+        {
+            "id": next_id(doc, "t"),
+            "start_frame": int(op["start_frame"]),
+            "frame_count": int(op["frame_count"]),
+            "text": str(op["text"])[:80],
+            "preset": str(op["preset"]),
+        }
+    )
+
+
+def _set_transition(doc: Doc, op: Op) -> None:
+    doc["transitions"] = [
+        t
+        for t in doc["transitions"]
+        if not (t["from_clip"] == op["from_clip"] and t["to_clip"] == op["to_clip"])
+    ]
+    if op["kind"] == "none":
+        return
+    doc["transitions"].append(
+        {
+            "id": next_id(doc, "x"),
+            "from_clip": op["from_clip"],
+            "to_clip": op["to_clip"],
+            "kind": op["kind"],
+            "frame_count": int(op["frame_count"]),
+        }
+    )
+
+
+def _set_volume(doc: Doc, op: Op) -> None:
+    clip = doc["clips"][_clip_index(doc, op["clip"])]
+    volume = float(op["volume"])
+    if not 0 <= volume <= 2:
+        raise _invalid("timeline.invalid_volume", "Volume fora de 0 a 2", "volume", str(volume))
+    clip["volume"] = volume
+
+
+HANDLERS = {
+    "trim": _trim,
+    "split": _split,
+    "move": _move,
+    "delete": _delete,
+    "add_text": _add_text,
+    "set_transition": _set_transition,
+    "set_volume": _set_volume,
+}
+
+
+def apply_op(doc: Doc, op: Op) -> tuple[Doc, Op]:
+    name = str(op.get("op", ""))
+    if name == "restore":  # usado pelo desfazer: volta ao snapshot guardado na inversa
+        return clone(op["doc"]), {"op": "restore", "doc": clone(doc)}
+    handler = HANDLERS.get(name)
+    if handler is None:
+        raise _invalid("timeline.unknown_op", "Operação desconhecida", "op", name)
+    before = clone(doc)
+    updated = clone(doc)
+    handler(updated, op)
+    validate_doc(updated)
+    return updated, {"op": "restore", "doc": before}

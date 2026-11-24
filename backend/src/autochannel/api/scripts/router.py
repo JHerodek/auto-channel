@@ -4,9 +4,9 @@ Versões são imutáveis: `PUT` grava outra versão e reexecuta os guardrails.
 """
 
 import uuid
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel
 from sqlalchemy import select
 
@@ -17,6 +17,7 @@ from autochannel.db.models.production import Production
 from autochannel.db.models.scene import Scene
 from autochannel.db.models.script import Script
 from autochannel.domain.errors import DomainError
+from autochannel.domain.script_diff import diff_scripts
 from autochannel.jobs.queue import enqueue
 from autochannel.pipeline.script import persist_version
 from autochannel.pipeline.script_schema import validate_script
@@ -104,6 +105,55 @@ async def get_current_script(
     return _script_out(script, await _scene_rows(session, script.id))
 
 
+class WordChangeOut(BaseModel):
+    op: str
+    text: str
+
+
+class SceneDiffOut(BaseModel):
+    status: str
+    before_position: int | None
+    after_position: int | None
+    words: list[WordChangeOut]
+
+
+async def _narrations(session: SessionDep, production_id: uuid.UUID, version: int) -> list[str]:
+    script = await session.scalar(
+        select(Script).where(Script.production_id == production_id, Script.version == version)
+    )
+    if script is None:
+        raise DomainError(
+            code="script.version_not_found", title="Versão não encontrada", status=404
+        )
+    rows = await session.execute(
+        select(Scene.narration_text).where(Scene.script_id == script.id).order_by(Scene.position)
+    )
+    return [str(text) for text in rows.scalars().all()]
+
+
+@router.get("/scripts/compare", response_model=list[SceneDiffOut])
+async def compare_script_versions(
+    production_id: uuid.UUID,
+    session: SessionDep,
+    context: ProjectContextDep,
+    a: Annotated[int, Query(ge=1)],
+    b: Annotated[int, Query(ge=1)],
+) -> list[SceneDiffOut]:
+    """Diff de cena a cena entre duas versões do roteiro (F3-T04, passo 2)."""
+    await get_production_or_404(session, context.project_id, production_id)
+    before = await _narrations(session, production_id, a)
+    after = await _narrations(session, production_id, b)
+    return [
+        SceneDiffOut(
+            status=diff.status,
+            before_position=diff.before_position,
+            after_position=diff.after_position,
+            words=[WordChangeOut(op=change.op, text=change.text) for change in diff.words],
+        )
+        for diff in diff_scripts(before, after)
+    ]
+
+
 @router.get("/scripts", response_model=list[ScriptVersionOut])
 async def list_script_versions(
     production_id: uuid.UUID, session: SessionDep, context: ProjectContextDep
@@ -157,6 +207,84 @@ async def edit_script(
         "script.guardrails",
         {"script_id": str(script.id)},
         now=now,
+        project_id=context.project_id,
+        idempotency_key=f"guardrails:{script.id}",
+    )
+    await session.commit()
+    return _script_out(script, await _scene_rows(session, script.id))
+
+
+@router.post("/scripts/{version}/actions/restore", response_model=ScriptDetailOut)
+async def restore_script_version(
+    production_id: uuid.UUID,
+    version: int,
+    session: SessionDep,
+    context: ProjectContextDep,
+) -> dict[str, Any]:
+    """Restaura uma versão antiga criando uma NOVA versão com o mesmo conteúdo (F3-T04).
+
+    O histórico nunca é reescrito: a versão antiga continua onde estava.
+    """
+    production = await get_production_or_404(session, context.project_id, production_id)
+    if production.status != EDITABLE_STATUS:
+        raise DomainError(
+            code="script.not_editable",
+            title="O roteiro só pode ser restaurado em revisão",
+            status=409,
+            detail=f"A produção está em {production.status}.",
+        )
+    old = await session.scalar(
+        select(Script).where(
+            Script.production_id == production_id,
+            Script.kind == "long",
+            Script.version == version,
+        )
+    )
+    if old is None:
+        raise DomainError(code="script.not_found", title="Versão não encontrada", status=404)
+    old_scenes = (
+        (
+            await session.execute(
+                select(Scene).where(Scene.script_id == old.id).order_by(Scene.position)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    content = ScriptOut.model_validate(
+        {
+            "hook": old.content.get("hook", ""),
+            "summary": old.content.get("summary", ""),
+            "cta": old.content.get("cta", ""),
+            "disclaimer": old.content.get("disclaimer", ""),
+            "scenes": [
+                {
+                    "section": scene.section,
+                    "narration_text": scene.narration_text,
+                    "caption_text": scene.caption_text,
+                    "visual_query_en": scene.visual_query_en,
+                    "target_duration_s": scene.target_duration_s,
+                }
+                for scene in old_scenes
+            ],
+        }
+    )
+    script = await persist_version(
+        session,
+        project_id=context.project_id,
+        production_id=production_id,
+        content=content,
+        model=f"restore:v{version}",
+        prompt_template_id=None,
+        prompt_version=None,
+        tokens_in=0,
+        tokens_out=0,
+    )
+    await enqueue(
+        session,
+        "script.guardrails",
+        {"script_id": str(script.id)},
+        now=utcnow(),
         project_id=context.project_id,
         idempotency_key=f"guardrails:{script.id}",
     )

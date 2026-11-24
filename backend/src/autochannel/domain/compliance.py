@@ -4,8 +4,42 @@ A função recebe fatos já coletados do banco e devolve o relatório. Cada item
 uma mensagem em pt-BR que diz a causa e a ação. `blocking` é verdadeiro se algum item é FAIL.
 """
 
+import re
 from dataclasses import dataclass, field
+from difflib import SequenceMatcher
 from enum import StrEnum
+
+SIMILAR_THRESHOLD = 0.7
+SHINGLE_WORDS = 5
+AFFILIATE_DISCLOSURE = "Este vídeo contém links de afiliado"
+AFFILIATE_DOMAINS = ("amazon.", "amzn.to", "shopee.", "mercadolivre.", "mercadolibre.", "hotmart.")
+DISCLOSURE_WINDOW_CHARS = 300  # ~3 linhas antes da dobra da descrição
+_URL = re.compile(r"https?://[^\s)]+", re.IGNORECASE)
+
+
+def script_similarity(a: str, b: str) -> float:
+    """Similaridade de trechos de 5 palavras (0 a 1). Heurística de originalidade (F3-T10)."""
+    shingles_a = _shingles(a)
+    shingles_b = _shingles(b)
+    if not shingles_a or not shingles_b:
+        return 0.0
+    return SequenceMatcher(None, shingles_a, shingles_b).ratio()
+
+
+def _shingles(text: str) -> list[str]:
+    words = text.lower().split()
+    return [" ".join(words[i : i + SHINGLE_WORDS]) for i in range(len(words) - SHINGLE_WORDS + 1)]
+
+
+def has_affiliate_link(description: str) -> bool:
+    return any(
+        any(domain in url.lower() for domain in AFFILIATE_DOMAINS)
+        for url in _URL.findall(description)
+    )
+
+
+def disclosed_first(description: str) -> bool:
+    return AFFILIATE_DISCLOSURE in description[:DISCLOSURE_WINDOW_CHARS]
 
 
 class CheckStatus(StrEnum):
@@ -35,6 +69,16 @@ class ComplianceFacts:
     attribution_in_description: bool
     guardrail_severity: str  # none | warning | blocking
     seo_problems: list[str] = field(default_factory=list)
+    # F3-T10: licença da trilha (asset `music`), originalidade e afiliados (heurísticas)
+    music_license: str | None = None  # None: sem trilha; "" : trilha sem licença registrada
+    music_attribution_required: bool = False
+    music_attribution_in_description: bool = False
+    music_non_commercial: bool = False
+    similar_to_previous: bool = False  # roteiro parecido com um já publicado do projeto
+    stock_only: bool = False  # 100% das cenas são stock sem edição própria
+    mass_production: bool = False  # 5 ou mais publicações nas últimas 24 h
+    affiliate_link: bool = False  # descrição tem link de afiliado conhecido
+    affiliate_disclosed_first: bool = False  # divulgação na primeira parte da descrição
 
 
 @dataclass(frozen=True)
@@ -137,4 +181,81 @@ def evaluate(facts: ComplianceFacts) -> ComplianceReport:
     else:
         items.append(CheckItem("seo_limits", CheckStatus.OK, "Metadados dentro dos limites."))
 
+    items.extend(_music_items(facts))
+    items.extend(_originality_items(facts))
+    items.append(_affiliate_item(facts))
+
     return ComplianceReport(items)
+
+
+def _music_items(facts: ComplianceFacts) -> list[CheckItem]:
+    if facts.music_license is None:
+        return []
+    if not facts.music_license or facts.music_non_commercial:
+        return [
+            CheckItem(
+                "music_license",
+                CheckStatus.FAIL,
+                "A trilha não tem licença de uso comercial registrada. Troque a trilha.",
+            )
+        ]
+    if facts.music_attribution_required and not facts.music_attribution_in_description:
+        return [
+            CheckItem(
+                "music_license",
+                CheckStatus.WARN,
+                "A trilha exige crédito ao autor. Inclua o crédito na descrição.",
+            )
+        ]
+    return [CheckItem("music_license", CheckStatus.OK, "Licença da trilha em ordem.")]
+
+
+def _originality_items(facts: ComplianceFacts) -> list[CheckItem]:
+    """Heurísticas: avisam, nunca garantem a aprovação do YPP (WARN não bloqueia)."""
+    items: list[CheckItem] = []
+    if facts.similar_to_previous:
+        items.append(
+            CheckItem(
+                "similar_to_previous",
+                CheckStatus.WARN,
+                "O roteiro é muito parecido com um já publicado. Acrescente um comentário "
+                "próprio ou varie a estrutura.",
+            )
+        )
+    else:
+        items.append(CheckItem("similar_to_previous", CheckStatus.OK, "Roteiro original."))
+    if facts.stock_only:
+        items.append(
+            CheckItem(
+                "stock_only",
+                CheckStatus.WARN,
+                "Só há clipes de banco de mídia e a narração. Acrescente edição própria "
+                "ou material seu.",
+            )
+        )
+    else:
+        items.append(CheckItem("stock_only", CheckStatus.OK, "Há material além do stock."))
+    if facts.mass_production:
+        items.append(
+            CheckItem(
+                "mass_production",
+                CheckStatus.WARN,
+                "Muitos vídeos foram publicados em 24 h. Espace as publicações.",
+            )
+        )
+    else:
+        items.append(CheckItem("mass_production", CheckStatus.OK, "Ritmo de publicação normal."))
+    return items
+
+
+def _affiliate_item(facts: ComplianceFacts) -> CheckItem:
+    if facts.affiliate_link and not facts.affiliate_disclosed_first:
+        return CheckItem(
+            "affiliate_disclosure",
+            CheckStatus.FAIL,
+            "A descrição tem link de afiliado sem divulgação na primeira parte. "
+            "Inclua o aviso de link de afiliado antes da dobra.",
+        )
+    if facts.affiliate_link:
+        return CheckItem("affiliate_disclosure", CheckStatus.OK, "Divulgação de afiliado em ordem.")
+    return CheckItem("affiliate_disclosure", CheckStatus.OK, "Sem links de afiliado.")

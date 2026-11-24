@@ -22,6 +22,10 @@ EXAMPLE_VALUES: dict[str, Any] = {
     "forbidden_claims": "",
     "script_summary": "Resumo curto.",
     "video_title": "Como dormir melhor",
+    "short_word_budget": 108,
+    "script_hook": "Você dorme mal?",
+    "scene_titles": "Hook; Causas",
+    "comment_text": "Adorei o vídeo, obrigado!",
 }
 
 SEEDS = load_seed_files(SEEDS_DIR)
@@ -35,8 +39,10 @@ def test_expected_kinds_are_seeded() -> None:
         "seo_instagram",
         "seo_tiktok",
         "seo_x",
+        "script_short",
         "seo_youtube",
         "thumbnail_text",
+        "comment_reply",
     }
 
 

@@ -4,6 +4,7 @@ import uuid
 from collections.abc import Callable, Mapping
 from contextvars import ContextVar
 from dataclasses import dataclass
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -16,18 +17,25 @@ from autochannel.jobs.ratelimit import LIMITS, Limits
 from autochannel.providers.align.fake import FakeAlignmentProvider
 from autochannel.providers.align.port import AlignmentProvider
 from autochannel.providers.align.whisper import WhisperAligner
+from autochannel.providers.image.fake import FakeImageGenProvider
+from autochannel.providers.image.gemini_image import GeminiImageProvider
 from autochannel.providers.llm.fake import FakeLLMProvider
 from autochannel.providers.llm.fallback import FallbackLLMProvider
 from autochannel.providers.llm.gemini import GeminiProvider
 from autochannel.providers.llm.openai_compat import OpenAICompatProvider
 from autochannel.providers.llm.port import LLMProvider
 from autochannel.providers.stock.fake import FakeStockProvider
+from autochannel.providers.stock.multi import MultiStockProvider
 from autochannel.providers.stock.pexels import PexelsProvider
+from autochannel.providers.stock.pixabay import PixabayProvider
 from autochannel.providers.stock.port import StockMediaProvider
 from autochannel.providers.tts.edge import EdgeTTSProvider
 from autochannel.providers.tts.fake import FakeTTSProvider
 from autochannel.providers.tts.piper import PiperProvider
 from autochannel.providers.tts.port import TTSProvider
+from autochannel.providers.video.comfyui import ComfyUIProvider
+from autochannel.providers.video.fake import FakeVideoGenProvider
+from autochannel.providers.video.veo import VeoConfig, VeoProvider
 from autochannel.secrets.service import CredentialService, ScopeRef
 from autochannel.settings.service import SettingsService
 
@@ -43,6 +51,7 @@ DEFAULT_PIPER_MODELS_DIR = Path("data/tools/piper")
 DEFAULT_WHISPER_MODELS_DIR = Path("data/tools/whisper")
 # Pexels: limite padrão da ficha (F1-T13). Vale desde o início do processo, não só após o 1º job.
 LIMITS.setdefault("pexels", Limits(rpm=200))
+LIMITS.setdefault("pixabay", Limits(rpm=100))
 # OVHcloud AI Endpoints anônimo: 2 req/min por IP e por modelo (docs.ovhcloud.com). Conservador
 # também com chave (o limite com chave é maior, mas não é publicado como número fixo).
 LIMITS.setdefault("ovh_ai_endpoints", Limits(rpm=2))
@@ -145,14 +154,76 @@ class ProviderRegistry:
             return WhisperAligner(model_dir=self._whisper_models_dir)
         raise _not_configured(f"O alinhador '{name}' ainda não está disponível.")
 
-    async def stock(self, project_id: uuid.UUID) -> StockMediaProvider:
-        """Pexels quando há chave cadastrada; o fake só no perfil dev."""
-        key = await self._find_key("pexels", project_id)
+    async def image(self, project_id: uuid.UUID, before_call: Any) -> Any:
+        """Imagem por IA (F3-T09): Gemini quando habilitado e com chave; fake só no perfil dev."""
+        values = (await self._settings.resolve_for("ai", project_id)).values
+        if not values.get("image_enabled"):
+            raise _not_configured("A geração de imagem por IA está desligada nas Configurações.")
+        if not values.get("image_model"):
+            raise _not_configured("Informe o modelo de imagem nas Configurações de IA.")
+        key = await self._find_key("gemini", project_id)
         if key is not None:
-            return PexelsProvider(key)
+            return GeminiImageProvider(
+                key,
+                str(values["image_model"]),
+                price_usd=Decimal(str(values["image_price_usd"])),
+                before_call=before_call,
+            )
+        if self._allow_fake:
+            return FakeImageGenProvider()
+        raise _not_configured("Nenhuma chave do Gemini cadastrada para gerar imagens.")
+
+    async def video_gen(self, project_id: uuid.UUID, name: str | None) -> Any:
+        """Vídeo por IA: a escolha da cena vence; senão o primeiro preferido do projeto (F3-T22).
+
+        Sem adaptador disponível para o nome, devolve `None` (a cena cai para stock).
+        """
+        values = (await self._settings.resolve_for("video_gen", project_id)).values
+        if not values.get("enabled"):
+            raise _not_configured("O vídeo por IA está desligado nas Configurações.")
+        choice = name or next(iter(values.get("preferred") or []), None)
+        if choice == "fake" and self._allow_fake:
+            return FakeVideoGenProvider()
+        if choice == "comfyui":
+            comfy = values.get("comfyui") or {}
+            return ComfyUIProvider(
+                str(comfy.get("url", "http://127.0.0.1:8188")),
+                str(comfy.get("workflow", "wan22_5b_t2v@v1")),
+                allow_remote=bool(comfy.get("allow_remote", False)),
+            )
+        if choice == "veo":
+            key = await self._find_key("gemini", project_id)
+            if key is None:
+                raise _not_configured("Cadastre a chave do Gemini para usar o Veo.")
+            veo = values.get("veo") or {}
+            return VeoProvider(
+                key,
+                VeoConfig(
+                    model=str(veo.get("model", "")),
+                    clip_seconds=int(veo.get("clip_seconds", 5)),
+                    price_per_second_usd=float(veo.get("price_per_second_usd", 0.05)),
+                    aspect=str(veo.get("aspect", "16:9")),
+                    max_seconds_per_production=int(veo.get("max_seconds_per_production", 10)),
+                ),
+            )
+        return None
+
+    async def stock(self, project_id: uuid.UUID) -> StockMediaProvider:
+        """Pexels e Pixabay (os que tiverem chave), juntos; o fake só no perfil dev (F3-T09)."""
+        providers: list[StockMediaProvider] = []
+        pexels_key = await self._find_key("pexels", project_id)
+        if pexels_key is not None:
+            providers.append(PexelsProvider(pexels_key))
+        pixabay_key = await self._find_key("pixabay", project_id)
+        if pixabay_key is not None:
+            providers.append(PixabayProvider(pixabay_key))
+        if len(providers) > 1:
+            return MultiStockProvider(providers)
+        if providers:
+            return providers[0]
         if self._allow_fake:
             return FakeStockProvider()
-        raise _not_configured("Nenhuma chave do Pexels cadastrada.")
+        raise _not_configured("Nenhuma chave de banco de mídia cadastrada (Pexels ou Pixabay).")
 
     async def reserve_specs(
         self, project_id: uuid.UUID, values: Mapping[str, Any]

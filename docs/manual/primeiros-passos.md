@@ -30,6 +30,14 @@ Para fazer o primeiro vídeo, siga esta ordem:
 
 Se algo parar, o capítulo **Solução de problemas** explica cada caso.
 
+## Janela, bandeja e notificações
+
+O Auto-Channel continua no ícone da bandeja (perto do relógio) quando você fecha a janela no **X**. Clique no ícone para mostrar ou esconder a janela. O menu do ícone tem **Abrir Auto-Channel**, **Fila** e **Sair do Auto-Channel**.
+
+Se um render ou um envio estiver em andamento, **Sair do Auto-Channel** pergunta antes. Você pode continuar em segundo plano, sair mesmo assim ou cancelar. O trabalho interrompido é retomado na próxima abertura.
+
+As notificações avisam quando um vídeo está pronto para aprovar, quando uma produção falha, quando uma publicação termina, quando a cota de publicação acaba e quando o armazenamento está cheio.
+
 ## Tour e checklist
 
 Na primeira vez que você entra, um tour rápido mostra a barra lateral, o seletor de canal, a Esteira, as Ideias e o botão **?**. Você pode pular o tour a qualquer momento. Para vê-lo de novo, abra **Ajuda** e clique em **Refazer tour**.

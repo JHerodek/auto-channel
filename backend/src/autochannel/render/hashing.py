@@ -16,6 +16,9 @@ from autochannel.render.scene_spec import SceneSpec
 # antigo de imagens não pode ser servido. 2 = pré-escala cortada na proporção do vídeo.
 KEN_BURNS_RECIPE_VERSION = 2
 
+# Versão da receita da junção (F3-T13): sobras com tpad + xfade. Mudou a receita, sobe aqui.
+JUNCTION_RECIPE_VERSION = 1
+
 
 def sha256_json(data: Any) -> str:
     payload = json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
@@ -23,7 +26,10 @@ def sha256_json(data: Any) -> str:
 
 
 def segment_hash(
-    scene: SceneSpec, profile: RenderProfile, caption_style: CaptionStyle = CAPTION_STYLE
+    scene: SceneSpec,
+    profile: RenderProfile,
+    caption_style: CaptionStyle = CAPTION_STYLE,
+    vertical_mode: str | None = None,
 ) -> str:
     # As versões só entram quando se aplicam: segmentos sem legenda/imagem mantêm o hash.
     extra: dict[str, Any] = (
@@ -33,6 +39,13 @@ def segment_hash(
     )
     if scene.motion == "ken_burns":
         extra["ken_burns_recipe"] = KEN_BURNS_RECIPE_VERSION
+    if vertical_mode is not None:  # só o 9:16 (F3-T01); o 16:9 mantém o hash
+        extra["vertical_mode"] = vertical_mode
+    if scene.overlays:  # textos sobrepostos entram só quando existem (F3-T12)
+        extra["overlays"] = {
+            "version": 1,
+            "items": [[o.start_s, o.end_s, o.text, o.preset] for o in scene.overlays],
+        }
     return sha256_json(
         {
             **extra,
@@ -48,5 +61,27 @@ def segment_hash(
             if scene.transition_out
             else None,
             "profile": profile.hash(),
+        }
+    )
+
+
+def junction_hash(
+    from_digest: str, to_digest: str, d: int, kind: str, profile: RenderProfile
+) -> str:
+    """Hash do segmento de junção J(A,B) (F3-T13, passo 3).
+
+    Depende só dos hashes das duas cenas (que já ignoram a posição), da duração `d`, do tipo de
+    transição e do perfil. Editar A muda J(anterior,A) e J(A,B); B e J(B,C) ficam iguais.
+    """
+    return sha256_json(
+        {
+            "kind": "junction",
+            "from": from_digest,
+            "to": to_digest,
+            "d": d,
+            "transition": kind,
+            "profile": profile.hash(),
+            # Versão da receita (sobras + xfade). Mudou a receita, muda aqui: o cache antigo sai.
+            "junction_recipe": JUNCTION_RECIPE_VERSION,
         }
     )

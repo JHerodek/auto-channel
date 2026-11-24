@@ -62,6 +62,7 @@ export function ProductionCard({ production, slug, job, busy, onAction }: Props)
   return (
     <article
       data-card
+      data-production-id={production.id}
       tabIndex={0}
       onKeyDown={onKey}
       aria-label={production.working_title}

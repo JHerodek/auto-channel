@@ -10,7 +10,7 @@ import {
 } from '@/features/publishing/useYoutubeConnection';
 import { t } from '@/lib/i18n';
 
-import { zonedToUtc } from './zoned';
+import { zonedToUtc } from '@/lib/zoned';
 
 const ACTION_PATH = '/api/v1/projects/{project_id}/productions/{production_id}/actions/{action}';
 const PRODUCTION_PATH = '/api/v1/projects/{project_id}/productions/{production_id}';

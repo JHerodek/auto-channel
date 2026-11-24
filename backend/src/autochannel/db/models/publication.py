@@ -46,9 +46,13 @@ class Publication(IdMixin, ProjectScopedMixin, TimestampMixin, Base):
     # queued | uploading | scheduled_remote | private_unaudited | uploaded | failed
     status: Mapped[str] = mapped_column(String(24), default="queued")
     scheduled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    # Momento em que o vídeo ficou no ar: ponto de partida do analytics (F4-T01).
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
     use_native_schedule: Mapped[bool] = mapped_column(Boolean, default=True)
     external_id: Mapped[str | None] = mapped_column(String(64), default=None)
     url: Mapped[str] = mapped_column(String(255), default="")
     last_error: Mapped[str] = mapped_column(Text, default="")
     quota_units_used: Mapped[int] = mapped_column(Integer, default=0)
     upload_state: Mapped[dict[str, Any] | None] = mapped_column(JSON, default=None)
+    # Comentários desligados no vídeo (YouTube `commentsDisabled`): não é erro, só não coleta.
+    comments_disabled: Mapped[bool] = mapped_column(Boolean, default=False)

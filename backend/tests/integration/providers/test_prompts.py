@@ -11,7 +11,7 @@ from autochannel.db.base import Base
 from autochannel.db.engine import create_engine
 from autochannel.db.models.prompt_template import PromptTemplate
 from autochannel.db.repositories import projects
-from autochannel.providers.llm.prompts.loader import seed_prompts
+from autochannel.providers.llm.prompts.loader import SEEDS_DIR, load_seed_files, seed_prompts
 from autochannel.providers.llm.prompts.resolver import get_active_template
 
 
@@ -44,6 +44,10 @@ async def test_seeding_twice_does_not_duplicate(engine: AsyncEngine) -> None:
     assert first == 8
     assert second == 0
     assert total == 8
+    expected = len(load_seed_files(SEEDS_DIR))  # conta os seeds em disco, não um número fixo
+    assert first == expected
+    assert second == 0
+    assert total == expected
 
 
 async def test_project_override_wins_over_global(engine: AsyncEngine) -> None:

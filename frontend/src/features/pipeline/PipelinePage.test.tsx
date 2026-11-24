@@ -205,4 +205,23 @@ describe('PipelinePage', () => {
       });
     });
   });
+
+  it('A aprova a pauta do cartão em foco (IDEA) pela ação do próprio cartão', async () => {
+    const state = { rows: [row({ status: 'IDEA' })] };
+    const calls = stubApi(state);
+    renderPipeline();
+    const card = (
+      await screen.findByRole('button', { name: 'Aprovar pauta' })
+    ).closest<HTMLElement>('[data-production-id]');
+    card?.focus();
+
+    await userEvent.keyboard('a');
+
+    await waitFor(() => {
+      expect(calls).toContainEqual({
+        method: 'POST',
+        path: '/api/v1/projects/p1/productions/p1/actions/approve-idea',
+      });
+    });
+  });
 });

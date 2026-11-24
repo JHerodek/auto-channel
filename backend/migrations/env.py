@@ -21,7 +21,8 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 # A URL vem das Settings (variável DATABASE_URL), não do alembic.ini.
-database_url = get_settings().database_url
+# O reparo (F2-T11) passa a URL explicitamente em `config.attributes`.
+database_url = config.attributes.get("database_url") or get_settings().database_url
 
 _url = make_url(database_url)
 if _url.drivername.startswith("sqlite") and _url.database not in (None, "", ":memory:"):

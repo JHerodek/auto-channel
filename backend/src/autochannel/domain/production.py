@@ -204,3 +204,15 @@ def can_apply(event: str, status: ProductionStatus) -> bool:
     if event == "retry":
         return status is S.FAILED
     return False
+
+
+def fixed_transitions() -> list[dict[str, object]]:
+    """Transições de origem e destino fixos, para a UI do Kanban validar arrastes (F3-T05)."""
+    return [
+        {
+            "event": event,
+            "from": sorted(status.value for status in origins),
+            "to": target.value,
+        }
+        for event, (origins, target, _jobs) in sorted(_FIXED.items())
+    ]

@@ -1,0 +1,176 @@
+# ruff: noqa: F811  (o fixture `engine` é reimportado de propósito)
+"""Coleta do analytics com banco real e Google simulado (F4-T01): sem rede, sem duplicar."""
+
+import uuid
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
+from tests.integration.pipeline.test_render_segments_job import engine  # noqa: F401
+
+from autochannel.db.models.analytics_snapshot import AnalyticsSnapshot
+from autochannel.db.models.job import Job
+from autochannel.db.models.production import Production
+from autochannel.db.models.project import Project
+from autochannel.db.models.publication import Publication
+from autochannel.db.models.social_account import SocialAccount
+from autochannel.jobs.registry import JobContext
+from autochannel.pipeline import analytics
+
+NOW = datetime(2026, 12, 30, 12, 0, tzinfo=UTC)
+
+
+@pytest.fixture
+def fixed_clock(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(analytics, "utcnow", lambda: NOW)
+
+
+async def _seed(
+    factory: async_sessionmaker[AsyncSession], published_at: datetime
+) -> tuple[uuid.UUID, uuid.UUID]:
+    async with factory() as session:
+        project = Project(
+            id=uuid.uuid4(),
+            name="Canal",
+            slug=f"canal-{uuid.uuid4().hex[:6]}",
+            language="pt-BR",
+            timezone="America/Sao_Paulo",
+            created_at=NOW,
+            updated_at=NOW,
+        )
+        session.add(project)
+        await session.flush()
+        production_id = uuid.uuid4()
+        session.add(
+            Production(
+                id=production_id,
+                project_id=project.id,
+                working_title="Sono",
+                status="PUBLISHED",
+                target_duration_s=6.0,
+                created_at=NOW,
+                updated_at=NOW,
+            )
+        )
+        account_id = uuid.uuid4()
+        session.add(
+            SocialAccount(
+                id=account_id,
+                project_id=project.id,
+                platform="youtube",
+                external_account_id="UC-canal",
+                status="connected",
+                connected_at=NOW,
+                extra={},
+                created_at=NOW,
+                updated_at=NOW,
+            )
+        )
+        await session.flush()
+        publication_id = uuid.uuid4()
+        session.add(
+            Publication(
+                id=publication_id,
+                project_id=project.id,
+                production_id=production_id,
+                social_account_id=account_id,
+                format="long",
+                status="uploaded",
+                external_id="vid-0001",
+                published_at=published_at,
+                use_native_schedule=True,
+                created_at=NOW,
+                updated_at=NOW,
+            )
+        )
+        await session.commit()
+        return project.id, publication_id
+
+
+def _ctx(factory: async_sessionmaker[AsyncSession], project_id: uuid.UUID) -> JobContext:
+    return JobContext(uuid.uuid4(), "analytics.schedule", "test", factory, project_id=project_id)
+
+
+async def test_schedule_enqueues_each_due_window_once(
+    engine: AsyncEngine,
+    fixed_clock: None,
+) -> None:
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, _ = await _seed(factory, published_at=NOW - timedelta(days=29))
+
+    first = await analytics.schedule_analytics(_ctx(factory, project_id), {})
+    assert first == {"enqueued": 3}
+    second = await analytics.schedule_analytics(_ctx(factory, project_id), {})
+    assert second == {"enqueued": 0}
+    async with factory() as session:
+        total = await session.scalar(
+            select(func.count()).select_from(Job).where(Job.type == analytics.COLLECT)
+        )
+    assert total == 3
+
+
+async def test_collect_twice_keeps_one_snapshot_row(
+    engine: AsyncEngine,
+    fixed_clock: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, publication_id = await _seed(factory, published_at=NOW - timedelta(days=8))
+    calls: list[str] = []
+
+    async def token(session: AsyncSession, ctx: JobContext, account: SocialAccount) -> str:
+        return "test-key-0000"
+
+    async def fetch(external_id: str, published_at: datetime, window: str, tok: str) -> dict:
+        calls.append(window)
+        return {
+            "views": 1240,
+            "watch_time_min": 3110.0,
+            "avg_view_duration_s": 150.0,
+            "avg_view_pct": 0.41,
+            "likes": 10,
+            "comments": 2,
+            "shares": 1,
+            "subs_gained": 4,
+            "impressions": 9000,
+            "ctr": 0.05,
+            "retention_curve": [1.0, 0.8, 0.6],
+        }
+
+    monkeypatch.setattr(analytics, "_token_for", token)
+    monkeypatch.setattr(analytics, "_fetch", fetch)
+    ctx = JobContext(uuid.uuid4(), analytics.COLLECT, "test", factory, project_id=project_id)
+    payload = {"publication_id": str(publication_id), "window": "d7"}
+
+    await analytics.collect_analytics(ctx, payload)
+    await analytics.collect_analytics(ctx, payload)
+
+    assert calls == ["d7", "d7"]
+    async with factory() as session:
+        rows = (
+            await session.scalars(
+                select(AnalyticsSnapshot).where(AnalyticsSnapshot.publication_id == publication_id)
+            )
+        ).all()
+    assert len(rows) == 1
+    assert rows[0].window == "d7"
+    assert rows[0].views == 1240
+    assert rows[0].retention_curve == [1.0, 0.8, 0.6]
+
+
+async def test_collect_refuses_an_unpublished_video(
+    engine: AsyncEngine,
+    fixed_clock: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from autochannel.jobs.errors import PermanentError
+
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, publication_id = await _seed(factory, published_at=None)  # type: ignore[arg-type]
+    ctx = JobContext(uuid.uuid4(), analytics.COLLECT, "test", factory, project_id=project_id)
+    with pytest.raises(PermanentError) as info:
+        await analytics.collect_analytics(
+            ctx, {"publication_id": str(publication_id), "window": "d1"}
+        )
+    assert info.value.code == "analytics.not_published"

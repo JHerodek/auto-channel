@@ -186,3 +186,17 @@ async def build_profile(render: RenderSettings, video: VideoSettings) -> RenderP
     """Perfil de render da máquina: o único ponto que o pipeline usa, para que a timeline e os
     segmentos calculem o mesmo hash (encoder detectado, com fallback para libx264)."""
     return profile_from_settings(render, video, available=await available_encoders())
+
+
+VARIANT_SIZES: dict[str, tuple[int, int]] = {
+    "long_16x9": (1280, 720),
+    "short_9x16": (720, 1280),
+}
+
+
+def variant_size(variant: str) -> tuple[int, int]:
+    """Largura e altura de cada variante do render (F3-T01). Hash do perfil muda com o tamanho."""
+    try:
+        return VARIANT_SIZES[variant]
+    except KeyError as error:
+        raise ValueError(f"variante desconhecida: {variant}") from error

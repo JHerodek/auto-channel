@@ -1,0 +1,173 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { urlOf } from '@/lib/text';
+
+import { HistoryTab } from './HistoryTab';
+
+const HISTORY = {
+  items: [
+    {
+      at: '2026-11-20T10:00:00Z',
+      kind: 'script',
+      label: 'Roteiro v1',
+      ref_id: 'v1',
+      actor: 'system',
+    },
+    {
+      at: '2026-11-21T10:00:00Z',
+      kind: 'approval',
+      label: 'Roteiro aprovado',
+      ref_id: 'a1',
+      actor: 'me',
+    },
+  ],
+  next_cursor: null,
+};
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  });
+}
+
+function installFetch(restored: string[]) {
+  const fake = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(urlOf(input), 'http://localhost').pathname;
+    const method = (
+      input instanceof Request ? input.method : (init?.method ?? 'GET')
+    ).toUpperCase();
+    if (method === 'POST' && url.endsWith('/scripts/1/actions/restore')) {
+      restored.push(url);
+      return json({ id: 'v3', version: 3 });
+    }
+    if (url.endsWith('/history')) return json(HISTORY);
+    if (url.endsWith('/scripts/compare')) {
+      return json([
+        {
+          status: 'edited',
+          before_position: 0,
+          after_position: 0,
+          words: [
+            { op: 'equal', text: 'Narração' },
+            { op: 'delete', text: '1.0' },
+            { op: 'insert', text: '2.0' },
+          ],
+        },
+        { status: 'added', before_position: null, after_position: 1, words: [] },
+      ]);
+    }
+    if (url.endsWith('/scripts'))
+      return json([
+        { id: 'v1', version: 1, model: 'm', created_at: '2026-11-20T10:00:00Z' },
+        { id: 'v2', version: 2, model: 'm', created_at: '2026-11-21T10:00:00Z' },
+      ]);
+    return json({ code: 'not_found' }, 404);
+  });
+  vi.stubGlobal('fetch', fake);
+  return fake;
+}
+
+function renderTab() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <HistoryTab projectId="p1" productionId="pr1" />
+    </QueryClientProvider>,
+  );
+}
+
+describe('HistoryTab', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('lista os eventos com tipo em texto', async () => {
+    installFetch([]);
+    renderTab();
+    expect(await screen.findByText('Roteiro v1')).toBeInTheDocument();
+    expect(within(screen.getByRole('list')).getByText('Aprovação')).toBeInTheDocument();
+  });
+
+  it('restaura uma versão de roteiro só depois de confirmar', async () => {
+    const restored: string[] = [];
+    installFetch(restored);
+    renderTab();
+    await userEvent.click(await screen.findByRole('button', { name: 'Restaurar' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(restored).toEqual([]);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Restaurar' }));
+    await waitFor(() => {
+      expect(restored).toHaveLength(1);
+    });
+    expect(restored[0]).toMatch(/\/scripts\/1\/actions\/restore$/);
+  });
+
+  it('compara duas versões: o texto acrescentado vira <ins> e o removido vira <del>', async () => {
+    installFetch([]);
+    renderTab();
+    const user = userEvent.setup();
+
+    const [a, b] = await screen.findAllByRole('combobox', { name: /versão/i });
+    if (!a || !b) throw new Error('seletores de versão não encontrados');
+    await user.selectOptions(a, '1');
+    await user.selectOptions(b, '2');
+
+    const insertion = await screen.findByText('2.0', { selector: 'ins' });
+    expect(insertion.tagName).toBe('INS');
+    expect(screen.getByText('1.0', { selector: 'del' }).tagName).toBe('DEL');
+    expect(screen.getByText('Acrescentada')).toBeInTheDocument();
+  });
+
+  it('mostra os logs de um render ao abrir o painel, com o nível em texto', async () => {
+    const render = {
+      items: [
+        {
+          at: '2026-11-22T10:00:00Z',
+          kind: 'render',
+          label: 'Render v1 · done',
+          ref_id: 'r1',
+          actor: 'sistema',
+        },
+      ],
+      next_cursor: null,
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        const url = new URL(urlOf(input), 'http://localhost').pathname;
+        if (url.endsWith('/renders/r1/logs')) {
+          return Promise.resolve(
+            json([
+              {
+                at: '2026-11-22T10:00:01Z',
+                level: 'warning',
+                message: 'início do segmento',
+                job_type: 'render.segment',
+                job_status: 'succeeded',
+              },
+            ]),
+          );
+        }
+        if (url.endsWith('/history')) return Promise.resolve(json(render));
+        return Promise.resolve(json([]));
+      }),
+    );
+    renderTab();
+    const user = userEvent.setup();
+
+    const toggle = await screen.findByRole('button', { name: /^Ver logs/ });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await user.click(toggle);
+
+    expect(await screen.findByText('início do segmento')).toBeInTheDocument();
+    expect(screen.getByText('aviso')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Ocultar logs/ })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+  });
+});

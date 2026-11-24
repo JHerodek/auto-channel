@@ -72,6 +72,21 @@ def data_paths(settings: Settings) -> DataPaths:
     )
 
 
+def installation_paths(data_dir: Path) -> DataPaths:
+    """Pastas de uma instalação a partir da pasta de dados, sem ler o ambiente (usado no reparo).
+
+    Mesma regra de `data_paths` para o caso sem `STORAGE_ROOT` explícito.
+    """
+    return DataPaths(
+        db=data_dir / "autochannel.db",
+        storage=data_dir / "storage",
+        logs=data_dir.parent / "logs",
+        backups=data_dir.parent / "backups",
+        exports=data_dir / "exports",
+        cache=data_dir / "cache",
+    )
+
+
 def ensure_dirs(paths: DataPaths) -> None:
     """Cria as pastas da instalação (idempotente)."""
     for folder in (

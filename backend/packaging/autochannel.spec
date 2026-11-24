@@ -12,6 +12,8 @@ a = Analysis(
     datas=[
         (str(ROOT / "migrations"), "migrations"),
         (str(ROOT / "alembic.ini"), "."),
+        # Versão do FFmpeg fixada (entra no hash do render); lida por render/ffmpeg/binaries.py.
+        (str(ROOT.parent / "ffmpeg.lock"), "."),
         (str(ROOT / "src" / "autochannel" / "render" / "fonts"), "autochannel/render/fonts"),
         (
             str(ROOT / "src" / "autochannel" / "providers" / "llm" / "prompts" / "seeds"),

@@ -22,6 +22,16 @@ class TimelineProfile(_Strict):
     fps: int = Field(gt=0)
 
 
+class TextItem(_Strict):
+    """Texto sobreposto na timeline, em quadros globais (F3-T12). Preset vem do brand kit."""
+
+    id: str = Field(min_length=1)
+    start_frame: int = Field(ge=0)
+    frame_count: int = Field(ge=1)
+    text: str = Field(min_length=1, max_length=80)
+    preset: Literal["title", "lower_third", "caption_top"]
+
+
 class TimelineAudio(_Strict):
     asset_id: uuid.UUID
     duration_s: float = Field(ge=0)
@@ -47,7 +57,8 @@ class Clip(_Strict):
 
 
 class Transition(_Strict):
-    kind: Literal["cut", "fade"]
+    # `cut` = sem junção; os demais viram segmento de junção com xfade (F3-T13).
+    kind: Literal["cut", "fade", "fadeblack", "wipeleft", "slideleft", "dissolve"]
     duration_s: float = Field(ge=0)
 
 
@@ -64,11 +75,12 @@ class SceneEntry(_Strict):
 
 class Timeline(_Strict):
     version: Literal[1] = 1
-    variant: Literal["long_16x9"] = "long_16x9"
+    variant: Literal["long_16x9", "short_9x16"] = "long_16x9"
     profile: TimelineProfile
     audio: TimelineAudio
     scenes: list[SceneEntry]
     total_frames: int = Field(ge=0)
+    texts: list[TextItem] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _scenes_are_contiguous(self) -> "Timeline":

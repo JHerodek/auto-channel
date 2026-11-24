@@ -40,6 +40,14 @@ class SeriesCreate(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     description: str = Field(default="", max_length=2000)
     position: int = Field(default=0, ge=0)
+    auto_playlist: bool = False
+
+
+class SeriesPatch(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    description: str | None = Field(default=None, max_length=2000)
+    position: int | None = Field(default=None, ge=0)
+    auto_playlist: bool | None = None
 
 
 class SeriesOut(BaseModel):
@@ -50,6 +58,9 @@ class SeriesOut(BaseModel):
     name: str
     description: str
     position: int
+    auto_playlist: bool = False
+    # Id da playlist no YouTube (criada pelo job `publish.playlist`); a UI monta o link.
+    youtube_playlist_id: str | None = None
     created_at: datetime
     updated_at: datetime
 
