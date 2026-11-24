@@ -28,6 +28,9 @@ class SceneSpec:
     transition_in: Transition | None = None
     transition_out: Transition | None = None
     overlays: tuple[OverlayCue, ...] = field(default_factory=tuple)
+    # zoom do Ken Burns: quadros já consumidos da cena e quadros totais da cena (F3-T21)
+    zoom_head: int = 0
+    zoom_total: int | None = None
 
     @property
     def loop(self) -> bool:
@@ -58,4 +61,6 @@ class SceneSpec:
             transition_in=entry.transition_in,
             transition_out=entry.transition_out,
             overlays=overlays,
+            zoom_head=entry.clip.head_frames,
+            zoom_total=entry.clip.zoom_total_frames,
         )

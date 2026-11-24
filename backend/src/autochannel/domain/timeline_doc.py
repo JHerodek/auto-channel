@@ -38,7 +38,13 @@ def validate_doc(doc: Doc) -> None:
         if clip["in_frame"] < 0:
             _problem(errors, f"{prefix}.in_frame", "ponto de entrada negativo")
         source = clip.get("source_frames")
-        if source is not None and clip["in_frame"] + clip["frame_count"] > source:
+        # Um clipe em loop (o render repete um vídeo mais curto que a cena) pode passar do fim da
+        # fonte; o resto não. Quem recusa aparar além da fonte é esta checagem.
+        if (
+            source is not None
+            and not clip.get("loop")
+            and clip["in_frame"] + clip["frame_count"] > source
+        ):
             _problem(errors, f"{prefix}.frame_count", "passa do fim do clipe fonte")
         if not 0 <= clip.get("volume", 1.0) <= 2:
             _problem(errors, f"{prefix}.volume", "volume entre 0 e 2")

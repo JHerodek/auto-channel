@@ -381,7 +381,9 @@ async def test_range_render_keeps_only_the_range_and_cuts_the_audio(
     """Trecho de 4 s (F3-T21): render de variante `range`, 120 quadros, áudio cortado."""
     factory = async_sessionmaker(engine, expire_on_commit=False)
     project_id, production_id = await _setup(factory)
-    draft_id = await _draft_for(factory, project_id, production_id, [90, 111, 87])
+    draft_id = await _draft_for(
+        factory, project_id, production_id, [90, 111, 99]
+    )  # 300 quadros = mestre de 10 s
 
     await timeline_job.build_timeline(
         _ctx(factory, project_id, tmp_path),
@@ -401,3 +403,44 @@ async def test_range_render_keeps_only_the_range_and_cuts_the_audio(
     assert render.timeline["audio"]["cut_start_s"] == 3.0
     assert render.timeline["audio"]["cut_duration_s"] == 4.0
     assert render.timeline_draft_id is None  # o rascunho transitório não fica ligado ao render
+
+
+async def test_range_is_refused_when_the_draft_and_the_audio_differ(
+    engine: AsyncEngine, tmp_path: Path
+) -> None:
+    """Rascunho de 288 quadros com mestre de 10 s (300): o trecho não monta com áudio deslocado."""
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, production_id = await _setup(factory)
+    draft_id = await _draft_for(factory, project_id, production_id, [90, 111, 87])
+
+    with pytest.raises(PermanentError) as error:
+        await timeline_job.build_timeline(
+            _ctx(factory, project_id, tmp_path),
+            {
+                "production_id": str(production_id),
+                "draft_id": str(draft_id),
+                "range": {"start_frame": 90, "end_frame": 210},
+            },
+        )
+    assert error.value.code == "timeline.audio_mismatch"
+
+
+async def test_range_is_refused_when_the_draft_changed_after_the_request(
+    engine: AsyncEngine, tmp_path: Path
+) -> None:
+    """O pedido do trecho traz a versão do rascunho; se o editor mudou depois, o job recusa."""
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, production_id = await _setup(factory)
+    draft_id = await _draft_for(factory, project_id, production_id, [90, 111, 99])
+
+    with pytest.raises(PermanentError) as error:
+        await timeline_job.build_timeline(
+            _ctx(factory, project_id, tmp_path),
+            {
+                "production_id": str(production_id),
+                "draft_id": str(draft_id),
+                "draft_version": 999,
+                "range": {"start_frame": 90, "end_frame": 210},
+            },
+        )
+    assert error.value.code == "timeline.draft_changed"

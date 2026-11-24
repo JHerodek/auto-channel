@@ -27,6 +27,7 @@ from autochannel.db.models.production import Production
 from autochannel.db.models.render import Render
 from autochannel.db.models.scene import Scene
 from autochannel.db.models.script import Script
+from autochannel.db.models.timeline_draft import TimelineDraft
 from autochannel.db.models.voiceover import Voiceover
 from autochannel.db.repositories import projects
 from autochannel.jobs.registry import JobContext
@@ -34,6 +35,7 @@ from autochannel.pipeline import timeline as timeline_job
 from autochannel.pipeline.render_assemble import assemble_render
 from autochannel.pipeline.render_segments import render_scene_segment
 from autochannel.render.ffmpeg.run import ffprobe_json, run_checked
+from autochannel.render.ffmpeg.segment import count_frames
 from autochannel.storage.assets import ingest
 from autochannel.storage.local import LocalStorage
 
@@ -302,3 +304,123 @@ async def test_range_render_matches_the_final_render_frame_by_frame(
     ]
     assert len(values) == 30, f"esperava 30 quadros comparados, veio {len(values)}"
     assert sum(values) / len(values) >= MIN_PSNR_DB
+
+
+async def _with_transition(
+    factory: async_sessionmaker[AsyncSession],
+    draft_id: uuid.UUID,
+    from_clip: str,
+    to_clip: str,
+    frames: int,
+) -> None:
+    """Põe uma transição no rascunho, como o editor faria (F3-T13/T21)."""
+    async with factory() as session:
+        draft = await session.get(TimelineDraft, draft_id)
+        assert draft is not None
+        document = dict(draft.document)
+        document["transitions"] = [
+            {
+                "id": "x1",
+                "from_clip": from_clip,
+                "to_clip": to_clip,
+                "kind": "fade",
+                "frame_count": frames,
+            }
+        ]
+        draft.document = document
+        await session.commit()
+
+
+async def test_range_across_a_transition_matches_the_final_frame_by_frame(
+    engine: AsyncEngine, tmp_path: Path
+) -> None:
+    """Transição de 16 quadros na fronteira 90 (c1/c2); o trecho 85-125 a corta de cada lado.
+    O trecho é montado inteiro (widened) e cortado de volta: tem de bater com o final."""
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, production_id, _ = await _setup(factory, tmp_path)
+    draft_id = await _draft_for(factory, project_id, production_id, [CLIP_FRAMES] * 3)
+    await _with_transition(factory, draft_id, "c1", "c2", 16)
+
+    await timeline_job.build_timeline(
+        _ctx(factory, "timeline.build", project_id, tmp_path),
+        {"production_id": str(production_id), "draft_id": str(draft_id)},
+    )
+    final = await _render_row(factory, "long_16x9")
+    await _drain_render(factory, project_id, final.id, tmp_path)
+    final_file = await _output_path(factory, final, tmp_path)
+
+    start, end = 85, 125
+    await timeline_job.build_timeline(
+        _ctx(factory, "timeline.build", project_id, tmp_path),
+        {
+            "production_id": str(production_id),
+            "draft_id": str(draft_id),
+            "range": {"start_frame": start, "end_frame": end},
+        },
+    )
+    rng = await _render_row(factory, "range")
+    assert rng.timeline["video_cut"] == {
+        "offset_frames": 27,
+        "frames": 40,
+    }  # alargado: 90 - 32 = 58
+    await _drain_render(factory, project_id, rng.id, tmp_path)
+    range_file = await _output_path(factory, rng, tmp_path)
+
+    assert await count_frames(range_file) == end - start
+    stats = tmp_path / "psnr.log"
+    await run_checked(
+        [
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-i",
+            str(final_file),
+            "-i",
+            str(range_file),
+            "-filter_complex",
+            f"[0:v]trim=start_frame={start}:end_frame={end},setpts=PTS-STARTPTS[a];"
+            f"[1:v]setpts=PTS-STARTPTS[b];[a][b]psnr=stats_file={stats}",
+            "-f",
+            "null",
+            "-",
+        ],
+        timeout_s=600,
+    )
+    values = [
+        float(m) for m in re.findall(r"psnr_avg:([0-9.]+)", stats.read_text(encoding="utf-8"))
+    ]
+    assert len(values) == end - start
+    assert sum(values) / len(values) >= MIN_PSNR_DB
+
+
+async def test_a_new_range_removes_the_previous_range_file(
+    engine: AsyncEngine, tmp_path: Path
+) -> None:
+    """Só o último trecho da produção fica no disco; o anterior perde o MP4 (F3-T21)."""
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, production_id, _ = await _setup(factory, tmp_path)
+    draft_id = await _draft_for(factory, project_id, production_id, [CLIP_FRAMES] * 3)
+
+    previous_file: Path | None = None
+    for start, end in [(0, 60), (60, 120)]:
+        await timeline_job.build_timeline(
+            _ctx(factory, "timeline.build", project_id, tmp_path),
+            {
+                "production_id": str(production_id),
+                "draft_id": str(draft_id),
+                "range": {"start_frame": start, "end_frame": end},
+            },
+        )
+        rng = await _render_row(factory, "range")
+        if previous_file is None:
+            await _drain_render(factory, project_id, rng.id, tmp_path)
+            previous_file = await _output_path(factory, rng, tmp_path)
+            assert previous_file.exists()
+        else:
+            await _drain_render(factory, project_id, rng.id, tmp_path)
+
+    assert previous_file is not None
+    assert not previous_file.exists()
+    async with factory() as session:
+        renders = (await session.scalars(select(Render).where(Render.variant == "range"))).all()
+    assert sorted(render.output_asset_id is not None for render in renders) == [False, True]

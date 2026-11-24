@@ -57,6 +57,11 @@ class Clip(_Strict):
     in_s: float = Field(ge=0)
     # `fit` para vídeo (encaixa na tela); `ken_burns` para imagem (zoom lento, parâmetros fixos).
     motion: Literal["fit", "ken_burns"]
+    # quadros do início da cena já consumidos por um trecho aparado (F3-T21): desloca legendas e
+    # o zoom do Ken Burns, para que o trecho bata com o mesmo quadro do render final
+    head_frames: int = Field(default=0, ge=0)
+    # quadros totais da cena (base do zoom do Ken Burns); None = quadros do próprio segmento
+    zoom_total_frames: int | None = Field(default=None, ge=1)
 
 
 class Transition(_Strict):
@@ -76,11 +81,19 @@ class SceneEntry(_Strict):
     transition_out: Transition | None = None
 
 
+class VideoCut(_Strict):
+    """Recorte exato de quadros no vídeo montado (trecho com transição na borda, F3-T21)."""
+
+    offset_frames: int = Field(ge=0)
+    frames: int = Field(ge=1)
+
+
 class Timeline(_Strict):
     version: Literal[1] = 1
     variant: Literal["long_16x9", "short_9x16"] = "long_16x9"
     profile: TimelineProfile
     audio: TimelineAudio
+    video_cut: VideoCut | None = None
     scenes: list[SceneEntry]
     total_frames: int = Field(ge=0)
     texts: list[TextItem] = Field(default_factory=list)

@@ -81,11 +81,10 @@ def _doc_from_render(render: Render, durations: dict[uuid.UUID, float]) -> Doc:
         source_s = durations.get(asset_id)
         in_frame = round(float(scene["clip"]["in_s"]) * fps)
         frame_count = int(scene["frame_count"])
-        # O render repete (loop) um vídeo mais curto que a cena: a fonte efetiva inclui essa
-        # repetição, senão o rascunho recusaria o próprio render (F3-T21).
+        # Fonte real (quadros) e marca de loop: o render repete um vídeo mais curto que a cena
+        # (`SceneSpec.loop`), então o rascunho aceita passar do fim só nesse caso (F3-T21).
         source_frames = round(source_s * fps) if source_s else None
-        if source_frames is not None:
-            source_frames = max(source_frames, in_frame + frame_count)
+        loop = source_frames is not None and in_frame + frame_count > source_frames
         clips.append(
             {
                 "id": f"c{scene['index'] + 1}",
@@ -96,6 +95,9 @@ def _doc_from_render(render: Render, durations: dict[uuid.UUID, float]) -> Doc:
                 "frame_count": frame_count,
                 "volume": 1.0,
                 "source_frames": source_frames,
+                "loop": loop,
+                # quadros totais da cena: base do zoom do Ken Burns quando um trecho é aparado
+                "scene_frames": frame_count,
             }
         )
     audio = timeline.get("audio", {})
@@ -127,6 +129,14 @@ async def _render_document(session: AsyncSession, render: Render) -> Doc:
     """Documento editável do render (com a marca da origem), validado."""
     asset_ids = [uuid.UUID(str(s["clip"]["asset_id"])) for s in render.timeline["scenes"]]
     rows = (await session.execute(select(Asset).where(Asset.id.in_(asset_ids)))).scalars().all()
+    missing = [str(asset.id) for asset in rows if asset.kind == "video" and not asset.duration_s]
+    if missing:
+        raise DomainError(
+            code="timeline.clip_duration_unknown",
+            title="Clipe sem duração",
+            status=422,
+            detail="Um clipe de vídeo não tem duração medida; refaça o render.",
+        )
     durations = {asset.id: float(asset.duration_s or 0) for asset in rows}
     document = _doc_from_render(render, durations)
     document["source_render_id"] = str(render.id)
@@ -593,6 +603,9 @@ async def render_range(
             "production_id": str(production_id),
             "variant": "long_16x9",
             "draft_id": str(draft.id),
+            # versão do rascunho no pedido: se o editor mudou o documento antes do job rodar,
+            # o trecho é recusado como desatualizado (F3-T21)
+            "draft_version": draft.version,
             "range": {"start_frame": body.start_frame, "end_frame": body.end_frame},
         },
         now=utcnow(),
@@ -631,13 +644,21 @@ async def get_range_render(
     if render is None:
         return RangeRenderOut(status=None, asset_id=None)
     audio = render.timeline.get("audio", {})
-    start = round(float(audio.get("cut_start_s", 0.0)) * int(render.timeline["profile"]["fps"]))
-    total = int(render.timeline["total_frames"])
+    fps = int(render.timeline["profile"]["fps"])
+    start = round(float(audio.get("cut_start_s", 0.0)) * fps)
+    # o trecho pedido, não o alargado por transição (o vídeo é cortado de volta na montagem)
+    cut = render.timeline.get("video_cut")
+    frames = int(cut["frames"]) if cut else int(render.timeline["total_frames"])
+    asset_id = render.output_asset_id
+    status = render.status
+    if status == "done" and (asset_id is None or await session.get(Asset, asset_id) is None):
+        # o MP4 foi removido (limpeza ou novo trecho): não devolve um arquivo que não existe
+        status, asset_id = "expired", None
     return RangeRenderOut(
-        status=render.status,
-        asset_id=render.output_asset_id,
+        status=status,
+        asset_id=asset_id,
         start_frame=start,
-        end_frame=start + total,
+        end_frame=start + frames,
     )
 
 

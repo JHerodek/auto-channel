@@ -99,12 +99,61 @@ async def check_av_duration(path: Path, fps: int) -> None:
 
 
 async def assemble(
-    segments: list[Path], audio: Path, output: Path, work_dir: Path, *, fps: int
+    segments: list[Path],
+    audio: Path,
+    output: Path,
+    work_dir: Path,
+    *,
+    fps: int,
+    video_cut: tuple[int, int] | None = None,
 ) -> None:
-    """Monta `segments` + `audio` em `output` e confere a duração antes de devolver."""
+    """Monta `segments` + `audio` em `output` e confere a duração antes de devolver.
+
+    `video_cut` = (quadro inicial, quadros) corta o vídeo montado com precisão de quadro (trecho
+    alargado por transição). Só esse caso recodifica o vídeo; o normal segue em `-c copy`.
+    """
     list_path = work_dir / "concat_list.txt"
     text = concat_list_text(segments)
     await asyncio.to_thread(list_path.write_text, text, "utf-8")
-    args = build_assemble_command(str(list_path), str(audio), str(output))
-    await run_checked(args, timeout_s=ASSEMBLE_TIMEOUT_S, binary=ffmpeg_path())
+    if video_cut is None:
+        args = build_assemble_command(str(list_path), str(audio), str(output))
+        await run_checked(args, timeout_s=ASSEMBLE_TIMEOUT_S, binary=ffmpeg_path())
+        await check_av_duration(output, fps)
+        return
+    joined = work_dir / "joined.mp4"
+    await run_checked(
+        build_assemble_command(str(list_path), str(audio), str(joined)),
+        timeout_s=ASSEMBLE_TIMEOUT_S,
+        binary=ffmpeg_path(),
+    )
+    first, count = video_cut
+    await run_checked(
+        [
+            "-y",
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-i",
+            str(joined),
+            "-vf",
+            f"trim=start_frame={first}:end_frame={first + count},setpts=PTS-STARTPTS",
+            "-map",
+            "0:v:0",
+            "-map",
+            "0:a:0",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "veryfast",
+            "-crf",
+            "18",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "copy",
+            str(output),
+        ],
+        timeout_s=ASSEMBLE_TIMEOUT_S,
+        binary=ffmpeg_path(),
+    )
     await check_av_duration(output, fps)

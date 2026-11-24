@@ -43,6 +43,30 @@ async def _has_rows(session: AsyncSession, model: Any, production_id: uuid.UUID)
     return bool(count)
 
 
+async def _retire_previous_range_outputs(
+    session: AsyncSession,
+    storage: LocalStorage,
+    production_id: uuid.UUID,
+    keep_render_id: uuid.UUID,
+) -> None:
+    """Apaga o MP4 dos trechos anteriores da produção; o registro fica, sem arquivo."""
+    previous = (
+        await session.scalars(
+            select(Render).where(
+                Render.production_id == production_id,
+                Render.variant == "range",
+                Render.id != keep_render_id,
+                Render.output_asset_id.is_not(None),
+            )
+        )
+    ).all()
+    for old in previous:
+        asset = await session.get(Asset, old.output_asset_id)
+        if asset is not None:
+            await storage.delete(asset.storage_key)
+        old.output_asset_id = None
+
+
 @job_handler("render.assemble")
 async def assemble_render(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any]:
     render_id = uuid.UUID(str(payload["render_id"]))
@@ -129,8 +153,10 @@ async def assemble_render(ctx: JobContext, payload: dict[str, Any]) -> dict[str,
                 binary=ffmpeg_path(),
             )
             audio_path = cut_audio
+        raw_cut = render.timeline.get("video_cut")
+        video_cut = (int(raw_cut["offset_frames"]), int(raw_cut["frames"])) if raw_cut else None
         try:
-            await assemble(segment_paths, audio_path, out, work_dir, fps=fps)
+            await assemble(segment_paths, audio_path, out, work_dir, fps=fps, video_cut=video_cut)
         except RenderError as error:
             if error.code == "render.av_drift":
                 raise PermanentError(error.code, str(error)) from error
@@ -164,6 +190,9 @@ async def assemble_render(ctx: JobContext, payload: dict[str, Any]) -> dict[str,
             render.status = "done"
             render.updated_at = now
             asset_id = asset.id
+            if is_range:
+                # só o último trecho da produção fica no disco (F3-T21)
+                await _retire_previous_range_outputs(session, storage, production_id, render_id)
 
             have_seo = await _has_rows(session, SeoMetadata, production_id)
             have_thumbnail = await _has_rows(session, Thumbnail, production_id)

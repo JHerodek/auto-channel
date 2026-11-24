@@ -328,7 +328,7 @@ O job `storage.cleanup` roda diariamente. A tela Configurações › Armazenamen
 
 **Edição por cena:** trocar termo, resultado ou clipe próprio → re-render só do segmento e das junções vizinhas.
 
-**Editor de timeline (F3):** a timeline gerada vira um documento editável (`timeline_drafts`). Aparar, dividir, mover, textos, transições e áudio usam as regras de §4.4: hash independente de posição e transições em segmentos de junção. A prévia usa proxies de baixa resolução e o mesmo documento do render final. **Renderizar trecho** gera uma prévia fiel de alguns segundos. Ao regenerar roteiro ou narração, as edições manuais são reaplicadas (*rebase*) e os conflitos são sinalizados.
+**Editor de timeline (F3):** a timeline gerada vira um documento editável (`timeline_drafts`). Aparar, dividir, mover, textos, transições e áudio usam as regras de §4.4: hash independente de posição e transições em segmentos de junção. A prévia usa proxies de baixa resolução e o mesmo documento do render final. **Renderizar trecho** gera uma prévia fiel de até 10 s, com o mesmo compilador do render final. Clipes em loop entram no laço na posição da cena (o trecho e o final leem os mesmos quadros); legendas e o zoom do Ken Burns continuam de onde o trecho começa; uma transição que cruza a borda faz o trecho ser montado com margem de 2× a duração da junção e cortado de volta com precisão de quadro (o áudio sai exato no intervalo pedido); o MP4 do trecho anterior é apagado ao ficar pronto. Ao regenerar roteiro ou narração, as edições manuais são reaplicadas (*rebase*) e os conflitos são sinalizados.
 
 **Cortes verticais:** roteiro de Short derivado; reenquadramento por *crop* inteligente ou fundo desfocado.
 
