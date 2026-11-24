@@ -155,3 +155,20 @@ def test_latest_render_ignores_range_previews(api_client: TestClient, tmp_path: 
     ).json()
 
     assert body["version"] == 1
+
+
+def test_export_is_refused_when_the_rendered_edits_were_undone(
+    api_client: TestClient, tmp_path: Path
+) -> None:
+    """Desfazer tudo depois de renderizar a versão editada: o render mais recente ainda tem as
+    edições, então publicar exige renderizar de novo."""
+    base, production_id = _edited(api_client, tmp_path)
+    assert api_client.put(f"{base}/compliance/answers", json=ANSWERS).status_code == 200
+    _done_render_of_current_draft(tmp_path, production_id)
+    undone = api_client.post(f"{base}/timeline/actions/undo", json={"base_version": 1})
+    assert undone.status_code == 200, undone.text
+
+    refused = api_client.post(f"{base}/actions/export")
+
+    assert refused.status_code == 409
+    assert refused.json()["code"] == "timeline.edited_render_pending"

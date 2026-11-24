@@ -253,9 +253,12 @@ async def ensure_edited_render_current(
     session: AsyncSession, production_id: uuid.UUID, variant: str = "long_16x9"
 ) -> None:
     """Agendar e exportar publicam o render mais recente: com edição no editor que ainda não
-    virou render, recusa (409) em vez de publicar a versão sem as edições (ADR-019)."""
+    virou render, recusa (409) em vez de publicar a versão sem as edições (ADR-019).
+
+    Vale também ao contrário: o render mais recente é de uma edição que depois foi desfeita.
+    """
     draft = await current_draft(session, production_id, variant)
-    if draft is None or not (draft.manual_edits or {}).get("base_log"):
+    if draft is None:
         return
     render = await session.scalar(
         select(Render)
@@ -267,6 +270,9 @@ async def ensure_edited_render_current(
         .order_by(Render.version.desc())
         .limit(1)
     )
+    edited = bool((draft.manual_edits or {}).get("base_log"))
+    if not edited and (render is None or render.timeline_draft_id is None):
+        return  # nada editado e o render (se houver) é o do roteiro
     if (
         render is not None
         and render.timeline_draft_id == draft.id
