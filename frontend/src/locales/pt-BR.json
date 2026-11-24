@@ -504,6 +504,7 @@
   "studio.tabs.scenes": "Cenas",
   "scenes.loading": "Carregando cenas…",
   "scenes.loadFailed": "Não foi possível carregar as cenas.",
+  "scenes.scriptFailed": "Não foi possível carregar o roteiro: as narrações não aparecem.",
   "scenes.empty.title": "Sem cenas ainda",
   "scenes.empty.description": "Gere o roteiro para criar as cenas desta produção.",
   "scenes.position": "Cena",

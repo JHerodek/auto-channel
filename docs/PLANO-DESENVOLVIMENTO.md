@@ -208,7 +208,7 @@ Fichas passo a passo: [render incremental](plano/F3-1-render-incremental.md) (T0
 
 - [x] **F3-T01** · Roteiro de Short derivado + timeline 9:16 (crop inteligente ou fundo desfocado) · P0 · 1d · F1-T15 · `pipeline/script.py`, `render/`
 - [x] **F3-T02** · Cache por `segment_hash` independente de posição + re-render só do que mudou · P0 · 1d · F1-T19 · `render/`
-- [ ] **F3-T03** · Aba Cenas: trocar termo, escolher resultado, upload de clipe, travar cena · P0 · 1d · F3-T02, F1-T26a · `frontend/src/features/production/scenes/`
+- [x] **F3-T03** · Aba Cenas: trocar termo, escolher resultado, upload de clipe, travar cena · P0 · 1d · F3-T02, F1-T26a · `frontend/src/features/production/scenes/`
 - [ ] **F3-T04** · Versões, comparação e aba Histórico · P1 · 1d · F3-T02 · `frontend/…/history/`
 - [ ] **F3-T05** · Kanban completo: arrastar com validação, visão Lista, ações em massa, teclado · P1 · 1d · F1-T27 · `frontend/src/features/pipeline/`
 - [ ] **F3-T06** · Calendário editorial · P1 · 1d · F1-T24a · `frontend/src/features/calendar/`
