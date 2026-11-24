@@ -68,3 +68,11 @@ Os valores abaixo estão no código (`pipeline/seo_rules.py`, `publishers/quota.
 Notas:
 - A cota de TikTok, Instagram e Facebook é contada pelas publicações da própria conta (`publications` em envio ou enviadas). O YouTube segue a cota por cliente OAuth em `usage_records`.
 - A janela móvel usa a data de atualização da publicação, porque `usage_records` guarda só o dia.
+
+## Fontes adicionais da F3 (registradas em 24/11/2026)
+
+Status: **pendente de verificação** nas páginas oficiais. Esta seção foi escrita a partir do código e das fichas; a conferência do `platform-compliance` ainda não foi feita.
+
+- **Pixabay (vídeos e imagens de stock):** licença "Pixabay Content License". Atribuição **não** obrigatória (`attribution_required=false`). A chave vai na query da URL. **Ainda não há máscara da URL nos logs** (pendente: o platform-compliance e a correção de código precisam tratar isso antes de publicar).
+- **Veo (vídeo por IA, pago):** conteúdo gerado por IA deve ser declarado como sintético antes da publicação. O sistema marca essas cenas com o selo "Conteúdo sintético (IA)" e a checagem `synthetic_disclosure` pede a declaração. Modelo, preço por segundo, resolução e prazo de retenção do arquivo no servidor do Google **não foram conferidos**; o preço do código é uma estimativa editável, e o prazo de retenção do arquivo no servidor são **não verificados**; o código baixa o arquivo logo após a geração, sem confirmação oficial desse prazo.
+- **ComfyUI (vídeo por IA local):** roda na máquina do usuário; não há envio de conteúdo a terceiros. Os workflows são versionados em `providers/video/workflows/` e não são editados in loco.

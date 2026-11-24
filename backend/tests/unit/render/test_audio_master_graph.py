@@ -51,3 +51,60 @@ def test_total_duration_keeps_microsecond_precision_for_long_videos() -> None:
     args = build_mix_args(NARRATIONS, "out.flac", total_s=1234.567891, loudness_lufs=-14.0)
 
     assert args[args.index("-t") + 1] == "1234.567891"
+
+
+def test_fades_are_placed_at_the_edges_and_do_not_change_the_duration() -> None:
+    args = build_mix_args(
+        NARRATIONS, "out.flac", total_s=3.0, loudness_lufs=-14.0, fade_in_s=1.5, fade_out_s=1.5
+    )
+    graph = args[args.index("-filter_complex") + 1]
+
+    assert "afade=t=in:st=0:d=1.5" in graph
+    assert "afade=t=out:st=1.5:d=1.5" in graph
+    assert "[faded]loudnorm" in graph
+    assert float(args[args.index("-t") + 1]) == 3.0  # a duração do arquivo é a mesma
+
+
+def test_without_fades_the_graph_is_the_same_as_before() -> None:
+    args = build_mix_args(NARRATIONS, "out.flac", total_s=3.0, loudness_lufs=-14.0)
+    graph = args[args.index("-filter_complex") + 1]
+
+    assert "afade" not in graph
+    assert "[narr]loudnorm" in graph
+
+
+def test_ducking_uses_the_chosen_threshold_and_ratio() -> None:
+    args = build_mix_args(
+        NARRATIONS,
+        "out.flac",
+        total_s=3.0,
+        loudness_lufs=-14.0,
+        music="m.mp3",
+        duck_threshold=0.1,
+        duck_ratio=4.0,
+    )
+    graph = args[args.index("-filter_complex") + 1]
+
+    assert "sidechaincompress=threshold=0.1:ratio=4" in graph
+
+
+def test_only_the_narration_with_a_volume_change_gets_a_volume_filter() -> None:
+    args = build_mix_args(
+        NARRATIONS, "out.flac", total_s=3.0, loudness_lufs=-14.0, narration_volumes=[1.0, 0.8, 1.0]
+    )
+    graph = args[args.index("-filter_complex") + 1]
+
+    assert "[1:a]volume=0.8[nv1];" in graph
+    assert "[nv1]" in graph  # o concat usa a narração ajustada
+    assert graph.count("volume=") == 1
+
+
+def test_narration_volumes_must_match_the_narrations() -> None:
+    import pytest
+
+    from autochannel.render.errors import RenderError
+
+    with pytest.raises(RenderError):
+        build_mix_args(
+            NARRATIONS, "out.flac", total_s=3.0, loudness_lufs=-14.0, narration_volumes=[1.0]
+        )

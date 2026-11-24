@@ -37,10 +37,12 @@ from autochannel.render.diff import plan_render
 from autochannel.render.framegrid import build_frame_grid
 from autochannel.render.junctions import build_montage
 from autochannel.render.profile import build_profile, variant_size
+from autochannel.render.range import slice_timeline
 from autochannel.render.timeline import (
     Caption,
     Clip,
     SceneEntry,
+    TextItem,
     Timeline,
     TimelineAudio,
     TimelineProfile,
@@ -51,6 +53,7 @@ from autochannel.settings.schemas import RenderSettings, VideoSettings
 from autochannel.settings.service import SettingsService
 
 VARIANT: Literal["long_16x9"] = "long_16x9"
+RANGE_VARIANT = "range"  # renders de trecho ficam fora do histórico do editor (F3-T21)
 SHORT_VARIANT: Literal["short_9x16"] = "short_9x16"
 SHORT_CAPTION_CHARS = 26  # legendas maiores e mais curtas no 9:16 (F3-T01)
 LONG_CAPTION_CHARS = 42
@@ -126,20 +129,28 @@ async def _requested_draft(
     return draft
 
 
-def _refuse_unsupported_edits(document: dict[str, Any]) -> None:
-    """Textos e volume do editor ainda não chegam ao render: recusa, não descarta.
+def sliced_duration(draft: TimelineDraft | None) -> float:
+    """Duração do trecho recortado, em segundos (quadros do documento / fps)."""
+    if draft is None:
+        return 0.0
+    frames = sum(int(clip["frame_count"]) for clip in draft.document["clips"])
+    return frames / int(draft.document["fps"])
 
-    Transições já chegam (F3-T13): viram junções na montagem.
-    """
-    if document.get("texts"):
-        raise PermanentError(
-            "timeline.unsupported_edits",
-            "textos do editor ainda não são levados ao render",
+
+def _texts_from_draft(draft: TimelineDraft | None) -> list[TextItem]:
+    """Textos do rascunho em quadros globais; sem rascunho, nenhum texto."""
+    if draft is None:
+        return []
+    return [
+        TextItem(
+            id=str(item["id"]),
+            start_frame=int(item["start_frame"]),
+            frame_count=int(item["frame_count"]),
+            text=str(item["text"]),
+            preset=item["preset"],
         )
-    if any(float(clip.get("volume", 1.0)) != 1.0 for clip in document["clips"]):
-        raise PermanentError(
-            "timeline.unsupported_edits", "volume por clipe ainda não é levado ao render"
-        )
+        for item in draft.document.get("texts", [])
+    ]
 
 
 async def _clips_from_draft(
@@ -153,7 +164,6 @@ async def _clips_from_draft(
 ]:
     """Clipes do documento editado (não do roteiro): grade, clipes, hashes, cenas e transições."""
     document = draft.document
-    _refuse_unsupported_edits(document)
     try:
         validate_doc(document)
     except DomainError as error:
@@ -226,6 +236,21 @@ async def build_timeline(ctx: JobContext, payload: dict[str, Any]) -> dict[str, 
 
         boundaries = sorted(master.scene_boundaries, key=lambda b: float(b["start_s"]))
         draft = await _requested_draft(session, production_id, payload)
+        range_cut = payload.get("range")
+        render_variant: str = variant
+        cut_start_s = 0.0
+        if range_cut is not None:
+            if draft is None:
+                raise PermanentError("timeline.range_needs_draft", "o trecho precisa do rascunho")
+            start_frame, end_frame = int(range_cut["start_frame"]), int(range_cut["end_frame"])
+            try:
+                sliced = slice_timeline(draft.document, start_frame, end_frame)
+            except DomainError as error:
+                raise PermanentError(error.code, error.title) from error
+            # rascunho transitório: só leitura, nunca entra na sessão nem vira versão
+            draft = TimelineDraft(document=sliced)
+            render_variant = RANGE_VARIANT
+            cut_start_s = start_frame / int(sliced["fps"])
         transitions_out: list[Transition | None] = []
         if draft is None:
             draft_grid = None
@@ -278,6 +303,8 @@ async def build_timeline(ctx: JobContext, payload: dict[str, Any]) -> dict[str, 
         )
         audio_asset_id = master.asset_id
         audio_duration = master.duration_s
+        if range_cut is not None:
+            audio_duration = float(sliced_duration(draft))
         word_rows = list(
             await session.scalar(
                 select(Voiceover.word_timings).where(
@@ -319,9 +346,16 @@ async def build_timeline(ctx: JobContext, payload: dict[str, Any]) -> dict[str, 
     timeline = Timeline(
         variant=variant,
         profile=TimelineProfile(width=profile.width, height=profile.height, fps=profile.fps),
-        audio=TimelineAudio(asset_id=audio_asset_id, duration_s=audio_duration),
+        audio=TimelineAudio(
+            asset_id=audio_asset_id,
+            duration_s=audio_duration,
+            cut_start_s=cut_start_s,
+            cut_duration_s=audio_duration if render_variant == RANGE_VARIANT else None,
+        ),
         scenes=entries,
         total_frames=sum(count for _, count in grid),
+        # textos do editor (F3-T12): o render desenha cada um nos segmentos que ele toca
+        texts=_texts_from_draft(draft),
     )
     document = timeline.model_dump(mode="json")
     digest = timeline_hash(timeline)
@@ -329,16 +363,16 @@ async def build_timeline(ctx: JobContext, payload: dict[str, Any]) -> dict[str, 
     async with ctx.session_factory() as session:
         latest = await session.scalar(
             select(func.max(Render.version)).where(
-                Render.production_id == production_id, Render.variant == variant
+                Render.production_id == production_id, Render.variant == render_variant
             )
         )
         now = utcnow()
         render = Render(
             project_id=project_id,
             production_id=production_id,
-            variant=variant,
+            variant=render_variant,
             version=int(latest or 0) + 1,
-            timeline_draft_id=draft.id if draft is not None else None,
+            timeline_draft_id=draft.id if draft is not None and range_cut is None else None,
             timeline=document,
             timeline_hash=digest,
             status="pending",

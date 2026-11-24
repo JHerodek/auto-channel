@@ -58,6 +58,17 @@ Cada problema abaixo tem o sintoma, o que ele significa e a ação que resolve.
 **Sintoma:** a tela mostra "Não foi possível carregar".
 **O que fazer:** confira se o app continua aberto e tente de novo. Se o problema continuar, feche e abra o app. O login exige a senha quando estiver ligado.
 
+## A prévia do editor ainda não aparece
+
+Os proxies (cópias leves) e as miniaturas são gerados em segundo plano, com prioridade baixa. Enquanto a mensagem "Gerando a prévia" aparecer, você pode editar normalmente. Se ela não sumir por muito tempo, veja a Fila: se o trabalho de prévia falhou, ele pode ser tentado de novo.
+
+## A edição foi recusada
+
+A tela mostra o motivo. Os casos mais comuns são: dividir na borda de um clipe (é preciso 1 quadro de cada lado), aparar além do que o clipe tem, ou um volume fora de 0 a 2. Se a timeline mudou em outra aba, recarregue a página e refaça a alteração.
+
+## O trecho não termina
+
+Um trecho enfileirado aparece como "Renderizando o trecho…" até o render terminar. Se ficar parado, veja a Fila. Se aparecer "O render do trecho falhou", tente de novo; o trecho é um render de prévia e não afeta o vídeo final.
 ## A publicação ficou privada
 
 No TikTok, enquanto o app não tiver a auditoria do TikTok, todo post sai como privado (só você vê). **Ação:** o aviso aparece na conta e na tela Publicações. Quando a auditoria for aprovada, os posts seguintes saem públicos.

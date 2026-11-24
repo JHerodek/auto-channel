@@ -16,6 +16,9 @@ export interface SceneEdit {
   visual_query_en?: string;
   caption_text?: string;
   locked?: boolean;
+  visual_source?: 'stock' | 'ai_image' | 'ai_video';
+  video_prompt?: string;
+  video_gen_provider?: 'comfyui' | 'veo' | null;
 }
 
 export interface JobAccepted {
@@ -79,5 +82,22 @@ export function useRerender(projectId: string, productionId: string) {
       apiRequest<JobAccepted>('POST', `${SCENES(projectId, productionId)}/actions/rerender`),
     onSuccess: () =>
       queryClient.invalidateQueries({ queryKey: ['render-plan', projectId, productionId] }),
+  });
+}
+
+/** Gera o vídeo por IA da cena. O backend só enfileira com `confirm: true` (custo confirmado). */
+export function useGenerateSceneVideo(projectId: string, productionId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (sceneId: string) =>
+      apiRequest<JobAccepted>(
+        'POST',
+        `${SCENES(projectId, productionId)}/${sceneId}/actions/generate-video`,
+        {
+          body: { confirm: true },
+        },
+      ),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: scenesKey(projectId, productionId) }),
   });
 }

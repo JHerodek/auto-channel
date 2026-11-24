@@ -6,6 +6,7 @@ const ITEMS = [
   { key: 'nav.pipeline', path: 'pipeline', icon: '▦' },
   { key: 'nav.ideas', path: 'ideas', icon: '✎' },
   { key: 'nav.calendar', path: 'calendar', icon: '▤' },
+  { key: 'nav.engagement', path: 'engagement', icon: '✉' },
   { key: 'nav.queue', path: '/queue', icon: '≡', global: true },
   { key: 'nav.settings', path: '/settings', icon: '⚙', global: true },
 ] as const;

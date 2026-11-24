@@ -5,6 +5,7 @@ import { t } from '@/lib/i18n';
 import type { SceneRow as SceneData } from './api';
 import { usePatchScene } from './api';
 import { CandidatePicker } from './CandidatePicker';
+import { SceneVideoControls } from './SceneVideoControls';
 import { UploadClip } from './UploadClip';
 
 interface SceneRowProps {
@@ -73,6 +74,8 @@ export function SceneRow({
           {scene.locked ? t('scenes.lock.locked') : t('scenes.lock.free')}
         </button>
       </header>
+
+      <SceneVideoControls projectId={projectId} productionId={productionId} scene={scene} />
 
       <p className="text-sm text-muted">
         <span className="font-medium text-text">{t('scenes.narration')}: </span>

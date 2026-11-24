@@ -100,6 +100,7 @@ def create_app(
             import autochannel.pipeline.hardware
             import autochannel.pipeline.ideation
             import autochannel.pipeline.insights
+            import autochannel.pipeline.proxies
             import autochannel.pipeline.publish
             import autochannel.pipeline.render_assemble
             import autochannel.pipeline.render_segments

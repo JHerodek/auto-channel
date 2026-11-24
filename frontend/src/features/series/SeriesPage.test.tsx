@@ -91,4 +91,53 @@ describe('SeriesPage', () => {
 
     expect(await screen.findByText('Nenhuma série ainda')).toBeInTheDocument();
   });
+
+  it('toggles auto_playlist and links the YouTube playlist once it exists', async () => {
+    const patches: unknown[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request = input instanceof Request ? input : null;
+        const method = (request?.method ?? init?.method ?? 'GET').toUpperCase();
+        const path = new URL(request?.url ?? urlOf(input), 'http://localhost').pathname;
+        if (path === '/api/v1/projects') {
+          return json({ items: [{ id: 'p1', slug: 'canal' }], next_cursor: null });
+        }
+        if (path === `${SERIES}/s1` && method === 'PATCH') {
+          const text = request
+            ? await request.text()
+            : ((init?.body as string | undefined) ?? '{}');
+          patches.push(JSON.parse(text));
+          return json({ id: 's1' });
+        }
+        if (path === SERIES) {
+          return json([
+            {
+              id: 's1',
+              project_id: 'p1',
+              name: 'Rotina noturna',
+              description: '',
+              position: 0,
+              auto_playlist: true,
+              youtube_playlist_id: 'PL123',
+              created_at: '2026-11-01T00:00:00Z',
+              updated_at: '2026-11-01T00:00:00Z',
+            },
+          ]);
+        }
+        return json({ code: 'test.unexpected', title: path }, 404);
+      }),
+    );
+    renderPage();
+    const user = userEvent.setup();
+
+    const link = await screen.findByRole('link', { name: 'Abrir playlist no YouTube' });
+    expect(link).toHaveAttribute('href', 'https://www.youtube.com/playlist?list=PL123');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+
+    await user.click(screen.getByRole('checkbox', { name: /Adicionar os vídeos/ }));
+    await waitFor(() => {
+      expect(patches).toEqual([{ auto_playlist: false }]);
+    });
+  });
 });

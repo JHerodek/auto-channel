@@ -330,3 +330,64 @@ async def test_regenerating_unchanged_voice_keeps_the_aligned_word_timings(
         voiceover = await session.scalar(select(Voiceover))
     assert voiceover is not None
     assert len(voiceover.word_timings) == sum(len(t.split()) for t in NARRATIONS)
+
+
+async def test_short_narration_uses_the_short_script_and_goes_to_the_9x16_master(
+    engine: AsyncEngine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Short (F3-T01): narra o roteiro curto, sem alinhamento do longo, e vai ao mestre 9:16."""
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, production_id = await _setup(factory)
+    short_script_id = uuid.uuid4()
+    async with factory() as session:
+        session.add(
+            Script(
+                id=short_script_id,
+                project_id=project_id,
+                production_id=production_id,
+                version=1,
+                kind="short",
+                content={},
+                created_at=NOW,
+                updated_at=NOW,
+            )
+        )
+        await session.flush()
+        session.add(
+            Scene(
+                id=uuid.uuid4(),
+                project_id=project_id,
+                script_id=short_script_id,
+                position=0,
+                section="hook",
+                narration_text="Um gancho curto para o Short.",
+                visual_query_en="calm room",
+                target_duration_s=2.0,
+                content_hash="s",
+                created_at=NOW,
+                updated_at=NOW,
+            )
+        )
+        await session.commit()
+    tts = CountingTTS()
+    _patch_tts(monkeypatch, tts)
+
+    await voice_job.synthesize_voice(
+        _ctx(factory, project_id, tmp_path),
+        {"production_id": str(production_id), "kind": "short"},
+    )
+
+    async with factory() as session:
+        voiceover = await session.scalar(
+            select(Voiceover).where(Voiceover.script_id == short_script_id)
+        )
+        align_jobs = await session.scalar(
+            select(func.count()).select_from(Job).where(Job.type == "voice.align")
+        )
+        master_jobs = (await session.scalars(select(Job).where(Job.type == "audio.master"))).all()
+    assert voiceover is not None
+    assert tts.calls == ["Um gancho curto para o Short."]
+    assert align_jobs == 0
+    assert [job.payload for job in master_jobs] == [
+        {"production_id": str(production_id), "variant": "short_9x16"}
+    ]

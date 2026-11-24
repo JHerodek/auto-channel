@@ -51,6 +51,11 @@ class SceneOut(BaseModel):
     locked: bool
     asset_override_id: uuid.UUID | None
     content_hash: str
+    # origem do visual (F3-T25): stock, ai_image ou ai_video
+    visual_source: str = "stock"
+    video_prompt: str = ""
+    video_gen_provider: str | None = None
+    target_duration_s: float = 0.0
 
 
 class SceneIn(BaseModel):
@@ -75,6 +80,10 @@ def _out(scene: Scene) -> SceneOut:
         locked=scene.locked,
         asset_override_id=scene.asset_override_id,
         content_hash=scene.content_hash,
+        visual_source=scene.visual_source,
+        video_prompt=scene.video_prompt or "",
+        video_gen_provider=scene.video_gen_provider,
+        target_duration_s=scene.target_duration_s,
     )
 
 
