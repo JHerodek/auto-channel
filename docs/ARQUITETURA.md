@@ -254,8 +254,9 @@ Toda transição passa pelo `domain.ProductionStateMachine`, que valida pré-con
 5. **Transições em segmentos de junção.** Uma transição de duração *d* entre A e B gera um segmento próprio J(A,B) com o `xfade` entre os últimos *d* de A e os primeiros *d* de B. A e B são renderizados já sem esses trechos. Editar A invalida só A, J(A−1,A) e J(A,B), **nunca a cascata inteira**.
 6. **Hash independente de posição:** `segment_hash = H(insumos da cena, cues locais, duração em quadros, transição de entrada e saída, perfil de render, versão do FFmpeg)`. O início absoluto não entra no hash, então mover, aparar outra cena ou inserir cena antes não invalida o segmento.
 7. **Montagem:** `concat demuxer -c copy` dos segmentos de vídeo + mux do áudio mestre (`-c:v copy -c:a aac`) com `-shortest` desligado. Ao final, uma checagem compara a duração de vídeo e de áudio (tolerância de 1 quadro) e falha o job se divergirem.
-8. **Backends:** `inline` (desktop, padrão), `agent` (F6) ou `lambda` (F6), escolhidos em ordem configurável.
-9. **Lambda (estimativa a validar):** uma cena de 8 s em 720p usa ~30–60 GB-s com 3 GB de RAM, o que dá centenas de produções/mês dentro do *always free*.
+8. **Áudio que segue a edição (ADR-019).** Quando o editor muda duração ou ordem dos clipes, o mestre é remontado: cada clipe é uma peça com o trecho da narração da sua cena (`scene_offset` + `frame_count`, silêncio no que passar), cortada por amostra na grade cumulativa. As fronteiras são medidas de novo nas peças, e o mestre tem exatamente os quadros da timeline.
+9. **Backends:** `inline` (desktop, padrão), `agent` (F6) ou `lambda` (F6), escolhidos em ordem configurável.
+10. **Lambda (estimativa a validar):** uma cena de 8 s em 720p usa ~30–60 GB-s com 3 GB de RAM, o que dá centenas de produções/mês dentro do *always free*.
 
 ### 4.5 Processo e capacidades
 
@@ -330,6 +331,8 @@ O job `storage.cleanup` roda diariamente. A tela Configurações › Armazenamen
 **Edição por cena:** trocar termo, resultado ou clipe próprio → re-render só do segmento e das junções vizinhas.
 
 **Editor de timeline (F3):** a timeline gerada vira um documento editável (`timeline_drafts`). Aparar, dividir, mover, textos, transições e áudio usam as regras de §4.4: hash independente de posição e transições em segmentos de junção. A prévia usa proxies de baixa resolução e o mesmo documento do render final. **Renderizar trecho** gera uma prévia fiel de até 10 s, com o mesmo compilador do render final. Clipes em loop entram no laço na posição da cena (o trecho e o final leem os mesmos quadros); legendas e o zoom do Ken Burns continuam de onde o trecho começa; uma transição que cruza a borda faz o trecho ser montado com margem de 2× a duração da junção e cortado de volta com precisão de quadro (o áudio sai exato no intervalo pedido); o MP4 do trecho anterior é apagado ao ficar pronto. Ao regenerar roteiro ou narração, as edições manuais são reaplicadas (*rebase*) e os conflitos são sinalizados.
+
+**Áudio e render final do editor (ADR-019):** aparar, excluir, mover e dividir não são bloqueados. O áudio mestre é **remontado a partir dos clipes**: cada clipe leva o trecho da narração da sua cena (`scene_offset` avança no aparo de início e na 2ª metade de uma divisão), e as fronteiras são medidas de novo, mantendo vídeo = áudio ± 1 quadro. Toda mudança do documento (operação, desfazer, refazer, restaurar, *rebase*) compara a mixagem derivada com `audio_masters.mix_params` e só então pede o `audio.master`, que lê o rascunho atual quando roda. O render final (`timeline.build` sem `draft_id`, re-render de cena e **Renderizar versão editada**) sai do rascunho atual e grava `timeline_draft_id`; agendar e exportar recusam enquanto há edição sem render. O Short tem rascunho próprio (`?variant=short_9x16`).
 
 **Cortes verticais:** roteiro de Short derivado; reenquadramento por *crop* inteligente ou fundo desfocado.
 
@@ -499,8 +502,9 @@ PC do usuário: app desktop em modo agente ──HTTPS de saída──> API púb
 | ADR-016 | Legendas: alinhamento forçado com faster-whisper como caminho universal; timings nativos do TTS quando existirem | Aceito |
 | ADR-017 | Receita: `revenue_entries` com três fontes (YouTube Analytics API se confirmada, CSV do Studio, manual); escopo monetário pedido só na ativação do painel de receita (autorização incremental) | Proposto (aguarda spike F4-T09) |
 | ADR-018 | Manual do usuário dentro do app: Markdown versionado em `docs/manual/`, empacotado no app, com busca offline e ajuda contextual por tela | Aceito |
+| ADR-019 | Editor de timeline: o áudio mestre é remontado a partir dos clipes (narração cortada e reordenada por cena, fronteiras medidas de novo) e o render final, a aprovação e a publicação usam o rascunho atual | Aceito |
 
-Os ADRs completos ficarão em `docs/adr/NNNN-titulo.md` (0001 a 0018).
+Os ADRs completos ficarão em `docs/adr/NNNN-titulo.md` (0001 a 0019).
 
 ---
 

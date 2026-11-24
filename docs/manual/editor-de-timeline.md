@@ -31,7 +31,9 @@ Cada ação é salva na hora. O indicador mostra **Salvo · versão N**. Se duas
 8. Para **volume**, digite um valor entre 0 e 2 no campo e saia do campo (ou tecle Enter).
 9. Para **desfazer** ou **refazer**, use os botões ou **Ctrl+Z** e **Ctrl+Shift+Z**.
 10. Para **áudio**, use o painel **Áudio do vídeo**: o volume da trilha, o ducking (o quanto a trilha abaixa quando a narração fala) e os fades de entrada e saída, em segundos. O **Padrão** volta o ducking aos valores iniciais. Na prévia o ducking é aproximado; o resultado fiel aparece no render.
-11. Para **conferir um trecho** em qualidade final, clique em **Renderizar 5 s a partir do cursor**. O vídeo do trecho aparece quando o render terminar.
+11. Ao **aparar, excluir, mover ou dividir**, a narração acompanha o clipe: o áudio do vídeo é refeito em segundo plano, com a voz e as legendas no lugar certo. O que passar do fim da fala de uma cena fica em silêncio.
+12. Para gerar o vídeo final com as edições, use **Renderizar versão editada**. Enquanto houver edição sem render, **Agendar** e **Exportar** ficam recusados, para nunca publicar o vídeo sem as suas mudanças.
+13. Para **conferir um trecho** em qualidade final, clique em **Renderizar 5 s a partir do cursor**. O vídeo do trecho aparece quando o render terminar.
 
 ## Atalhos
 
@@ -55,4 +57,6 @@ Os atalhos ficam desligados enquanto você digita em um campo de texto.
 - **"Gerando a prévia"**: os proxies 360p e as miniaturas ainda estão sendo feitos em segundo plano. A prévia aparece quando ficarem prontos. Você pode editar mesmo assim.
 - **"Ainda não há timeline"**: renderize a produção antes de abrir o editor.
 - **"Essa alteração não é possível agora"**: a operação iria contra as regras da timeline (por exemplo, dividir na borda ou aparar mais do que o clipe tem).
+- **"A versão editada ainda não foi renderizada"** ao agendar ou exportar: use **Renderizar versão editada** e espere o vídeo ficar pronto.
+- **"O áudio mestre não acompanha esta edição"**: o clipe ficou fora da fala da cena dele (por exemplo, depois de uma narração refeita). Recarregue o editor para reaplicar as edições.
 - **A prévia não corresponde ao vídeo final**: a prévia usa cópias leves de 360p. Para conferir um trecho com a qualidade final, use **Renderizar 5 s a partir do cursor**.

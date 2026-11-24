@@ -105,7 +105,7 @@ Arquivar = estado `ARCHIVED` (reversível). Excluir = remoção física, permiti
 `UNIQUE(project_id, sha256)` para deduplicar.
 
 **timeline_drafts**: documento editável do editor de timeline (versionado; o render congela uma cópia).
-`production_id`, `variant`, `version`, `document JSONB` (mesmo formato da Timeline, mais as trilhas `texts[]` e `transitions[]` e o volume por clipe), `based_on_script_id`, `based_on_voiceover_id`, `manual_edits JSONB` (operações aplicadas, para o *rebase* ao regenerar roteiro), `edited_by`, `is_current BOOL`.
+`production_id`, `variant`, `version`, `document JSONB` (mesmo formato da Timeline, mais as trilhas `texts[]` e `transitions[]`, o volume por clipe, `scene_offset` e `scene_frames` por clipe, `base_scenes` (`[[scene_id, quadros]]` da narração de onde o rascunho nasceu) e `source_render_id`; ADR-019), `based_on_script_id`, `based_on_voiceover_id`, `manual_edits JSONB` (pilhas de desfazer/refazer e `base_log`, as operações aplicadas sobre o render de origem, que o *rebase* reaplica; restaurar uma versão leva o `base_log` dela), `edited_by`, `is_current BOOL`.
 `UNIQUE(production_id, variant, version)`. O desfazer/refazer usa as operações; o autosave cria uma nova versão a cada N operações ou a cada 30 s.
 
 **renders**: `production_id`, `timeline_draft_id`, `variant` (`long_16x9`/`short_9x16`), `version`, `timeline JSONB` (EDL congelada), `timeline_hash`, `status` (`pending`/`rendering`/`done`/`failed`), `output_asset_id`, `duration_s`, `backend` (`agent`/`lambda`/`inline`), `agent_id`, `render_seconds`.
@@ -113,7 +113,7 @@ Arquivar = estado `ARCHIVED` (reversível). Excluir = remoção física, permiti
 **render_segments**: `render_id`, `kind` (`scene`/`junction`), `scene_id NULL`, `from_scene_id NULL`, `to_scene_id NULL` (junção), `position`, `frame_count`, `segment_hash`, `asset_id`, `status`. Índice em `segment_hash` para reaproveitar segmentos entre versões.
 > **Regra do `segment_hash` (ADR-004, ARQUITETURA §4.4):** `H(insumos visuais da cena, cues de legenda locais, frame_count, transição de entrada e de saída, perfil de render, versão do FFmpeg do ffmpeg.lock)`. É **independente de posição**: o início absoluto e a `position` **não** entram no hash, então mover, aparar outra cena ou inserir cena antes não invalida o segmento. Para `kind = junction`, os insumos são os trechos finais de `from_scene_id` e iniciais de `to_scene_id` mais a transição.
 
-**audio_masters**: `production_id`, `variant`, `voiceover_id`, `music_asset_id`, `mix_params JSON` (ducking, loudnorm), `asset_id`, `duration_s`, `scene_boundaries JSON` (`[{scene_id, start_s, end_s, start_frame, frame_count}]`), `content_hash`.
+**audio_masters**: `production_id`, `variant`, `voiceover_id`, `music_asset_id`, `mix_params JSON` (ducking, loudnorm, `base_scenes` da narração atual, `narration_key` e `edit`: o que o rascunho do editor pede ao mestre, com `pieces` quando cortes ou ordem mudaram; ADR-019), `asset_id`, `duration_s`, `scene_boundaries JSON` (`[{scene_id, start_s, end_s, start_frame, frame_count}]`, mais `clip_id` quando o mestre foi remontado por clipe), `content_hash`.
 
 **thumbnails**: `production_id`, `variant_index`, `template_id`, `text`, `base_asset_id`, `asset_id`, `is_selected`.
 
