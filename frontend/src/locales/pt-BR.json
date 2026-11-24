@@ -1161,6 +1161,8 @@
   "analytics.stat.estimate": "estimativa",
   "analytics.views.section": "Visualizações por dia",
   "analytics.views.chart": "Visualizações por dia de publicação",
+  "analytics.views.date": "Data",
+  "analytics.views.value": "Valor",
   "analytics.table.label": "Vídeos no período",
   "analytics.table.video": "Vídeo",
   "analytics.table.publishedOn": "Publicado em",

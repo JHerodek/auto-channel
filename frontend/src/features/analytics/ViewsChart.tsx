@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { chartAxisLine, chartTick, chartTooltip } from '../charts/chartTheme';
 import {
   CartesianGrid,
@@ -71,8 +72,8 @@ export function ViewsChart({ data, label, fuso = 'UTC' }: ViewsChartProps) {
         <caption>{label}</caption>
         <thead>
           <tr>
-            <th scope="col">Data</th>
-            <th scope="col">Valor</th>
+            <th scope="col">{t('analytics.views.date')}</th>
+            <th scope="col">{t('analytics.views.value')}</th>
           </tr>
         </thead>
         <tbody>
