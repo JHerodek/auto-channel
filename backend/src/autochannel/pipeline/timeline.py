@@ -198,11 +198,11 @@ async def _clips_from_draft(
         motion: Literal["fit", "ken_burns"] = "ken_burns" if asset.kind == "image" else "fit"
         grid.append((int(doc_clip["start_frame"]), int(doc_clip["frame_count"])))
         in_frame = int(doc_clip["in_frame"])
-        # `in_frame` é a posição dentro da cena (também no loop): o laço do render começa no início
+        # `in_frame` é a posição na fonte (também no loop): o laço do render começa no início
         # da cena, e o trecho entra nele nessa posição. Por isso não se reduz módulo a fonte.
-        # posição do trecho dentro da cena (só um trecho alargado a preenche); o final de um
-        # rascunho aparado não muda de legenda nem de zoom
-        zoom_frames = doc_clip.get("zoom_frames")
+        # `scene_offset` é a posição dentro da cena (aparo de início, 2ª metade de uma divisão ou
+        # trecho): legendas e zoom continuam dali, como a narração do mestre (ADR-019)
+        zoom_frames = doc_clip.get("zoom_frames") or doc_clip.get("scene_frames")
         clips.append(
             Clip(
                 asset_id=asset.id,
