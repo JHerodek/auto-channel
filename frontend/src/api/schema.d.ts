@@ -1746,6 +1746,23 @@ export interface paths {
     patch: operations['monetization_update_link'];
     trace?: never;
   };
+  '/api/v1/projects/{project_id}/revenue/imports': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Import Revenue Csv */
+    post: operations['revenue_import_revenue_csv'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/overview': {
     parameters: {
       query?: never;
@@ -2487,6 +2504,11 @@ export interface components {
       slots: number;
       /** Encoder */
       encoder: string;
+    };
+    /** Body_revenue_import_revenue_csv */
+    Body_revenue_import_revenue_csv: {
+      /** File */
+      file: string;
     };
     /** Body_scenes_upload_scene_clip */
     Body_scenes_upload_scene_clip: {
@@ -3846,6 +3868,21 @@ export interface components {
        * @default true
        */
       estimated: boolean;
+    };
+    /** RevenueImportOut */
+    RevenueImportOut: {
+      /** Rows */
+      rows: number;
+      /** Inserted */
+      inserted: number;
+      /** Updated */
+      updated: number;
+      /** Unchanged */
+      unchanged: number;
+      /** Ignored Columns */
+      ignored_columns: string[];
+      /** Warnings */
+      warnings: string[];
     };
     /** SceneDiffOut */
     SceneDiffOut: {
@@ -7946,6 +7983,43 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['LinkOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  revenue_import_revenue_csv: {
+    parameters: {
+      query?: {
+        dry_run?: boolean;
+      };
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'multipart/form-data': components['schemas']['Body_revenue_import_revenue_csv'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RevenueImportOut'];
         };
       };
       /** @description Validation Error */

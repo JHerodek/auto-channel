@@ -5711,6 +5711,67 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/revenue/imports": {
+      "post": {
+        "tags": ["revenue"],
+        "summary": "Import Revenue Csv",
+        "operationId": "revenue_import_revenue_csv",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "dry_run",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Dry Run"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_revenue_import_revenue_csv"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevenueImportOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/overview": {
       "get": {
         "tags": ["overview"],
@@ -8050,6 +8111,18 @@
         "type": "object",
         "required": ["resolution", "preset", "slots", "encoder"],
         "title": "BenchmarkRecommendation"
+      },
+      "Body_revenue_import_revenue_csv": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": ["file"],
+        "title": "Body_revenue_import_revenue_csv"
       },
       "Body_scenes_upload_scene_clip": {
         "properties": {
@@ -11563,6 +11636,43 @@
         "type": "object",
         "required": ["curve", "markers", "drops"],
         "title": "RetentionOut"
+      },
+      "RevenueImportOut": {
+        "properties": {
+          "rows": {
+            "type": "integer",
+            "title": "Rows"
+          },
+          "inserted": {
+            "type": "integer",
+            "title": "Inserted"
+          },
+          "updated": {
+            "type": "integer",
+            "title": "Updated"
+          },
+          "unchanged": {
+            "type": "integer",
+            "title": "Unchanged"
+          },
+          "ignored_columns": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Ignored Columns"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          }
+        },
+        "type": "object",
+        "required": ["rows", "inserted", "updated", "unchanged", "ignored_columns", "warnings"],
+        "title": "RevenueImportOut"
       },
       "SceneDiffOut": {
         "properties": {
