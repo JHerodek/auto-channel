@@ -195,6 +195,10 @@ def _set_audio(doc: Doc, op: Op) -> None:
         audio[field] = int(number) if field.endswith("_frames") else number
 
 
+CLIENT_OPS = frozenset(
+    {"set_audio", "trim", "split", "move", "delete", "add_text", "set_transition", "set_volume"}
+)
+
 HANDLERS = {
     "set_audio": _set_audio,
     "trim": _trim,
@@ -216,6 +220,12 @@ def apply_op(doc: Doc, op: Op) -> tuple[Doc, Op]:
         raise _invalid("timeline.unknown_op", "Operação desconhecida", "op", name)
     before = clone(doc)
     updated = clone(doc)
-    handler(updated, op)
+    try:
+        handler(updated, op)
+    except (KeyError, ValueError, TypeError, OverflowError, AttributeError) as error:
+        # operação malformada vinda do cliente: 422, nunca 500
+        raise _invalid(
+            "timeline.invalid_op", "Operação inválida", "op", f"{name}: parâmetros inválidos"
+        ) from error
     validate_doc(updated)
     return updated, {"op": "restore", "doc": before}

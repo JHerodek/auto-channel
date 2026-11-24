@@ -15,7 +15,9 @@ from fastapi import APIRouter, Query
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm.exc import StaleDataError
 
 from autochannel.api.deps import ProjectContextDep, SessionDep
 from autochannel.api.productions.common import get_production_or_404
@@ -37,7 +39,7 @@ from autochannel.domain.timeline_history import (
     redo,
     undo,
 )
-from autochannel.domain.timeline_ops import AUDIO_FIELDS, apply_op
+from autochannel.domain.timeline_ops import AUDIO_FIELDS, CLIENT_OPS, apply_op
 from autochannel.domain.timeline_rebase import match_scenes, rebase
 from autochannel.jobs.queue import enqueue
 from autochannel.jobs.types import Capability
@@ -248,6 +250,21 @@ def _out(draft: TimelineDraft) -> DraftOut:
     )
 
 
+async def _commit(session: AsyncSession) -> None:
+    """Grava; se outra requisição alterou o rascunho no meio (bloqueio otimista) ou criou a mesma
+    versão, vira 409 `timeline.stale` em vez de perder a edição ou devolver 500."""
+    try:
+        await session.commit()
+    except (StaleDataError, IntegrityError) as error:
+        await session.rollback()
+        raise DomainError(
+            code="timeline.stale",
+            title="A timeline mudou",
+            status=409,
+            detail="Outra alteração chegou primeiro. Recarregue.",
+        ) from error
+
+
 def _check_base(draft: TimelineDraft, base_version: int) -> None:
     if base_version != draft.version:
         raise DomainError(
@@ -267,8 +284,22 @@ async def get_timeline(
 ) -> DraftOut:
     await get_production_or_404(session, context.project_id, production_id)
     draft = await _ensure_draft(session, context.project_id, production_id, variant)
-    await session.commit()
+    await _commit(session)
     return _out(draft)
+
+
+def _client_op(raw: dict[str, Any]) -> dict[str, Any]:
+    """Operação vinda do cliente: só nomes públicos (`restore` é interno do desfazer) e sem
+    chaves reservadas (`_scene` é carimbada pelo servidor)."""
+    name = raw.get("op")
+    if name not in CLIENT_OPS:
+        raise DomainError(
+            code="timeline.unknown_op",
+            title="Operação desconhecida",
+            status=422,
+            errors=[{"field": "op", "message": f"operação não permitida: {name}"}],
+        )
+    return {key: value for key, value in raw.items() if not str(key).startswith("_")}
 
 
 @router.post("/ops", response_model=DraftOut)
@@ -282,7 +313,7 @@ async def apply_timeline_op(
     draft = await _ensure_draft(session, context.project_id, production_id, "long_16x9")
     _check_base(draft, body.base_version)
     # a cena do clipe vai carimbada na operação: se o clipe for apagado depois, o rebase acha a cena
-    op = dict(body.op)
+    op = _client_op(body.op)
     scene_of = {str(clip["id"]): str(clip["scene_id"]) for clip in draft.document["clips"]}
     if "clip" in op and str(op["clip"]) in scene_of:
         op["_scene"] = scene_of[str(op["clip"])]
@@ -295,9 +326,9 @@ async def apply_timeline_op(
     draft.updated_at = now
     if should_freeze(draft.ops_since_version, draft.created_at, now):
         draft = await _open_next_version(session, draft, now)
-    if body.op.get("op") in ("set_audio", "set_volume"):
+    if op["op"] in ("set_audio", "set_volume"):
         await _enqueue_audio_remix(session, context.project_id, production_id, document)
-    await session.commit()
+    await _commit(session)
     return _out(draft)
 
 
@@ -419,7 +450,7 @@ async def restore_version(
         updated_at=now,
     )
     session.add(restored)
-    await session.commit()
+    await _commit(session)
     return _out(restored)
 
 
@@ -435,7 +466,7 @@ async def undo_timeline(
     base = _base_log(draft)
     _store(draft, history, base[:-1])
     draft.updated_at = utcnow()
-    await session.commit()
+    await _commit(session)
     return _out(draft)
 
 
@@ -451,7 +482,7 @@ async def redo_timeline(
     redone = history["undo"][-1]["op"]
     _store(draft, history, [*_base_log(draft), redone])
     draft.updated_at = utcnow()
-    await session.commit()
+    await _commit(session)
     return _out(draft)
 
 
@@ -573,7 +604,7 @@ async def get_timeline_media(
                 required_capability=Capability.FFMPEG,
                 idempotency_key=f"proxy.waveform:{master.asset_id}",
             )
-    await session.commit()
+    await _commit(session)
     return TimelineMediaOut(clips=clips, waveform_asset_id=waveform_id, pending=pending)
 
 
@@ -613,10 +644,10 @@ async def render_range(
         priority=10,  # alta: o usuário está esperando a prévia
         required_capability=Capability.FFMPEG,
         idempotency_key=(
-            f"render-range:{draft.id}:{draft.version}:{body.start_frame}:{body.end_frame}"
+            f"render-range:{draft.id}:{draft.version}.{draft.revision}:{body.start_frame}:{body.end_frame}"
         ),
     )
-    await session.commit()
+    await _commit(session)
     return JSONResponse(status_code=202, content={"job_id": str(job.id)})
 
 
@@ -672,7 +703,7 @@ async def dismiss_conflicts(
     _check_base(draft, body.base_version)
     draft.document = {**draft.document, "conflicts": []}
     draft.updated_at = utcnow()
-    await session.commit()
+    await _commit(session)
     return _out(draft)
 
 
@@ -740,5 +771,5 @@ async def apply_conflict(
     draft.document = applied_doc
     _store(draft, history, [*_base_log(draft), op])
     draft.updated_at = utcnow()
-    await session.commit()
+    await _commit(session)
     return _out(draft)

@@ -162,7 +162,7 @@ def _texts_from_draft(draft: TimelineDraft | None) -> list[TextItem]:
 
 
 async def _clips_from_draft(
-    session: AsyncSession, draft: TimelineDraft, *, validate: bool = True
+    session: AsyncSession, draft: TimelineDraft, project_id: uuid.UUID, *, validate: bool = True
 ) -> tuple[
     list[tuple[int, int]],
     list[Clip],
@@ -192,7 +192,7 @@ async def _clips_from_draft(
     for doc_clip in document["clips"]:
         transitions_out.append(transition_by_from.get(str(doc_clip["id"])))
         asset = await session.get(Asset, uuid.UUID(str(doc_clip["asset_id"])))
-        if asset is None:
+        if asset is None or asset.project_id != project_id:
             raise PermanentError("timeline.missing_clip", f"clipe {doc_clip['id']} sem arquivo")
         _require_known_duration(asset)
         motion: Literal["fit", "ken_burns"] = "ken_burns" if asset.kind == "image" else "fit"
@@ -388,6 +388,7 @@ async def _build_timeline(ctx: JobContext, payload: dict[str, Any]) -> dict[str,
             ) = await _clips_from_draft(
                 session,
                 draft,
+                project.id,
                 # o trecho alargado por transição não segue a regra do editor (F3-T21)
                 validate=range_cut is None,
             )
@@ -524,11 +525,23 @@ async def _build_timeline(ctx: JobContext, payload: dict[str, Any]) -> dict[str,
         # Re-render incremental (F3-T02): cena com hash já pronto reaproveita o asset; só as
         # demais viram `render.segment`. Com tudo em cache, a montagem entra direto na fila.
         known = await known_segment_assets(session, project_id)
+        # mesma duração de clipe e mesmos textos que o job `render.segment` usa no hash
+        clip_duration_by_asset = {
+            asset_id: float(duration or 0.0)
+            for asset_id, duration in (
+                await session.execute(
+                    select(Asset.id, Asset.duration_s).where(
+                        Asset.id.in_(list(clip_sha_by_asset)), Asset.project_id == project_id
+                    )
+                )
+            ).all()
+        }
         plans = plan_render(
             timeline,
             profile,
             set(known),
             clip_sha256_by_asset=clip_sha_by_asset,
+            clip_duration_by_asset=clip_duration_by_asset,
             caption_style=caption_style,
             vertical_mode=vertical_mode,
         )

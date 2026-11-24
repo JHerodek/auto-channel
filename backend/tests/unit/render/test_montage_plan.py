@@ -8,6 +8,7 @@ from autochannel.render.timeline import (
     SceneEntry,
     Timeline,
     TimelineAudio,
+    TextItem,
     TimelineProfile,
     Transition,
 )
@@ -104,3 +105,21 @@ def test_split_halves_with_the_same_scene_id_stay_separate_pieces() -> None:
 
     assert [plan.kind for plan in plans] == ["scene", "junction", "scene"]
     assert len({plan.segment_hash for plan in plans}) == 3
+
+
+def test_adding_an_overlay_text_changes_only_the_scene_it_covers() -> None:
+    """Regressão (F3-T02/T12): o plano ignorava `timeline.texts` e reaproveitava segmento sem texto."""
+    timeline, sha = _timeline([Caption(start_s=0.5, end_s=1.0, text="Primeiro")])
+    before = _plans(timeline, sha)
+
+    texted = timeline.model_copy(
+        update={
+            "texts": [
+                TextItem(id="t1", start_frame=110, frame_count=40, text="Título", preset="title")
+            ]
+        }
+    )
+    after = _plans(texted, sha)
+
+    changed = sorted(key for key in before if before[key] != after[key])
+    assert changed == [("scene", "A", "")]  # texto cai só na cena A; junção não queima texto

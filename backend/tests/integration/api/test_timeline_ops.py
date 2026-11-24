@@ -107,3 +107,31 @@ def test_split_then_stale_base_is_refused_then_undo_restores(
     undone = api_client.post(f"{base}/actions/undo", json={"base_version": 1}).json()
     assert len(undone["document"]["clips"]) == 2
     assert undone["can_redo"] is True
+
+
+def test_client_cannot_send_restore_or_malformed_ops(
+    api_client: TestClient, tmp_path: Path
+) -> None:
+    """`restore` é interno do desfazer; operação malformada é 422, nunca 500."""
+    project_id = _project(api_client)
+    production_id = _seed_review(tmp_path, project_id)
+    _seed_render(tmp_path, project_id, production_id)
+    base = f"/api/v1/projects/{project_id}/productions/{production_id}/timeline"
+    api_client.get(base)
+
+    forged = api_client.post(
+        f"{base}/ops",
+        json={"base_version": 1, "op": {"op": "restore", "doc": {"clips": [], "fps": -1}}},
+    )
+    assert forged.status_code == 422
+    assert forged.json()["code"] == "timeline.unknown_op"
+
+    for op in (
+        {"op": "trim", "clip": "c1", "delta": -5},  # sem `edge`
+        {"op": "split", "clip": "c1"},  # sem `at_frame`
+        {"op": "trim", "clip": "c1", "edge": "end", "delta": "x"},
+    ):
+        bad = api_client.post(f"{base}/ops", json={"base_version": 1, "op": op})
+        assert bad.status_code == 422, (op, bad.text)
+
+    assert len(api_client.get(base).json()["document"]["clips"]) == 2  # nada foi gravado
