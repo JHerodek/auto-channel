@@ -3,6 +3,7 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import type { components } from '@/api/schema';
 import { t } from '@/lib/i18n';
 
+import { chartAxisLine, chartTick, chartTooltip } from '../charts/chartTheme';
 import { chartColor, sourceLabel, streamLabel } from './labels';
 import { formatUsd } from './money';
 
@@ -41,27 +42,43 @@ export function RevenueChart({ days, keys, group }: RevenueChartProps) {
   return (
     <div className="flex flex-col gap-3">
       <figure aria-label={t('revenue.chart.label')} className="m-0 h-64 w-full">
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={data} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
-            <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" />
-            <XAxis dataKey="day" tickFormatter={formatDay} stroke="var(--muted)" />
-            <YAxis stroke="var(--muted)" tickFormatter={(value: number) => NUMBER.format(value)} />
-            <Tooltip
-              labelFormatter={(value) => (typeof value === 'string' ? formatDay(value) : '')}
-              formatter={(value, name) => [formatUsd(String(value)), labelOf(group, String(name))]}
-            />
-            {keys.map((key, index) => (
-              <Bar
-                key={key}
-                dataKey={key}
-                name={key}
-                stackId="revenue"
-                fill={chartColor(index)}
-                isAnimationActive={false}
+        {/* O gráfico é só visual: a leitura para leitor de tela vem da tabela sr-only abaixo. */}
+        <div aria-hidden="true" className="h-full w-full">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={data} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
+              <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" />
+              <XAxis
+                dataKey="day"
+                tickFormatter={formatDay}
+                tick={chartTick}
+                axisLine={chartAxisLine}
               />
-            ))}
-          </BarChart>
-        </ResponsiveContainer>
+              <YAxis
+                tickFormatter={(value: number) => NUMBER.format(value)}
+                tick={chartTick}
+                axisLine={chartAxisLine}
+              />
+              <Tooltip
+                {...chartTooltip}
+                labelFormatter={(value) => (typeof value === 'string' ? formatDay(value) : '')}
+                formatter={(value, name) => [
+                  formatUsd(String(value)),
+                  labelOf(group, String(name)),
+                ]}
+              />
+              {keys.map((key, index) => (
+                <Bar
+                  key={key}
+                  dataKey={key}
+                  name={key}
+                  stackId="revenue"
+                  fill={chartColor(index)}
+                  isAnimationActive={false}
+                />
+              ))}
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
         <table className="sr-only">
           <caption>{t('revenue.chart.tableCaption')}</caption>
           <thead>

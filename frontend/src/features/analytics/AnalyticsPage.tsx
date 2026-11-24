@@ -9,16 +9,17 @@ import { QueryError } from '@/components/QueryError';
 import { StatCard } from '@/components/StatCard';
 import { useEventStream } from '@/hooks/useEventStream';
 import type { InvalidationRule } from '@/hooks/useEventStream';
+import { t } from '@/lib/i18n';
 
 import { InsightsPanel } from './InsightsPanel';
 import { RetentionChart } from './RetentionChart';
 import { ViewsChart } from './ViewsChart';
 
 const BASE = '/api/v1/projects/{project_id}/analytics';
-const RANGES: Record<string, { days: number; label: string }> = {
-  '7d': { days: 7, label: '7 dias' },
-  '28d': { days: 28, label: '28 dias' },
-  '90d': { days: 90, label: '90 dias' },
+const RANGES: Record<string, { days: number; labelKey: string }> = {
+  '7d': { days: 7, labelKey: 'analytics.range.7d' },
+  '28d': { days: 28, labelKey: 'analytics.range.28d' },
+  '90d': { days: 90, labelKey: 'analytics.range.90d' },
 };
 const DEFAULT_RANGE = '28d';
 const PERCENT = new Intl.NumberFormat('pt-BR', { style: 'percent', maximumFractionDigits: 1 });
@@ -97,10 +98,7 @@ export default function AnalyticsPage() {
 
   if (projects.isError) {
     return (
-      <QueryError
-        message="Não foi possível carregar o canal."
-        onRetry={() => void projects.refetch()}
-      />
+      <QueryError message={t('analytics.page.loadError')} onRetry={() => void projects.refetch()} />
     );
   }
 
@@ -115,28 +113,37 @@ export default function AnalyticsPage() {
   const noData = s !== undefined && s.views === 0 && rows.length === 0;
 
   const columns: Column<PublicationRow>[] = [
-    { key: 'external_id', header: 'Vídeo', render: (row) => row.external_id },
-    { key: 'published_on', header: 'Publicado em', render: (row) => row.published_on },
+    { key: 'external_id', header: t('analytics.table.video'), render: (row) => row.external_id },
+    {
+      key: 'published_on',
+      header: t('analytics.table.publishedOn'),
+      render: (row) => row.published_on,
+    },
     {
       key: 'views',
-      header: 'Visualizações',
+      header: t('analytics.table.views'),
       render: (row) => NUMBER.format(row.views),
       sortable: true,
     },
     {
       key: 'avg_view_pct',
-      header: 'Retenção média',
+      header: t('analytics.table.avgRetention'),
       render: (row) => PERCENT.format(row.avg_view_pct),
       sortable: true,
     },
-    { key: 'ctr', header: 'CTR', render: (row) => PERCENT.format(row.ctr), sortable: true },
+    {
+      key: 'ctr',
+      header: t('analytics.table.ctr'),
+      render: (row) => PERCENT.format(row.ctr),
+      sortable: true,
+    },
   ];
 
   return (
     <div className="flex flex-col gap-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold text-text">Analytics</h1>
-        <div role="group" aria-label="Período" className="flex gap-2">
+        <h1 className="text-2xl font-semibold text-text">{t('analytics.page.title')}</h1>
+        <div role="group" aria-label={t('analytics.range.label')} className="flex gap-2">
           {Object.entries(RANGES).map(([key, option]) => (
             <button
               key={key}
@@ -151,7 +158,7 @@ export default function AnalyticsPage() {
                   : 'rounded-[var(--radius-control)] border border-border px-3 py-1 text-text'
               }
             >
-              {option.label}
+              {t(option.labelKey)}
             </button>
           ))}
         </div>
@@ -159,44 +166,47 @@ export default function AnalyticsPage() {
 
       {noData ? (
         <EmptyState
-          title="Ainda não há dados neste período"
-          description="Os dados chegam 2 dias após a publicação."
+          title={t('analytics.page.emptyTitle')}
+          description={t('analytics.page.emptyDescription')}
         />
       ) : null}
 
-      <section aria-label="Indicadores" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <section
+        aria-label={t('analytics.stat.label')}
+        className="grid grid-cols-2 gap-3 lg:grid-cols-4"
+      >
         <StatCard
-          label="Visualizações"
+          label={t('analytics.stat.views')}
           value={s ? NUMBER.format(s.views) : '—'}
           deltaPct={s?.deltas.views_pct ?? null}
-          hint="estimativa"
+          hint={t('analytics.stat.estimate')}
         />
         <StatCard
-          label="Tempo de exibição (min)"
+          label={t('analytics.stat.watchMinutes')}
           value={s ? NUMBER.format(s.watch_time_min) : '—'}
           deltaPct={s?.deltas.watch_time_min_pct ?? null}
-          hint="estimativa"
+          hint={t('analytics.stat.estimate')}
         />
         <StatCard
-          label="Retenção média"
+          label={t('analytics.stat.avgRetention')}
           value={s ? PERCENT.format(s.avg_view_pct) : '—'}
           deltaPct={s?.deltas.avg_view_pct_pct ?? null}
-          hint="estimativa"
+          hint={t('analytics.stat.estimate')}
         />
         <StatCard
-          label="Inscritos ganhos"
+          label={t('analytics.stat.subsGained')}
           value={s ? NUMBER.format(s.subs_gained) : '—'}
           deltaPct={s?.deltas.subs_gained_pct ?? null}
-          hint="estimativa"
+          hint={t('analytics.stat.estimate')}
         />
       </section>
 
       {series.data && series.data.length > 0 ? (
         <section
-          aria-label="Visualizações por dia"
+          aria-label={t('analytics.views.section')}
           className="rounded-[var(--radius-card)] border border-border bg-surface p-4"
         >
-          <ViewsChart data={series.data} label="Visualizações por dia de publicação" />
+          <ViewsChart data={series.data} label={t('analytics.views.chart')} />
         </section>
       ) : null}
 
@@ -206,9 +216,9 @@ export default function AnalyticsPage() {
           className="flex flex-col gap-3 rounded-[var(--radius-card)] border border-border bg-surface p-4"
         >
           <h2 id="retencao-titulo" className="text-lg font-semibold text-text">
-            Retenção do vídeo mais visto
+            {t('analytics.retention.title')}
           </h2>
-          <p className="text-sm text-muted">Valores estimados pelo YouTube.</p>
+          <p className="text-sm text-muted">{t('analytics.retention.estimateNote')}</p>
           <RetentionChart
             curve={retention.data.curve}
             markers={retention.data.markers}
@@ -220,13 +230,13 @@ export default function AnalyticsPage() {
       <InsightsPanel projectId={projectId} />
 
       <DataTable
-        label="Vídeos no período"
+        label={t('analytics.table.label')}
         columns={columns}
         rows={rows}
         rowKey={(row) => row.publication_id}
         sort={sort}
         onSortChange={setSort}
-        emptyState={<p className="text-muted">Nenhum vídeo publicado neste período.</p>}
+        emptyState={<p className="text-muted">{t('analytics.table.empty')}</p>}
       />
     </div>
   );

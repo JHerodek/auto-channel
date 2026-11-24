@@ -141,6 +141,8 @@ export function ManualEntryDialog({
           <input
             type="date"
             max={todayIso()}
+            aria-invalid={form.formState.errors.occurredOn !== undefined}
+            aria-describedby={form.formState.errors.occurredOn ? 'revenue-date-error' : undefined}
             className="rounded-[var(--radius-control)] border border-border bg-bg px-2 py-1"
             {...form.register('occurredOn')}
           />
@@ -150,7 +152,8 @@ export function ManualEntryDialog({
           <input
             inputMode="decimal"
             placeholder="250,00"
-            aria-describedby="revenue-amount-error"
+            aria-invalid={form.formState.errors.amount !== undefined}
+            aria-describedby={form.formState.errors.amount ? 'revenue-amount-error' : undefined}
             className="rounded-[var(--radius-control)] border border-border bg-bg px-2 py-1"
             {...form.register('amount')}
           />
@@ -173,7 +176,12 @@ export function ManualEntryDialog({
             {t('revenue.entry.rate')}
             <input
               inputMode="decimal"
-              aria-describedby="revenue-rate-hint"
+              aria-invalid={form.formState.errors.fxRate !== undefined}
+              aria-describedby={
+                form.formState.errors.fxRate
+                  ? 'revenue-rate-hint revenue-rate-error'
+                  : 'revenue-rate-hint'
+              }
               className="rounded-[var(--radius-control)] border border-border bg-bg px-2 py-1"
               {...form.register('fxRate')}
             />
@@ -216,12 +224,12 @@ export function ManualEntryDialog({
             </p>
           )}
           {form.formState.errors.fxRate && (
-            <p role="alert" className="text-sm text-danger-fg">
+            <p id="revenue-rate-error" role="alert" className="text-sm text-danger-fg">
               {form.formState.errors.fxRate.message}
             </p>
           )}
           {form.formState.errors.occurredOn && (
-            <p role="alert" className="text-sm text-danger-fg">
+            <p id="revenue-date-error" role="alert" className="text-sm text-danger-fg">
               {form.formState.errors.occurredOn.message}
             </p>
           )}

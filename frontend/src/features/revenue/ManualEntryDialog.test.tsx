@@ -86,6 +86,21 @@ describe('ManualEntryDialog', () => {
     expect(screen.getByRole('button', { name: 'Salvar lançamento' })).toBeDisabled();
   });
 
+  it('marca o valor inválido com aria-invalid e aponta para a mensagem de erro', async () => {
+    stubApi();
+    renderDialog();
+    const user = userEvent.setup();
+    const amount = screen.getByLabelText('Valor');
+    expect(amount).toHaveAttribute('aria-invalid', 'false');
+    expect(amount).not.toHaveAttribute('aria-describedby');
+    await user.type(amount, '0');
+    await user.selectOptions(screen.getByLabelText(/Moeda/), 'USD');
+    await user.click(screen.getByRole('button', { name: 'Salvar lançamento' }));
+    const error = await screen.findByText('Informe um valor maior que zero, como 250,00.');
+    expect(amount).toHaveAttribute('aria-invalid', 'true');
+    expect(amount).toHaveAttribute('aria-describedby', error.id);
+  });
+
   it('envia o lançamento com valor em texto, taxa e fonte manual', async () => {
     const calls = stubApi();
     const { onSaved } = renderDialog();
