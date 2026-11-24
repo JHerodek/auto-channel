@@ -124,7 +124,18 @@ async def _reserve_quota(ctx: JobContext, project_id: uuid.UUID, operation: str)
     raise DeferredError("quota.exhausted", decision.next_available_at, "cota diária esgotada")
 
 
-def _reply_problems(text: str) -> list[str]:
+MAX_PROMPT_COMMENT_CHARS = 500
+
+
+def comment_for_prompt(text: str) -> str:
+    """Comentário pronto para o prompt: sem o delimitador do template e com tamanho limitado.
+
+    O comentário é dado de terceiros; as aspas triplas do template não podem aparecer nele.
+    """
+    return text[:MAX_PROMPT_COMMENT_CHARS].replace('"' * 3, "'" * 3)
+
+
+def reply_problems(text: str) -> list[str]:
     """Regras do rascunho além do esquema: sem links (o canal não envia links por IA)."""
     lowered = text.lower()
     problems: list[str] = []
@@ -306,7 +317,7 @@ async def draft_reply(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any
             "language": project.language,
             "project_name": project.name,
             "video_title": seo.title if seo is not None else production.working_title,
-            "comment_text": comment.text,
+            "comment_text": comment_for_prompt(comment.text),
         }
         system = render(template.system_prompt, variables)
         user = render(template.user_template, variables)
@@ -323,7 +334,7 @@ async def draft_reply(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any
         ),
     )
     text = result.parsed.reply_text.strip()
-    problems = _reply_problems(text)
+    problems = reply_problems(text)
     if problems:
         raise PermanentError("reply.invalid", "; ".join(problems))
     used = getattr(provider, "last_used", None) or provider.name

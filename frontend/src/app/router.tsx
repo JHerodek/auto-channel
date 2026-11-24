@@ -12,6 +12,7 @@ import HelpPage from '@/features/help/HelpPage';
 import IdeasPage from '@/features/ideas/IdeasPage';
 import OverviewPage from '@/features/overview/OverviewPage';
 import CalendarPage from '@/features/calendar/CalendarPage';
+import EngagementPage from '@/features/engagement/EngagementPage';
 import SeriesPage from '@/features/series/SeriesPage';
 import PipelinePage from '@/features/pipeline/PipelinePage';
 import PipelineRedirect from '@/features/pipeline/PipelineRedirect';
@@ -71,6 +72,7 @@ export const routes: RouteObject[] = [
           { path: '/p/:slug/analytics', element: <AnalyticsPage /> },
           { path: '/p/:slug/calendar', element: <PlaceholderPage /> },
           { path: '/p/:slug/calendar', element: <CalendarPage /> },
+          { path: '/p/:slug/engagement', element: <EngagementPage /> },
           { path: '/p/:slug/series', element: <SeriesPage /> },
           ...PROJECT_SECTIONS.map((section) => ({
             path: `/p/:slug/settings/${section}`,
