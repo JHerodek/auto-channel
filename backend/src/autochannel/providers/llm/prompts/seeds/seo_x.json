@@ -1,0 +1,16 @@
+{
+  "kind": "seo_x",
+  "name": "default",
+  "version": 1,
+  "system_prompt": "Você escreve posts curtos para o X em {{ language }}. Responda apenas com JSON válido. Não prometa cura, resultado garantido nem diagnóstico.",
+  "user_template": "Canal: {{ project_name }}\nNicho: {{ niche }}\nResumo do roteiro: {{ script_summary }}\n\nGere o texto de um post que divulga o vídeo:\n- caption: um post de até 230 caracteres, com gancho no início; sem as hashtags.\n- hashtags: no máximo 2, começando com #.\nTom: direto e informativo.",
+  "variables": [
+    "language",
+    "project_name",
+    "niche",
+    "script_summary"
+  ],
+  "output_schema": {
+    "title": "CaptionOut"
+  }
+}

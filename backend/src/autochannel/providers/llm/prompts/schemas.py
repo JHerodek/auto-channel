@@ -42,6 +42,13 @@ class SeoOut(BaseModel):
     category_hint: str = Field(max_length=64)
 
 
+class CaptionOut(BaseModel):
+    """Legenda de uma rede sem YouTube (F5-T02). Os limites de tamanho ficam na regra de domínio."""
+
+    caption: str = Field(min_length=10, max_length=5000)
+    hashtags: list[str] = Field(max_length=30)
+
+
 class ThumbnailTextOut(BaseModel):
     variants: list[str] = Field(min_length=1, max_length=3)
 
@@ -50,5 +57,6 @@ OUTPUT_SCHEMAS: dict[str, type[BaseModel]] = {
     "IdeaBatch": IdeaBatch,
     "ScriptOut": ScriptOut,
     "SeoOut": SeoOut,
+    "CaptionOut": CaptionOut,
     "ThumbnailTextOut": ThumbnailTextOut,
 }

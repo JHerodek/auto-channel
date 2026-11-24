@@ -59,7 +59,12 @@ def install_fake_youtube(data: Path, app: Any) -> None:
     Cada chamada é gravada em `<dados>/youtube-calls.jsonl` para o spec conferir o que "saiu".
     """
     import autochannel.pipeline.publish as publish_module
-    from autochannel.publishers.base import PublicationInput, UploadContext, UploadResult
+    from autochannel.publishers.base import (
+        PublicationInput,
+        RemoteStatus,
+        UploadContext,
+        UploadResult,
+    )
     from autochannel.publishers.youtube.publisher import YouTubePublisher
 
     log = data / "youtube-calls.jsonl"
@@ -102,6 +107,13 @@ def install_fake_youtube(data: Path, app: Any) -> None:
 
     class Publisher:
         platform = "youtube"
+        capabilities = YouTubePublisher.capabilities
+
+        async def validate(self, pub: PublicationInput) -> list[str]:
+            return await YouTubePublisher().validate(pub)
+
+        async def status(self, external_id: str, ctx: UploadContext) -> RemoteStatus:
+            return RemoteStatus(state="done")
 
         async def upload(self, pub: PublicationInput, ctx: UploadContext) -> UploadResult:
             ctx.transport = transport

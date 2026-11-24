@@ -5,8 +5,10 @@ Capítulos só existem quando o chamador passa as fronteiras das seções (`sect
 """
 
 import uuid
+from dataclasses import dataclass
 from typing import Any
 
+from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -21,10 +23,10 @@ from autochannel.jobs.errors import PermanentError
 from autochannel.jobs.registry import JobContext, job_handler, today_in
 from autochannel.pipeline.llm_calls import call_llm
 from autochannel.pipeline.seo_chapters import build_chapters
-from autochannel.pipeline.seo_rules import validate_youtube_seo
+from autochannel.pipeline.seo_rules import CAPTION_PLATFORMS, validate_seo
 from autochannel.providers.llm.prompts.render import render
 from autochannel.providers.llm.prompts.resolver import get_active_template
-from autochannel.providers.llm.prompts.schemas import SeoOut
+from autochannel.providers.llm.prompts.schemas import CaptionOut, SeoOut
 from autochannel.providers.llm.usage import record_llm_usage
 from autochannel.providers.registry import ProviderRegistry, provider_rate_key
 from autochannel.secrets.kek import kek_from_env
@@ -81,9 +83,57 @@ async def script_credits(session: AsyncSession, script_id: uuid.UUID) -> list[tu
     return credits
 
 
+@dataclass(frozen=True)
+class _Draft:
+    title: str
+    description: str
+    tags: list[str]
+    hashtags: list[str]
+    category: str
+
+
+def _build_draft(
+    platform: str,
+    out: Any,
+    sections: list[tuple[float, str]],
+    total_s: float | None,
+    disclaimer: str,
+    credits: list[tuple[str, str]],
+) -> _Draft:
+    """YouTube: título, descrição com capítulos e tags. Outras redes: só a legenda."""
+    if platform == PLATFORM:
+        description = assemble_description(
+            out.description_intro,
+            sections,
+            total_s,
+            disclaimer,
+            out.hashtags,
+            build_attribution_block(credits),
+        )
+        return _Draft(out.title, description, list(out.tags), list(out.hashtags), out.category_hint)
+    caption = str(out.caption).strip()
+    first_line = caption.splitlines()[0][:80] if caption else ""
+    return _Draft(first_line, caption, [], list(out.hashtags), "")
+
+
+async def _compliance_answers(
+    session: AsyncSession, production_id: uuid.UUID
+) -> SeoMetadata | None:
+    """Última versão do YouTube, onde ficam as respostas de conformidade (F1-T22)."""
+    return await session.scalar(
+        select(SeoMetadata)
+        .where(SeoMetadata.production_id == production_id, SeoMetadata.platform == PLATFORM)
+        .order_by(SeoMetadata.version.desc())
+        .limit(1)
+    )
+
+
 @job_handler("seo.generate")
 async def generate_seo(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any]:
     production_id = uuid.UUID(str(payload["production_id"]))
+    platform = str(payload.get("platform") or PLATFORM)
+    if platform != PLATFORM and platform not in CAPTION_PLATFORMS:
+        raise PermanentError("seo.platform", f"plataforma sem SEO: {platform}")
     sections = [(float(start), str(title)) for start, title in payload.get("sections") or []]
     total_s = payload.get("total_s")
 
@@ -102,7 +152,7 @@ async def generate_seo(ctx: JobContext, payload: dict[str, Any]) -> dict[str, An
         )
         if script is None:
             raise PermanentError("script.not_found", "gere o roteiro antes do SEO")
-        template = await get_active_template(session, "seo_youtube", project.id)
+        template = await get_active_template(session, f"seo_{platform}", project.id)
         resolved = await SettingsService(session).resolve_for("ai", project.id)
         kek = ctx.kek or kek_from_env("")
         provider = await ProviderRegistry(
@@ -118,33 +168,43 @@ async def generate_seo(ctx: JobContext, payload: dict[str, Any]) -> dict[str, An
         user = render(template.user_template, variables)
         disclaimer = str(script.content.get("disclaimer", ""))
         credits = await script_credits(session, script.id)
+        # Conformidade já respondida no YouTube: as outras redes herdam, sem perguntar de novo.
+        answers = await _compliance_answers(session, production_id)
+        answer_flags = (
+            bool(answers and answers.synthetic_content),
+            bool(answers and answers.made_for_kids),
+            {
+                key: value
+                for key, value in ((answers.extra if answers else None) or {}).items()
+                if key in ("synthetic_reviewed", "kids_reviewed")
+            },
+        )
         temperature = float(resolved.values["temperature"])
         rate_key = provider_rate_key(resolved.values)
         language, timezone, project_id = project.language, project.timezone, project.id
 
     # 2) chamada ao provedor, com uma nova tentativa se algum limite estourar
+    schema_cls: type[BaseModel] = SeoOut if platform == PLATFORM else CaptionOut
     prompt = user
     result = None
-    description = ""
+    draft = _Draft(title="", description="", tags=[], hashtags=[], category="")
     problems: list[str] = []
     for _attempt in range(MAX_ATTEMPTS):
         result = await call_llm(
             ctx,
             rate_key,
             provider.generate_structured(
-                system=system, user=prompt, schema=SeoOut, temperature=temperature
+                system=system, user=prompt, schema=schema_cls, temperature=temperature
             ),
         )
-        out = result.parsed
-        description = assemble_description(
-            out.description_intro,
-            sections,
-            total_s,
-            disclaimer,
-            out.hashtags,
-            build_attribution_block(credits),
+        draft = _build_draft(platform, result.parsed, sections, total_s, disclaimer, credits)
+        problems = validate_seo(
+            platform,
+            title=draft.title,
+            description=draft.description,
+            tags=draft.tags,
+            hashtags=draft.hashtags,
         )
-        problems = validate_youtube_seo(out.title, description, out.tags, out.hashtags)
         if not problems:
             break
         prompt = (
@@ -155,37 +215,38 @@ async def generate_seo(ctx: JobContext, payload: dict[str, Any]) -> dict[str, An
         raise PermanentError("seo.invalid", ", ".join(problems))
     if result is None:  # o laço roda ao menos uma vez; isto não acontece
         raise PermanentError("seo.invalid", "sem resposta do provedor")
-    out = result.parsed
     used = getattr(provider, "last_used", None) or provider.name
 
     # 3) escrita: nova versão (imutável)
     async with ctx.session_factory() as session:
         current = await session.scalar(
             select(func.max(SeoMetadata.version)).where(
-                SeoMetadata.production_id == production_id, SeoMetadata.platform == PLATFORM
+                SeoMetadata.production_id == production_id, SeoMetadata.platform == platform
             )
         )
         version = int(current or 0) + 1
         now = utcnow()
+        synthetic, made_for_kids, extra = answer_flags
         session.add(
             SeoMetadata(
                 project_id=project_id,
                 production_id=production_id,
-                platform=PLATFORM,
+                platform=platform,
                 version=version,
-                title=out.title,
-                description=description,
-                tags=list(out.tags),
-                hashtags=list(out.hashtags),
-                category=out.category_hint,
+                title=draft.title,
+                description=draft.description,
+                tags=list(draft.tags),
+                hashtags=list(draft.hashtags),
+                category=draft.category,
                 language=language,
-                made_for_kids=False,
-                synthetic_content=False,
+                made_for_kids=made_for_kids,
+                synthetic_content=synthetic,
                 affiliate_block=False,
+                extra=extra,
                 created_at=now,
                 updated_at=now,
             )
         )
         await record_llm_usage(session, project_id, used, result, ctx.job_id, today_in(timezone))
         await session.commit()
-    return {"version": version, "title_chars": len(out.title)}
+    return {"version": version, "platform": platform, "title_chars": len(draft.title)}

@@ -1,8 +1,8 @@
 """Porta `Publisher`: envia uma produção a uma plataforma (ARQUITETURA §5.5).
 
-A F5-T01 generaliza esta porta para as outras redes; aqui só o necessário para o YouTube.
-`UploadContext` leva o que a publicação precisa do banco (token, estado de retomada) sem
-expor sessão ou cofre ao adaptador.
+F5-T01 generaliza a porta para todas as redes. `UploadContext` leva o que a publicação precisa
+do banco (token, estado de retomada) sem expor sessão ou cofre ao adaptador. `validate` roda
+antes de gastar cota ou rede; `status` acompanha o processamento remoto (TikTok, Instagram).
 """
 
 from collections.abc import Awaitable, Callable
@@ -12,6 +12,29 @@ from pathlib import Path
 from typing import Any, Protocol
 
 import httpx
+
+
+@dataclass(frozen=True)
+class Capabilities:
+    native_schedule: bool  # a própria plataforma publica no horário (YouTube, Facebook)
+    max_video_bytes: int
+    max_duration_s: int
+    formats: frozenset[str]  # {"long", "short", "reel", "post"}
+    needs_public_url_fallback: bool = False
+
+
+@dataclass(frozen=True)
+class VideoInfo:
+    """Metadados do arquivo, medidos antes da validação (sem rede)."""
+
+    size_bytes: int
+    duration_s: float
+    width: int
+    height: int
+
+    @property
+    def is_vertical(self) -> bool:
+        return self.height > self.width
 
 
 @dataclass(frozen=True)
@@ -26,6 +49,8 @@ class PublicationInput:
     made_for_kids: bool = False
     synthetic_content: bool = True
     publish_at: datetime | None = None  # só vale com privacidade `private`, em UTC e no futuro
+    caption: str = ""  # legenda das redes sem título (TikTok, Instagram, Facebook, X)
+    video_info: VideoInfo | None = None
 
 
 @dataclass
@@ -46,7 +71,20 @@ class UploadResult:
     thumbnail_error: str | None = None
 
 
+@dataclass(frozen=True)
+class RemoteStatus:
+    """Estado do processamento remoto. `state`: processing | done | failed."""
+
+    state: str
+    detail: str = ""
+
+
 class Publisher(Protocol):
     platform: str
+    capabilities: Capabilities
+
+    async def validate(self, pub: PublicationInput) -> list[str]: ...  # problemas, sem rede
 
     async def upload(self, pub: PublicationInput, ctx: UploadContext) -> UploadResult: ...
+
+    async def status(self, external_id: str, ctx: UploadContext) -> RemoteStatus: ...

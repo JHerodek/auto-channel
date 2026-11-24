@@ -6,7 +6,13 @@ Recebe o token pronto e uma forma de renová-lo; não toca no banco. O job é qu
 import httpx
 
 from autochannel.jobs.errors import PermanentError, RetryableError
-from autochannel.publishers.base import PublicationInput, UploadContext, UploadResult
+from autochannel.publishers.base import (
+    Capabilities,
+    PublicationInput,
+    RemoteStatus,
+    UploadContext,
+    UploadResult,
+)
 from autochannel.publishers.youtube.upload import (
     PLATFORM,
     ThumbnailError,
@@ -17,10 +23,26 @@ from autochannel.publishers.youtube.upload import (
 
 VIDEO_INSERT_UNITS = 1600
 THUMBNAIL_SET_UNITS = 50
+MAX_VIDEO_BYTES = 256 * 1024 * 1024 * 1024  # limite documentado do YouTube (256 GB)
+MAX_DURATION_S = 12 * 60 * 60  # 12 h
 
 
 class YouTubePublisher:
     platform = PLATFORM
+    capabilities = Capabilities(
+        native_schedule=True,
+        max_video_bytes=MAX_VIDEO_BYTES,
+        max_duration_s=MAX_DURATION_S,
+        formats=frozenset({"long", "short"}),
+    )
+
+    async def validate(self, pub: PublicationInput) -> list[str]:
+        # Os limites de metadados do YouTube são conferidos no SEO (F1-T21), não aqui.
+        return []
+
+    async def status(self, external_id: str, ctx: UploadContext) -> RemoteStatus:
+        # O YouTube conclui o upload na mesma chamada; o processamento segue sem bloquear.
+        return RemoteStatus(state="done")
 
     async def upload(self, pub: PublicationInput, ctx: UploadContext) -> UploadResult:
         auth = UploadAuth(token=ctx.access_token, renew=ctx.refresh_access_token)

@@ -5,6 +5,7 @@ from autochannel.api.assets import router as assets
 from autochannel.api.auth.guard import require_session
 from autochannel.api.brand_kit import router as brand_kit
 from autochannel.api.credentials import router as credentials
+from autochannel.api.distribution import router as distribution
 from autochannel.api.ideas import router as ideas
 from autochannel.api.oauth import youtube as oauth_youtube
 from autochannel.api.productions import compliance as compliance
@@ -28,6 +29,7 @@ api_v1.include_router(productions.router)
 api_v1.include_router(ideas.router)
 api_v1.include_router(scripts.router)
 api_v1.include_router(approvals.router)
+api_v1.include_router(distribution.router)
 api_v1.include_router(media.router)
 api_v1.include_router(media.project_router)
 api_v1.include_router(storage.router)

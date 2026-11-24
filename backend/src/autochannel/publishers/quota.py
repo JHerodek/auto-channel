@@ -9,6 +9,7 @@ global isso é exato; com clientes por projeto é conservador (conta a mais, nun
 """
 
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
@@ -17,10 +18,15 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from autochannel.db.models.publication import Publication
 from autochannel.db.models.usage_record import UsageRecord
 from autochannel.usage.service import record_usage
 
 METRIC = "quota_units"
+
+
+CALENDAR_DAY = "calendar_day"  # zera à meia-noite do fuso da regra
+ROLLING_24H = "rolling_24h"  # janela móvel: conta os usos das últimas 24 h
 
 
 @dataclass(frozen=True)
@@ -29,6 +35,7 @@ class QuotaRule:
     daily_limit: int
     costs: dict[str, int]
     reset_tz: str
+    window: str = CALENDAR_DAY
 
 
 YOUTUBE = QuotaRule(
@@ -44,6 +51,39 @@ YOUTUBE = QuotaRule(
     },
     reset_tz="America/Los_Angeles",
 )
+
+# F5-T10: as regras das outras redes são **dados** (mesmo medidor, outra tabela).
+# Valores conservadores, a reconfirmar na documentação oficial antes de cada mudança
+# (SPIKE, registrado em docs/conformidade/politicas-plataformas.md). X não tem regra: o
+# adaptador espera a decisão do spike F5-T08 e fica desativado até lá.
+TIKTOK = QuotaRule(
+    platform="tiktok",
+    daily_limit=15,
+    costs={"publish": 1},
+    reset_tz="UTC",
+    window=CALENDAR_DAY,
+)
+INSTAGRAM = QuotaRule(
+    platform="instagram",
+    daily_limit=25,
+    costs={"publish": 1},
+    reset_tz="UTC",
+    window=ROLLING_24H,
+)
+FACEBOOK = QuotaRule(
+    platform="facebook",
+    daily_limit=10,
+    costs={"publish": 1},
+    reset_tz="UTC",
+    window=CALENDAR_DAY,
+)
+
+# Regras por conta social (a chave é a conta, não o cliente): TikTok, Instagram e Facebook.
+ACCOUNT_RULES: dict[str, QuotaRule] = {
+    rule.platform: rule for rule in (TIKTOK, INSTAGRAM, FACEBOOK)
+}
+# Estados em que a publicação já ocupa a cota da conta (enviando ou enviada).
+OCCUPYING_STATUSES = ("uploading", "uploaded", "scheduled_remote", "private_unaudited")
 
 
 @dataclass(frozen=True)
@@ -109,3 +149,60 @@ async def reserve(
             occurred_on=local_day(now, rule),
         )
     return decision
+
+
+def _aware(value: datetime) -> datetime:
+    """SQLite devolve datas sem fuso; o banco guarda sempre UTC."""
+    return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
+
+
+def check_instants(
+    rule: QuotaRule, uses: Sequence[datetime], operation: str, now: datetime
+) -> QuotaDecision:
+    """Decide por conta, a partir dos instantes em que a conta já ocupou a cota (função pura).
+
+    Cada uso conta uma unidade. `calendar_day`: conta os usos do dia local e, se não couber,
+    devolve a próxima meia-noite. `rolling_24h`: conta os usos das últimas 24 h; se não couber,
+    devolve o instante em que o uso que precisa sair da janela sai (uso + 24 h).
+    """
+    if operation not in rule.costs:
+        raise ValueError(f"operação desconhecida para {rule.platform}: {operation}")
+    units = rule.costs[operation]
+    if units > rule.daily_limit:
+        return QuotaDecision(allowed=False, units=units, next_available_at=None)
+    moments = [_aware(value) for value in uses]
+    if rule.window == CALENDAR_DAY:
+        today = local_day(now, rule)
+        used = sum(1 for moment in moments if local_day(moment, rule) == today)
+        return check(rule, used, operation, now)
+    if rule.window != ROLLING_24H:
+        raise ValueError(f"janela desconhecida: {rule.window}")
+    window_start = now - timedelta(hours=24)
+    live = sorted(moment for moment in moments if moment > window_start)
+    if len(live) + units <= rule.daily_limit:
+        return QuotaDecision(allowed=True, units=units, next_available_at=None)
+    # O uso que libera espaço é o (usados + custo - limite)-ésimo mais antigo.
+    index = max(len(live) + units - rule.daily_limit - 1, 0)
+    return QuotaDecision(
+        allowed=False,
+        units=units,
+        next_available_at=live[index] + timedelta(hours=24),
+    )
+
+
+async def account_uses(
+    session: AsyncSession, account_id: uuid.UUID, exclude_publication_id: uuid.UUID
+) -> list[datetime]:
+    """Instantes em que a conta ocupou a cota: publicações enviando ou já enviadas.
+
+    `updated_at` marca o início do envio ou o fim dele. É a fonte da janela móvel, porque
+    `usage_records` guarda só o dia (F5-T10). A própria publicação fica de fora da contagem.
+    """
+    rows = await session.execute(
+        select(Publication.updated_at).where(
+            Publication.social_account_id == account_id,
+            Publication.id != exclude_publication_id,
+            Publication.status.in_(OCCUPYING_STATUSES),
+        )
+    )
+    return [value for (value,) in rows.all() if value is not None]

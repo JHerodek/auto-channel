@@ -41,9 +41,9 @@ async def test_seeding_twice_does_not_duplicate(engine: AsyncEngine) -> None:
         second = await seed_prompts(session)
         await session.commit()
         total = await _count(session)
-    assert first == 4
+    assert first == 8
     assert second == 0
-    assert total == 4
+    assert total == 8
 
 
 async def test_project_override_wins_over_global(engine: AsyncEngine) -> None:
