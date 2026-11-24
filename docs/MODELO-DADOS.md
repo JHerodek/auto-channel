@@ -142,7 +142,7 @@ Arquivar = estado `ARCHIVED` (reversível). Excluir = remoção física, permiti
 
 **revenue_entries**: entradas de receita para o painel de monetização (tarefas F4-T10 a F4-T13).
 `project_id`, `source` (`youtube_api`/`studio_csv`/`manual`), `stream` (`ads`/`youtube_premium`/`memberships`/`super_chat`/`affiliate`/`sponsorship`/`digital_product`/`other`), `platform NULL`, `publication_id NULL` (receita por vídeo), `monetization_link_id NULL`, `occurred_on DATE`, `amount NUMERIC`, `currency`, `amount_usd NUMERIC` (convertido com `fx_rate` informado), `fx_rate NUMERIC NULL`, `is_estimated BOOL` (dados do YouTube são estimativas revisadas por alguns dias), `metrics JSON NULL` (`cpm`, `playback_based_cpm`, `monetized_playbacks`, `ad_impressions`, `gross_revenue`), `note`, `imported_at`.
-`UNIQUE(project_id, source, stream, occurred_on, publication_id)` para reimportar sem duplicar. RPM e margem não são armazenados: são calculados com `analytics_snapshots` (views) e `usage_records` (custos).
+`UNIQUE(project_id, source, stream, occurred_on, publication_id)` para reimportar sem duplicar. Em SQLite, `publication_id` nulo (receita do canal) não é protegido pela UNIQUE: a unicidade desse caso é garantida no serviço (`pipeline/revenue.py`, consulta com `publication_id IS NULL`). `amount_usd` fica nulo quando a moeda não é USD e não há `fx_rate` informado. Migração `4c0f201a6880`. RPM e margem não são armazenados: são calculados com `analytics_snapshots` (views) e `usage_records` (custos).
 
 ### 2.5 Execução e operação
 
