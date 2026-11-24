@@ -1,0 +1,135 @@
+"""URL pública temporária (F5-T06): um arquivo, token, Range, expiração e salvaguardas."""
+
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import httpx
+import pytest
+
+from autochannel.domain.errors import DomainError
+from autochannel.publishers.temp_url import (
+    FakeTunnelProvider,
+    OneFileServer,
+    open_public_url,
+    safe_download_name,
+)
+
+START = datetime(2026, 11, 24, 12, 0, tzinfo=UTC)
+PAYLOAD = bytes(range(256)) * 40  # 10 240 bytes
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.now = START
+
+    def __call__(self) -> datetime:
+        return self.now
+
+
+@pytest.fixture
+def storage(tmp_path: Path) -> Path:
+    (tmp_path / "renders").mkdir()
+    (tmp_path / "renders" / "short.mp4").write_bytes(PAYLOAD)
+    return tmp_path
+
+
+def _client(server: OneFileServer) -> httpx.AsyncClient:
+    return httpx.AsyncClient(transport=httpx.ASGITransport(app=server), base_url="http://test")
+
+
+async def test_the_right_url_serves_the_bytes_and_then_the_token_is_spent(storage: Path) -> None:
+    clock = Clock()
+    server = OneFileServer(storage / "renders" / "short.mp4", clock=clock)
+    async with _client(server) as client:
+        first = await client.get(server.path)
+        second = await client.get(server.path)
+
+    assert first.status_code == 200
+    assert first.content == PAYLOAD
+    assert second.status_code == 404  # download completo: o token não vale mais
+
+
+async def test_a_wrong_token_is_404(storage: Path) -> None:
+    server = OneFileServer(storage / "renders" / "short.mp4", clock=Clock())
+    async with _client(server) as client:
+        response = await client.get("/wrong-token/short.mp4")
+
+    assert response.status_code == 404
+
+
+async def test_other_methods_are_405(storage: Path) -> None:
+    server = OneFileServer(storage / "renders" / "short.mp4", clock=Clock())
+    async with _client(server) as client:
+        response = await client.post(server.path)
+
+    assert response.status_code == 405
+
+
+async def test_range_returns_the_requested_slice(storage: Path) -> None:
+    server = OneFileServer(storage / "renders" / "short.mp4", clock=Clock())
+    async with _client(server) as client:
+        response = await client.get(server.path, headers={"Range": "bytes=0-99"})
+
+    assert response.status_code == 206
+    assert response.content == PAYLOAD[:100]
+    assert response.headers["content-range"] == f"bytes 0-99/{len(PAYLOAD)}"
+
+
+async def test_the_link_expires_after_fifteen_minutes(storage: Path) -> None:
+    clock = Clock()
+    server = OneFileServer(
+        storage / "renders" / "short.mp4", clock=clock, ttl=timedelta(minutes=15)
+    )
+    clock.now = START + timedelta(minutes=16)
+    async with _client(server) as client:
+        response = await client.get(server.path)
+
+    assert response.status_code == 404
+
+
+async def test_head_returns_headers_without_body(storage: Path) -> None:
+    server = OneFileServer(storage / "renders" / "short.mp4", clock=Clock())
+    async with _client(server) as client:
+        response = await client.head(server.path)
+
+    assert response.status_code == 200
+    assert response.headers["content-length"] == str(len(PAYLOAD))
+    assert response.content == b""
+
+
+def test_download_names_are_sanitized() -> None:
+    assert safe_download_name("../../etc/pass wd.mp4") == "etc_pass_wd.mp4"
+    assert safe_download_name("...") == "video.mp4"
+    assert len(safe_download_name("a" * 300)) <= 80
+
+
+async def test_only_files_inside_the_storage_are_offered(storage: Path) -> None:
+    tunnel = FakeTunnelProvider()
+    with pytest.raises(DomainError):
+        open_public_url(storage, "../secret.mp4", tunnel)
+    with pytest.raises(DomainError):
+        open_public_url(storage, "renders/missing.mp4", tunnel)
+
+
+async def test_one_active_file_at_a_time_and_the_tunnel_is_closed(storage: Path) -> None:
+    tunnel = FakeTunnelProvider()
+    session = open_public_url(storage, "renders/short.mp4", tunnel, clock=Clock())
+    async with session as url:
+        assert url.startswith("https://example.invalid/")
+        other = open_public_url(storage, "renders/short.mp4", FakeTunnelProvider(), clock=Clock())
+        with pytest.raises(DomainError) as info:
+            async with other:
+                pass
+        assert info.value.code == "temp_url.busy"
+    assert tunnel.closed == 1
+
+
+async def test_a_suffix_range_does_not_spend_the_token(storage: Path) -> None:
+    server = OneFileServer(storage / "renders" / "short.mp4", clock=Clock())
+    async with _client(server) as client:
+        tail = await client.get(server.path, headers={"Range": "bytes=-1"})
+        again = await client.get(server.path)
+
+    assert tail.status_code == 206
+    assert tail.content == PAYLOAD[-1:]
+    assert again.status_code == 200  # a entrega parcial não encerrou o link
