@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from autochannel.db.base import utcnow
 from autochannel.db.models.asset import Asset
@@ -24,11 +25,13 @@ from autochannel.db.models.job import Job
 from autochannel.db.models.production import Production
 from autochannel.db.models.project import Project
 from autochannel.db.models.scene import Scene
-from autochannel.db.models.script import Script
+from autochannel.db.models.usage_record import UsageRecord
 from autochannel.jobs.errors import PermanentError, RetryableError
 from autochannel.jobs.queue import enqueue
 from autochannel.jobs.registry import JobContext, job_handler, today_in
-from autochannel.providers.registry import ProviderRegistry
+from autochannel.jobs.types import Capability, JobStatus
+from autochannel.pipeline.script import scene_content_hash
+from autochannel.providers.registry import ProviderRegistry, video_rate_key
 from autochannel.providers.video.port import VideoGenHandle, VideoGenRequest
 from autochannel.providers.video.veo import check_production_limit
 from autochannel.render.ffmpeg.mezzanine import build_mezzanine
@@ -44,26 +47,71 @@ POLL_DELAYS: tuple[float, ...] = (5.0, 15.0, 30.0)
 DEFAULT_WIDTH = 1280
 DEFAULT_HEIGHT = 720
 MAX_CLIP_SECONDS = 10.0
+SECONDS_METRIC = "video_seconds"
+FALLBACK_CODES = frozenset({"budget.exceeded", "budget.no_cap"})
 
 
-async def _veo_seconds_used(session: Any, production_id: uuid.UUID) -> int:
-    """Segundos de Veo já gerados na produção (clipes efetivos registrados no asset)."""
+async def veo_seconds_used(session: AsyncSession, production_id: uuid.UUID) -> int:
+    """Segundos de Veo já pedidos na produção, somados de `usage_records` (fonte única do gasto).
+
+    O registro nasce logo após o `submit`, então um clipe em andamento já conta (o limite não é
+    furado por jobs concorrentes nem por clipes que ainda não viraram asset).
+    """
     rows = (
         await session.execute(
-            select(Asset.duration_s)
-            .join(Scene, Scene.resolved_asset_id == Asset.id)
-            .join(Script, Script.id == Scene.script_id)
+            select(UsageRecord.quantity)
+            .join(Job, Job.id == UsageRecord.job_id)
             .where(
-                Script.production_id == production_id, Asset.source["provider"].as_string() == "veo"
+                UsageRecord.provider == "veo",
+                UsageRecord.metric == SECONDS_METRIC,
+                Job.payload["production_id"].as_string() == str(production_id),
             )
         )
     ).scalars()
     return round(sum(float(value or 0) for value in rows))
 
 
-def cache_key_of(prompt: str, duration_s: float, width: int, height: int, provider: str) -> str:
-    raw = f"{prompt}|{duration_s:.2f}|{width}x{height}|{provider}"
+def cache_key_of(
+    prompt: str, duration_s: float, width: int, height: int, provider: str, model: str = ""
+) -> str:
+    """Chave do cache: tudo que muda o resultado (inclui modelo ou workflow)."""
+    raw = f"{prompt}|{duration_s:.2f}|{width}x{height}|{provider}|{model}"
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def model_of(provider: Any) -> str:
+    """Modelo (Veo) ou workflow (ComfyUI) que o provedor usa."""
+    cfg = getattr(provider, "cfg", None)
+    return str(
+        getattr(cfg, "model", None)
+        or getattr(provider, "workflow_name", None)
+        or getattr(provider, "model", None)
+        or provider.name
+    )
+
+
+async def enqueue_video_job(
+    session: AsyncSession,
+    *,
+    project_id: uuid.UUID,
+    production_id: uuid.UUID,
+    scene: Scene,
+    provider_name: str,
+    auto: bool = False,
+) -> Job:
+    """Enfileira `assets.generate_video` com o limite do provedor (`veo:<credencial>` ou
+    `comfyui:local`, uma geração por vez). A chave inclui o hash da cena, que já embute prompt,
+    origem e provedor: mudar qualquer um permite gerar de novo."""
+    return await enqueue(
+        session,
+        "assets.generate_video",
+        {"production_id": str(production_id), "scene_id": str(scene.id), "auto": auto},
+        now=utcnow(),
+        project_id=project_id,
+        required_capability=Capability.GPU if provider_name == "comfyui" else Capability.IO,
+        rate_key=await video_rate_key(session, project_id, provider_name),
+        idempotency_key=f"assets.generate_video:{scene.id}:{scene.content_hash}",
+    )
 
 
 async def _stored_operation(session: Any, job_id: uuid.UUID) -> str | None:
@@ -74,17 +122,79 @@ async def _stored_operation(session: Any, job_id: uuid.UUID) -> str | None:
     return str(operation) if operation else None
 
 
-async def _store_operation(session: Any, job_id: uuid.UUID, handle: VideoGenHandle) -> None:
-    job = await session.get(Job, job_id)
-    if job is not None:
-        job.result = {"operation_id": handle.operation_id, "provider": handle.provider}
+async def _job_cancelled(ctx: JobContext) -> bool:
+    async with ctx.session_factory() as session:
+        job = await session.get(Job, ctx.job_id)
+        return job is not None and job.status == JobStatus.CANCELLED.value
+
+
+async def _record_submit(
+    ctx: JobContext,
+    handle: VideoGenHandle,
+    *,
+    project_id: uuid.UUID,
+    provider: str,
+    seconds: float,
+    cost: float,
+) -> None:
+    """Grava a operação no job e o uso (chamada e segundos) na mesma transação, logo após o
+    `submit`: o gasto vale desde o pedido, mesmo que o app caia ou o vídeo falhe depois."""
+    async with ctx.session_factory() as session:
+        job = await session.get(Job, ctx.job_id)
+        if job is not None:
+            job.result = {"operation_id": handle.operation_id, "provider": handle.provider}
+        project = await session.get(Project, project_id)
+        today = today_in(project.timezone if project is not None else "UTC")
+        await record_usage(
+            session,
+            project_id=project_id,
+            provider=provider,
+            metric="api_calls",
+            quantity=Decimal(1),
+            cost_usd=Decimal(str(cost)),
+            job_id=ctx.job_id,
+            occurred_on=today,
+        )
+        await record_usage(
+            session,
+            project_id=project_id,
+            provider=provider,
+            metric=SECONDS_METRIC,
+            quantity=Decimal(str(seconds)),
+            cost_usd=Decimal(0),
+            job_id=ctx.job_id,
+            occurred_on=today,
+        )
         await session.commit()
+
+
+async def _forget_operation(ctx: JobContext) -> None:
+    async with ctx.session_factory() as session:
+        job = await session.get(Job, ctx.job_id)
+        if job is not None:
+            job.result = None
+            await session.commit()
 
 
 @job_handler("assets.generate_video")
 async def generate_scene_video(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any]:
+    """Gera o vídeo da cena. Cena escolhida pela regra automática (`auto`) que falha de forma
+    permanente volta para stock em vez de parar a produção (F3-T27)."""
     production_id = uuid.UUID(str(payload["production_id"]))
     scene_id = uuid.UUID(str(payload["scene_id"]))
+    try:
+        return await _generate(ctx, production_id, scene_id)
+    except PermanentError as error:
+        if error.code not in FALLBACK_CODES and not payload.get("auto"):
+            raise
+        # sem orçamento ou falha numa escolha automática: a cena volta para stock
+        await _fall_back_to_stock(ctx, production_id, scene_id)
+        return {"fallback": "stock", "reason": error.code}
+
+
+async def _generate(
+    ctx: JobContext, production_id: uuid.UUID, scene_id: uuid.UUID
+) -> dict[str, Any]:
     if ctx.storage_root is None:
         raise PermanentError("storage.not_configured", "raiz do storage não configurada")
     storage = LocalStorage(ctx.storage_root)
@@ -108,11 +218,15 @@ async def generate_scene_video(ctx: JobContext, payload: dict[str, Any]) -> dict
         prompt = scene.video_prompt or scene.visual_query_en
         duration = min(float(scene.target_duration_s), MAX_CLIP_SECONDS)
         project_id, scene_position = project.id, scene.position
+        settings_values = (
+            await SettingsService(session).resolve_for("video_gen", project_id)
+        ).values
 
     req = VideoGenRequest(
         prompt=prompt, duration_s=duration, width=DEFAULT_WIDTH, height=DEFAULT_HEIGHT
     )
-    key = cache_key_of(prompt, duration, req.width, req.height, provider.name)
+    model = model_of(provider)
+    key = cache_key_of(prompt, duration, req.width, req.height, provider.name, model)
 
     # 1) cache: mesmo pedido já gerado vira asset de novo, sem custo
     async with ctx.session_factory() as session:
@@ -123,41 +237,33 @@ async def generate_scene_video(ctx: JobContext, payload: dict[str, Any]) -> dict
         )
         if cached is not None:
             scene = await session.get(Scene, scene_id)
-            if scene is not None:
+            if scene is not None and scene.resolved_asset_id is None:
                 scene.resolved_asset_id = cached.id
             await session.commit()
             return {"reused": True, "asset_id": str(cached.id)}
 
-    # 2) limite de segundos do Veo por produção, depois o orçamento, antes de qualquer chamada paga
-    cost = float(provider.estimate_cost_usd(req))
-    if provider.name == "veo":
-        async with ctx.session_factory() as session:
-            used = await _veo_seconds_used(session, production_id)
-        check_production_limit(used, round(min(duration, provider.cfg.clip_seconds)), provider.cfg)
-    try:
-        await ctx.require_budget(provider.name, Decimal(str(cost)))
-    except PermanentError as error:
-        if error.code != "budget.exceeded":
-            raise
-        # F3-T27: sem orçamento, a cena volta para stock em vez de falhar a produção
-        await _fall_back_to_stock(ctx, production_id, scene_id)
-        return {"fallback": "stock", "reason": "budget.exceeded"}
-
-    # 3) submete (ou retoma a operação já gravada no job)
+    # 2) retomada: operação já paga e gravada no job. Não passa de novo pelo orçamento nem pelo
+    # limite de segundos: o gasto já está registrado e seria contado duas vezes.
     async with ctx.session_factory() as session:
         operation = await _stored_operation(session, ctx.job_id)
+    cost = float(provider.estimate_cost_usd(req))
     if operation is not None:
         handle = VideoGenHandle(provider=provider.name, operation_id=operation)
     else:
+        # limite de segundos por produção (de `usage_records`) e orçamento, antes de pagar
+        seconds = duration
+        if provider.name == "veo":
+            seconds = round(min(duration, provider.cfg.clip_seconds))
+            async with ctx.session_factory() as session:
+                used = await veo_seconds_used(session, production_id)
+            check_production_limit(used, int(seconds), provider.cfg)
+        await ctx.require_budget(provider.name, Decimal(str(cost)))
         handle = await provider.submit(req)
-        async with ctx.session_factory() as session:
-            await _store_operation(session, ctx.job_id, handle)
+        await _record_submit(
+            ctx, handle, project_id=project_id, provider=provider.name, seconds=seconds, cost=cost
+        )
 
-    # 4) aguarda com intervalo crescente e teto de tempo
-    async with ctx.session_factory() as session:
-        settings_values = (
-            await SettingsService(session).resolve_for("video_gen", project_id)
-        ).values
+    # 3) aguarda com intervalo crescente, teto de tempo e cancelamento
     timeout_s = int(settings_values["timeout_min"]) * 60  # video_gen.timeout_min (padrão 15)
     started = time.monotonic()
     attempt = 0
@@ -167,13 +273,20 @@ async def generate_scene_video(ctx: JobContext, payload: dict[str, Any]) -> dict
             break
         if status.state in ("failed", "cancelled"):
             raise PermanentError("video_gen.failed", status.error or "o provedor falhou")
+        if await _job_cancelled(ctx):
+            await provider.cancel(handle)
+            raise PermanentError("video_gen.cancelled", "geração cancelada")
         if time.monotonic() - started > timeout_s:
             await provider.cancel(handle)
+            await _forget_operation(ctx)  # cancelada: um retry não deve retomar a operação morta
+            if provider.name == "veo":
+                # pago: repetir sozinho cobraria de novo; o usuário decide
+                raise PermanentError("video_gen.timeout", "o vídeo demorou demais; tente de novo")
             raise RetryableError("video_gen.timeout", "o vídeo demorou demais; tente de novo")
         await asyncio.sleep(POLL_DELAYS[min(attempt, len(POLL_DELAYS) - 1)])
         attempt += 1
 
-    # 5) baixa, normaliza para o formato da cena e registra como conteúdo sintético
+    # 4) baixa, normaliza para o formato da cena e registra como conteúdo sintético
     ctx.storage_root.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix="videogen-", dir=ctx.storage_root))
     try:
@@ -189,7 +302,7 @@ async def generate_scene_video(ctx: JobContext, payload: dict[str, Any]) -> dict
                 "video",
                 source={
                     "provider": provider.name,
-                    "model": getattr(provider, "model", provider.name),
+                    "model": model,
                     "prompt": prompt[:500],
                     "cache_key": key,
                     "synthetic": True,
@@ -199,27 +312,16 @@ async def generate_scene_video(ctx: JobContext, payload: dict[str, Any]) -> dict
                 delete_source=True,
             )
             scene = await session.get(Scene, scene_id)
-            if scene is not None:
+            if scene is not None and scene.resolved_asset_id is None:
                 scene.resolved_asset_id = asset.id
                 scene.updated_at = utcnow()
-            project = await session.get(Project, project_id)
-            timezone = project.timezone if project is not None else "UTC"
-            await record_usage(
-                session,
-                project_id=project_id,
-                provider=provider.name,
-                metric="api_calls",
-                quantity=Decimal(1),
-                cost_usd=Decimal(str(cost)),
-                job_id=ctx.job_id,
-                occurred_on=today_in(timezone),
-            )
             await enqueue(
                 session,
                 "storyboard.build",
                 {"production_id": str(production_id)},
                 now=utcnow(),
                 project_id=project_id,
+                idempotency_key=f"storyboard.build:{production_id}:{asset.id}",
             )
             await session.commit()
     finally:
@@ -236,7 +338,12 @@ async def _fall_back_to_stock(
         if scene is None or scene.project_id != ctx.project_id:
             return
         scene.visual_source = "stock"
+        scene.video_gen_provider = None
+        scene.content_hash = scene_content_hash(scene)
         scene.updated_at = utcnow()
+        job = await session.get(Job, ctx.job_id)
+        if job is not None:
+            job.progress_message = "Vídeo por IA indisponível; usando stock"
         await enqueue(
             session,
             "assets.resolve",

@@ -5,7 +5,6 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, computed_field, model_validator
 
-
 # Tempo máximo de um job de vídeo por IA (minutos); `timeout_min` fica abaixo disso.
 JOB_TIMEOUT_MIN = 60  # = job_timeout_seconds (3600) do worker
 _READ_ONLY_ALIASES = frozenset({"price_per_second_usd", "monthly_cap_usd"})

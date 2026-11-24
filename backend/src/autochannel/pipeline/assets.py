@@ -25,6 +25,8 @@ from autochannel.db.models.script import Script
 from autochannel.jobs.errors import PermanentError
 from autochannel.jobs.queue import enqueue
 from autochannel.jobs.registry import JobContext, job_handler
+from autochannel.pipeline.ai_scenes import dispatch_ai_scenes
+from autochannel.pipeline.ai_scenes import summary as ai_summary
 from autochannel.providers.registry import ProviderRegistry
 from autochannel.providers.stock.port import StockCandidate, StockMediaProvider
 from autochannel.render.ffmpeg.mezzanine import build_mezzanine
@@ -176,13 +178,18 @@ async def resolve_assets(ctx: JobContext, payload: dict[str, Any]) -> dict[str, 
         if is_short and await _inherit_from_long(session, production, scenes):
             await session.commit()
         already = sum(1 for s in scenes if s.resolved_asset_id or s.asset_override_id)
+        # cenas de IA (imagem, vídeo da cena e regra automática) ganham o job próprio; o resto é
+        # stock. Falha da IA numa escolha automática volta a cena para stock (F3-T27).
+        dispatch = await dispatch_ai_scenes(session, project, production, scenes, only)
+        await session.commit()
         plans = [
             _Plan(s.id, s.position, s.visual_query_en, s.target_duration_s)
             for s in scenes
             if s.resolved_asset_id is None
             and s.asset_override_id is None
             and not s.locked  # cena travada: nada automático (F3-T03)
-            and s.visual_source == "stock"  # cena de IA tem job próprio (F3-T09)
+            and s.visual_source == "stock"
+            and s.id not in dispatch.taken
             and (only is None or str(s.id) in only)
         ]
         used = await _used_external_ids(session, script_id)
@@ -193,9 +200,14 @@ async def resolve_assets(ctx: JobContext, payload: dict[str, Any]) -> dict[str, 
             VideoSettings.model_validate(video_values),
         )
         kek = ctx.kek or kek_from_env("")
-        provider = await ProviderRegistry(
-            CredentialService(session, kek), SettingsService(session), allow_fake=ctx.allow_fake
-        ).stock(project.id)
+        # sem cena de stock (tudo é IA ou já está resolvido), não exige chave de banco de mídia
+        provider = (
+            await ProviderRegistry(
+                CredentialService(session, kek), SettingsService(session), allow_fake=ctx.allow_fake
+            ).stock(project.id)
+            if plans
+            else None
+        )
         project_id = project.id
 
     # 2) por cena: busca, baixa, recorta e registra (uma transação por cena)
@@ -205,6 +217,8 @@ async def resolve_assets(ctx: JobContext, payload: dict[str, Any]) -> dict[str, 
     resolved = 0
     try:
         for plan in plans:
+            if provider is None:  # há plano, então há provedor; só satisfaz o tipo
+                raise PermanentError("assets.no_provider", "sem provedor de mídia")
             chosen = await _find(provider, plan, used, profile.width)
             if chosen is None:
                 failed.append(f"cena {plan.position + 1}: '{plan.query}'")
@@ -272,4 +286,8 @@ async def resolve_assets(ctx: JobContext, payload: dict[str, Any]) -> dict[str, 
                 project_id=project_id,
             )
         await session.commit()
-    return {"resolved": resolved, "already": already}
+    return {
+        "resolved": resolved,
+        "already": already,
+        **{k: v for k, v in ai_summary(dispatch).items() if v},
+    }

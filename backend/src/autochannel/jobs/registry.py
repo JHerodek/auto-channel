@@ -84,7 +84,9 @@ class JobContext:
                 today=today_in(project.timezone if project is not None else "UTC"),
             )
         if not decision.allowed:
-            raise PermanentError(decision.reason or EXCEEDED, f"teto de {provider} estourado ou ausente")
+            raise PermanentError(
+                decision.reason or EXCEEDED, f"teto de {provider} estourado ou ausente"
+            )
 
     async def progress(self, value: float, message: str | None = None) -> None:
         """Reporta progresso (0 a 1). Sessão curta por chamada."""

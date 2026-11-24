@@ -153,8 +153,7 @@ class SettingsService:
                         Setting.scope_type == Scope.PROJECT.value, Setting.namespace == "video_gen"
                     )
                 )
-                if isinstance(row.value.get("veo"), dict)
-                and "monthly_cap_usd" in row.value["veo"]
+                if isinstance(row.value.get("veo"), dict) and "monthly_cap_usd" in row.value["veo"]
             }
             project_ids = [
                 pid for pid in await self._session.scalars(select(Project.id)) if pid not in own_cap
