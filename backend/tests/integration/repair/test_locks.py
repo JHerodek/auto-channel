@@ -1,3 +1,4 @@
+import os
 import shutil
 import subprocess
 import sys
@@ -42,11 +43,27 @@ def test_pid_of_another_program_is_removed(tmp_path: Path) -> None:
     assert not (tmp_path / PID_FILE_NAME).exists()
 
 
+def _long_running_server_copy(tmp_path: Path) -> tuple[Path, list[str]]:
+    """Cópia de um executável do sistema com o nome do servidor, que dorme por ~60 s.
+
+    Não se copia o próprio Python: no Windows a cópia não acha as DLLs e morre na hora.
+    """
+    if os.name == "nt":
+        source = Path(os.environ.get("SYSTEMROOT", r"C:\Windows")) / "System32" / "PING.EXE"
+        fake_server = tmp_path / "autochannel-server.exe"
+        args = ["-n", "60", "127.0.0.1"]
+    else:
+        source = Path(shutil.which("sleep") or "/bin/sleep")
+        fake_server = tmp_path / "autochannel-server"
+        args = ["60"]
+    shutil.copy(source, fake_server)
+    return fake_server, args
+
+
 def test_running_server_only_warns_and_keeps_file(tmp_path: Path) -> None:
-    fake_server = tmp_path / "autochannel-server"
-    shutil.copy(sys.executable, fake_server)
-    proc = subprocess.Popen(  # noqa: S603 - cópia do próprio Python, sem shell
-        [str(fake_server), "-c", "import time; time.sleep(60)"]
+    fake_server, args = _long_running_server_copy(tmp_path)
+    proc = subprocess.Popen(  # noqa: S603 - cópia de executável do sistema, sem shell
+        [str(fake_server), *args]
     )
     try:
         time.sleep(0.5)

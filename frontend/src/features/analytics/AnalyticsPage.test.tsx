@@ -40,6 +40,7 @@ function stubFetch(): URL[] {
       if (path.endsWith('/analytics/summary')) return json(SUMMARY);
       if (path.endsWith('/analytics/series')) return json([{ date: '2026-11-20', value: 112 }]);
       if (path.endsWith('/analytics/publications')) return json({ items: [], next_cursor: null });
+      if (path.endsWith('/insights')) return json([]);
       return json({ items: [], next_cursor: null });
     }),
   );

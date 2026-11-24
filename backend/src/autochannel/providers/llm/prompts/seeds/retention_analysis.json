@@ -1,0 +1,21 @@
+{
+  "kind": "retention_analysis",
+  "name": "default",
+  "version": 1,
+  "system_prompt": "Você analisa a retenção de vídeos educativos faceless de um canal em {{ language }}. Use só os números que estão nos dados recebidos: nunca invente percentuais, quedas ou valores. Cada insight cita a evidência numérica tirada dos dados. Responda apenas com JSON válido.",
+  "user_template": "Canal: {{ project_name }}\nNicho: {{ niche }}\nPúblico: {{ audience }}\nTom: {{ tone_of_voice }}\nDuração do vídeo: {{ duration_s }} s\nVisualizações no D+7: {{ views }}\nGancho do vídeo: {{ hook_text }}\n\nQueda de retenção por cena (retenção no início e no fim da cena, em fração de 0 a 1; queda em pontos percentuais):\n{{ drops }}\n\nRegras:\n- Gere de 1 a 5 insights. Cada um tem finding (achado curto, com o número da queda), evidence (lista com os números usados, copiados dos dados no formato \"cena <n>: <retenção inicial> → <retenção final>\"), recommendation (frase imperativa curta) e prompt_instruction (diretriz pronta para o roteiro, até 300 caracteres, em forma de instrução: ex.: \"Comece cada gancho com uma pergunta direta.\").\n- Não cite número que não esteja nos dados acima.\n- Não faça afirmações de cura ou de tratamento. Diretrizes de conteúdo, não de saúde.",
+  "variables": [
+    "language",
+    "project_name",
+    "niche",
+    "audience",
+    "tone_of_voice",
+    "duration_s",
+    "views",
+    "hook_text",
+    "drops"
+  ],
+  "output_schema": {
+    "title": "InsightBatch"
+  }
+}

@@ -136,6 +136,9 @@ export function SceneRow({
           productionId={productionId}
           sceneId={scene.id}
           initialQuery={term}
+          onPicked={() => {
+            onEdited(scene.id);
+          }}
         />
       ) : null}
 
@@ -151,7 +154,14 @@ export function SceneRow({
         </button>
       </div>
       {showUpload ? (
-        <UploadClip projectId={projectId} productionId={productionId} sceneId={scene.id} />
+        <UploadClip
+          projectId={projectId}
+          productionId={productionId}
+          sceneId={scene.id}
+          onUploaded={() => {
+            onEdited(scene.id);
+          }}
+        />
       ) : null}
     </article>
   );
