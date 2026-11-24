@@ -66,3 +66,41 @@ describe('RenderRangeButton', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('Trecho enfileirado');
   });
 });
+
+describe('RenderRangeButton result', () => {
+  it('shows the rendered range as a video once the render is done', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        const request = input instanceof Request ? input : null;
+        const path = new URL(request?.url ?? urlOf(input), 'http://localhost').pathname;
+        if (path.endsWith('/range-render')) {
+          return new Response(
+            JSON.stringify({ status: 'done', asset_id: 'a9', start_frame: 90, end_frame: 240 }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          );
+        }
+        return new Response('{}', { status: 404 });
+      }),
+    );
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { container } = render(
+      <QueryClientProvider client={client}>
+        <RenderRangeButton
+          projectId="p1"
+          productionId="pr1"
+          playhead={90}
+          totalFrames={500}
+          fps={30}
+        />
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() => {
+      expect(container.querySelector('video')).not.toBeNull();
+    });
+    expect(container.querySelector('video')?.getAttribute('src')).toBe(
+      '/api/v1/projects/p1/assets/a9/content',
+    );
+  });
+});

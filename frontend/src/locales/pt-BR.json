@@ -841,5 +841,8 @@
   "editor.range.render": "Renderizar 5 s a partir do cursor",
   "editor.range.note": "Prévia fiel: usa o mesmo compilador do render final.",
   "editor.range.queued": "Trecho enfileirado. O resultado aparece quando o render terminar.",
-  "editor.range.failed": "Não foi possível enfileirar o trecho."
+  "editor.range.failed": "Não foi possível enfileirar o trecho.",
+  "editor.range.rendering": "Renderizando o trecho…",
+  "editor.range.renderFailed": "O render do trecho falhou. Tente de novo.",
+  "editor.range.videoLabel": "Trecho renderizado"
 }

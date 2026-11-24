@@ -1026,6 +1026,48 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/projects/{project_id}/productions/{production_id}/timeline/actions/render-range': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Render Range
+     * @description "Renderizar trecho" (F3-T21): render fiel do intervalo, pelo mesmo caminho do final.
+     *
+     *     O intervalo é validado aqui (até 10 s, dentro da timeline) antes de enfileirar.
+     */
+    post: operations['timeline_render_range'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/productions/{production_id}/timeline/range-render': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Range Render
+     * @description Último "renderizar trecho" da produção: status e, quando pronto, o vídeo (F3-T21).
+     */
+    get: operations['timeline_get_range_render'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/projects/{project_id}/publishing-status': {
     parameters: {
       query?: never;
@@ -1670,6 +1712,26 @@ export interface paths {
     post?: never;
     /** Delete Global Settings */
     delete: operations['settings_delete_global_settings'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/settings/video_gen/actions/test-comfyui': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Test Comfyui Connection
+     * @description Testa o ComfyUI: alcance, GPU/VRAM e o workflow (F3-T26). Só leitura; não salva nada.
+     */
+    post: operations['settings_test_comfyui_connection'];
+    delete?: never;
     options?: never;
     head?: never;
     patch?: never;
@@ -2419,6 +2481,21 @@ export interface components {
         [key: string]: unknown;
       } | null;
     };
+    /** ComfyTestIn */
+    ComfyTestIn: {
+      /** Url */
+      url: string;
+      /**
+       * Workflow
+       * @default wan22_5b_t2v@v1
+       */
+      workflow: string;
+      /**
+       * Allow Remote
+       * @default false
+       */
+      allow_remote: boolean;
+    };
     /** CommentOut */
     CommentOut: {
       /**
@@ -3146,6 +3223,24 @@ export interface components {
     /** PublishingStatusOut */
     PublishingStatusOut: {
       youtube: components['schemas']['YouTubePublishingOut'];
+    };
+    /** RangeIn */
+    RangeIn: {
+      /** Start Frame */
+      start_frame: number;
+      /** End Frame */
+      end_frame: number;
+    };
+    /** RangeRenderOut */
+    RangeRenderOut: {
+      /** Status */
+      status: string | null;
+      /** Asset Id */
+      asset_id: string | null;
+      /** Start Frame */
+      start_frame?: number | null;
+      /** End Frame */
+      end_frame?: number | null;
     };
     /** RateBucketOut */
     RateBucketOut: {
@@ -5862,6 +5957,74 @@ export interface operations {
       };
     };
   };
+  timeline_render_range: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        production_id: string;
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RangeIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  timeline_get_range_render: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        production_id: string;
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RangeRenderOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
   publishing_get_publishing_status: {
     parameters: {
       query?: never;
@@ -7380,6 +7543,41 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  settings_test_comfyui_connection: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ComfyTestIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            [key: string]: unknown;
+          };
+        };
       };
       /** @description Validation Error */
       422: {

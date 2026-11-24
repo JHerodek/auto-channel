@@ -1,7 +1,8 @@
 // "Renderizar trecho" (F3-T21, passo 3): envia o intervalo, em quadros, ao render fiel.
-// O resultado (vídeo do trecho) ainda não tem tela; aqui só enfileira e confirma.
+// Enfileira o trecho e mostra o vídeo quando o render terminar (consulta o último trecho).
 import { useMutation } from '@tanstack/react-query';
 
+import { api } from '@/api/client';
 import { apiRequest } from '@/api/pending';
 import { t } from '@/lib/i18n';
 
@@ -22,7 +23,23 @@ export function rangeFromPlayhead(playhead: number, totalFrames: number, fps: nu
   return { start_frame: start, end_frame: end };
 }
 
+const RANGE_RENDER =
+  '/api/v1/projects/{project_id}/productions/{production_id}/timeline/range-render';
+const POLL_MS = 3000;
+const TERMINAL = new Set(['done', 'failed']);
+
 export function RenderRangeButton({ projectId, productionId, playhead, totalFrames, fps }: Props) {
+  const range = api.useQuery(
+    'get',
+    RANGE_RENDER,
+    { params: { path: { project_id: projectId, production_id: productionId } } },
+    {
+      refetchInterval: (query) => {
+        const status = query.state.data?.status;
+        return status && !TERMINAL.has(status) ? POLL_MS : false;
+      },
+    },
+  );
   const render = useMutation({
     mutationFn: () =>
       apiRequest<{ job_id: string }>(
@@ -48,11 +65,46 @@ export function RenderRangeButton({ projectId, productionId, playhead, totalFram
           {t('editor.range.queued')}
         </p>
       ) : null}
+      <RangeResult
+        projectId={projectId}
+        status={range.data?.status ?? null}
+        assetId={range.data?.asset_id ?? null}
+      />
       {render.isError ? (
         <p role="alert" className="text-sm text-danger-fg">
           {t('editor.range.failed')}
         </p>
       ) : null}
     </div>
+  );
+}
+
+function RangeResult({
+  projectId,
+  status,
+  assetId,
+}: {
+  projectId: string;
+  status: string | null;
+  assetId: string | null;
+}) {
+  if (status === null) return null;
+  if (status === 'failed') {
+    return (
+      <p role="alert" className="text-sm text-danger-fg">
+        {t('editor.range.renderFailed')}
+      </p>
+    );
+  }
+  if (status !== 'done' || assetId === null) {
+    return <p className="text-sm text-muted">{t('editor.range.rendering')}</p>;
+  }
+  return (
+    <video
+      controls
+      aria-label={t('editor.range.videoLabel')}
+      src={`/api/v1/projects/${projectId}/assets/${assetId}/content`}
+      className="max-h-56 w-full rounded-md border border-border bg-surface-2"
+    />
   );
 }

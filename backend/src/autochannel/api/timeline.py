@@ -532,3 +532,37 @@ async def render_range(
     )
     await session.commit()
     return JSONResponse(status_code=202, content={"job_id": str(job.id)})
+
+
+class RangeRenderOut(BaseModel):
+    status: str | None  # None: nenhum trecho pedido ainda
+    asset_id: uuid.UUID | None
+    start_frame: int | None = None
+    end_frame: int | None = None
+
+
+@router.get("/range-render", response_model=RangeRenderOut)
+async def get_range_render(
+    production_id: uuid.UUID,
+    session: SessionDep,
+    context: ProjectContextDep,
+) -> RangeRenderOut:
+    """Último "renderizar trecho" da produção: status e, quando pronto, o vídeo (F3-T21)."""
+    await get_production_or_404(session, context.project_id, production_id)
+    render = await session.scalar(
+        select(Render)
+        .where(Render.production_id == production_id, Render.variant == "range")
+        .order_by(Render.created_at.desc())
+        .limit(1)
+    )
+    if render is None:
+        return RangeRenderOut(status=None, asset_id=None)
+    audio = render.timeline.get("audio", {})
+    start = round(float(audio.get("cut_start_s", 0.0)) * int(render.timeline["profile"]["fps"]))
+    total = int(render.timeline["total_frames"])
+    return RangeRenderOut(
+        status=render.status,
+        asset_id=render.output_asset_id,
+        start_frame=start,
+        end_frame=start + total,
+    )

@@ -53,3 +53,21 @@ def test_range_outside_the_timeline_is_refused_before_queueing(
 
     assert response.status_code == 422
     assert response.json()["code"] == "range.out_of_timeline"  # o limite de 10 s: ver test_range.py
+
+
+def test_range_render_status_is_empty_before_any_range_was_asked(
+    api_client: TestClient, tmp_path: Path
+) -> None:
+    project_id = _project(api_client)
+    production_id = _seed_review(tmp_path, project_id)
+    _seed_render(tmp_path, project_id, production_id)
+
+    response = api_client.get(f"{_base(project_id, production_id)}/range-render")
+
+    assert response.status_code == 200, response.text
+    assert response.json() == {
+        "status": None,
+        "asset_id": None,
+        "start_frame": None,
+        "end_frame": None,
+    }

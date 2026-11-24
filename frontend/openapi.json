@@ -3156,6 +3156,118 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/productions/{production_id}/timeline/actions/render-range": {
+      "post": {
+        "tags": ["timeline"],
+        "summary": "Render Range",
+        "description": "\"Renderizar trecho\" (F3-T21): render fiel do intervalo, pelo mesmo caminho do final.\n\nO intervalo é validado aqui (até 10 s, dentro da timeline) antes de enfileirar.",
+        "operationId": "timeline_render_range",
+        "parameters": [
+          {
+            "name": "production_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Production Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RangeIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/productions/{production_id}/timeline/range-render": {
+      "get": {
+        "tags": ["timeline"],
+        "summary": "Get Range Render",
+        "description": "Último \"renderizar trecho\" da produção: status e, quando pronto, o vídeo (F3-T21).",
+        "operationId": "timeline_get_range_render",
+        "parameters": [
+          {
+            "name": "production_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Production Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RangeRenderOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project_id}/publishing-status": {
       "get": {
         "tags": ["publishing"],
@@ -5581,6 +5693,48 @@
         }
       }
     },
+    "/api/v1/settings/video_gen/actions/test-comfyui": {
+      "post": {
+        "tags": ["settings"],
+        "summary": "Test Comfyui Connection",
+        "description": "Testa o ComfyUI: alcance, GPU/VRAM e o workflow (F3-T26). Só leitura; não salva nada.",
+        "operationId": "settings_test_comfyui_connection",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ComfyTestIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Settings Test Comfyui Connection"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project_id}/settings/{namespace}": {
       "get": {
         "tags": ["settings"],
@@ -7695,6 +7849,30 @@
         "required": ["asset_id", "proxy_asset_id", "sprite_asset_id", "sprite"],
         "title": "ClipMediaOut"
       },
+      "ComfyTestIn": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Url"
+          },
+          "workflow": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "Workflow",
+            "default": "wan22_5b_t2v@v1"
+          },
+          "allow_remote": {
+            "type": "boolean",
+            "title": "Allow Remote",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": ["url"],
+        "title": "ComfyTestIn"
+      },
       "CommentOut": {
         "properties": {
           "id": {
@@ -9607,6 +9785,75 @@
         "type": "object",
         "required": ["youtube"],
         "title": "PublishingStatusOut"
+      },
+      "RangeIn": {
+        "properties": {
+          "start_frame": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Start Frame"
+          },
+          "end_frame": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "End Frame"
+          }
+        },
+        "type": "object",
+        "required": ["start_frame", "end_frame"],
+        "title": "RangeIn"
+      },
+      "RangeRenderOut": {
+        "properties": {
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "asset_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asset Id"
+          },
+          "start_frame": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Frame"
+          },
+          "end_frame": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Frame"
+          }
+        },
+        "type": "object",
+        "required": ["status", "asset_id"],
+        "title": "RangeRenderOut"
       },
       "RateBucketOut": {
         "properties": {
