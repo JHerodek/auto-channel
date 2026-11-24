@@ -57,11 +57,11 @@ def test_the_widened_range_stays_inside_the_timeline() -> None:
 def test_the_cut_keeps_the_junction_and_both_clips() -> None:
     doc = _doc(16)
 
-    out = cut_span(doc, 88, 150)  # type: ignore[arg-type]
+    out = cut_span(doc, 88, 150)
 
     # c1 entra com 2d = 32 quadros antes da junção; c2 com 30 depois dela
-    assert [clip["frame_count"] for clip in out["clips"]] == [32, 30]  # type: ignore[index]
-    assert [item["id"] for item in out["transitions"]] == ["x1"]  # type: ignore[index]
+    assert [clip["frame_count"] for clip in out["clips"]] == [32, 30]
+    assert [item["id"] for item in out["transitions"]] == ["x1"]
 
 
 def test_the_requested_range_still_has_its_length_limit() -> None:
@@ -70,7 +70,7 @@ def test_the_requested_range_still_has_its_length_limit() -> None:
     from autochannel.domain.errors import DomainError
 
     with pytest.raises(DomainError) as error:
-        slice_timeline(_doc(None), 0, 330)  # type: ignore[arg-type]  # 11 s > 10 s
+        slice_timeline(_doc(None), 0, 330)  # 11 s > 10 s
     assert error.value.code == "range.too_long"
 
 
