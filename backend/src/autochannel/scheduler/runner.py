@@ -70,6 +70,13 @@ async def run_storage_cleanup(session_factory: async_sessionmaker[AsyncSession])
         await session.commit()
 
 
+async def run_analytics_schedule(session_factory: async_sessionmaker[AsyncSession]) -> None:
+    """Agenda a coleta diária do analytics (F4-T01): o job decide o que já venceu."""
+    async with session_factory() as session:
+        await enqueue(session, "analytics.schedule", {}, now=utcnow(), idempotency_key=None)
+        await session.commit()
+
+
 def build_scheduler(session_factory: async_sessionmaker[AsyncSession]) -> AsyncIOScheduler:
     scheduler = AsyncIOScheduler(timezone="UTC")
     scheduler.add_job(
@@ -106,6 +113,14 @@ def build_scheduler(session_factory: async_sessionmaker[AsyncSession]) -> AsyncI
         hour=4,
         args=[session_factory],
         id="storage_cleanup",
+        replace_existing=True,
+    )
+    scheduler.add_job(
+        run_analytics_schedule,
+        "cron",
+        hour=5,
+        args=[session_factory],
+        id="analytics_schedule",
         replace_existing=True,
     )
     return scheduler

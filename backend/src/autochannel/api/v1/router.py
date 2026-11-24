@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends
 
+from autochannel.api.analytics import router as analytics
 from autochannel.api import calendar
 from autochannel.api import timeline as timeline_api
 from autochannel.api.approvals import router as approvals
@@ -74,4 +75,5 @@ api_v1.include_router(onboarding.router)
 api_v1.include_router(audit.router)
 api_v1.include_router(auth.router)
 api_v1.include_router(usage.router)
+api_v1.include_router(analytics.router)
 api_v1.include_router(jobs.router)

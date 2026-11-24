@@ -317,6 +317,11 @@ async def upload_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[s
         if result.thumbnail_error:
             warnings.append(result.thumbnail_error)
         row.last_error = sanitize_error_message("; ".join(warnings))
+        # Ponto de partida do analytics (F4-T01): o vídeo entra no ar agora, ou em `publishAt`.
+        if row.status == "uploaded":
+            row.published_at = utcnow()
+        elif row.status == "scheduled_remote":
+            row.published_at = publish_at
         row.updated_at = utcnow()
         now = utcnow()
         applied = None
