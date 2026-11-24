@@ -18,6 +18,12 @@ def _youtube() -> Publisher:
     return YouTubePublisher()
 
 
+def _tiktok() -> Publisher:
+    from autochannel.publishers.tiktok.publisher import TikTokPublisher
+
+    return TikTokPublisher()
+
+
 def _fake() -> Publisher:
     from autochannel.publishers.fake import FakePublisher
 
@@ -26,6 +32,7 @@ def _fake() -> Publisher:
 
 DEFAULT_FACTORIES: dict[str, PublisherFactory] = {
     "youtube": _youtube,
+    "tiktok": _tiktok,
     "fake": _fake,
 }
 
