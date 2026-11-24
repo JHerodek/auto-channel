@@ -40,6 +40,7 @@ interface EditorCanvasProps {
   /** Junção aberta no seletor (índice do clipe da esquerda), ou `null`. */
   openJunction: number | null;
   onSeek: (frame: number) => void;
+  onSeekExact: (frame: number) => void;
   onSelect: (id: string | null) => void;
   onSelectText: (id: string) => void;
   onMove: (id: string, toIndex: number) => void;
@@ -290,6 +291,7 @@ export function EditorCanvas(props: EditorCanvasProps) {
           fps={doc.fps}
           originRef={originRef}
           onSeek={onSeek}
+          onSeekExact={props.onSeekExact}
         />
       </div>
     </div>

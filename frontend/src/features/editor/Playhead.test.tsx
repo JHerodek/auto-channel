@@ -8,11 +8,21 @@ import { parseDoc } from './types';
 
 const ORIGIN = { current: { getBoundingClientRect: () => ({ left: 100 }) } as HTMLElement };
 
-function setup(frame = 90, onSeek = vi.fn()) {
+function setup(frame = 90) {
+  const onSeek = vi.fn();
+  const onSeekExact = vi.fn();
   render(
-    <Playhead frame={frame} zoom={2} total={300} fps={30} originRef={ORIGIN} onSeek={onSeek} />,
+    <Playhead
+      frame={frame}
+      zoom={2}
+      total={300}
+      fps={30}
+      originRef={ORIGIN}
+      onSeek={onSeek}
+      onSeekExact={onSeekExact}
+    />,
   );
-  return { onSeek, slider: screen.getByRole('slider', { name: 'Cursor' }) };
+  return { onSeek, onSeekExact, slider: screen.getByRole('slider', { name: 'Cursor' }) };
 }
 
 beforeEach(() => {
@@ -35,15 +45,16 @@ describe('Playhead', () => {
     ['Home', false, 0],
     ['End', false, 300],
   ])('%s (shift=%s) seeks to %i', (key, shiftKey, expected) => {
-    const { slider, onSeek } = setup(90);
+    const { slider, onSeekExact, onSeek } = setup(90);
     fireEvent.keyDown(slider, { key, shiftKey });
-    expect(onSeek).toHaveBeenCalledWith(expected);
+    expect(onSeekExact).toHaveBeenCalledWith(expected);
+    expect(onSeek).not.toHaveBeenCalled(); // o teclado nunca passa pelo snap
   });
 
   it('stays inside 0 and the total', () => {
-    const { slider, onSeek } = setup(0);
+    const { slider, onSeekExact } = setup(0);
     fireEvent.keyDown(slider, { key: 'ArrowLeft' });
-    expect(onSeek).toHaveBeenCalledWith(0);
+    expect(onSeekExact).toHaveBeenCalledWith(0);
   });
 
   it('drags with pointer events, converting the pointer to frames from the origin', () => {
@@ -58,7 +69,15 @@ describe('Playhead', () => {
 
   it('has no axe violations', async () => {
     const { container } = render(
-      <Playhead frame={10} zoom={2} total={300} fps={30} originRef={ORIGIN} onSeek={vi.fn()} />,
+      <Playhead
+        frame={10}
+        zoom={2}
+        total={300}
+        fps={30}
+        originRef={ORIGIN}
+        onSeek={vi.fn()}
+        onSeekExact={vi.fn()}
+      />,
     );
     expect(await axe(container)).toHaveNoViolations();
   });

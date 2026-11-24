@@ -326,6 +326,9 @@ export function EditorTab({ projectId, productionId }: EditorTabProps) {
         thumbs={thumbs}
         openJunction={openJunction}
         onSeek={seek}
+        onSeekExact={(frame) => {
+          setPlayhead(Math.min(total, Math.max(0, frame)));
+        }}
         onSelect={(id) => {
           setSelectedId(id);
           setSelectedTextId(null);

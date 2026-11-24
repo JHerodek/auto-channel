@@ -15,10 +15,21 @@ interface PlayheadProps {
   fps: number;
   /** Elemento cuja borda esquerda é o quadro 0 (para converter o ponteiro em quadro). */
   originRef: RefObject<HTMLElement | null>;
+  /** Arrastar: a posição pode grudar nas bordas (snap). */
   onSeek: (frame: number) => void;
+  /** Teclado: o quadro pedido, exato (passo a passo não pode grudar). */
+  onSeekExact: (frame: number) => void;
 }
 
-export function Playhead({ frame, zoom, total, fps, originRef, onSeek }: PlayheadProps) {
+export function Playhead({
+  frame,
+  zoom,
+  total,
+  fps,
+  originRef,
+  onSeek,
+  onSeekExact,
+}: PlayheadProps) {
   const dragging = useRef(false);
 
   function seekTo(next: number) {
@@ -35,7 +46,7 @@ export function Playhead({ frame, zoom, total, fps, originRef, onSeek }: Playhea
     if (next === null) return;
     // Quem trata a tecla aqui não a repete no atalho global do editor.
     event.preventDefault();
-    seekTo(next);
+    onSeekExact(Math.min(total, Math.max(0, next)));
   }
 
   function onPointerDown(event: PointerEvent<HTMLDivElement>) {
