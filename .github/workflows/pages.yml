@@ -1,8 +1,8 @@
 name: Pages
+# Desligado no push enquanto o GitHub Pages não estiver habilitado (exige repo público
+# ou plano pago). Para reativar: habilite Settings > Pages > Source: GitHub Actions
+# e restaure o gatilho `push` (branches: [main], paths: ["site/**"]).
 on:
-  push:
-    branches: [main]
-    paths: ["site/**"]
   workflow_dispatch:
 permissions:
   contents: read
