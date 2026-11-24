@@ -296,7 +296,7 @@ Fichas passo a passo: [publishers](plano/F5-1-publishers.md) (T01–T07), [cota,
 - [x] **F5-T10** · QuotaMeter: regras por plataforma + reagendamento automático (**generaliza a F1-T24b**, sem duplicar) · P0 · 1d · F5-T01, F1-T24b · `publishers/quota.py`
 - [ ] **F5-T11** · Tela Publicações · P1 · 1d · F5-T01 · `frontend/src/features/distribution/`
 - [ ] **F5-T12** · Guia de conexão por plataforma · P1 · 1d · F5-T04, F5-T05 · `docs/guias/conectar-plataformas.md`
-- [ ] **F5-T13** · Manual: conectar e publicar em cada plataforma (resume o guia técnico F5-T12 em linguagem de usuário) · P1 · 0,5d · F5-T12, F0-T27 · `docs/manual/`
+- [x] **F5-T13** · Manual: conectar e publicar em cada plataforma (resume o guia técnico F5-T12 em linguagem de usuário) · P1 · 0,5d · F5-T12, F0-T27 · `docs/manual/`
 
 ### F6: Nuvem (opcional; exceção ao orçamento zero após o Free Tier)
 

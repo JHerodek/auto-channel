@@ -57,3 +57,19 @@ Cada problema abaixo tem o sintoma, o que ele significa e a ação que resolve.
 
 **Sintoma:** a tela mostra "Não foi possível carregar".
 **O que fazer:** confira se o app continua aberto e tente de novo. Se o problema continuar, feche e abra o app. O login exige a senha quando estiver ligado.
+
+## A publicação ficou privada
+
+No TikTok, enquanto o app não tiver a auditoria do TikTok, todo post sai como privado (só você vê). **Ação:** o aviso aparece na conta e na tela Publicações. Quando a auditoria for aprovada, os posts seguintes saem públicos.
+
+## Cota esgotada
+
+A conta atingiu o limite de publicações do período. **Ação:** nada a fazer. A publicação fica reagendada para o primeiro horário liberado, com o aviso na linha. Para ver quando a cota reinicia, olhe a barra de cota na tela Publicações.
+
+## A conta aparece como revogada
+
+A rede recusou o acesso (o token expirou ou você removeu o app da conta). **Ação:** na tela de Configurações do Projeto › Contas conectadas, conecte o canal de novo (**Conectar o YouTube**). Depois, use **Tentar de novo** nas publicações que falharam. Para as outras redes, a reconexão aparece quando elas estiverem disponíveis.
+
+## O Instagram recusou o vídeo
+
+O Instagram não aceitou o arquivo. Os motivos mais comuns são proporção que não é 9:16, duração fora da faixa aceita e legenda acima de 2200 caracteres. **Ação:** a tela mostra o motivo. Ajuste o vídeo ou a legenda e tente de novo. Se a mensagem falar em permissão, o app precisa de revisão da Meta.
