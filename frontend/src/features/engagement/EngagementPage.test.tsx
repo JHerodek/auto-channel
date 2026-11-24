@@ -1,0 +1,134 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { urlOf } from '@/lib/text';
+
+import EngagementPage from './EngagementPage';
+
+const COMMENTS = '/api/v1/projects/p1/comments';
+const APPROVE = '/api/v1/projects/p1/comments/c1/actions/approve-reply';
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  });
+}
+
+function comment(overrides: Record<string, unknown>) {
+  return {
+    id: 'c1',
+    publication_id: 'pub1',
+    author_name: 'Maria',
+    text: 'Posso trocar banana por maçã?',
+    published_at: '2026-11-20T12:00:00Z',
+    like_count: 0,
+    risk_flags: [],
+    status: 'drafted',
+    reply: { id: 'r1', status: 'draft', draft_text: 'Pode sim!', final_text: null },
+    ...overrides,
+  };
+}
+
+function renderPage() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={['/p/canal/engagement']}>
+        <Routes>
+          <Route path="/p/:slug/engagement" element={<EngagementPage />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+/** Stub do fetch: devolve `items` na listagem e registra as chamadas de aprovação. */
+function stubApi(items: unknown[]) {
+  const approvals: unknown[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = input instanceof Request ? input : null;
+      const method = (request?.method ?? init?.method ?? 'GET').toUpperCase();
+      const path = new URL(request?.url ?? urlOf(input), 'http://localhost').pathname;
+      if (path === '/api/v1/projects') {
+        return json({ items: [{ id: 'p1', slug: 'canal' }], next_cursor: null });
+      }
+      if (path === COMMENTS && method === 'GET') return json(items);
+      if (path === APPROVE && method === 'POST') {
+        const text = request ? await request.text() : ((init?.body as string | undefined) ?? '{}');
+        approvals.push(JSON.parse(text));
+        return json({ id: 'c1' }, 202);
+      }
+      return json({ detail: 'não previsto no teste' }, 500);
+    }),
+  );
+  return approvals;
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe('EngagementPage', () => {
+  it('renders comment text as plain text, never as markup', async () => {
+    stubApi([comment({ text: '<img src=x onerror="alert(1)">', reply: null, status: 'new' })]);
+    const { container } = renderPage();
+
+    expect(await screen.findByText('<img src=x onerror="alert(1)">')).toBeInTheDocument();
+    expect(container.querySelector('img')).toBeNull();
+  });
+
+  it('approves the draft shown on screen, exactly once', async () => {
+    const approvals = stubApi([comment({})]);
+    renderPage();
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Aprovar e enviar' }));
+
+    await waitFor(() => {
+      expect(approvals).toEqual([{ text: 'Pode sim!', confirm_flagged: false }]);
+    });
+  });
+
+  it('keeps a flagged comment locked until a human writes the reply and confirms it', async () => {
+    const approvals = stubApi([
+      comment({
+        risk_flags: ['crisis'],
+        status: 'flagged',
+        reply: null,
+        text: 'Não aguento mais viver assim',
+      }),
+    ]);
+    renderPage();
+    const user = userEvent.setup();
+
+    const approve = await screen.findByRole('button', { name: 'Aprovar e enviar' });
+    expect(approve).toBeDisabled();
+
+    await user.type(screen.getByRole('textbox'), 'Sinto muito. Procure ajuda agora.');
+    expect(approve).toBeDisabled();
+
+    await user.click(screen.getByRole('checkbox'));
+    expect(approve).toBeEnabled();
+
+    await user.click(approve);
+    await waitFor(() => {
+      expect(approvals).toEqual([
+        { text: 'Sinto muito. Procure ajuda agora.', confirm_flagged: true },
+      ]);
+    });
+  });
+
+  it('does not offer approval for a comment without a draft', async () => {
+    stubApi([comment({ status: 'replied', reply: null })]);
+    renderPage();
+
+    await screen.findByText('Posso trocar banana por maçã?');
+    expect(screen.queryByRole('button', { name: 'Aprovar e enviar' })).toBeNull();
+  });
+});
