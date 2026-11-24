@@ -35,6 +35,9 @@ class TextItem(_Strict):
 class TimelineAudio(_Strict):
     asset_id: uuid.UUID
     duration_s: float = Field(ge=0)
+    # trecho do mestre ("renderizar trecho", F3-T21): início e duração em segundos exatos
+    cut_start_s: float = Field(default=0.0, ge=0)
+    cut_duration_s: float | None = Field(default=None, ge=0)
 
 
 class Caption(_Strict):

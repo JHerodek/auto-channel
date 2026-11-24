@@ -8,6 +8,7 @@ import { t } from '@/lib/i18n';
 import { EditorCanvas } from './EditorCanvas';
 import { PreviewPlayer } from './PreviewPlayer';
 import { AudioPanel } from './audio/AudioPanel';
+import { RenderRangeButton } from './RenderRangeButton';
 import { Inspector, type TransitionKind } from './Inspector';
 import { SaveStatus } from './SaveStatus';
 import { Toolbar } from './Toolbar';
@@ -233,6 +234,14 @@ export function EditorTab({ projectId, productionId }: EditorTabProps) {
           const clip = doc.clips.find((item) => item.id === id);
           if (clip) submitOp(trimOp(clip, edge, delta));
         }}
+      />
+
+      <RenderRangeButton
+        projectId={projectId}
+        productionId={productionId}
+        playhead={playhead}
+        totalFrames={total}
+        fps={doc.fps}
       />
 
       <AudioPanel

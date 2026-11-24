@@ -12,7 +12,8 @@ from datetime import datetime
 from typing import Annotated, Any, cast
 
 from fastapi import APIRouter, Query
-from pydantic import BaseModel
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -39,6 +40,7 @@ from autochannel.domain.timeline_history import (
 from autochannel.domain.timeline_ops import AUDIO_FIELDS
 from autochannel.jobs.queue import enqueue
 from autochannel.jobs.types import Capability
+from autochannel.render.range import slice_timeline
 
 router = APIRouter(
     prefix="/projects/{project_id}/productions/{production_id}/timeline", tags=["timeline"]
@@ -490,3 +492,43 @@ async def get_timeline_media(
             )
     await session.commit()
     return TimelineMediaOut(clips=clips, waveform_asset_id=waveform_id, pending=pending)
+
+
+class RangeIn(BaseModel):
+    start_frame: int = Field(ge=0)
+    end_frame: int = Field(gt=0)
+
+
+@router.post("/actions/render-range", status_code=202)
+async def render_range(
+    production_id: uuid.UUID,
+    body: RangeIn,
+    session: SessionDep,
+    context: ProjectContextDep,
+) -> JSONResponse:
+    """ "Renderizar trecho" (F3-T21): render fiel do intervalo, pelo mesmo caminho do final.
+
+    O intervalo é validado aqui (até 10 s, dentro da timeline) antes de enfileirar.
+    """
+    await get_production_or_404(session, context.project_id, production_id)
+    draft = await _ensure_draft(session, context.project_id, production_id, "long_16x9")
+    slice_timeline(draft.document, body.start_frame, body.end_frame)  # valida; erro vira 422
+    job = await enqueue(
+        session,
+        "timeline.build",
+        {
+            "production_id": str(production_id),
+            "variant": "long_16x9",
+            "draft_id": str(draft.id),
+            "range": {"start_frame": body.start_frame, "end_frame": body.end_frame},
+        },
+        now=utcnow(),
+        project_id=context.project_id,
+        priority=10,  # alta: o usuário está esperando a prévia
+        required_capability=Capability.FFMPEG,
+        idempotency_key=(
+            f"render-range:{draft.id}:{draft.version}:{body.start_frame}:{body.end_frame}"
+        ),
+    )
+    await session.commit()
+    return JSONResponse(status_code=202, content={"job_id": str(job.id)})

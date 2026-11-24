@@ -837,5 +837,9 @@
   "editor.audio.duckRatio": "Intensidade do ducking",
   "editor.audio.duckPreviewNote": "Na prévia o ducking é aproximado. O resultado fiel aparece no render.",
   "editor.audio.fadeIn": "Fade de entrada",
-  "editor.audio.fadeOut": "Fade de saída"
+  "editor.audio.fadeOut": "Fade de saída",
+  "editor.range.render": "Renderizar 5 s a partir do cursor",
+  "editor.range.note": "Prévia fiel: usa o mesmo compilador do render final.",
+  "editor.range.queued": "Trecho enfileirado. O resultado aparece quando o render terminar.",
+  "editor.range.failed": "Não foi possível enfileirar o trecho."
 }
