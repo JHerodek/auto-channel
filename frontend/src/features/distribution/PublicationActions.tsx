@@ -7,7 +7,7 @@ import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { problemMessage } from '@/lib/problem';
 import { t } from '@/lib/i18n';
 
-import { CANCEL_PATH, PUBLICATIONS_PATH, RETRY_PATH } from './shared';
+import { CANCEL_PATH, PLATFORMS_PATH, PUBLICATIONS_PATH, RETRY_PATH } from './shared';
 import type { PublicationRow } from './PublicationsTable';
 
 type Action = 'cancel' | 'retry';
@@ -42,6 +42,8 @@ export function PublicationActions({
           setPending(null);
           setMessage(null);
           void queryClient.invalidateQueries({ queryKey: ['get', PUBLICATIONS_PATH] });
+          // Cancelar e tentar de novo mudam a cota da conta: o cartão precisa recarregar.
+          void queryClient.invalidateQueries({ queryKey: ['get', PLATFORMS_PATH] });
         },
         onError: (error: unknown) => {
           setPending(null);

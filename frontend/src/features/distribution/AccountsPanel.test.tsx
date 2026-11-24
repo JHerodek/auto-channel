@@ -81,7 +81,7 @@ describe('AccountsPanel', () => {
     expect(
       await screen.findByText('Seus posts ficam privados até a auditoria do TikTok.'),
     ).toBeInTheDocument();
-    const reconnect = screen.getByRole('link', { name: 'Reconectar' });
+    const reconnect = screen.getByRole('link', { name: 'Abrir Configurações para reconectar' });
     expect(reconnect).toHaveAttribute('href', '/p/canal/settings/accounts');
   });
 
