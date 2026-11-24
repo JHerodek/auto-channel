@@ -233,7 +233,7 @@ describe('EditorTab operations', () => {
     const blocks = await screen.findAllByTestId('clip-block');
     fireEvent.click(blocks[0] as HTMLElement);
 
-    fireEvent.keyDown(window, { key: '[' }); // aparar 1 quadro do início
+    fireEvent.keyDown(window, { key: '[', code: 'BracketLeft' }); // aparar 1 quadro do início
 
     expect(await screen.findByText('o clipe zeraria', { exact: false })).toBeInTheDocument();
     expect(calls.filter((call) => call.path === `${BASE}/ops`)).toHaveLength(1);

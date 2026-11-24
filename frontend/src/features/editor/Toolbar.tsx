@@ -1,34 +1,27 @@
-// Barra da timeline (F3-T16a passo 4; F3-T17 passo 1; zoom de F3-T15a passo 2).
-import { useState } from 'react';
-
+// Barra da timeline (F3-T16a passo 4; zoom de F3-T15a passo 2). A criação de texto fica em
+// `text/AddText.tsx`.
 import { t } from '@/lib/i18n';
 
-import type { TextPreset } from './types';
-
-export const TEXT_PRESETS: { value: TextPreset; labelKey: string }[] = [
-  { value: 'title', labelKey: 'editor.text.preset.title' },
-  { value: 'lower_third', labelKey: 'editor.text.preset.lowerThird' },
-  { value: 'caption_top', labelKey: 'editor.text.preset.captionTop' },
-];
+export const BUTTON_CLASS =
+  'rounded-[var(--radius-control)] border border-border px-3 py-1.5 text-sm text-text focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none disabled:opacity-50';
 
 interface ToolbarProps {
   splitTitle: string | null; // motivo que impede dividir agora, ou null
   canDelete: boolean;
   canUndo: boolean;
   canRedo: boolean;
+  playing: boolean;
   zoom: number;
+  onTogglePlay: () => void;
   onSplit: () => void;
   onDelete: () => void;
   onUndo: () => void;
   onRedo: () => void;
   onZoomIn: () => void;
   onZoomOut: () => void;
-  onAddText: (text: string, preset: TextPreset) => void;
 }
 
 export function Toolbar(props: ToolbarProps) {
-  const [text, setText] = useState('');
-  const [preset, setPreset] = useState<TextPreset>('title');
   const canSplit = props.splitTitle === null;
   return (
     <div
@@ -38,10 +31,19 @@ export function Toolbar(props: ToolbarProps) {
     >
       <button
         type="button"
+        aria-pressed={props.playing}
+        onClick={props.onTogglePlay}
+        className={BUTTON_CLASS}
+      >
+        {props.playing ? t('editor.action.pause') : t('editor.action.play')}
+      </button>
+      <span className="mx-1 h-5 w-px bg-border" aria-hidden="true" />
+      <button
+        type="button"
         onClick={props.onSplit}
         disabled={!canSplit}
         title={props.splitTitle ?? undefined}
-        className="rounded-[var(--radius-control)] border border-border px-3 py-1.5 text-sm text-text disabled:opacity-50"
+        className={BUTTON_CLASS}
       >
         {t('editor.action.split')}
       </button>
@@ -49,7 +51,7 @@ export function Toolbar(props: ToolbarProps) {
         type="button"
         onClick={props.onDelete}
         disabled={!props.canDelete}
-        className="rounded-[var(--radius-control)] border border-border px-3 py-1.5 text-sm text-text disabled:opacity-50"
+        className={BUTTON_CLASS}
       >
         {t('editor.action.delete')}
       </button>
@@ -57,7 +59,7 @@ export function Toolbar(props: ToolbarProps) {
         type="button"
         onClick={props.onUndo}
         disabled={!props.canUndo}
-        className="rounded-[var(--radius-control)] border border-border px-3 py-1.5 text-sm text-text disabled:opacity-50"
+        className={BUTTON_CLASS}
       >
         {t('editor.action.undo')}
       </button>
@@ -65,7 +67,7 @@ export function Toolbar(props: ToolbarProps) {
         type="button"
         onClick={props.onRedo}
         disabled={!props.canRedo}
-        className="rounded-[var(--radius-control)] border border-border px-3 py-1.5 text-sm text-text disabled:opacity-50"
+        className={BUTTON_CLASS}
       >
         {t('editor.action.redo')}
       </button>
@@ -74,62 +76,21 @@ export function Toolbar(props: ToolbarProps) {
         type="button"
         aria-label={t('editor.zoom.out')}
         onClick={props.onZoomOut}
-        className="rounded-[var(--radius-control)] border border-border px-3 py-1.5 text-sm text-text disabled:opacity-50"
+        className={BUTTON_CLASS}
       >
         −
       </button>
       <span className="min-w-16 text-center text-xs text-muted" data-testid="zoom-label">
-        {props.zoom} px/quadro
+        {t('editor.zoom.label').replace('{zoom}', String(props.zoom).replace('.', ','))}
       </span>
       <button
         type="button"
         aria-label={t('editor.zoom.in')}
         onClick={props.onZoomIn}
-        className="rounded-[var(--radius-control)] border border-border px-3 py-1.5 text-sm text-text disabled:opacity-50"
+        className={BUTTON_CLASS}
       >
         +
       </button>
-      <span className="mx-1 h-5 w-px bg-border" aria-hidden="true" />
-      <form
-        className="flex flex-wrap items-center gap-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          props.onAddText(text, preset);
-          setText('');
-        }}
-      >
-        <input
-          type="text"
-          aria-label={t('editor.text.field')}
-          value={text}
-          maxLength={80}
-          onChange={(event) => {
-            setText(event.target.value);
-          }}
-          className="rounded-md border border-border bg-bg px-2 py-1 text-sm text-text"
-        />
-        <select
-          aria-label={t('editor.text.preset')}
-          value={preset}
-          onChange={(event) => {
-            setPreset(event.target.value as TextPreset);
-          }}
-          className="rounded-md border border-border bg-bg px-2 py-1 text-sm text-text"
-        >
-          {TEXT_PRESETS.map((item) => (
-            <option key={item.value} value={item.value}>
-              {t(item.labelKey)}
-            </option>
-          ))}
-        </select>
-        <button
-          type="submit"
-          disabled={text.trim() === ''}
-          className="rounded-[var(--radius-control)] border border-border px-3 py-1.5 text-sm text-text disabled:opacity-50"
-        >
-          {t('editor.text.add')}
-        </button>
-      </form>
     </div>
   );
 }

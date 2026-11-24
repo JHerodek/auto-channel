@@ -1,6 +1,9 @@
-// Mapa único de atalhos do editor (F3-T16b, passo 3). A mesma tabela alimenta a ajuda.
+// Mapa único de atalhos do editor (F3-T16b, passo 3). A mesma tabela alimenta a ajuda
+// (`labelKey` aponta para o catálogo pt-BR) e o manual descreve só o que existe aqui.
 export type EditorAction =
   | 'playPause'
+  | 'pause'
+  | 'play'
   | 'split'
   | 'delete'
   | 'undo'
@@ -9,6 +12,8 @@ export type EditorAction =
   | 'zoomOut'
   | 'frameBack'
   | 'frameForward'
+  | 'secondBack'
+  | 'secondForward'
   | 'moveBack'
   | 'moveForward'
   | 'trimStartIn'
@@ -17,78 +22,122 @@ export type EditorAction =
   | 'trimEndOut';
 
 export interface ShortcutKey {
-  key: string; // valor de KeyboardEvent.key, em minúsculas quando for letra
+  /** Valor de `KeyboardEvent.key`, em minúsculas quando for letra. */
+  key?: string;
+  /** Valor de `KeyboardEvent.code`: para teclas cujo `key` muda com o Shift (`[` vira `{`). */
+  code?: string;
   ctrl?: boolean;
-  shift?: boolean;
+  /** `'any'`: vale com ou sem Shift (o `+` do teclado americano exige Shift). */
+  shift?: boolean | 'any';
   alt?: boolean;
 }
 
 export interface ShortcutDef {
   action: EditorAction;
   keys: ShortcutKey[];
-  label: string; // texto para a ajuda, em pt-BR
+  labelKey: string;
 }
 
 export const SHORTCUTS: ShortcutDef[] = [
-  { action: 'playPause', keys: [{ key: ' ' }], label: 'Espaço: tocar ou pausar' },
-  { action: 'split', keys: [{ key: 's' }], label: 'S: dividir o clipe no cursor' },
+  { action: 'playPause', keys: [{ key: ' ' }], labelKey: 'editor.shortcut.playPause' },
+  { action: 'play', keys: [{ key: 'l' }], labelKey: 'editor.shortcut.play' },
+  { action: 'pause', keys: [{ key: 'k' }], labelKey: 'editor.shortcut.pause' },
+  {
+    action: 'secondBack',
+    keys: [{ key: 'j' }, { key: 'ArrowLeft', shift: true }],
+    labelKey: 'editor.shortcut.secondBack',
+  },
+  {
+    action: 'secondForward',
+    keys: [{ key: 'ArrowRight', shift: true }],
+    labelKey: 'editor.shortcut.secondForward',
+  },
+  { action: 'split', keys: [{ key: 's' }], labelKey: 'editor.shortcut.split' },
   {
     action: 'delete',
     keys: [{ key: 'Delete' }, { key: 'Backspace' }],
-    label: 'Delete: excluir o clipe (fecha o buraco)',
+    labelKey: 'editor.shortcut.delete',
   },
-  { action: 'undo', keys: [{ key: 'z', ctrl: true }], label: 'Ctrl+Z: desfazer' },
-  { action: 'redo', keys: [{ key: 'z', ctrl: true, shift: true }], label: 'Ctrl+Shift+Z: refazer' },
-  { action: 'zoomIn', keys: [{ key: '+' }, { key: '=' }], label: '+: aproximar a timeline' },
-  { action: 'zoomOut', keys: [{ key: '-' }], label: '−: afastar a timeline' },
-  { action: 'frameBack', keys: [{ key: 'ArrowLeft' }], label: '←: voltar um quadro' },
-  { action: 'frameForward', keys: [{ key: 'ArrowRight' }], label: '→: avançar um quadro' },
+  { action: 'undo', keys: [{ key: 'z', ctrl: true }], labelKey: 'editor.shortcut.undo' },
+  {
+    action: 'redo',
+    keys: [{ key: 'z', ctrl: true, shift: true }],
+    labelKey: 'editor.shortcut.redo',
+  },
+  {
+    action: 'zoomIn',
+    keys: [{ key: '+', shift: 'any' }, { code: 'Equal', shift: 'any' }, { code: 'NumpadAdd' }],
+    labelKey: 'editor.shortcut.zoomIn',
+  },
+  {
+    action: 'zoomOut',
+    keys: [{ key: '-' }, { code: 'Minus' }, { code: 'NumpadSubtract' }],
+    labelKey: 'editor.shortcut.zoomOut',
+  },
+  { action: 'frameBack', keys: [{ key: 'ArrowLeft' }], labelKey: 'editor.shortcut.frameBack' },
+  {
+    action: 'frameForward',
+    keys: [{ key: 'ArrowRight' }],
+    labelKey: 'editor.shortcut.frameForward',
+  },
   {
     action: 'moveBack',
     keys: [{ key: 'ArrowLeft', alt: true }],
-    label: 'Alt+←: mover o clipe para a esquerda',
+    labelKey: 'editor.shortcut.moveBack',
   },
   {
     action: 'moveForward',
     keys: [{ key: 'ArrowRight', alt: true }],
-    label: 'Alt+→: mover o clipe para a direita',
+    labelKey: 'editor.shortcut.moveForward',
   },
-  { action: 'trimStartIn', keys: [{ key: '[' }], label: '[: aparar o início em 1 quadro' },
+  {
+    action: 'trimStartIn',
+    keys: [{ code: 'BracketLeft', shift: false }],
+    labelKey: 'editor.shortcut.trimStartIn',
+  },
   {
     action: 'trimStartOut',
-    keys: [{ key: '[', shift: true }],
-    label: 'Shift+[: aparar o início em 1 segundo',
+    keys: [{ code: 'BracketLeft', shift: true }],
+    labelKey: 'editor.shortcut.trimStartOut',
   },
-  { action: 'trimEndIn', keys: [{ key: ']' }], label: ']: aparar o fim em 1 quadro' },
+  {
+    action: 'trimEndIn',
+    keys: [{ code: 'BracketRight', shift: false }],
+    labelKey: 'editor.shortcut.trimEndIn',
+  },
   {
     action: 'trimEndOut',
-    keys: [{ key: ']', shift: true }],
-    label: 'Shift+]: aparar o fim em 1 segundo',
+    keys: [{ code: 'BracketRight', shift: true }],
+    labelKey: 'editor.shortcut.trimEndOut',
   },
 ];
 
 interface KeyLike {
   key: string;
+  code?: string;
   ctrlKey: boolean;
   metaKey: boolean;
   shiftKey: boolean;
   altKey: boolean;
+  repeat?: boolean;
 }
 
-/** Qual ação o teclado pediu, ou `null`. Ctrl e Cmd contam como o mesmo modificador. */
-export function actionFor(event: KeyLike): EditorAction | null {
+function matches(event: KeyLike, combo: ShortcutKey): boolean {
   const ctrl = event.ctrlKey || event.metaKey;
+  if (ctrl !== Boolean(combo.ctrl) || event.altKey !== Boolean(combo.alt)) return false;
+  if (combo.shift !== 'any' && event.shiftKey !== Boolean(combo.shift)) return false;
+  if (combo.code !== undefined) return event.code === combo.code;
+  return combo.key !== undefined && event.key.toLowerCase() === combo.key.toLowerCase();
+}
+
+/**
+ * Qual ação o teclado pediu, ou `null`. Ctrl e Cmd contam como o mesmo modificador. Teclas
+ * repetidas (segurar a tecla) são ignoradas: uma pressão, uma ação.
+ */
+export function actionFor(event: KeyLike): EditorAction | null {
+  if (event.repeat) return null;
   for (const def of SHORTCUTS) {
-    for (const combo of def.keys) {
-      if (
-        event.key.toLowerCase() === combo.key.toLowerCase() &&
-        ctrl === Boolean(combo.ctrl) &&
-        event.shiftKey === Boolean(combo.shift) &&
-        event.altKey === Boolean(combo.alt)
-      ) {
-        return def.action;
-      }
-    }
+    if (def.keys.some((combo) => matches(event, combo))) return def.action;
   }
   return null;
 }
@@ -103,5 +152,16 @@ export function isTypingTarget(target: EventTarget | null): boolean {
     tag === 'TEXTAREA' ||
     tag === 'SELECT' ||
     (editable !== null && editable !== 'false')
+  );
+}
+
+/** Botões e links já usam Espaço e Enter para ativar: o editor não os toma. */
+export function isActivatableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return (
+    target.tagName === 'BUTTON' ||
+    target.tagName === 'A' ||
+    target.getAttribute('role') === 'button' ||
+    target.getAttribute('role') === 'slider'
   );
 }

@@ -14,7 +14,17 @@ describe('parseDoc', () => {
     });
     expect(doc.fps).toBe(30);
     expect(doc.clips).toEqual([
-      { id: 'c1', asset_id: 'a1', scene_id: 's1', start_frame: 0, frame_count: 30, volume: 1 },
+      {
+        id: 'c1',
+        asset_id: 'a1',
+        scene_id: 's1',
+        start_frame: 0,
+        frame_count: 30,
+        volume: 1,
+        in_frame: 0,
+        source_frames: null,
+        loop: false,
+      },
     ]);
     expect(doc.texts[0]?.preset).toBe('title');
     expect(doc.transitions).toEqual([]);
