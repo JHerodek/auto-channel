@@ -146,3 +146,7 @@ class StrategySettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     youtube_suggest: bool = False
+    # Limites do estágio do YPP (F4-T07): a conferência na página oficial está pendente.
+    ypp_subscribers: int = Field(default=1000, ge=1)
+    ypp_watch_hours_12m: int = Field(default=4000, ge=1)
+    ypp_shorts_views_90d: int = Field(default=10_000_000, ge=1)

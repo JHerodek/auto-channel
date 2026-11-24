@@ -108,6 +108,7 @@ def create_app(
             import autochannel.pipeline.seo
             import autochannel.pipeline.storyboard
             import autochannel.pipeline.strategy.keywords
+            import autochannel.pipeline.strategy.monetization
             import autochannel.pipeline.thumbnails
             import autochannel.pipeline.timeline
             import autochannel.pipeline.video_gen

@@ -13,6 +13,7 @@ from autochannel.db.models.credential import Credential
 from autochannel.db.models.idea import Idea
 from autochannel.db.models.job import Job
 from autochannel.db.models.job_event import JobEvent
+from autochannel.db.models.monetization_link import MonetizationLink
 from autochannel.db.models.oauth_state import OAuthState
 from autochannel.db.models.production import Production
 from autochannel.db.models.project import Project
@@ -51,6 +52,7 @@ __all__ = [
     "Idea",
     "Job",
     "JobEvent",
+    "MonetizationLink",
     "OAuthState",
     "Production",
     "Project",

@@ -1676,6 +1676,76 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/projects/{project_id}/monetization': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read Monetization */
+    get: operations['monetization_read_monetization'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/monetization/actions/collect': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Collect */
+    post: operations['monetization_collect'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/monetization/links': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Links */
+    get: operations['monetization_list_links'];
+    put?: never;
+    /** Create Link */
+    post: operations['monetization_create_link'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/monetization/links/{link_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Delete Link */
+    delete: operations['monetization_delete_link'];
+    options?: never;
+    head?: never;
+    /** Update Link */
+    patch: operations['monetization_update_link'];
+    trace?: never;
+  };
   '/api/v1/projects/{project_id}/productions/{production_id}/thumbnails': {
     parameters: {
       query?: never;
@@ -3076,6 +3146,72 @@ export interface components {
       /** Version */
       version: number | null;
     };
+    /**
+     * LinkIn
+     * @description Link de afiliado. `disclosure_text` é obrigatório: sem aviso, a API responde 422.
+     */
+    LinkIn: {
+      /** Name */
+      name: string;
+      /** Url */
+      url: string;
+      /**
+       * Network
+       * @default
+       */
+      network: string;
+      /** Tags */
+      tags?: string[];
+      /** Disclosure Text */
+      disclosure_text: string;
+      /**
+       * Is Active
+       * @default true
+       */
+      is_active: boolean;
+    };
+    /** LinkOut */
+    LinkOut: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Name */
+      name: string;
+      /** Url */
+      url: string;
+      /** Network */
+      network: string;
+      /** Tags */
+      tags: string[];
+      /** Disclosure Text */
+      disclosure_text: string;
+      /** Is Active */
+      is_active: boolean;
+      /** Clicks */
+      clicks: number | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+    };
+    /** LinkPatch */
+    LinkPatch: {
+      /** Name */
+      name?: string | null;
+      /** Url */
+      url?: string | null;
+      /** Network */
+      network?: string | null;
+      /** Tags */
+      tags?: string[] | null;
+      /** Disclosure Text */
+      disclosure_text?: string | null;
+      /** Is Active */
+      is_active?: boolean | null;
+    };
     /** ManualIdeaIn */
     ManualIdeaIn: {
       /** Title */
@@ -3125,6 +3261,23 @@ export interface components {
       tour_completed_at?: string | null;
       /** Help Seen */
       help_seen?: string[] | null;
+    };
+    /** MonetizationOut */
+    MonetizationOut: {
+      thresholds: components['schemas']['ThresholdsOut'];
+      /** Collected On */
+      collected_on: string | null;
+      /** Subscribers */
+      subscribers: number | null;
+      /** Watch Hours 12M */
+      watch_hours_12m: number | null;
+      /** Estimate Notice */
+      estimate_notice: string;
+      progress: components['schemas']['ProgressOut'] | null;
+      /** Plan */
+      plan: string;
+      /** Links */
+      links: components['schemas']['LinkOut'][];
     };
     /** OnboardingOut */
     OnboardingOut: {
@@ -3273,6 +3426,21 @@ export interface components {
       updated_at: string;
       /** Allowed Actions */
       allowed_actions?: string[];
+    };
+    /** ProgressOut */
+    ProgressOut: {
+      /** Pct Subscribers */
+      pct_subscribers: number;
+      /** Pct Hours */
+      pct_hours: number;
+      /** Pct Shorts */
+      pct_shorts: number | null;
+      /** Eligible Long */
+      eligible_long: boolean;
+      /** Eligible Shorts */
+      eligible_shorts: boolean | null;
+      /** Eta Days */
+      eta_days: number | null;
     };
     /** ProjectCreate */
     ProjectCreate: {
@@ -3960,6 +4128,19 @@ export interface components {
     TestJobsOut: {
       /** Job Ids */
       job_ids: string[];
+    };
+    /** ThresholdsOut */
+    ThresholdsOut: {
+      /** Subscribers */
+      subscribers: number;
+      /** Watch Hours 12M */
+      watch_hours_12m: number;
+      /** Shorts Views 90D */
+      shorts_views_90d: number;
+      /** Verified On */
+      verified_on: string;
+      /** Verification Status */
+      verification_status: string;
     };
     /** ThumbnailOut */
     ThumbnailOut: {
@@ -7475,6 +7656,200 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['HookDirectiveOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  monetization_read_monetization: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MonetizationOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  monetization_collect: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['JobAccepted'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  monetization_list_links: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['LinkOut'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  monetization_create_link: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['LinkIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['LinkOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  monetization_delete_link: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        link_id: string;
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  monetization_update_link: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        link_id: string;
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['LinkPatch'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['LinkOut'];
         };
       };
       /** @description Validation Error */

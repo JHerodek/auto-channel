@@ -15,6 +15,7 @@ from typing import Any
 import httpx
 
 from autochannel.jobs.errors import PermanentError, RetryableError
+from autochannel.publishers.youtube.auth import CHANNELS_ENDPOINT
 
 REPORTS_URL = "https://youtubeanalytics.googleapis.com/v2/reports"
 PLATFORM = "youtube_analytics"
@@ -104,3 +105,47 @@ def video_params(
         "filters": f"video=={external_id}",
         "metrics": metrics,
     }
+
+
+CHANNEL_TOTALS_METRICS = "subscribersGained,subscribersLost,estimatedMinutesWatched"
+
+
+def channel_totals_params(start: str, end: str) -> dict[str, str]:
+    """Totais do canal, sem `dimensions` (F4-T07). As horas são de exibição total; o YouTube
+    conta só exibição pública no limite do YPP, então o número é estimativa (o Studio é oficial)."""
+    return {
+        "ids": "channel==MINE",
+        "startDate": start,
+        "endDate": end,
+        "metrics": CHANNEL_TOTALS_METRICS,
+    }
+
+
+async def fetch_subscriber_count(
+    token: str, *, transport: httpx.AsyncBaseTransport | None = None
+) -> int | None:
+    """Inscritos atuais via `channels.list?part=statistics&mine=true` (1 unidade de cota).
+
+    Devolve `None` quando o canal oculta a contagem. 401/403/5xx/rede seguem as mesmas
+    exceções do Analytics."""
+    async with httpx.AsyncClient(timeout=30.0, transport=transport) as client:
+        try:
+            response = await client.get(
+                CHANNELS_ENDPOINT,
+                params={"part": "statistics", "mine": "true"},
+                headers={"Authorization": f"Bearer {token}"},
+            )
+        except httpx.TransportError as error:
+            raise RetryableError("youtube.analytics_network", str(error)) from error
+    code = response.status_code
+    if code == 401:
+        raise PermanentError("youtube.analytics_auth", "o YouTube recusou o token")
+    if code == 429 or code >= 500:
+        raise RetryableError("youtube.analytics_unavailable", f"channels.list respondeu {code}")
+    if code >= 400:
+        raise PermanentError("youtube.analytics_rejected", f"channels.list recusado ({code})")
+    items = response.json().get("items") or []
+    if not items:
+        return None
+    count = items[0].get("statistics", {}).get("subscriberCount")
+    return None if count is None else int(count)
