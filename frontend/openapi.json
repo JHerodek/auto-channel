@@ -5711,6 +5711,25 @@
         }
       }
     },
+    "/api/v1/overview": {
+      "get": {
+        "tags": ["overview"],
+        "summary": "Get Overview",
+        "operationId": "overview_get_overview",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OverviewOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project_id}/productions/{production_id}/thumbnails": {
       "get": {
         "tags": ["thumbnails"],
@@ -7690,6 +7709,84 @@
         "title": "ActionIn",
         "description": "Corpo opcional de uma ação. Só `schedule` usa: a data da publicação, em UTC."
       },
+      "AlertOut": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": ["budget_alert", "quota_exhausted", "disk_alert", "token_revoked", "job_dead"],
+            "title": "Kind"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "project_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Name"
+          },
+          "project_slug": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Slug"
+          },
+          "platform": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Platform"
+          },
+          "pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pct"
+          },
+          "count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": ["kind"],
+        "title": "AlertOut"
+      },
       "ApplyHookDirectiveIn": {
         "properties": {
           "hook_type": {
@@ -8709,6 +8806,29 @@
         "required": ["status", "disconnected_accounts", "remote_revoked"],
         "title": "DisconnectOut",
         "description": "Resultado da desconexão: nunca devolve segredo, só o estado."
+      },
+      "DiskOut": {
+        "properties": {
+          "total_bytes": {
+            "type": "integer",
+            "title": "Total Bytes"
+          },
+          "quota_bytes": {
+            "type": "integer",
+            "title": "Quota Bytes"
+          },
+          "percent": {
+            "type": "number",
+            "title": "Percent"
+          },
+          "state": {
+            "type": "string",
+            "title": "State"
+          }
+        },
+        "type": "object",
+        "required": ["total_bytes", "quota_bytes", "percent", "state"],
+        "title": "DiskOut"
       },
       "DraftOut": {
         "properties": {
@@ -10022,6 +10142,33 @@
         "required": ["base_version", "op"],
         "title": "OpIn"
       },
+      "OverviewOut": {
+        "properties": {
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectCardOut"
+            },
+            "type": "array",
+            "title": "Projects"
+          },
+          "quota": {
+            "$ref": "#/components/schemas/QuotaOut"
+          },
+          "disk": {
+            "$ref": "#/components/schemas/DiskOut"
+          },
+          "alerts": {
+            "items": {
+              "$ref": "#/components/schemas/AlertOut"
+            },
+            "type": "array",
+            "title": "Alerts"
+          }
+        },
+        "type": "object",
+        "required": ["projects", "quota", "disk", "alerts"],
+        "title": "OverviewOut"
+      },
       "Page_AuditLogOut_": {
         "properties": {
           "items": {
@@ -10482,6 +10629,53 @@
         ],
         "title": "ProgressOut"
       },
+      "ProjectCardOut": {
+        "properties": {
+          "project": {
+            "$ref": "#/components/schemas/ProjectRefOut"
+          },
+          "productions_by_status": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Productions By Status"
+          },
+          "pending_approvals": {
+            "type": "integer",
+            "title": "Pending Approvals"
+          },
+          "spent_month_usd": {
+            "type": "number",
+            "title": "Spent Month Usd"
+          },
+          "budget_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget Pct"
+          },
+          "views_28d": {
+            "type": "integer",
+            "title": "Views 28D"
+          }
+        },
+        "type": "object",
+        "required": [
+          "project",
+          "productions_by_status",
+          "pending_approvals",
+          "spent_month_usd",
+          "budget_pct",
+          "views_28d"
+        ],
+        "title": "ProjectCardOut"
+      },
       "ProjectCreate": {
         "properties": {
           "name": {
@@ -10697,6 +10891,36 @@
           "updated_at"
         ],
         "title": "ProjectOut"
+      },
+      "ProjectRefOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "accent_color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accent Color"
+          }
+        },
+        "type": "object",
+        "required": ["id", "slug", "name", "accent_color"],
+        "title": "ProjectRefOut"
       },
       "ProjectStatus": {
         "type": "string",
@@ -10991,6 +11215,26 @@
         "type": "object",
         "required": ["youtube"],
         "title": "PublishingStatusOut"
+      },
+      "QuotaOut": {
+        "properties": {
+          "youtube_used": {
+            "type": "integer",
+            "title": "Youtube Used"
+          },
+          "youtube_limit": {
+            "type": "integer",
+            "title": "Youtube Limit"
+          },
+          "next_reset_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Next Reset At"
+          }
+        },
+        "type": "object",
+        "required": ["youtube_used", "youtube_limit", "next_reset_at"],
+        "title": "QuotaOut"
       },
       "RateBucketOut": {
         "properties": {

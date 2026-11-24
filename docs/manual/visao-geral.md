@@ -16,6 +16,15 @@ A tela inicial leva você ao seu projeto. No topo ficam três controles:
 
 A barra lateral (ou a barra inferior, no celular) reúne as seções principais: Esteira, Ideias, Calendário, Fila e Configurações. Algumas seções ainda estão em construção e mostram uma mensagem de "Em breve".
 
+## Indicadores, alertas e atividade
+
+A tela inicial também mostra a situação da instalação inteira:
+
+- **Custo do mês, cota do YouTube e disco.** Os três indicadores somam todos os canais. A cota do YouTube zera à meia-noite do fuso do Pacífico, que é quando a API libera de novo.
+- **Alertas.** Cada alerta diz o que aconteceu e traz o botão que resolve. *Orçamento*: o gasto do mês passou do alerta configurado (**Ajustar orçamento**). *Cota esgotada*: as publicações foram adiadas (**Ver fila**). *Disco*: o uso chegou perto da cota (**Liberar espaço**). *Conexão revogada*: o YouTube recusou o acesso do canal (**Reconectar YouTube**). *Tarefas mortas*: alguma tarefa esgotou as tentativas nas últimas 24 horas (**Ver fila**).
+- **Cartão de cada canal.** Mostra as aprovações pendentes e o gasto do mês. Clique no nome do canal para abrir a Esteira.
+- **Atividade.** Lista as tarefas que terminaram (concluídas, com falha ou esgotadas) enquanto a tela está aberta. A lista atualiza sozinha, sem recarregar a página, e não guarda histórico: para o histórico completo, use a **Fila**.
+
 ## Login opcional
 
 Por padrão, o Auto-Channel abre direto, sem senha, porque roda só no seu computador. Se quiser exigir senha, ligue o login em **Configurações › Segurança**. Ao ligar, o app mostra um **código de recuperação** uma única vez: guarde-o em lugar seguro. Com ele você desliga o login se esquecer a senha.

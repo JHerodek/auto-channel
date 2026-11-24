@@ -1746,6 +1746,23 @@ export interface paths {
     patch: operations['monetization_update_link'];
     trace?: never;
   };
+  '/api/v1/overview': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Overview */
+    get: operations['overview_get_overview'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/projects/{project_id}/productions/{production_id}/thumbnails': {
     parameters: {
       query?: never;
@@ -2332,6 +2349,26 @@ export interface components {
       /** Scheduled At */
       scheduled_at?: string | null;
     };
+    /** AlertOut */
+    AlertOut: {
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: 'budget_alert' | 'quota_exhausted' | 'disk_alert' | 'token_revoked' | 'job_dead';
+      /** Project Id */
+      project_id?: string | null;
+      /** Project Name */
+      project_name?: string | null;
+      /** Project Slug */
+      project_slug?: string | null;
+      /** Platform */
+      platform?: string | null;
+      /** Pct */
+      pct?: number | null;
+      /** Count */
+      count?: number | null;
+    };
     /** ApplyHookDirectiveIn */
     ApplyHookDirectiveIn: {
       /**
@@ -2793,6 +2830,17 @@ export interface components {
       disconnected_accounts: number;
       /** Remote Revoked */
       remote_revoked: boolean;
+    };
+    /** DiskOut */
+    DiskOut: {
+      /** Total Bytes */
+      total_bytes: number;
+      /** Quota Bytes */
+      quota_bytes: number;
+      /** Percent */
+      percent: number;
+      /** State */
+      state: string;
     };
     /** DraftOut */
     DraftOut: {
@@ -3299,6 +3347,15 @@ export interface components {
         [key: string]: unknown;
       };
     };
+    /** OverviewOut */
+    OverviewOut: {
+      /** Projects */
+      projects: components['schemas']['ProjectCardOut'][];
+      quota: components['schemas']['QuotaOut'];
+      disk: components['schemas']['DiskOut'];
+      /** Alerts */
+      alerts: components['schemas']['AlertOut'][];
+    };
     /** Page[AuditLogOut] */
     Page_AuditLogOut_: {
       /** Items */
@@ -3442,6 +3499,22 @@ export interface components {
       /** Eta Days */
       eta_days: number | null;
     };
+    /** ProjectCardOut */
+    ProjectCardOut: {
+      project: components['schemas']['ProjectRefOut'];
+      /** Productions By Status */
+      productions_by_status: {
+        [key: string]: number;
+      };
+      /** Pending Approvals */
+      pending_approvals: number;
+      /** Spent Month Usd */
+      spent_month_usd: number;
+      /** Budget Pct */
+      budget_pct: number | null;
+      /** Views 28D */
+      views_28d: number;
+    };
     /** ProjectCreate */
     ProjectCreate: {
       /** Name */
@@ -3512,6 +3585,17 @@ export interface components {
        * Format: date-time
        */
       updated_at: string;
+    };
+    /** ProjectRefOut */
+    ProjectRefOut: {
+      /** Id */
+      id: string;
+      /** Slug */
+      slug: string;
+      /** Name */
+      name: string;
+      /** Accent Color */
+      accent_color: string | null;
     };
     /**
      * ProjectStatus
@@ -3614,6 +3698,18 @@ export interface components {
     /** PublishingStatusOut */
     PublishingStatusOut: {
       youtube: components['schemas']['YouTubePublishingOut'];
+    };
+    /** QuotaOut */
+    QuotaOut: {
+      /** Youtube Used */
+      youtube_used: number;
+      /** Youtube Limit */
+      youtube_limit: number;
+      /**
+       * Next Reset At
+       * Format: date-time
+       */
+      next_reset_at: string;
     };
     /** RateBucketOut */
     RateBucketOut: {
@@ -7859,6 +7955,26 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  overview_get_overview: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['OverviewOut'];
         };
       };
     };

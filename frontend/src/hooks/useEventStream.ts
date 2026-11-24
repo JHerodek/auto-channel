@@ -7,10 +7,25 @@ export const JOB_EVENTS = ['job.updated'] as const;
 /** Rajadas de um mesmo evento (progresso frequente) viram uma só atualização por janela. */
 export const INVALIDATE_DEBOUNCE_MS = 250;
 
-/** Evento do EventBus que invalida uma consulta do TanStack Query. */
+/**
+ * Evento do EventBus que invalida uma consulta do TanStack Query. `onMessage`, se houver, recebe o
+ * payload JSON de cada evento na hora (sem a janela de debounce), para telas que mostram atividade.
+ */
 export interface InvalidationRule {
   event: string;
   queryKey: readonly unknown[];
+  onMessage?: (data: unknown) => void;
+}
+
+/** Lê o `data` (JSON) de um evento SSE; devolve `undefined` se não for JSON válido. */
+function readEventData(event: Event | undefined): unknown {
+  const raw: unknown = (event as MessageEvent<unknown> | undefined)?.data;
+  if (typeof raw !== 'string') return undefined;
+  try {
+    return JSON.parse(raw) as unknown;
+  } catch {
+    return undefined;
+  }
 }
 
 export const JOB_RULE: InvalidationRule = {
@@ -34,7 +49,8 @@ export function useEventStream(
     const source = new EventSource(url, { withCredentials: true });
     const timers = new Map<InvalidationRule, ReturnType<typeof setTimeout>>();
     const listeners = rules.map((rule) => {
-      const onEvent = () => {
+      const onEvent = (event: Event) => {
+        rule.onMessage?.(readEventData(event));
         if (timers.has(rule)) return;
         timers.set(
           rule,

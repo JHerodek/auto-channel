@@ -14,6 +14,7 @@ from autochannel.api.ideas import router as ideas
 from autochannel.api.insights import router as insights
 from autochannel.api.monetization import router as monetization
 from autochannel.api.oauth import youtube as oauth_youtube
+from autochannel.api.overview import router as overview
 from autochannel.api.productions import bulk, history, media, storyboard
 from autochannel.api.productions import compliance as compliance
 from autochannel.api.productions import router as productions
@@ -71,6 +72,7 @@ api_v1.include_router(analytics.router)
 api_v1.include_router(insights.router)
 api_v1.include_router(strategy.router)
 api_v1.include_router(monetization.router)
+api_v1.include_router(overview.router)
 api_v1.include_router(thumbnails.router)
 api_v1.include_router(oauth_youtube.start_router)
 api_v1.include_router(oauth_youtube.callback_router)
