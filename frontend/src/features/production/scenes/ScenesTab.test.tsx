@@ -111,4 +111,11 @@ describe('ScenesTab', () => {
     renderTab();
     expect(await screen.findByText('Durma bem todas as noites')).toBeInTheDocument();
   });
+
+  it('has no accessibility violations', async () => {
+    installFetch(1);
+    const { container } = renderTab();
+    await screen.findByRole('button', { name: 'Livre' });
+    expect(await axe(container)).toHaveNoViolations();
+  });
 });

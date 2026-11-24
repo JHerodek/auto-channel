@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 
 import { api } from '@/api/client';
@@ -8,184 +8,226 @@ import { EmptyState } from '@/components/EmptyState';
 import { QueryError } from '@/components/QueryError';
 import { StatCard } from '@/components/StatCard';
 import { useEventStream } from '@/hooks/useEventStream';
-import { t } from '@/lib/i18n';
+import type { InvalidationRule } from '@/hooks/useEventStream';
 
-import {
-  ANALYTICS_RULES,
-  useAnalyticsPublications,
-  useAnalyticsSeries,
-  useAnalyticsSummary,
-} from './api';
-import type { PublicationSort } from './api';
-import { parseRange, rangeDates, RANGES } from './range';
-import type { RangeKey } from './range';
 import { InsightsPanel } from './InsightsPanel';
+import { RetentionChart } from './RetentionChart';
 import { ViewsChart } from './ViewsChart';
 
-const NUMBER = new Intl.NumberFormat('pt-BR');
-const PERCENT = new Intl.NumberFormat('pt-BR', {
-  minimumFractionDigits: 1,
-  maximumFractionDigits: 1,
-});
-const DEFAULT_SORT: SortState = { key: 'published_at', direction: 'desc' };
-const SORTABLE_KEYS = new Set<PublicationSort>(['views', 'avg_view_pct', 'ctr', 'published_at']);
+const BASE = '/api/v1/projects/{project_id}/analytics';
+const RANGES: Record<string, { days: number; label: string }> = {
+  '7d': { days: 7, label: '7 dias' },
+  '28d': { days: 28, label: '28 dias' },
+  '90d': { days: 90, label: '90 dias' },
+};
+const DEFAULT_RANGE = '28d';
+const PERCENT = new Intl.NumberFormat('pt-BR', { style: 'percent', maximumFractionDigits: 1 });
+const NUMBER = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 });
+const SORT_KEYS = ['views', 'avg_view_pct', 'ctr'] as const;
+type SortKey = (typeof SORT_KEYS)[number];
+
+/** Ao chegar `analytics.updated`, as consultas da tela são refeitas (sem polling). */
+const ANALYTICS_RULES: readonly InvalidationRule[] = [
+  { event: 'analytics.updated', queryKey: ['get', `${BASE}/summary`] },
+  { event: 'analytics.updated', queryKey: ['get', `${BASE}/series`] },
+  { event: 'analytics.updated', queryKey: ['get', `${BASE}/publications`] },
+];
+
+/** Datas ISO (UTC) do período que termina hoje: `28d` cobre 28 dias contando hoje. */
+export function rangeDates(range: string, today: Date = new Date()): { from: string; to: string } {
+  const days = RANGES[range]?.days ?? 28;
+  const to = today.toISOString().slice(0, 10);
+  const start = new Date(today.getTime() - (days - 1) * 86_400_000);
+  return { from: start.toISOString().slice(0, 10), to };
+}
 
 interface PublicationRow {
   publication_id: string;
-  title: string;
-  published_at: string;
+  external_id: string;
+  published_on: string;
   views: number;
   avg_view_pct: number;
-  ctr: number | null;
+  ctr: number;
+  window: string;
 }
 
-/** Formata a data de publicação no fuso do projeto (`Intl`, nunca a data do navegador). */
-export function formatPublished(iso: string, timeZone: string): string {
-  return new Intl.DateTimeFormat('pt-BR', { dateStyle: 'medium', timeZone }).format(new Date(iso));
-}
-
-function toSort(key: string): PublicationSort {
-  return SORTABLE_KEYS.has(key as PublicationSort) ? (key as PublicationSort) : 'published_at';
-}
-
-/** Tela Analytics (UI-UX §4.7, rota /p/:slug/analytics): cartões, série diária e tabela por vídeo. */
+/** Tela Analytics (UI-UX, rota /p/:slug/analytics). Métricas do YouTube são estimativas. */
 export default function AnalyticsPage() {
-  useEventStream(undefined, ANALYTICS_RULES);
   const { slug = '' } = useParams();
-  const [searchParams, setSearchParams] = useSearchParams();
-  const range: RangeKey = parseRange(searchParams.get('range'));
-  const period = useMemo(() => rangeDates(range, new Date()), [range]);
-  const [sort, setSort] = useState<SortState>(DEFAULT_SORT);
+  const [params, setParams] = useSearchParams();
+  const rangeParam = params.get('range') ?? DEFAULT_RANGE;
+  const range = rangeParam in RANGES ? rangeParam : DEFAULT_RANGE;
+  const [sort, setSort] = useState<SortState>({ key: 'views', direction: 'desc' });
+  const sortKey: SortKey = SORT_KEYS.find((key) => key === sort?.key) ?? 'views';
 
+  useEventStream(undefined, ANALYTICS_RULES);
   const projects = api.useQuery('get', '/api/v1/projects', { params: { query: { limit: 100 } } });
   const project = projects.data?.items.find((item) => item.slug === slug);
   const projectId = project?.id ?? '';
-  const timeZone = project?.timezone ?? 'UTC';
+  const { from, to } = rangeDates(range);
+  const enabled = projectId !== '';
 
-  const summary = useAnalyticsSummary(projectId, period);
-  const series = useAnalyticsSeries(projectId, period);
-  const publications = useAnalyticsPublications(
-    projectId,
-    period,
-    toSort(sort?.key ?? 'published_at'),
-    sort?.direction === 'asc' ? 'asc' : 'desc',
+  const summary = api.useQuery(
+    'get',
+    `${BASE}/summary`,
+    { params: { path: { project_id: projectId }, query: { from, to } } },
+    { enabled },
+  );
+  const series = api.useQuery(
+    'get',
+    `${BASE}/series`,
+    { params: { path: { project_id: projectId }, query: { from, to, metric: 'views' } } },
+    { enabled },
+  );
+  const publications = api.useQuery(
+    'get',
+    `${BASE}/publications`,
+    { params: { path: { project_id: projectId }, query: { from, to, sort: sortKey } } },
+    { enabled },
   );
 
-  if (summary.isError || publications.isError) {
-    return <QueryError message={t('analytics.load.failed')} />;
-  }
-  if (summary.data === undefined || publications.data === undefined) {
-    return <p className="text-muted">{t('analytics.loading')}</p>;
+  // Retenção do vídeo mais visto do período (F4-T02b): a curva vem da produção dele.
+  const topProductionId = publications.data?.items[0]?.production_id;
+  const retention = api.useQuery(
+    'get',
+    `${BASE}/productions/{production_id}/retention`,
+    { params: { path: { project_id: projectId, production_id: topProductionId ?? '' } } },
+    { enabled: enabled && topProductionId !== undefined },
+  );
+
+  if (projects.isError) {
+    return (
+      <QueryError
+        message="Não foi possível carregar o canal."
+        onRetry={() => void projects.refetch()}
+      />
+    );
   }
 
-  const totals = summary.data;
-  const deltas = totals.deltas;
-  const rows = publications.data.items as PublicationRow[];
+  const setRange = (next: string) => {
+    const copy = new URLSearchParams(params);
+    copy.set('range', next);
+    setParams(copy, { replace: true });
+  };
+
+  const rows = (publications.data?.items ?? []) as PublicationRow[];
+  const s = summary.data;
+  const noData = s !== undefined && s.views === 0 && rows.length === 0;
 
   const columns: Column<PublicationRow>[] = [
-    { key: 'title', header: t('analytics.table.title'), render: (row) => row.title },
-    {
-      key: 'published_at',
-      header: t('analytics.table.published'),
-      render: (row) => formatPublished(row.published_at, timeZone),
-    },
+    { key: 'external_id', header: 'Vídeo', render: (row) => row.external_id },
+    { key: 'published_on', header: 'Publicado em', render: (row) => row.published_on },
     {
       key: 'views',
-      header: t('analytics.table.views'),
-      sortable: true,
+      header: 'Visualizações',
       render: (row) => NUMBER.format(row.views),
+      sortable: true,
     },
     {
       key: 'avg_view_pct',
-      header: t('analytics.table.retention'),
+      header: 'Retenção média',
+      render: (row) => PERCENT.format(row.avg_view_pct),
       sortable: true,
-      render: (row) => `${PERCENT.format(row.avg_view_pct)}%`,
     },
-    {
-      key: 'ctr',
-      header: t('analytics.table.ctr'),
-      sortable: true,
-      render: (row) => (row.ctr === null ? '—' : `${PERCENT.format(row.ctr * 100)}%`),
-    },
+    { key: 'ctr', header: 'CTR', render: (row) => PERCENT.format(row.ctr), sortable: true },
   ];
 
   return (
-    <section className="flex flex-col gap-6" aria-labelledby="analytics-title">
+    <div className="flex flex-col gap-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 id="analytics-title" className="text-2xl font-semibold text-text">
-          {t('analytics.title')}
-        </h1>
-        <div role="group" aria-label={t('analytics.range.label')} className="flex gap-1">
-          {(Object.keys(RANGES) as RangeKey[]).map((key) => (
+        <h1 className="text-2xl font-semibold text-text">Analytics</h1>
+        <div role="group" aria-label="Período" className="flex gap-2">
+          {Object.entries(RANGES).map(([key, option]) => (
             <button
               key={key}
               type="button"
               aria-pressed={range === key}
               onClick={() => {
-                setSearchParams({ range: key });
+                setRange(key);
               }}
               className={
                 range === key
-                  ? 'rounded-[var(--radius-control)] bg-accent px-3 py-1.5 text-sm text-on-accent'
-                  : 'rounded-[var(--radius-control)] border border-border px-3 py-1.5 text-sm text-text hover:bg-surface-2'
+                  ? 'rounded-[var(--radius-control)] bg-accent px-3 py-1 text-on-accent'
+                  : 'rounded-[var(--radius-control)] border border-border px-3 py-1 text-text'
               }
             >
-              {t(`analytics.range.${key}`)}
+              {option.label}
             </button>
           ))}
         </div>
       </header>
 
-      {totals.publications === 0 ? (
+      {noData ? (
         <EmptyState
-          title={t('analytics.empty.title')}
-          description={t('analytics.empty.description')}
+          title="Ainda não há dados neste período"
+          description="Os dados chegam 2 dias após a publicação."
         />
-      ) : (
-        <>
-          <div className="grid grid-cols-1 gap-[1.6rem] sm:grid-cols-2 xl:grid-cols-4">
-            <StatCard
-              title={t('analytics.stat.views')}
-              value={NUMBER.format(totals.views)}
-              delta={deltas.views_pct}
-            />
-            <StatCard
-              title={t('analytics.stat.watchHours')}
-              value={NUMBER.format(Math.round(totals.watch_time_min / 60))}
-              delta={deltas.watch_time_min_pct}
-            />
-            <StatCard
-              title={t('analytics.stat.subs')}
-              value={NUMBER.format(totals.subs_gained)}
-              delta={deltas.subs_gained_pct}
-            />
-            <StatCard
-              title={t('analytics.stat.retention')}
-              value={`${PERCENT.format(totals.avg_view_pct)}%`}
-              delta={deltas.avg_view_pct_pct}
-            />
-          </div>
+      ) : null}
 
-          <ViewsChart points={series.data ?? []} />
+      <section aria-label="Indicadores" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatCard
+          label="Visualizações"
+          value={s ? NUMBER.format(s.views) : '—'}
+          deltaPct={s?.deltas.views_pct ?? null}
+          hint="estimativa"
+        />
+        <StatCard
+          label="Tempo de exibição (min)"
+          value={s ? NUMBER.format(s.watch_time_min) : '—'}
+          deltaPct={s?.deltas.watch_time_min_pct ?? null}
+          hint="estimativa"
+        />
+        <StatCard
+          label="Retenção média"
+          value={s ? PERCENT.format(s.avg_view_pct) : '—'}
+          deltaPct={s?.deltas.avg_view_pct_pct ?? null}
+          hint="estimativa"
+        />
+        <StatCard
+          label="Inscritos ganhos"
+          value={s ? NUMBER.format(s.subs_gained) : '—'}
+          deltaPct={s?.deltas.subs_gained_pct ?? null}
+          hint="estimativa"
+        />
+      </section>
 
-          <div className="flex flex-col gap-2">
-            <h2 id="analytics-table-title" className="text-lg font-semibold text-text">
-              {t('analytics.table.label')}
-            </h2>
-            <DataTable
-              columns={columns}
-              rows={rows}
-              rowKey={(row) => row.publication_id}
-              sort={sort}
-              onSortChange={setSort}
-              emptyState={<p className="text-muted">{t('analytics.table.empty')}</p>}
-              label={t('analytics.table.label')}
-            />
-          </div>
-        </>
-      )}
+      {series.data && series.data.length > 0 ? (
+        <section
+          aria-label="Visualizações por dia"
+          className="rounded-[var(--radius-card)] border border-border bg-surface p-4"
+        >
+          <ViewsChart data={series.data} label="Visualizações por dia de publicação" />
+        </section>
+      ) : null}
 
-      {projectId !== '' ? <InsightsPanel projectId={projectId} /> : null}
-    </section>
+      {retention.data && retention.data.curve.length > 0 ? (
+        <section
+          aria-labelledby="retencao-titulo"
+          className="flex flex-col gap-3 rounded-[var(--radius-card)] border border-border bg-surface p-4"
+        >
+          <h2 id="retencao-titulo" className="text-lg font-semibold text-text">
+            Retenção do vídeo mais visto
+          </h2>
+          <p className="text-sm text-muted">Valores estimados pelo YouTube.</p>
+          <RetentionChart
+            curve={retention.data.curve}
+            markers={retention.data.markers}
+            drops={retention.data.drops}
+          />
+        </section>
+      ) : null}
+
+      <InsightsPanel projectId={projectId} />
+
+      <DataTable
+        label="Vídeos no período"
+        columns={columns}
+        rows={rows}
+        rowKey={(row) => row.publication_id}
+        sort={sort}
+        onSortChange={setSort}
+        emptyState={<p className="text-muted">Nenhum vídeo publicado neste período.</p>}
+      />
+    </div>
   );
 }

@@ -35,10 +35,12 @@ from autochannel.settings.service import SettingsService
 AI_SOURCES = frozenset({"ai_image", "ai_video"})
 
 
-async def latest_seo(session: AsyncSession, production_id: uuid.UUID) -> SeoMetadata | None:
+async def latest_seo(
+    session: AsyncSession, production_id: uuid.UUID, platform: str = "youtube"
+) -> SeoMetadata | None:
     return await session.scalar(
         select(SeoMetadata)
-        .where(SeoMetadata.production_id == production_id, SeoMetadata.platform == "youtube")
+        .where(SeoMetadata.production_id == production_id, SeoMetadata.platform == platform)
         .order_by(SeoMetadata.version.desc())
         .limit(1)
     )

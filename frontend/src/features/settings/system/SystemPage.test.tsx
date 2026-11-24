@@ -45,6 +45,9 @@ function fakeBackend(calls: Call[], items: unknown[]) {
     calls.push({ method, path: url.pathname, body: text ? JSON.parse(text) : null });
     if (url.pathname === '/api/v1/voices/catalog') return json({ items });
     if (url.pathname.endsWith('/actions/install')) return json({ job_id: 'j1' }, 202);
+    if (method === 'DELETE' && url.pathname.startsWith('/api/v1/voices/')) {
+      return new Response(null, { status: 204 });
+    }
     return json({ detail: 'não previsto' }, 404);
   };
 }
@@ -160,5 +163,37 @@ describe('SystemPage', () => {
     await screen.findByRole('button', { name: 'Baixar pt_BR-teste-medium' });
 
     expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it('ligar o início automático usa a ponte e confirma na tela', async () => {
+    vi.stubGlobal('fetch', fakeBackend(calls, []));
+    const setAutoStart = vi.fn(() => Promise.resolve());
+    (window as unknown as { autochannel: Bridge }).autochannel = {
+      createShortcut: () => Promise.resolve('C:\\Desktop\\Auto-Channel.lnk'),
+      componentsState: () => Promise.resolve({ shortcut: true, autoStart: false }),
+      setAutoStart,
+    };
+    render(<SystemPage />);
+
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Iniciar com o Windows' }));
+
+    expect(setAutoStart).toHaveBeenCalledWith(true);
+    expect(await screen.findByText('O Auto-Channel vai abrir com o Windows.')).toBeInTheDocument();
+  });
+
+  it('remover uma voz instalada chama a API e confirma', async () => {
+    vi.stubGlobal('fetch', fakeBackend(calls, [{ ...VOICE, installed: true }]));
+    render(<SystemPage />);
+
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Remover pt_BR-teste-medium' }),
+    );
+
+    expect(await screen.findByText('Voz removida.')).toBeInTheDocument();
+    expect(calls).toContainEqual({
+      method: 'DELETE',
+      path: '/api/v1/voices/pt_BR-teste-medium',
+      body: null,
+    });
   });
 });

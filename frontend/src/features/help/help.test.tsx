@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import HelpPage from '@/features/help/HelpPage';
 import { HelpPanel } from '@/features/help/HelpPanel';
@@ -74,5 +74,42 @@ describe('painel de ajuda (? e F1)', () => {
     fireEvent.keyDown(input, { key: '?' });
 
     expect(screen.queryByRole('complementary')).toBeNull();
+  });
+});
+
+describe('HelpPage, busca e tour', () => {
+  it('busca no manual mostra os capítulos encontrados e avisa quando não há nada', () => {
+    render(
+      <MemoryRouter initialEntries={['/help/fila']}>
+        <Routes>
+          <Route path="/help/:capitulo" element={<HelpPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    const search = screen.getByRole('searchbox', { name: 'Buscar no manual' });
+
+    fireEvent.change(search, { target: { value: 'fila' } });
+    const results = screen.getByRole('list', { name: 'Resultados da busca' });
+    expect(results.querySelectorAll('a').length).toBeGreaterThan(0);
+
+    fireEvent.change(search, { target: { value: 'zqwxjvkpl' } });
+    expect(screen.getByText('Nada encontrado.')).toBeInTheDocument();
+  });
+
+  it('o botão Refazer tour dispara o evento que inicia o tour', () => {
+    const started = vi.fn();
+    window.addEventListener('ac:tour-start', started);
+    render(
+      <MemoryRouter initialEntries={['/help/fila']}>
+        <Routes>
+          <Route path="/help/:capitulo" element={<HelpPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Refazer tour' }));
+
+    expect(started).toHaveBeenCalledTimes(1);
+    window.removeEventListener('ac:tour-start', started);
   });
 });

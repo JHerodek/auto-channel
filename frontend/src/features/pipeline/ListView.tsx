@@ -17,6 +17,19 @@ interface ListViewProps {
 }
 
 /** Visão Lista da esteira: alternativa sem arrastar, com seleção, filtro por estado e ordenação. */
+function SortMark({ active, direction }: { active: boolean; direction: 'asc' | 'desc' }) {
+  if (!active) return null;
+  return (
+    <>
+      <span aria-hidden="true"> {direction === 'asc' ? '▲' : '▼'}</span>
+      <span className="sr-only">
+        {' '}
+        {direction === 'asc' ? t('pipeline.list.asc') : t('pipeline.list.desc')}
+      </span>
+    </>
+  );
+}
+
 export function ListView({ productions, selected, onToggle, onToggleAll, onOpen }: ListViewProps) {
   const [statusFilter, setStatusFilter] = useState('all');
   const [sort, setSort] = useState<{ key: SortKey; direction: 'asc' | 'desc' }>({
@@ -93,6 +106,8 @@ export function ListView({ productions, selected, onToggle, onToggleAll, onOpen 
                   }}
                 >
                   {t('pipeline.list.title')}
+
+                  <SortMark active={sort.key === 'title'} direction={sort.direction} />
                 </button>
               </th>
               <th scope="col" aria-sort={ariaSort('status')} className="p-2">
@@ -103,6 +118,8 @@ export function ListView({ productions, selected, onToggle, onToggleAll, onOpen 
                   }}
                 >
                   {t('pipeline.list.status')}
+
+                  <SortMark active={sort.key === 'status'} direction={sort.direction} />
                 </button>
               </th>
               <th scope="col" aria-sort={ariaSort('updated')} className="p-2">
@@ -113,6 +130,8 @@ export function ListView({ productions, selected, onToggle, onToggleAll, onOpen 
                   }}
                 >
                   {t('pipeline.list.updated')}
+
+                  <SortMark active={sort.key === 'updated'} direction={sort.direction} />
                 </button>
               </th>
             </tr>

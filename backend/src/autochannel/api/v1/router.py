@@ -8,6 +8,7 @@ from autochannel.api.assets import router as assets
 from autochannel.api.auth.guard import require_session
 from autochannel.api.brand_kit import router as brand_kit
 from autochannel.api.credentials import router as credentials
+from autochannel.api.distribution import router as distribution
 from autochannel.api.engagement import router as engagement
 from autochannel.api.ideas import router as ideas
 from autochannel.api.insights import router as insights
@@ -48,6 +49,7 @@ api_v1.include_router(productions.router)
 api_v1.include_router(ideas.router)
 api_v1.include_router(scripts.router)
 api_v1.include_router(approvals.router)
+api_v1.include_router(distribution.router)
 api_v1.include_router(media.router)
 api_v1.include_router(history.router)
 api_v1.include_router(bulk.router)
@@ -65,7 +67,6 @@ api_v1.include_router(voice_profiles.router)
 api_v1.include_router(compliance.router)
 api_v1.include_router(engagement.router)
 api_v1.include_router(analytics.router)
-api_v1.include_router(analytics.production_router)
 api_v1.include_router(insights.router)
 api_v1.include_router(strategy.router)
 api_v1.include_router(thumbnails.router)

@@ -1,57 +1,37 @@
 """Limites de metadados por plataforma (funções puras). Devolvem os problemas; vazio = válido.
 
-YouTube: valores da F1-T21. As demais plataformas usam os valores iniciais da ficha F5-T02, que
-**não foram reconfirmados** nas páginas oficiais nesta versão (ver
-`docs/conformidade/politicas-plataformas.md`). Onde a ficha não trouxe número, o limite é `None`
-(sem regra) e o item fica pendente de verificação.
+YouTube tem título, descrição e tags (F1-T21). As demais redes recebem uma **legenda** (campo
+`description` do SEO) e hashtags (F5-T02). Os limites das redes sem YouTube são **conservadores**:
+valor a reconfirmar na página oficial antes de cada mudança, com a data registrada em
+`docs/conformidade/politicas-plataformas.md`.
 """
 
 from dataclasses import dataclass
 
-YOUTUBE = "youtube"
 MAX_TITLE_CHARS = 100
 MAX_DESCRIPTION_BYTES = 5000  # medido em UTF-8, não em caracteres
 MAX_TAGS_CHARS = 500
 MAX_HASHTAGS = 3  # mais de 15 invalidam todas no YouTube; o limite interno é 3
 
-
-@dataclass(frozen=True)
-class SeoMeta:
-    title: str
-    description: str  # no YouTube é a descrição; nas redes sociais é a legenda já montada
-    tags: list[str]
-    hashtags: list[str]
+CAPTION_PLATFORMS = ("tiktok", "instagram", "facebook", "x")
 
 
 @dataclass(frozen=True)
-class PlatformRules:
-    title_required: bool = False
-    title_max_chars: int | None = None
-    title_forbids_angle_brackets: bool = False
-    description_max_bytes: int | None = None
-    caption_required: bool = False
-    caption_max_chars: int | None = None  # medido em caracteres sobre a descrição montada
-    tags_max_chars: int | None = None
-    hashtags_max: int | None = None
+class CaptionLimits:
+    max_caption_chars: int
+    max_hashtags: int
+    verified_on: str  # data da última conferência nas páginas oficiais
 
 
-PLATFORM_RULES: dict[str, PlatformRules] = {
-    YOUTUBE: PlatformRules(
-        title_required=True,
-        title_max_chars=MAX_TITLE_CHARS,
-        title_forbids_angle_brackets=True,
-        description_max_bytes=MAX_DESCRIPTION_BYTES,
-        tags_max_chars=MAX_TAGS_CHARS,
-        hashtags_max=MAX_HASHTAGS,
-    ),
-    # Legenda do TikTok: limite de caracteres não reconfirmado; sem regra até a verificação.
-    "tiktok": PlatformRules(caption_required=True),
-    # Valores da ficha (2200 caracteres, até 30 hashtags); não reconfirmados.
-    "instagram": PlatformRules(caption_required=True, caption_max_chars=2200, hashtags_max=30),
-    # Sem limite curto relevante na ficha; limite de hashtags não definido.
-    "facebook": PlatformRules(caption_required=True),
-    # Conta gratuita; confirmar o limite do plano antes de liberar.
-    "x": PlatformRules(caption_required=True, caption_max_chars=280),
+CAPTION_LIMITS: dict[str, CaptionLimits] = {
+    # TikTok: legenda com hashtags dentro do texto. Valor conservador (SPIKE F5-T04).
+    "tiktok": CaptionLimits(max_caption_chars=2200, max_hashtags=10, verified_on="pendente"),
+    # Instagram: legenda de até 2200 caracteres e até 30 hashtags.
+    "instagram": CaptionLimits(max_caption_chars=2200, max_hashtags=30, verified_on="pendente"),
+    # Facebook: sem limite curto relevante; teto interno conservador.
+    "facebook": CaptionLimits(max_caption_chars=5000, max_hashtags=10, verified_on="pendente"),
+    # X: texto de 280 caracteres (conta gratuita; confirmar o limite do plano, F5-T08).
+    "x": CaptionLimits(max_caption_chars=280, max_hashtags=3, verified_on="pendente"),
 }
 
 
@@ -65,34 +45,44 @@ def tags_cost(tags: list[str]) -> int:
     return sum(_tag_cost(tag) for tag in tags)
 
 
-def validate_seo(platform: str, meta: SeoMeta) -> list[str]:
-    """Problemas de `meta` nas regras de `platform`. Plataforma sem regra levanta ValueError."""
-    rules = PLATFORM_RULES.get(platform)
-    if rules is None:
-        raise ValueError(f"plataforma sem regras de SEO: {platform}")
+def validate_youtube_seo(
+    title: str, description: str, tags: list[str], hashtags: list[str]
+) -> list[str]:
     problems: list[str] = []
-    if rules.title_required and not meta.title.strip():
+    if not title.strip():
         problems.append("title_empty")
-    elif rules.title_max_chars is not None and len(meta.title) > rules.title_max_chars:
+    elif len(title) > MAX_TITLE_CHARS:
         problems.append("title_too_long")
-    if rules.title_forbids_angle_brackets and ("<" in meta.title or ">" in meta.title):
+    if "<" in title or ">" in title:
         problems.append("title_forbidden_chars")
-    if rules.description_max_bytes is not None and (
-        len(meta.description.encode("utf-8")) > rules.description_max_bytes
-    ):
+    if len(description.encode("utf-8")) > MAX_DESCRIPTION_BYTES:
         problems.append("description_too_long")
-    if rules.caption_required and not meta.description.strip():
-        problems.append("caption_empty")
-    if rules.caption_max_chars is not None and len(meta.description) > rules.caption_max_chars:
-        problems.append("caption_too_long")
-    if rules.tags_max_chars is not None and tags_cost(meta.tags) > rules.tags_max_chars:
+    if tags_cost(tags) > MAX_TAGS_CHARS:
         problems.append("tags_too_long")
-    if rules.hashtags_max is not None and len(meta.hashtags) > rules.hashtags_max:
+    if len(hashtags) > MAX_HASHTAGS:
         problems.append("too_many_hashtags")
     return problems
 
 
-def validate_youtube_seo(
-    title: str, description: str, tags: list[str], hashtags: list[str]
+def validate_caption(platform: str, caption: str, hashtags: list[str]) -> list[str]:
+    """Legenda de uma rede sem YouTube: vazia, longa demais ou com hashtags em excesso."""
+    limits = CAPTION_LIMITS.get(platform)
+    if limits is None:
+        raise ValueError(f"plataforma sem limites de legenda: {platform}")
+    problems: list[str] = []
+    if not caption.strip():
+        problems.append("caption_empty")
+    elif len(caption) > limits.max_caption_chars:
+        problems.append("caption_too_long")
+    if len(hashtags) > limits.max_hashtags:
+        problems.append("too_many_hashtags")
+    return problems
+
+
+def validate_seo(
+    platform: str, *, title: str, description: str, tags: list[str], hashtags: list[str]
 ) -> list[str]:
-    return validate_seo(YOUTUBE, SeoMeta(title, description, tags, hashtags))
+    """Ponto de entrada por plataforma: YouTube usa as regras completas, as outras, a legenda."""
+    if platform == "youtube":
+        return validate_youtube_seo(title, description, tags, hashtags)
+    return validate_caption(platform, description, hashtags)

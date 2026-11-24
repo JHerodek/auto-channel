@@ -12,6 +12,8 @@ export function useHotkey(keys: readonly string[], handler: () => void): void {
       if (event.ctrlKey || event.altKey || event.metaKey) return;
       const target = event.target as HTMLElement | null;
       if (target && (TEXT_TARGETS.has(target.tagName) || target.isContentEditable)) return;
+      if (target instanceof Element && target.closest('[role="dialog"], [aria-modal="true"]'))
+        return;
       if (keys.includes(event.key)) {
         event.preventDefault();
         handler();

@@ -6,17 +6,17 @@ from pathlib import Path
 
 from alembic import command
 from alembic.config import Config
-from alembic.script import ScriptDirectory
 from fastapi.testclient import TestClient
 
 from autochannel.api.main import create_app
 from autochannel.api.security import build_security_settings
 from autochannel.db.engine import create_engine
-from autochannel.db.migrate import resource_path, upgrade_to_head
+from autochannel.db.migrate import alembic_head, resource_path, upgrade_to_head
 from autochannel.secrets.kek import StaticKekProvider
 from tests.conftest import LOCAL_BASE_URL
 
 KEK = b"R" * 32
+PREVIOUS_REVISION = "0027"  # a revisão anterior à atual (head: cad58d3d74ea)
 
 
 def _alembic(url: str) -> Config:
@@ -24,16 +24,6 @@ def _alembic(url: str) -> Config:
     cfg.set_main_option("script_location", str(resource_path("migrations")))
     cfg.attributes["database_url"] = url
     return cfg
-
-
-def _head_and_previous() -> tuple[str, str]:
-    """Revisão atual e a anterior a ela, lidas das migrações (não fixadas no teste)."""
-    script = ScriptDirectory(str(resource_path("migrations")))
-    head = script.get_current_head()
-    assert head is not None
-    previous = script.get_revision(head).down_revision
-    assert isinstance(previous, str)
-    return head, previous
 
 
 def _client(db_file: Path) -> TestClient:
@@ -56,7 +46,6 @@ def test_reinstall_over_kept_data_migrates_and_opens_with_onboarding_done(
     data.mkdir()
     db = data / "autochannel.db"
     url = f"sqlite+aiosqlite:///{db.as_posix()}"
-    head, previous = _head_and_previous()
     upgrade_to_head(url)
     with _client(db) as client:
         project = client.post("/api/v1/projects", json={"name": "Canal de teste"})
@@ -68,7 +57,7 @@ def test_reinstall_over_kept_data_migrates_and_opens_with_onboarding_done(
         assert credential.status_code == 201
 
     # Simula a instalação anterior: esquema na revisão anterior, dados já gravados.
-    command.downgrade(_alembic(url), previous)
+    command.downgrade(_alembic(url), PREVIOUS_REVISION)
 
     upgrade_to_head(url)  # o que o `serve` faz na subida (T02)
 
@@ -76,7 +65,7 @@ def test_reinstall_over_kept_data_migrates_and_opens_with_onboarding_done(
         version = conn.execute("select version_num from alembic_version").fetchone()[0]
         projects = conn.execute("select count(*) from projects").fetchone()[0]
         credentials = conn.execute("select count(*) from credentials").fetchone()[0]
-    assert version == head
+    assert version == alembic_head()
     assert projects == 1
     assert credentials == 1
 

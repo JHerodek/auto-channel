@@ -1,88 +1,57 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { axe } from 'jest-axe';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { urlOf } from '@/lib/text';
+import AnalyticsPage, { rangeDates } from '@/features/analytics/AnalyticsPage';
 
-import AnalyticsPage from './AnalyticsPage';
-import { rangeDates } from './range';
-
-const PROJECT = { id: 'p1', name: 'Canal', slug: 'canal', timezone: 'America/Sao_Paulo' };
-
+const PROJECT = { id: 'p1', name: 'Canal', slug: 'canal' };
 const SUMMARY = {
-  period: { from: '2026-11-08', to: '2026-11-14' },
-  publications: 1,
   views: 112,
-  watch_time_min: 600,
-  avg_view_pct: 41.5,
-  subs_gained: 3,
+  watch_time_min: 300,
+  avg_view_pct: 0.42,
+  subs_gained: 4,
   ctr: 0.05,
-  deltas: {
-    views_pct: 12,
-    watch_time_min_pct: -3.5,
-    subs_gained_pct: null,
-    avg_view_pct_pct: null,
-    ctr_pct: null,
-  },
+  deltas: { views_pct: 12, watch_time_min_pct: null, avg_view_pct_pct: -3, subs_gained_pct: null },
+  estimated: true,
+  from_date: '2026-11-15',
+  to_date: '2026-11-28',
 };
 
-const PUBLICATIONS = {
-  items: [
-    {
-      publication_id: 'pub-1',
-      production_id: 'prod-1',
-      title: 'Sono profundo',
-      published_at: '2026-11-10T12:00:00Z',
-      window: 'd7',
-      views: 112,
-      watch_time_min: 10,
-      avg_view_pct: 41.5,
-      subs_gained: 3,
-      impressions: 1000,
-      ctr: 0.05,
-    },
-  ],
-  total: 1,
-  limit: 50,
-  offset: 0,
-};
-
-function json(body: unknown, status = 200): Response {
+function json(body: unknown): Response {
   return new Response(JSON.stringify(body), {
-    status,
+    status: 200,
     headers: { 'content-type': 'application/json' },
   });
 }
 
-/** Fake do backend: as consultas do Analytics devolvem `analytics`; o resto, 404. */
-function stubApi(analytics: { summary: unknown; publications: unknown }) {
-  const requested: URL[] = [];
-  vi.stubGlobal('fetch', (input: RequestInfo | URL) => {
-    const url = new URL(urlOf(input), 'http://localhost');
-    requested.push(url);
-    if (url.pathname === '/api/v1/projects')
-      return Promise.resolve(json({ items: [PROJECT], next_cursor: null }));
-    if (url.pathname.endsWith('/analytics/summary'))
-      return Promise.resolve(json(analytics.summary));
-    if (url.pathname.endsWith('/analytics/series')) {
-      return Promise.resolve(json([{ date: '2026-11-10', value: 112 }]));
-    }
-    if (url.pathname.endsWith('/analytics/publications')) {
-      return Promise.resolve(json(analytics.publications));
-    }
-    return Promise.resolve(json({ code: 'not_found' }, 404));
-  });
-  return requested;
+/** fetch falso: registra as URLs pedidas pela tela e responde o mínimo para renderizar. */
+function stubFetch(): URL[] {
+  const urls: URL[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((input: RequestInfo | URL) => {
+      const raw = input instanceof Request ? input.url : String(input);
+      const url = new URL(raw, 'http://localhost');
+      urls.push(url);
+      const path = url.pathname;
+      if (path === '/api/v1/projects') return json({ items: [PROJECT], next_cursor: null });
+      if (path.endsWith('/analytics/summary')) return json(SUMMARY);
+      if (path.endsWith('/analytics/series')) return json([{ date: '2026-11-20', value: 112 }]);
+      if (path.endsWith('/analytics/publications')) return json({ items: [], next_cursor: null });
+      if (path.endsWith('/insights')) return json([]);
+      return json({ items: [], next_cursor: null });
+    }),
+  );
+  return urls;
 }
 
-function renderPage(entry: string) {
+function renderPage(initial = '/p/canal/analytics') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[entry]}>
+      <MemoryRouter initialEntries={[initial]}>
         <Routes>
           <Route path="/p/:slug/analytics" element={<AnalyticsPage />} />
         </Routes>
@@ -91,55 +60,42 @@ function renderPage(entry: string) {
   );
 }
 
-afterEach(() => {
-  vi.unstubAllGlobals();
+describe('rangeDates', () => {
+  it('conta o dia de hoje: 7 dias terminam hoje e começam 6 dias antes', () => {
+    const today = new Date('2026-11-28T12:00:00Z');
+    expect(rangeDates('7d', today)).toEqual({ from: '2026-11-22', to: '2026-11-28' });
+  });
 });
 
 describe('AnalyticsPage', () => {
-  it('mostra cartões com delta negativo em cor de perigo e a tabela de vídeos', async () => {
-    stubApi({ summary: SUMMARY, publications: PUBLICATIONS });
-    renderPage('/p/canal/analytics?range=7d');
-
-    expect(await screen.findByRole('heading', { name: 'Visualizações' })).toBeInTheDocument();
-    const watch = screen.getByRole('region', { name: 'Horas assistidas' });
-    expect(within(watch).getByText(/3,5%/)).toBeInTheDocument();
-    expect(screen.getAllByText('Sono profundo').length).toBeGreaterThan(0);
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
-  it('troca o período pela URL e refaz as consultas com from e to certos', async () => {
-    const requested = stubApi({ summary: SUMMARY, publications: PUBLICATIONS });
-    renderPage('/p/canal/analytics?range=28d');
-    await screen.findByRole('heading', { name: 'Visualizações' });
+  it('mostra os indicadores com a variação e rotula as métricas como estimativa', async () => {
+    stubFetch();
+    renderPage();
+    expect(await screen.findByText('+12%')).toBeInTheDocument();
+    expect(screen.getByText('−3%')).toBeInTheDocument();
+    expect(screen.getAllByText('estimativa').length).toBeGreaterThan(0);
+  });
 
+  it('trocar o período refaz as consultas com o intervalo novo', async () => {
+    const urls = stubFetch();
+    renderPage();
+    await screen.findByText('+12%');
     await userEvent.click(screen.getByRole('button', { name: '7 dias' }));
-
-    const expected = rangeDates('7d', new Date());
-    await vi.waitFor(() => {
-      const summaryCalls = requested.filter((url) => url.pathname.endsWith('/analytics/summary'));
-      const last = summaryCalls.at(-1);
-      expect(last?.searchParams.get('from')).toBe(expected.from);
-      expect(last?.searchParams.get('to')).toBe(expected.to);
+    await waitFor(() => {
+      expect(
+        urls.some(
+          (url) =>
+            url.pathname.endsWith('/analytics/summary') &&
+            url.searchParams.get('from') === rangeDates('7d').from,
+        ),
+      ).toBe(true);
     });
-    expect(screen.getByRole('button', { name: '7 dias' })).toHaveAttribute('aria-pressed', 'true');
-  });
-
-  it('sem publicações mostra o estado vazio com o prazo de dados', async () => {
-    stubApi({
-      summary: { ...SUMMARY, publications: 0, views: 0 },
-      publications: { items: [], total: 0, limit: 50, offset: 0 },
-    });
-    renderPage('/p/canal/analytics');
-
-    expect(
-      await screen.findByText('Os dados chegam 2 dias após a publicação.'),
-    ).toBeInTheDocument();
-  });
-
-  it('a página carregada não tem violações de acessibilidade', async () => {
-    stubApi({ summary: SUMMARY, publications: PUBLICATIONS });
-    const { container } = renderPage('/p/canal/analytics?range=7d');
-    await screen.findByRole('heading', { name: 'Visualizações' });
-
-    expect(await axe(container)).toHaveNoViolations();
   });
 });

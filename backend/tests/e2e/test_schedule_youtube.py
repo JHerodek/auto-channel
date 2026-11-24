@@ -23,7 +23,7 @@ from autochannel.db.models.publication import Publication
 from autochannel.db.models.social_account import SocialAccount
 from autochannel.db.models.usage_record import UsageRecord
 from autochannel.pipeline import publish
-from autochannel.publishers.base import PublicationInput, UploadContext, UploadResult
+from autochannel.publishers.base import PublicationInput, RemoteStatus, UploadContext, UploadResult
 from autochannel.publishers.quota import YOUTUBE, local_day
 from autochannel.publishers.youtube.publisher import YouTubePublisher
 from tests.e2e.conftest import wait_for
@@ -63,6 +63,13 @@ def youtube(monkeypatch: pytest.MonkeyPatch) -> YouTubeRecorder:
 
     class Publisher:
         platform = "youtube"
+        capabilities = YouTubePublisher.capabilities
+
+        async def validate(self, pub: PublicationInput) -> list[str]:
+            return await YouTubePublisher().validate(pub)
+
+        async def status(self, external_id: str, ctx: UploadContext) -> RemoteStatus:
+            return RemoteStatus(state="done")
 
         async def upload(self, pub: PublicationInput, ctx: UploadContext) -> UploadResult:
             ctx.transport = transport

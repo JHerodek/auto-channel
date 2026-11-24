@@ -52,8 +52,8 @@ def parse_comment(item: dict[str, Any], parent_external_id: str | None = None) -
         parent_external_id=parent_external_id,
         author_name=str(snippet.get("authorDisplayName", ""))[:200],
         author_external_id=str(author.get("value", "")),
-        # `textOriginal` só vem para o autor do comentário; para terceiros usa-se `textDisplay`.
-        text=str(snippet.get("textOriginal") or snippet.get("textDisplay") or ""),
+        # `textDisplay` (plainText): `textOriginal` só volta para o autor do comentário.
+        text=str(snippet.get("textDisplay", "")),
         like_count=int(snippet.get("likeCount", 0)),
         published_at=datetime.fromisoformat(str(snippet["publishedAt"])),
     )

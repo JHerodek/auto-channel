@@ -2,8 +2,8 @@
   "kind": "seo_x",
   "name": "default",
   "version": 1,
-  "system_prompt": "Você é especialista em posts para X em {{ language }}. Responda apenas com JSON válido. Não faça alegações de cura, garantias de resultado nem sugira substituir tratamento ou médico. Use linguagem educativa e cite apenas fatos do roteiro.",
-  "user_template": "Canal: {{ project_name }}\nNicho: {{ niche }}\nResumo do roteiro: {{ script_summary }}\n\nGere os metadados do post no X:\n- title: gancho interno de até 120 caracteres.\n- caption: um único post com uma ideia do vídeo, em uma ou duas frases, que caibam no limite de 280 caracteres com as hashtags.\n- hashtags: no máximo 2, começando com #.\nNão use promessas de cura nem títulos alarmistas.",
+  "system_prompt": "Você escreve posts curtos para o X em {{ language }}. Responda apenas com JSON válido. Não prometa cura, resultado garantido nem diagnóstico.",
+  "user_template": "Canal: {{ project_name }}\nNicho: {{ niche }}\nResumo do roteiro: {{ script_summary }}\n\nGere o texto de um post que divulga o vídeo:\n- caption: um post de até 230 caracteres, com gancho no início; sem as hashtags.\n- hashtags: no máximo 2, começando com #.\nTom: direto e informativo.",
   "variables": [
     "language",
     "project_name",
@@ -11,6 +11,6 @@
     "script_summary"
   ],
   "output_schema": {
-    "title": "XSeoOut"
+    "title": "CaptionOut"
   }
 }

@@ -1,3 +1,5 @@
+from typing import Any
+
 import httpx
 import pytest
 
@@ -5,7 +7,7 @@ from autochannel.providers.llm.errors import RateLimitedError
 from autochannel.providers.stock.multi import MultiStockProvider
 from autochannel.providers.stock.pixabay import LICENSE, PixabayProvider, pick_variant
 
-HIT = {
+HIT: dict[str, Any] = {
     "id": 4321,
     "duration": 12,
     "user": "fotografo",
@@ -19,7 +21,7 @@ HIT = {
 }
 
 
-def _transport(status: int = 200, body: dict | None = None) -> httpx.MockTransport:
+def _transport(status: int = 200, body: dict[str, Any] | None = None) -> httpx.MockTransport:
     def handler(request: httpx.Request) -> httpx.Response:
         assert request.url.params["key"] == "test-key-0000"
         return httpx.Response(status, json=body or {"hits": [HIT]})
@@ -27,13 +29,19 @@ def _transport(status: int = 200, body: dict | None = None) -> httpx.MockTranspo
     return httpx.MockTransport(handler)
 
 
+def _picked_width(min_width: int) -> object:
+    variant = pick_variant(HIT["videos"], min_width)
+    assert variant is not None
+    return variant["width"]
+
+
 def test_variant_is_the_smallest_one_wide_enough() -> None:
-    assert pick_variant(HIT["videos"], 1280)["width"] == 1280
-    assert pick_variant(HIT["videos"], 1000)["width"] == 1280
+    assert _picked_width(1280) == 1280
+    assert _picked_width(1000) == 1280
 
 
 def test_when_nothing_is_wide_enough_the_largest_is_used() -> None:
-    assert pick_variant(HIT["videos"], 4000)["width"] == 1920
+    assert _picked_width(4000) == 1920
 
 
 async def test_search_maps_hits_without_attribution() -> None:

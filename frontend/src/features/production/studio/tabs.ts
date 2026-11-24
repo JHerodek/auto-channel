@@ -7,7 +7,6 @@ export const STUDIO_TABS = [
   'thumbnails',
   'seo',
   'compliance',
-  'analytics',
   'history',
 ] as const;
 

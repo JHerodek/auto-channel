@@ -101,7 +101,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/VersionOut"
+                  "$ref": "#/components/schemas/autochannel__api__v1__system__VersionOut"
                 }
               }
             }
@@ -1864,67 +1864,12 @@
         }
       }
     },
-    "/api/v1/projects/{project_id}/productions/{production_id}/scripts": {
+    "/api/v1/projects/{project_id}/productions/{production_id}/scripts/compare": {
       "get": {
         "tags": ["scripts"],
-        "summary": "List Script Versions",
-        "operationId": "scripts_list_script_versions",
-        "parameters": [
-          {
-            "name": "production_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Production Id"
-            }
-          },
-          {
-            "name": "project_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Project Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/ScriptVersionOut"
-                  },
-                  "title": "Response Scripts List Script Versions"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/projects/{project_id}/productions/{production_id}/scripts/diff": {
-      "get": {
-        "tags": ["scripts"],
-        "summary": "Diff Script Versions",
-        "description": "Compara duas versões do roteiro longo cena a cena (F3-T04, passo 2).",
-        "operationId": "scripts_diff_script_versions",
+        "summary": "Compare Script Versions",
+        "description": "Diff de cena a cena entre duas versões do roteiro (F3-T04, passo 2).",
+        "operationId": "scripts_compare_script_versions",
         "parameters": [
           {
             "name": "production_id",
@@ -1947,23 +1892,23 @@
             }
           },
           {
-            "name": "from",
+            "name": "a",
             "in": "query",
             "required": true,
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "title": "From"
+              "title": "A"
             }
           },
           {
-            "name": "to",
+            "name": "b",
             "in": "query",
             "required": true,
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "title": "To"
+              "title": "B"
             }
           }
         ],
@@ -1977,7 +1922,7 @@
                   "items": {
                     "$ref": "#/components/schemas/SceneDiffOut"
                   },
-                  "title": "Response Scripts Diff Script Versions"
+                  "title": "Response Scripts Compare Script Versions"
                 }
               }
             }
@@ -1999,7 +1944,7 @@
       "get": {
         "tags": ["scripts"],
         "summary": "Get Script Version",
-        "description": "Uma versão específica do roteiro longo, para comparação no Histórico (F3-T04).",
+        "description": "Uma versão específica do roteiro longo, para o Histórico (F3-T04).",
         "operationId": "scripts_get_script_version",
         "parameters": [
           {
@@ -2039,6 +1984,61 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ScriptDetailOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/productions/{production_id}/scripts": {
+      "get": {
+        "tags": ["scripts"],
+        "summary": "List Script Versions",
+        "operationId": "scripts_list_script_versions",
+        "parameters": [
+          {
+            "name": "production_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Production Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ScriptVersionOut"
+                  },
+                  "title": "Response Scripts List Script Versions"
                 }
               }
             }
@@ -2156,6 +2156,132 @@
                     "additionalProperties": true
                   },
                   "title": "Response Approvals List Approvals"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/productions/{production_id}/distribution": {
+      "get": {
+        "tags": ["distribution"],
+        "summary": "Get Distribution",
+        "operationId": "distribution_get_distribution",
+        "parameters": [
+          {
+            "name": "production_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Production Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  "title": "Response Distribution Get Distribution"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/productions/{production_id}/distribution/actions/schedule": {
+      "post": {
+        "tags": ["distribution"],
+        "summary": "Schedule Distribution",
+        "operationId": "distribution_schedule_distribution",
+        "parameters": [
+          {
+            "name": "production_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Production Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ScheduleItem"
+                },
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  "title": "Response Distribution Schedule Distribution"
                 }
               }
             }
@@ -2405,12 +2531,12 @@
         }
       }
     },
-    "/api/v1/projects/{project_id}/productions/{production_id}/renders/{render_id}/job-events": {
+    "/api/v1/projects/{project_id}/productions/{production_id}/renders/{render_id}/logs": {
       "get": {
         "tags": ["productions"],
-        "summary": "Get Render Job Events",
-        "description": "Logs dos jobs de um render (`render.*`), para o painel do Histórico (F3-T04, passo 4).",
-        "operationId": "productions_get_render_job_events",
+        "summary": "Get Render Logs",
+        "description": "Eventos dos jobs de um render (segmentos, junções e montagem), em ordem de tempo (F3-T04).",
+        "operationId": "productions_get_render_logs",
         "parameters": [
           {
             "name": "production_id",
@@ -2451,9 +2577,9 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/JobEventOut"
+                    "$ref": "#/components/schemas/JobLogOut"
                   },
-                  "title": "Response Productions Get Render Job Events"
+                  "title": "Response Productions Get Render Logs"
                 }
               }
             }
@@ -2651,7 +2777,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/autochannel__api__calendar__PublicationOut"
+                  "$ref": "#/components/schemas/PublicationOut"
                 }
               }
             }
@@ -2767,6 +2893,132 @@
             }
           }
         },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/productions/{production_id}/timeline/versions": {
+      "get": {
+        "tags": ["timeline"],
+        "summary": "List Versions",
+        "operationId": "timeline_list_versions",
+        "parameters": [
+          {
+            "name": "production_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Production Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "variant",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "long_16x9",
+              "title": "Variant"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/autochannel__api__timeline__VersionOut"
+                  },
+                  "title": "Response Timeline List Versions"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/productions/{production_id}/timeline/versions/{version}/actions/restore": {
+      "post": {
+        "tags": ["timeline"],
+        "summary": "Restore Version",
+        "description": "Restaurar cria uma versão nova com o conteúdo da antiga; o histórico nunca é reescrito.",
+        "operationId": "timeline_restore_version",
+        "parameters": [
+          {
+            "name": "production_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Production Id"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Version"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -3184,6 +3436,16 @@
               "format": "uuid",
               "title": "Project Id"
             }
+          },
+          {
+            "name": "platform",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "youtube",
+              "title": "Platform"
+            }
           }
         ],
         "responses": {
@@ -3233,6 +3495,16 @@
               "format": "uuid",
               "title": "Project Id"
             }
+          },
+          {
+            "name": "platform",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "youtube",
+              "title": "Platform"
+            }
           }
         ],
         "requestBody": {
@@ -3274,9 +3546,9 @@
     "/api/v1/projects/{project_id}/productions/{production_id}/seo/validate": {
       "post": {
         "tags": ["seo"],
-        "summary": "Validate Seo",
+        "summary": "Check Seo",
         "description": "Regras do YouTube aplicadas ao texto em edição: a UI mostra os contadores e os problemas.",
-        "operationId": "seo_validate_seo",
+        "operationId": "seo_check_seo",
         "parameters": [
           {
             "name": "production_id",
@@ -3296,6 +3568,16 @@
               "type": "string",
               "format": "uuid",
               "title": "Project Id"
+            }
+          },
+          {
+            "name": "platform",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "youtube",
+              "title": "Platform"
             }
           }
         ],
@@ -3358,6 +3640,16 @@
               "type": "string",
               "format": "uuid",
               "title": "Project Id"
+            }
+          },
+          {
+            "name": "platform",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "youtube",
+              "title": "Platform"
             }
           }
         ],
@@ -4490,7 +4782,6 @@
       "get": {
         "tags": ["analytics"],
         "summary": "Series",
-        "description": "Um ponto por dia: soma da métrica dos vídeos publicados naquele dia (zero se não houver).",
         "operationId": "analytics_series",
         "parameters": [
           {
@@ -4512,17 +4803,6 @@
               "type": "string",
               "default": "views",
               "title": "Metric"
-            }
-          },
-          {
-            "name": "granularity",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "const": "day",
-              "type": "string",
-              "default": "day",
-              "title": "Granularity"
             }
           },
           {
@@ -4568,7 +4848,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/SeriesPointOut"
+                    "$ref": "#/components/schemas/SeriesPoint"
                   },
                   "title": "Response Analytics Series"
                 }
@@ -4605,6 +4885,17 @@
             }
           },
           {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": ["views", "avg_view_pct", "ctr"],
+              "type": "string",
+              "default": "views",
+              "title": "Sort"
+            }
+          },
+          {
             "name": "from",
             "in": "query",
             "required": false,
@@ -4637,51 +4928,6 @@
               ],
               "title": "To"
             }
-          },
-          {
-            "name": "sort",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "enum": ["published_at", "views", "avg_view_pct", "ctr"],
-              "type": "string",
-              "default": "published_at",
-              "title": "Sort"
-            }
-          },
-          {
-            "name": "order",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "enum": ["asc", "desc"],
-              "type": "string",
-              "default": "desc",
-              "title": "Order"
-            }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "maximum": 100,
-              "minimum": 1,
-              "default": 20,
-              "title": "Limit"
-            }
-          },
-          {
-            "name": "offset",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "minimum": 0,
-              "default": 0,
-              "title": "Offset"
-            }
           }
         ],
         "responses": {
@@ -4690,7 +4936,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PublicationsPageOut"
+                  "$ref": "#/components/schemas/PublicationsOut"
                 }
               }
             }
@@ -4708,11 +4954,11 @@
         }
       }
     },
-    "/api/v1/projects/{project_id}/productions/{production_id}/analytics/retention": {
+    "/api/v1/projects/{project_id}/analytics/productions/{production_id}/retention": {
       "get": {
         "tags": ["analytics"],
         "summary": "Retention",
-        "description": "Curva de retenção do vídeo mais maduro da produção, com marcadores e queda por cena.",
+        "description": "Curva de retenção do vídeo mais recente da produção, com marcas nas cenas (F4-T02b).",
         "operationId": "analytics_retention",
         "parameters": [
           {
@@ -8065,44 +8311,6 @@
         "required": ["version", "variant", "document", "can_undo", "can_redo"],
         "title": "DraftOut"
       },
-      "DropOut": {
-        "properties": {
-          "scene_id": {
-            "type": "string",
-            "title": "Scene Id"
-          },
-          "index": {
-            "type": "integer",
-            "title": "Index"
-          },
-          "start_ratio": {
-            "type": "number",
-            "title": "Start Ratio"
-          },
-          "retention_at_start": {
-            "type": "number",
-            "title": "Retention At Start"
-          },
-          "retention_at_end": {
-            "type": "number",
-            "title": "Retention At End"
-          },
-          "drop": {
-            "type": "number",
-            "title": "Drop"
-          }
-        },
-        "type": "object",
-        "required": [
-          "scene_id",
-          "index",
-          "start_ratio",
-          "retention_at_start",
-          "retention_at_end",
-          "drop"
-        ],
-        "title": "DropOut"
-      },
       "ExportOut": {
         "properties": {
           "path": {
@@ -8520,11 +8728,10 @@
         "title": "JobDetailOut",
         "description": "Um job com o resultado (ex.: candidatos de `assets.search`). Só existe no detalhe."
       },
-      "JobEventOut": {
+      "JobLogOut": {
         "properties": {
           "at": {
             "type": "string",
-            "format": "date-time",
             "title": "At"
           },
           "level": {
@@ -8538,11 +8745,15 @@
           "job_type": {
             "type": "string",
             "title": "Job Type"
+          },
+          "job_status": {
+            "type": "string",
+            "title": "Job Status"
           }
         },
         "type": "object",
-        "required": ["at", "level", "message", "job_type"],
-        "title": "JobEventOut"
+        "required": ["at", "level", "message", "job_type", "job_status"],
+        "title": "JobLogOut"
       },
       "JobOut": {
         "properties": {
@@ -8834,33 +9045,6 @@
         "type": "object",
         "required": ["title"],
         "title": "ManualIdeaIn"
-      },
-      "MarkerOut": {
-        "properties": {
-          "scene_id": {
-            "type": "string",
-            "title": "Scene Id"
-          },
-          "index": {
-            "type": "integer",
-            "title": "Index"
-          },
-          "start_s": {
-            "type": "number",
-            "title": "Start S"
-          },
-          "start_ratio": {
-            "type": "number",
-            "title": "Start Ratio"
-          },
-          "narration_text": {
-            "type": "string",
-            "title": "Narration Text"
-          }
-        },
-        "type": "object",
-        "required": ["scene_id", "index", "start_s", "start_ratio", "narration_text"],
-        "title": "MarkerOut"
       },
       "MeOut": {
         "properties": {
@@ -9190,23 +9374,6 @@
         "type": "object",
         "required": ["password"],
         "title": "PasswordIn"
-      },
-      "PeriodOut": {
-        "properties": {
-          "from": {
-            "type": "string",
-            "format": "date",
-            "title": "From"
-          },
-          "to": {
-            "type": "string",
-            "format": "date",
-            "title": "To"
-          }
-        },
-        "type": "object",
-        "required": ["from", "to"],
-        "title": "PeriodOut"
       },
       "PickIn": {
         "properties": {
@@ -9754,31 +9921,103 @@
         "required": ["provider", "spent_usd", "limit_usd", "pct_used"],
         "title": "ProviderSummary"
       },
-      "PublicationsPageOut": {
+      "PublicationOut": {
         "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/autochannel__api__analytics__router__PublicationOut"
-            },
-            "type": "array",
-            "title": "Items"
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
           },
-          "total": {
-            "type": "integer",
-            "title": "Total"
+          "production_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Production Id"
           },
-          "limit": {
-            "type": "integer",
-            "title": "Limit"
+          "status": {
+            "type": "string",
+            "title": "Status"
           },
-          "offset": {
-            "type": "integer",
-            "title": "Offset"
+          "scheduled_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduled At"
           }
         },
         "type": "object",
-        "required": ["items", "total", "limit", "offset"],
-        "title": "PublicationsPageOut"
+        "required": ["id", "production_id", "status", "scheduled_at"],
+        "title": "PublicationOut"
+      },
+      "PublicationRow": {
+        "properties": {
+          "publication_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Publication Id"
+          },
+          "production_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Production Id"
+          },
+          "external_id": {
+            "type": "string",
+            "title": "External Id"
+          },
+          "published_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Published On"
+          },
+          "views": {
+            "type": "integer",
+            "title": "Views"
+          },
+          "avg_view_pct": {
+            "type": "number",
+            "title": "Avg View Pct"
+          },
+          "ctr": {
+            "type": "number",
+            "title": "Ctr"
+          },
+          "window": {
+            "type": "string",
+            "title": "Window"
+          }
+        },
+        "type": "object",
+        "required": [
+          "publication_id",
+          "production_id",
+          "external_id",
+          "published_on",
+          "views",
+          "avg_view_pct",
+          "ctr",
+          "window"
+        ],
+        "title": "PublicationRow"
+      },
+      "PublicationsOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PublicationRow"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": ["items"],
+        "title": "PublicationsOut"
       },
       "PublishingStatusOut": {
         "properties": {
@@ -10019,46 +10258,109 @@
         "required": ["namespace", "values", "origins"],
         "title": "ResolvedOut"
       },
+      "RetentionDropOut": {
+        "properties": {
+          "scene_id": {
+            "type": "string",
+            "title": "Scene Id"
+          },
+          "index": {
+            "type": "integer",
+            "title": "Index"
+          },
+          "start_ratio": {
+            "type": "number",
+            "title": "Start Ratio"
+          },
+          "end_ratio": {
+            "type": "number",
+            "title": "End Ratio"
+          },
+          "retention_at_start": {
+            "type": "number",
+            "title": "Retention At Start"
+          },
+          "retention_at_end": {
+            "type": "number",
+            "title": "Retention At End"
+          },
+          "drop": {
+            "type": "number",
+            "title": "Drop"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scene_id",
+          "index",
+          "start_ratio",
+          "end_ratio",
+          "retention_at_start",
+          "retention_at_end",
+          "drop"
+        ],
+        "title": "RetentionDropOut"
+      },
+      "RetentionMarkerOut": {
+        "properties": {
+          "scene_id": {
+            "type": "string",
+            "title": "Scene Id"
+          },
+          "index": {
+            "type": "integer",
+            "title": "Index"
+          },
+          "start_ratio": {
+            "type": "number",
+            "title": "Start Ratio"
+          },
+          "narration": {
+            "type": "string",
+            "title": "Narration"
+          }
+        },
+        "type": "object",
+        "required": ["scene_id", "index", "start_ratio", "narration"],
+        "title": "RetentionMarkerOut"
+      },
       "RetentionOut": {
         "properties": {
-          "duration_s": {
-            "type": "number",
-            "title": "Duration S"
-          },
           "curve": {
             "items": {
-              "items": {
-                "type": "number"
-              },
-              "type": "array"
+              "type": "number"
             },
             "type": "array",
             "title": "Curve"
           },
           "markers": {
             "items": {
-              "$ref": "#/components/schemas/MarkerOut"
+              "$ref": "#/components/schemas/RetentionMarkerOut"
             },
             "type": "array",
             "title": "Markers"
           },
           "drops": {
             "items": {
-              "$ref": "#/components/schemas/DropOut"
+              "$ref": "#/components/schemas/RetentionDropOut"
             },
             "type": "array",
             "title": "Drops"
+          },
+          "estimated": {
+            "type": "boolean",
+            "title": "Estimated",
+            "default": true
           }
         },
         "type": "object",
-        "required": ["duration_s", "curve", "markers", "drops"],
+        "required": ["curve", "markers", "drops"],
         "title": "RetentionOut"
       },
       "SceneDiffOut": {
         "properties": {
           "status": {
             "type": "string",
-            "enum": ["unchanged", "edited", "added", "removed"],
             "title": "Status"
           },
           "before_position": {
@@ -10306,6 +10608,34 @@
           "content_hash"
         ],
         "title": "SceneRowOut"
+      },
+      "ScheduleItem": {
+        "properties": {
+          "social_account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Social Account Id"
+          },
+          "format": {
+            "type": "string",
+            "title": "Format"
+          },
+          "scheduled_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduled At"
+          }
+        },
+        "type": "object",
+        "required": ["social_account_id", "format"],
+        "title": "ScheduleItem"
       },
       "ScriptDetailOut": {
         "properties": {
@@ -10733,7 +11063,7 @@
         "type": "object",
         "title": "SeriesPatch"
       },
-      "SeriesPointOut": {
+      "SeriesPoint": {
         "properties": {
           "date": {
             "type": "string",
@@ -10747,7 +11077,7 @@
         },
         "type": "object",
         "required": ["date", "value"],
-        "title": "SeriesPointOut"
+        "title": "SeriesPoint"
       },
       "StatusOut": {
         "properties": {
@@ -10886,19 +11216,12 @@
       },
       "SummaryOut": {
         "properties": {
-          "period": {
-            "$ref": "#/components/schemas/PeriodOut"
-          },
-          "publications": {
-            "type": "integer",
-            "title": "Publications"
-          },
           "views": {
-            "type": "integer",
+            "type": "number",
             "title": "Views"
           },
           "watch_time_min": {
-            "type": "integer",
+            "type": "number",
             "title": "Watch Time Min"
           },
           "avg_view_pct": {
@@ -10906,18 +11229,11 @@
             "title": "Avg View Pct"
           },
           "subs_gained": {
-            "type": "integer",
+            "type": "number",
             "title": "Subs Gained"
           },
           "ctr": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "number",
             "title": "Ctr"
           },
           "deltas": {
@@ -10933,18 +11249,33 @@
             },
             "type": "object",
             "title": "Deltas"
+          },
+          "estimated": {
+            "type": "boolean",
+            "title": "Estimated",
+            "default": true
+          },
+          "from_date": {
+            "type": "string",
+            "format": "date",
+            "title": "From Date"
+          },
+          "to_date": {
+            "type": "string",
+            "format": "date",
+            "title": "To Date"
           }
         },
         "type": "object",
         "required": [
-          "period",
-          "publications",
           "views",
           "watch_time_min",
           "avg_view_pct",
           "subs_gained",
           "ctr",
-          "deltas"
+          "deltas",
+          "from_date",
+          "to_date"
         ],
         "title": "SummaryOut"
       },
@@ -11105,17 +11436,6 @@
         "type": "object",
         "required": ["loc", "msg", "type"],
         "title": "ValidationError"
-      },
-      "VersionOut": {
-        "properties": {
-          "version": {
-            "type": "string",
-            "title": "Version"
-          }
-        },
-        "type": "object",
-        "required": ["version"],
-        "title": "VersionOut"
       },
       "VoiceOut": {
         "properties": {
@@ -11300,7 +11620,6 @@
         "properties": {
           "op": {
             "type": "string",
-            "enum": ["equal", "insert", "delete"],
             "title": "Op"
           },
           "text": {
@@ -11327,118 +11646,36 @@
         "required": ["connected", "audit_approved"],
         "title": "YouTubePublishingOut"
       },
-      "autochannel__api__analytics__router__PublicationOut": {
+      "autochannel__api__timeline__VersionOut": {
         "properties": {
-          "publication_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Publication Id"
+          "version": {
+            "type": "integer",
+            "title": "Version"
           },
-          "production_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Production Id"
+          "is_current": {
+            "type": "boolean",
+            "title": "Is Current"
           },
-          "title": {
-            "type": "string",
-            "title": "Title"
-          },
-          "published_at": {
+          "created_at": {
             "type": "string",
             "format": "date-time",
-            "title": "Published At"
-          },
-          "window": {
-            "type": "string",
-            "title": "Window"
-          },
-          "views": {
-            "type": "integer",
-            "title": "Views"
-          },
-          "watch_time_min": {
-            "type": "integer",
-            "title": "Watch Time Min"
-          },
-          "avg_view_pct": {
-            "type": "number",
-            "title": "Avg View Pct"
-          },
-          "subs_gained": {
-            "type": "integer",
-            "title": "Subs Gained"
-          },
-          "impressions": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Impressions"
-          },
-          "ctr": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Ctr"
+            "title": "Created At"
           }
         },
         "type": "object",
-        "required": [
-          "publication_id",
-          "production_id",
-          "title",
-          "published_at",
-          "window",
-          "views",
-          "watch_time_min",
-          "avg_view_pct",
-          "subs_gained",
-          "impressions",
-          "ctr"
-        ],
-        "title": "PublicationOut"
+        "required": ["version", "is_current", "created_at"],
+        "title": "VersionOut"
       },
-      "autochannel__api__calendar__PublicationOut": {
+      "autochannel__api__v1__system__VersionOut": {
         "properties": {
-          "id": {
+          "version": {
             "type": "string",
-            "format": "uuid",
-            "title": "Id"
-          },
-          "production_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Production Id"
-          },
-          "status": {
-            "type": "string",
-            "title": "Status"
-          },
-          "scheduled_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Scheduled At"
+            "title": "Version"
           }
         },
         "type": "object",
-        "required": ["id", "production_id", "status", "scheduled_at"],
-        "title": "PublicationOut"
+        "required": ["version"],
+        "title": "VersionOut"
       }
     }
   }

@@ -17,8 +17,11 @@ from autochannel.db.models.production import Production
 from autochannel.db.models.render import Render
 from autochannel.db.models.scene import Scene
 from autochannel.db.models.script import Script
+from autochannel.db.models.timeline_draft import TimelineDraft
 from autochannel.db.models.voiceover import Voiceover
 from autochannel.db.repositories import projects
+from autochannel.domain.timeline_history import empty_history
+from autochannel.jobs.errors import PermanentError
 from autochannel.jobs.registry import JobContext
 from autochannel.pipeline import timeline as timeline_job
 
@@ -210,3 +213,150 @@ async def test_image_clip_gets_ken_burns_motion(engine: AsyncEngine, tmp_path: P
     assert render is not None
     motions = [scene["clip"]["motion"] for scene in render.timeline["scenes"]]
     assert motions == ["fit", "fit", "ken_burns"]
+
+
+async def _draft_for(
+    factory: async_sessionmaker[AsyncSession],
+    project_id: uuid.UUID,
+    production_id: uuid.UUID,
+    frames: list[int],
+    *,
+    texts: list[dict[str, object]] | None = None,
+) -> uuid.UUID:
+    """Rascunho com os três clipes do roteiro, com as durações `frames` (como o editor deixaria)."""
+    async with factory() as session:
+        production = await session.get(Production, production_id)
+        assert production is not None
+        assert production.current_script_id is not None
+        scenes = (
+            (
+                await session.execute(
+                    select(Scene)
+                    .where(Scene.script_id == production.current_script_id)
+                    .order_by(Scene.position)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        clips: list[dict[str, object]] = []
+        start = 0
+        for index, (scene, count) in enumerate(zip(scenes, frames, strict=True)):
+            clips.append(
+                {
+                    "id": f"c{index + 1}",
+                    "scene_id": str(scene.id),
+                    "asset_id": str(scene.resolved_asset_id),
+                    "start_frame": start,
+                    "in_frame": 0,
+                    "frame_count": count,
+                    "volume": 1.0,
+                    "source_frames": None,
+                }
+            )
+            start += count
+        draft_id = uuid.uuid4()
+        session.add(
+            TimelineDraft(
+                id=draft_id,
+                project_id=project_id,
+                production_id=production_id,
+                variant="long_16x9",
+                version=1,
+                is_current=True,
+                document={
+                    "version": 2,
+                    "variant": "long_16x9",
+                    "fps": 30,
+                    "clips": clips,
+                    "texts": texts or [],
+                    "transitions": [],
+                    "audio": {"master_asset_id": "", "music_volume": 0.25},
+                },
+                manual_edits=empty_history(),
+                ops_since_version=0,
+                created_at=NOW,
+                updated_at=NOW,
+            )
+        )
+        await session.commit()
+    return draft_id
+
+
+async def test_build_from_a_draft_freezes_the_edited_clips_and_links_the_draft(
+    engine: AsyncEngine, tmp_path: Path
+) -> None:
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, production_id = await _setup(factory)
+    draft_id = await _draft_for(factory, project_id, production_id, [90, 111, 87])
+
+    await timeline_job.build_timeline(
+        _ctx(factory, project_id, tmp_path),
+        {"production_id": str(production_id), "draft_id": str(draft_id)},
+    )
+
+    async with factory() as session:
+        render = await session.scalar(select(Render))
+    assert render is not None
+    assert render.timeline_draft_id == draft_id
+    assert [scene["frame_count"] for scene in render.timeline["scenes"]] == [90, 111, 87]
+    assert render.timeline["total_frames"] == 288
+
+
+async def test_render_is_a_frozen_copy_that_later_draft_edits_do_not_change(
+    engine: AsyncEngine, tmp_path: Path
+) -> None:
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, production_id = await _setup(factory)
+    draft_id = await _draft_for(factory, project_id, production_id, [90, 111, 87])
+    await timeline_job.build_timeline(
+        _ctx(factory, project_id, tmp_path),
+        {"production_id": str(production_id), "draft_id": str(draft_id)},
+    )
+
+    async with factory() as session:
+        draft = await session.get(TimelineDraft, draft_id)
+        assert draft is not None
+        edited = {**draft.document, "clips": [{**draft.document["clips"][0], "frame_count": 40}]}
+        draft.document = edited
+        await session.commit()
+
+    async with factory() as session:
+        render = await session.scalar(select(Render))
+    assert render is not None
+    assert [scene["frame_count"] for scene in render.timeline["scenes"]] == [90, 111, 87]
+
+
+async def test_draft_with_text_is_refused_instead_of_dropping_it(
+    engine: AsyncEngine, tmp_path: Path
+) -> None:
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, production_id = await _setup(factory)
+    draft_id = await _draft_for(
+        factory,
+        project_id,
+        production_id,
+        [102, 111, 87],
+        texts=[{"id": "t1", "text": "3 ALIMENTOS", "start_frame": 0, "frame_count": 30}],
+    )
+
+    with pytest.raises(PermanentError) as refused:
+        await timeline_job.build_timeline(
+            _ctx(factory, project_id, tmp_path),
+            {"production_id": str(production_id), "draft_id": str(draft_id)},
+        )
+
+    assert refused.value.code == "timeline.unsupported_edits"
+
+
+async def test_unknown_draft_is_refused(engine: AsyncEngine, tmp_path: Path) -> None:
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, production_id = await _setup(factory)
+
+    with pytest.raises(PermanentError) as missing:
+        await timeline_job.build_timeline(
+            _ctx(factory, project_id, tmp_path),
+            {"production_id": str(production_id), "draft_id": str(uuid.uuid4())},
+        )
+
+    assert missing.value.code == "timeline.draft_not_found"

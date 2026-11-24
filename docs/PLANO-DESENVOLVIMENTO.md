@@ -98,7 +98,7 @@ Decisões (ARQUITETURA §9): SQLite padrão (ADR-002), fila com token bucket (AD
 | **F3, Produção avançada** | Qualidade e controle editorial | Re-render só do segmento e das junções afetadas; um vídeo editado na timeline renderiza igual à prévia; Short publicado; comentário respondido com aprovação; vídeo por IA gerado (ComfyUI ou Veo) dentro do teto | ~30d |
 | **F4, Inteligência** | Decisões guiadas por dados | Insight aplicado ao prompt muda o roteiro; heatmap de horários com dados reais; estágio do YPP calculado; painel de receita mostra entradas por fonte (API do YouTube se o spike confirmar, CSV do Studio e lançamentos manuais) e a margem frente aos custos | ~13,5d |
 | **F5, Omnichannel** | Distribuição em várias redes | Um vídeo publicado em ≥3 plataformas por upload direto a partir da matriz de distribuição | ~10,5d |
-| **F6, Nuvem (opcional)** | Render reserva e operação 24/7 | Render por Lambda dentro do *always free*; painel 24/7 publica no TikTok com o PC desligado; IaC sem RDS e sem NAT | ~9d |
+| **F6, Nuvem (opcional)** | Render reserva e operação 24/7 | Render por Lambda dentro do *always free*; painel 24/7 publica no TikTok com o PC desligado; IaC sem RDS e sem NAT | ~10,5d |
 | **Etapa final, trilha externa** | Publicar o site e usar contas reais | Site no ar; consentimento e auditoria da YouTube enviados; spikes de OAuth (TikTok, Meta, X) e de receita feitos; assinatura de código pedida | ~5d |
 
 ## 5. Backlog por fase
@@ -210,8 +210,8 @@ Fichas passo a passo: [render incremental](plano/F3-1-render-incremental.md) (T0
 - [x] **F3-T02** · Cache por `segment_hash` independente de posição + re-render só do que mudou · P0 · 1d · F1-T19 · `render/`
 - [x] **F3-T03** · Aba Cenas: trocar termo, escolher resultado, upload de clipe, travar cena · P0 · 1d · F3-T02, F1-T26a · `frontend/src/features/production/scenes/`
 - [x] **F3-T04** · Versões, comparação e aba Histórico · P1 · 1d · F3-T02 · `frontend/…/history/`
-- [ ] **F3-T05** · Kanban completo: arrastar com validação, visão Lista, ações em massa, teclado · P1 · 1d · F1-T27 · `frontend/src/features/pipeline/`
-- [ ] **F3-T06** · Calendário editorial · P1 · 1d · F1-T24a · `frontend/src/features/calendar/`
+- [x] **F3-T05** · Kanban completo: arrastar com validação, visão Lista, ações em massa, teclado · P1 · 1d · F1-T27 · `frontend/src/features/pipeline/`
+- [x] **F3-T06** · Calendário editorial · P1 · 1d · F1-T24a · `frontend/src/features/calendar/`
 - [x] **F3-T07a** · Comentários: varredura agendada + classificação de risco · P0 · 1d · F1-T24a · `pipeline/engagement.py`
 - [ ] **F3-T07b** · Comentários: rascunho por IA, aprovação e envio + tela · P0 · 1d · F3-T07a · `frontend/src/features/engagement/`
 - [ ] **F3-T08** · Séries e playlists · P2 · 0,5d · F1-T24a · `publishers/youtube/playlists.py`
@@ -221,9 +221,9 @@ Fichas passo a passo: [render incremental](plano/F3-1-render-incremental.md) (T0
 **Editor de timeline**
 
 - [x] **F3-T11a** · `timeline_drafts` + API de operações validadas (`trim`, `split`, `move`, `delete`, `add_text`, `set_transition`, `set_volume`) · P0 · 1d · F3-T02 · `domain/timeline_ops.py`, `api/timeline.py`
-- [ ] **F3-T11b** · Desfazer/refazer no servidor + versões por autosave · P0 · 1d · F3-T11a · `domain/timeline_ops.py`
+- [x] **F3-T11b** · Desfazer/refazer no servidor + versões por autosave · P0 · 1d · F3-T11a · `domain/timeline_ops.py`
 - [x] **F3-T12** · Compilador: textos sobrepostos (ASS/`drawtext`, presets do brand kit) · P0 · 1d · F3-T11a · `render/ffmpeg/`
-- [ ] **F3-T13** · Compilador: **segmentos de junção** com `xfade`, invalidando só as junções vizinhas, com golden tests · P0 · 1d · F3-T11a · `render/ffmpeg/transitions.py`
+- [x] **F3-T13** · Compilador: **segmentos de junção** com `xfade`, invalidando só as junções vizinhas, com golden tests · P0 · 1d · F3-T11a · `render/ffmpeg/transitions.py`
 - [ ] **F3-T14** · Proxies 360p, miniaturas e forma de onda · P1 · 1d · F3-T02 · `render/proxies.py`
 - [ ] **F3-T15a** · UI: timeline multitrilha (régua, zoom, trilhas) · P0 · 1d · F3-T11a, F3-T14 · `frontend/src/features/editor/`
 - [ ] **F3-T15b** · UI: playhead sincronizado ao player + snap · P0 · 1d · F3-T15a · `frontend/src/features/editor/`
@@ -268,7 +268,7 @@ Fichas passo a passo: [analytics e insights](plano/F4-1-analytics-e-insights.md)
 - [x] **F4-T02a** · Tela Analytics: cards, série temporal, tabela · P0 · 1d · F4-T01 · `frontend/src/features/analytics/`
 - [x] **F4-T02b** · Curva de retenção com marcadores de cena · P1 · 1d · F4-T02a · `frontend/src/features/analytics/`
 - [x] **F4-T03** · Insights de retenção + "aplicar ao prompt" · P1 · 1d · F4-T01, F1-T03 · `pipeline/insights.py`
-- [x] **F4-T04** · Palavras-chave e tendências · P1 · 1d · F1-T01 · `pipeline/strategy/keywords.py`
+- [ ] **F4-T04** · Palavras-chave e tendências · P1 · 1d · F1-T01 · `pipeline/strategy/keywords.py`
 - [ ] **F4-T05** · Heatmap de horários + sugestão de agendamento · P1 · 1d · F4-T01 · `pipeline/strategy/posting_times.py`
 - [ ] **F4-T06** · Ganchos e CTAs com desempenho · P2 · 1d · F4-T01 · `pipeline/strategy/hooks.py`
 - [ ] **F4-T07** · Monetização: estágio frente ao YPP (inscritos e horas do analytics), plano, links de afiliado · P1 · 1d · F4-T01, F1-T21 · `pipeline/strategy/monetization.py`
@@ -286,14 +286,14 @@ Fichas passo a passo: [analytics e insights](plano/F4-1-analytics-e-insights.md)
 
 Fichas passo a passo: [publishers](plano/F5-1-publishers.md) (T01–T07), [cota, UI e guias](plano/F5-2-quota-ui-e-guias.md) (T08–T13).
 
-- [ ] **F5-T01** · Porta `Publisher` generalizada + matriz de distribuição + `publications` por plataforma · P0 · 1d · F1-T24b · `publishers/base.py`
-- [ ] **F5-T02** · SEO por plataforma · P0 · 1d · F5-T01 · `pipeline/seo.py`
-- [ ] **F5-T04** · Publisher TikTok: **`FILE_UPLOAD` em partes**; aviso de `SELF_ONLY` sem auditoria; as regras de redirect são validadas no spike F5-T03 (Etapa final), até lá com fake · P1 · 1d · F5-T01, F3-T01 · `publishers/tiktok/`
-- [ ] **F5-T05** · Publisher Instagram Reels: **upload resumable** (`rupload`); validar o tipo de login exigido; as regras de redirect são validadas no spike F5-T03 (Etapa final), até lá com fake · P1 · 1d · F5-T01, F3-T01 · `publishers/instagram/`
-- [ ] **F5-T06** · Fallback de URL pública temporária: túnel efêmero de um único arquivo, token aleatório, encerra após o download ou em 15 min · P2 · 1d · F5-T05 · `publishers/temp_url.py`
+- [x] **F5-T01** · Porta `Publisher` generalizada + matriz de distribuição + `publications` por plataforma · P0 · 1d · F1-T24b · `publishers/base.py`
+- [x] **F5-T02** · SEO por plataforma · P0 · 1d · F5-T01 · `pipeline/seo.py`
+- [x] **F5-T04** · Publisher TikTok: **`FILE_UPLOAD` em partes**; aviso de `SELF_ONLY` sem auditoria; as regras de redirect são validadas no spike F5-T03 (Etapa final), até lá com fake · P1 · 1d · F5-T01, F3-T01 · `publishers/tiktok/`
+- [x] **F5-T05** · Publisher Instagram Reels: **upload resumable** (`rupload`); validar o tipo de login exigido; as regras de redirect são validadas no spike F5-T03 (Etapa final), até lá com fake · P1 · 1d · F5-T01, F3-T01 · `publishers/instagram/`
+- [x] **F5-T06** · Fallback de URL pública temporária: túnel efêmero de um único arquivo, token aleatório, encerra após o download ou em 15 min · P2 · 1d · F5-T05 · `publishers/temp_url.py`
 - [ ] **F5-T07** · Publisher Facebook (Página: upload resumable, agendamento nativo); as regras de redirect são validadas no spike F5-T03 (Etapa final), até lá com fake · P2 · 1d · F5-T01 · `publishers/facebook/`
 - [ ] **F5-T09** · Publisher X (**só se a F5-T08 aprovar**; senão, adaptador desativado e documentado); o spike F5-T08 roda na Etapa final, então o adaptador nasce desativado · P2 · 1d · F5-T01 · `publishers/x/`
-- [ ] **F5-T10** · QuotaMeter: regras por plataforma + reagendamento automático (**generaliza a F1-T24b**, sem duplicar) · P0 · 1d · F5-T01, F1-T24b · `publishers/quota.py`
+- [x] **F5-T10** · QuotaMeter: regras por plataforma + reagendamento automático (**generaliza a F1-T24b**, sem duplicar) · P0 · 1d · F5-T01, F1-T24b · `publishers/quota.py`
 - [ ] **F5-T11** · Tela Publicações · P1 · 1d · F5-T01 · `frontend/src/features/distribution/`
 - [ ] **F5-T12** · Guia de conexão por plataforma · P1 · 1d · F5-T04, F5-T05 · `docs/guias/conectar-plataformas.md`
 - [ ] **F5-T13** · Manual: conectar e publicar em cada plataforma (resume o guia técnico F5-T12 em linguagem de usuário) · P1 · 0,5d · F5-T12, F0-T27 · `docs/manual/`
@@ -303,8 +303,8 @@ Fichas passo a passo: [publishers](plano/F5-1-publishers.md) (T01–T07), [cota,
 Fichas passo a passo: [agente, storage e Lambda](plano/F6-1-agente-storage-lambda.md) (T01a–T03b), [infra e custos](plano/F6-2-infra-e-custos.md) (T04a–T06).
 
 - [ ] **F6-T01a** · Protocolo do Render Agent: lease (long-poll) e heartbeat · P1 · 1d · F3-T02 · `agent/`, `api/agents.py`
-- [ ] **F6-T01b** · `complete`/`fail` assinados, URLs pré-assinadas, tela de agentes · P1 · 1d · F6-T01a, F6-T02 · `agent/`, `frontend/src/features/queue/`
-- [ ] **F6-T02** · `S3Storage` com lifecycle · P1 · 1d · F1-T11 · `storage/s3.py`
+- [ ] **F6-T01b** · `complete`/`fail` assinados, URLs pré-assinadas, tela de agentes · P1 · 1,5d · F6-T01a, F6-T02 · `agent/`, `frontend/src/features/queue/`
+- [ ] **F6-T02** · `S3Storage` (área de troca `render/`, porta `TransferStore`) com lifecycle · P1 · 1d · F1-T11 · `storage/s3.py`
 - [ ] **F6-T03a** · Imagem Lambda (FFmpeg do `ffmpeg.lock`) com handler por segmento, **sem acesso ao banco** · P1 · 1d · F6-T02, F1-T17b · `infra/lambda-render/`
 - [ ] **F6-T03b** · Disparo assíncrono, callback HMAC, teto mensal de GB-s · P1 · 1d · F6-T03a, F6-T01b · `render/backends/lambda.py`
 - [ ] **F6-T04a** · OpenTofu: EC2 micro (`standard`) + EBS + S3 + IAM mínimo; **sem RDS, sem NAT, sem KMS CMK** · P2 · 1d · F6-T02 · `infra/aws/`
@@ -419,7 +419,7 @@ As estimativas somam dias de trabalho focado. As datas dependem da sua dedicaç�
 | F3, Produção avançada | ~30d | [PREENCHER] | [PREENCHER] |
 | F4, Inteligência | ~13,5d | [PREENCHER] | [PREENCHER] |
 | F5, Omnichannel | ~10,5d | [PREENCHER] | [PREENCHER] |
-| F6, Nuvem (opcional) | ~9d | [PREENCHER] | [PREENCHER] |
+| F6, Nuvem (opcional) | ~10,5d | [PREENCHER] | [PREENCHER] |
 | Etapa final, trilha externa | ~5d | [PREENCHER] | [PREENCHER] |
 
 ## 10. Próximos passos imediatos

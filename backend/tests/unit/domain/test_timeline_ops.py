@@ -1,3 +1,5 @@
+from typing import Any
+
 import pytest
 
 from autochannel.domain.errors import DomainError
@@ -5,7 +7,7 @@ from autochannel.domain.timeline_doc import clone, validate_doc
 from autochannel.domain.timeline_ops import apply_op
 
 
-def _doc() -> dict:
+def _doc() -> dict[str, Any]:
     return {
         "version": 2,
         "variant": "long_16x9",
@@ -40,7 +42,7 @@ def _doc() -> dict:
     }
 
 
-def _starts(doc: dict) -> list[tuple[str, int, int]]:
+def _starts(doc: dict[str, Any]) -> list[tuple[str, int, int]]:
     return [(c["id"], c["start_frame"], c["frame_count"]) for c in doc["clips"]]
 
 
@@ -89,7 +91,7 @@ def test_transition_between_neighbours_only() -> None:
             "from_clip": "c1",
             "to_clip": "c2",
             "kind": "fade",
-            "frame_count": 15,
+            "frame_count": 16,
         },
     )
     assert doc["transitions"][0]["kind"] == "fade"
@@ -119,7 +121,7 @@ def test_transition_between_neighbours_only() -> None:
         {"op": "explode"},
     ],
 )
-def test_invalid_operations_are_refused(op: dict) -> None:
+def test_invalid_operations_are_refused(op: dict[str, Any]) -> None:
     with pytest.raises(DomainError):
         apply_op(_doc(), op)
 
@@ -133,3 +135,18 @@ def test_inverse_restores_the_previous_document() -> None:
 
 def test_valid_document_passes_validation() -> None:
     validate_doc(clone(_doc()))
+
+
+def test_odd_transition_duration_is_refused() -> None:
+    # A junção divide a duração em metades iguais (F3-T13): só duração par.
+    with pytest.raises(DomainError):
+        apply_op(
+            _doc(),
+            {
+                "op": "set_transition",
+                "from_clip": "c1",
+                "to_clip": "c2",
+                "kind": "fade",
+                "frame_count": 15,
+            },
+        )

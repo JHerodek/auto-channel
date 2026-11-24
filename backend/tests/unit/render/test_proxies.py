@@ -39,12 +39,18 @@ def test_thumbnails_are_one_per_second() -> None:
     assert "fps=1/1,scale=-2:90" in args[args.index("-vf") + 1]
 
 
+def _peaks(wave: dict[str, object]) -> list[int]:
+    peaks = wave["peaks"]
+    assert isinstance(peaks, list)
+    return [int(value) for value in peaks]
+
+
 def test_constant_tone_has_equal_peaks_and_silence_is_zero() -> None:
     tone = [8000] * 4800  # 0,1 s a 48 kHz: duas janelas de 50 ms por dois blocos
     wave = waveform_from_samples(tone, 48000)
-    assert len(set(wave["peaks"])) == 1  # type: ignore[arg-type]
+    assert len(set(_peaks(wave))) == 1
     silence = waveform_from_samples([0] * 4800, 48000)
-    assert set(silence["peaks"]) == {0}  # type: ignore[arg-type]
+    assert set(_peaks(silence)) == {0}
 
 
 def test_waveform_is_decimated_when_too_large() -> None:

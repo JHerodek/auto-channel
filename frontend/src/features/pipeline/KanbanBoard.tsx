@@ -9,11 +9,13 @@ import {
 } from '@dnd-kit/core';
 import type { DragEndEvent } from '@dnd-kit/core';
 import { CSS } from '@dnd-kit/utilities';
+import { useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 
 import { COLUMN_IDS, groupByColumn } from './columns';
 import type { ColumnId } from './columns';
-import { canDrop } from './dropRules';
+import { columnKeyboardCoordinates } from './columnKeyboard';
+import { dropOutcome } from './dropRules';
 import type { Transition } from './dropRules';
 import { ProductionCard } from './ProductionCard';
 import type { CardAction, ProductionRow, RunningJob } from './ProductionCard';
@@ -75,14 +77,17 @@ function DraggableCard({
 function KanbanColumnView({
   column,
   count,
+  refusal,
   children,
 }: {
   column: ColumnId;
   count: number;
+  refusal: string | null;
   children: ReactNode;
 }) {
   const heading = `pipeline-column-${column}`;
   const { setNodeRef, isOver } = useDroppable({ id: column });
+  const refused = isOver && refusal !== null;
   return (
     <section aria-labelledby={heading} className="min-w-[14rem] space-y-2">
       <h2 id={heading} className="flex items-center justify-between font-semibold">
@@ -94,12 +99,20 @@ function KanbanColumnView({
       </h2>
       <div
         ref={setNodeRef}
+        style={refused ? { borderColor: 'var(--danger-fg)' } : undefined}
         className={
-          isOver
-            ? 'min-h-16 space-y-2 rounded-[var(--radius-control)] border-2 border-dashed border-accent p-1'
-            : 'min-h-16 space-y-2 rounded-[var(--radius-control)] p-1'
+          refused
+            ? 'min-h-16 space-y-2 rounded-[var(--radius-control)] border-2 border-dashed p-1'
+            : isOver
+              ? 'min-h-16 space-y-2 rounded-[var(--radius-control)] border-2 border-dashed border-accent p-1'
+              : 'min-h-16 space-y-2 rounded-[var(--radius-control)] p-1'
         }
       >
+        {refused ? (
+          <p className="text-sm font-medium text-danger-fg">
+            {t('pipeline.drop.refusedHere').replace('{reason}', refusal)}
+          </p>
+        ) : null}
         {children}
       </div>
     </section>
@@ -118,18 +131,26 @@ export function KanbanBoard({
   onRejected,
 }: Props) {
   const groups = groupByColumn(productions);
+  // Status do cartão em arrasto: a zona recusada mostra o motivo enquanto o cartão está sobre ela.
+  const [draggingStatus, setDraggingStatus] = useState<string | null>(null);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(KeyboardSensor),
+    useSensor(KeyboardSensor, { coordinateGetter: columnKeyboardCoordinates }),
   );
+  function refusalFor(column: ColumnId): string | null {
+    if (draggingStatus === null) return null;
+    const outcome = dropOutcome(draggingStatus, column, transitions);
+    return outcome.type === 'rejected' ? outcome.reason : null;
+  }
 
   function handleDragEnd(event: DragEndEvent) {
+    setDraggingStatus(null);
     if (!event.over) return;
     const production = productions.find((item) => item.id === String(event.active.id));
     if (!production) return;
-    const result = canDrop(production.status, event.over.id as ColumnId, transitions);
-    if (result.ok) onMove(production, result.event);
-    else onRejected(result.reason);
+    const outcome = dropOutcome(production.status, event.over.id as ColumnId, transitions);
+    if (outcome.type === 'move') onMove(production, outcome.event);
+    else onRejected(outcome.reason);
   }
 
   function announce(
@@ -139,6 +160,13 @@ export function KanbanBoard({
   ) {
     const production = productions.find((item) => item.id === String(id));
     const title = production?.working_title ?? '';
+    if (verb === 'end' && production && over) {
+      // Solto numa coluna recusada: o leitor de tela ouve o motivo, não "solto na coluna".
+      const outcome = dropOutcome(production.status, over.id as ColumnId, transitions);
+      if (outcome.type === 'rejected') {
+        return fill(t('pipeline.dnd.rejected'), { title, reason: outcome.reason });
+      }
+    }
     const column = over ? t(`pipeline.column.${String(over.id)}`) : '';
     return fill(t(`pipeline.dnd.${verb}`), { title, column });
   }
@@ -158,8 +186,17 @@ export function KanbanBoard({
   return (
     <DndContext
       sensors={sensors}
+      onDragStart={({ active }) => {
+        setDraggingStatus(
+          productions.find((item) => item.id === String(active.id))?.status ?? null,
+        );
+      }}
+      onDragCancel={() => {
+        setDraggingStatus(null);
+      }}
       onDragEnd={handleDragEnd}
       accessibility={{
+        screenReaderInstructions: { draggable: t('pipeline.dnd.instructions') },
         announcements: {
           onDragStart: ({ active }) => announce(active.id, null, 'start'),
           onDragOver: ({ active, over }) => announce(active.id, over, 'over'),
@@ -179,7 +216,12 @@ export function KanbanBoard({
         {COLUMN_IDS.map((column: ColumnId) => {
           const items = groups[column];
           return (
-            <KanbanColumnView key={column} column={column} count={items.length}>
+            <KanbanColumnView
+              key={column}
+              column={column}
+              count={items.length}
+              refusal={refusalFor(column)}
+            >
               {items.map((production) => (
                 <DraggableCard key={production.id} production={production}>
                   <ProductionCard

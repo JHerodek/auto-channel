@@ -5,6 +5,8 @@ O servidor é a verdade. Cada operação exige `base_version` igual à versão a
 """
 
 import uuid
+from copy import deepcopy
+from datetime import datetime
 from typing import Annotated, Any, cast
 
 from fastapi import APIRouter, Query
@@ -20,6 +22,7 @@ from autochannel.db.models.render import Render
 from autochannel.db.models.timeline_draft import TimelineDraft
 from autochannel.domain.errors import DomainError
 from autochannel.domain.timeline_doc import Doc, validate_doc
+from autochannel.domain.timeline_drafts import should_freeze
 from autochannel.domain.timeline_history import (
     History,
     apply_and_record,
@@ -50,6 +53,12 @@ class DraftOut(BaseModel):
     document: dict[str, Any]
     can_undo: bool
     can_redo: bool
+
+
+class VersionOut(BaseModel):
+    version: int
+    is_current: bool
+    created_at: datetime
 
 
 def _doc_from_render(render: Render, durations: dict[uuid.UUID, float]) -> Doc:
@@ -192,9 +201,105 @@ async def apply_timeline_op(
     draft.document = document
     draft.manual_edits = dict(history)
     draft.ops_since_version += 1
-    draft.updated_at = utcnow()
+    now = utcnow()
+    draft.updated_at = now
+    if should_freeze(draft.ops_since_version, draft.created_at, now):
+        draft = await _open_next_version(session, draft, now)
     await session.commit()
     return _out(draft)
+
+
+async def _open_next_version(
+    session: AsyncSession, current: TimelineDraft, now: datetime
+) -> TimelineDraft:
+    """Congela a versão atual (fica como snapshot) e abre a próxima com o mesmo conteúdo."""
+    current.is_current = False
+    successor = TimelineDraft(
+        project_id=current.project_id,
+        production_id=current.production_id,
+        variant=current.variant,
+        version=current.version + 1,
+        is_current=True,
+        document=deepcopy(current.document),
+        manual_edits=deepcopy(current.manual_edits),
+        based_on_script_id=current.based_on_script_id,
+        based_on_voiceover_id=current.based_on_voiceover_id,
+        ops_since_version=0,
+        created_at=now,
+        updated_at=now,
+    )
+    session.add(successor)
+    await session.flush()
+    return successor
+
+
+@router.get("/versions", response_model=list[VersionOut])
+async def list_versions(
+    production_id: uuid.UUID,
+    session: SessionDep,
+    context: ProjectContextDep,
+    variant: Annotated[str, Query()] = "long_16x9",
+) -> list[VersionOut]:
+    await get_production_or_404(session, context.project_id, production_id)
+    rows = (
+        await session.scalars(
+            select(TimelineDraft)
+            .where(
+                TimelineDraft.production_id == production_id,
+                TimelineDraft.variant == variant,
+            )
+            .order_by(TimelineDraft.version.desc())
+        )
+    ).all()
+    return [
+        VersionOut(version=row.version, is_current=row.is_current, created_at=row.created_at)
+        for row in rows
+    ]
+
+
+@router.post("/versions/{version}/actions/restore", response_model=DraftOut)
+async def restore_version(
+    production_id: uuid.UUID,
+    version: int,
+    session: SessionDep,
+    context: ProjectContextDep,
+) -> DraftOut:
+    """Restaurar cria uma versão nova com o conteúdo da antiga; o histórico nunca é reescrito."""
+    await get_production_or_404(session, context.project_id, production_id)
+    current = await _ensure_draft(session, context.project_id, production_id, "long_16x9")
+    source = await session.scalar(
+        select(TimelineDraft).where(
+            TimelineDraft.production_id == production_id,
+            TimelineDraft.variant == "long_16x9",
+            TimelineDraft.version == version,
+        )
+    )
+    if source is None:
+        raise DomainError(
+            code="timeline.version_not_found",
+            title="Versão não encontrada",
+            status=404,
+            detail=f"Não existe a versão {version} da timeline.",
+        )
+    now = utcnow()
+    current.is_current = False
+    restored = TimelineDraft(
+        project_id=current.project_id,
+        production_id=current.production_id,
+        variant=current.variant,
+        version=current.version + 1,
+        is_current=True,
+        document=deepcopy(source.document),
+        manual_edits=empty_history(),
+        based_on_script_id=current.based_on_script_id,
+        based_on_voiceover_id=current.based_on_voiceover_id,
+        ops_since_version=0,
+        created_at=now,
+        updated_at=now,
+    )
+    session.add(restored)
+    await session.commit()
+    return _out(restored)
 
 
 @router.post("/actions/undo", response_model=DraftOut)

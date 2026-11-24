@@ -2,7 +2,7 @@
 
 import pytest
 
-from autochannel.domain.compliance import CheckStatus, ComplianceFacts, evaluate
+from autochannel.domain.compliance import CheckItem, CheckStatus, ComplianceFacts, evaluate
 
 
 def _facts(**overrides: object) -> ComplianceFacts:
@@ -23,7 +23,7 @@ def _facts(**overrides: object) -> ComplianceFacts:
     return ComplianceFacts(**values)  # type: ignore[arg-type]
 
 
-def _status(report_items: list, code: str) -> CheckStatus:  # type: ignore[type-arg]
+def _status(report_items: list[CheckItem], code: str) -> CheckStatus:
     return next(item.status for item in report_items if item.code == code)
 
 
