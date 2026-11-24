@@ -233,7 +233,7 @@ Fichas passo a passo: [render incremental](plano/F3-1-render-incremental.md) (T0
 - [x] **F3-T18** · UI: transições com presets · P1 · 1d · F3-T13, F3-T15b · `frontend/src/features/editor/transitions/`
 - [x] **F3-T19** · Áudio: volume por trilha e clipe, fades, ducking editável (refaz o áudio mestre) · P2 · 1d · F3-T15b, F1-T16 · `render/audio_master.py`, `frontend/src/features/editor/audio/`
 - [x] **F3-T20** · *Rebase* das edições ao regenerar roteiro ou narração, com conflitos por cena · P1 · 1d · F3-T11b, F3-T03 · `domain/timeline_rebase.py`
-- [ ] **F3-T21** · "Renderizar trecho" (prévia fiel) + E2E do editor · P0 · 1d · F3-T16b, F3-T17, F3-T18 · `frontend/e2e/`
+- [x] **F3-T21** · "Renderizar trecho" (prévia fiel) + E2E do editor · P0 · 1d · F3-T16b, F3-T17, F3-T18 · `frontend/e2e/`
 
 **Vídeo por IA (opcional; desligado por padrão)**
 
