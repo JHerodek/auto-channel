@@ -90,7 +90,8 @@ def _publisher() -> FacebookPublisher:
 
 
 async def test_happy_path_starts_uploads_and_publishes(tmp_path: Path) -> None:
-    meta, saved = FakeMeta(), []
+    meta = FakeMeta()
+    saved: list[dict[str, Any]] = []
     result = await _publisher().upload(_pub(tmp_path / "a.mp4"), _ctx(meta, saved))
 
     assert meta.calls == [
@@ -106,7 +107,8 @@ async def test_happy_path_starts_uploads_and_publishes(tmp_path: Path) -> None:
 
 
 async def test_scheduling_sends_utc_unix_time_and_scheduled_state(tmp_path: Path) -> None:
-    meta, saved = FakeMeta(), []
+    meta = FakeMeta()
+    saved: list[dict[str, Any]] = []
     when = NOW + timedelta(hours=2)
     pub = _pub(tmp_path / "a.mp4", publish_at=when)
     await _publisher().upload(pub, _ctx(meta, saved))
@@ -117,7 +119,8 @@ async def test_scheduling_sends_utc_unix_time_and_scheduled_state(tmp_path: Path
 
 
 async def test_schedule_is_accepted_with_a_non_utc_offset(tmp_path: Path) -> None:
-    meta, saved = FakeMeta(), []
+    meta = FakeMeta()
+    saved: list[dict[str, Any]] = []
     local = (NOW + timedelta(hours=2)).astimezone(datetime.now().astimezone().tzinfo)
     pub = _pub(tmp_path / "a.mp4", publish_at=local)
     await _publisher().upload(pub, _ctx(meta, saved))
@@ -127,7 +130,8 @@ async def test_schedule_is_accepted_with_a_non_utc_offset(tmp_path: Path) -> Non
 
 
 async def test_failed_bytes_are_retryable_and_resume_keeps_the_video_id(tmp_path: Path) -> None:
-    meta, saved = FakeMeta(), []
+    meta = FakeMeta()
+    saved: list[dict[str, Any]] = []
     meta.upload_fail_once = True
     publisher, pub = _publisher(), _pub(tmp_path / "a.mp4")
     with pytest.raises(RetryableError):
@@ -225,6 +229,7 @@ async def test_out_of_window_schedule_stops_before_uploading(tmp_path: Path) -> 
 
 
 async def test_only_meta_hosts_are_contacted(tmp_path: Path) -> None:
-    meta, saved = FakeMeta(), []
+    meta = FakeMeta()
+    saved: list[dict[str, Any]] = []
     await _publisher().upload(_pub(tmp_path / "a.mp4"), _ctx(meta, saved))
     assert all(call.startswith(("POST /", "GET /")) for call in meta.calls)
