@@ -56,7 +56,7 @@ class PublicationInput:
 
 @dataclass
 class UploadContext:
-    access_token: str
+    access_token: str = field(repr=False)  # nunca aparece em log ou repr
     save_state: Callable[[dict[str, Any]], Awaitable[None]]
     resume_state: dict[str, Any] | None = None
     refresh_access_token: Callable[[], Awaitable[str]] | None = None

@@ -209,7 +209,8 @@ def _raise_for_part(response: httpx.Response, start: int) -> None:
             "tiktok.upload_rejected", f"TikTok recusou a parte em {start} ({code})"
         )
     if code == 416:
-        raise RetryableError("tiktok.range_mismatch", "progresso do envio fora de sincronia")
+        # Progresso fora de sincronia: a sessão de upload não serve mais; refaz o init uma vez.
+        raise _UploadUrlExpiredError()
     raise RetryableError("tiktok.unavailable", f"TikTok indisponível no envio ({code})")
 
 

@@ -25,6 +25,7 @@ class FakeTikTok:
         self.inits: list[dict[str, Any]] = []
         self.parts: list[tuple[int, int, int]] = []
         self.fail_parts_once: set[int] = set()  # início da parte que responde 503 uma vez
+        self.range_fail_once: set[int] = set()  # início da parte que responde 416 uma vez
         self.expire_first_put = False  # responde 403 ao primeiro PUT (upload_url vencido)
         self.init_error: str | None = None
 
@@ -55,6 +56,9 @@ class FakeTikTok:
             if start in self.fail_parts_once:
                 self.fail_parts_once.discard(start)
                 return httpx.Response(503)
+            if start in self.range_fail_once:
+                self.range_fail_once.discard(start)
+                return httpx.Response(416)  # progresso diferente do informado
             self.parts.append((start, end, total))
             return httpx.Response(201 if end + 1 == total else 206)
         if request.method == "POST" and request.url.path.endswith("/status/fetch/"):
@@ -221,3 +225,12 @@ async def test_resume_after_the_file_changed_starts_a_new_init(tmp_path: Path) -
     assert result.external_id == "pub-2"  # o envio novo tem outro publish_id
     assert len(fake.inits) == 2  # não reaproveitou o init antigo
     assert fake.inits[-1]["source_info"]["video_size"] == SIZE + 10
+
+
+async def test_a_range_mismatch_restarts_the_upload_with_one_new_init(tmp_path: Path) -> None:
+    fake = FakeTikTok()
+    fake.range_fail_once = {CHUNK_BYTES}  # o TikTok diz que o progresso está diferente
+    result = await TikTokPublisher().upload(_pub(_video(tmp_path)), _ctx(fake, []))
+
+    assert result.external_id == "pub-2"  # um init novo, não uma retentativa com o mesmo
+    assert len(fake.inits) == 2
