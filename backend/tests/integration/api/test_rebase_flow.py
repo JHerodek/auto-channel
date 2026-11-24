@@ -204,3 +204,64 @@ def test_a_trim_that_no_longer_fits_can_be_applied_up_to_the_limit(
     doc = applied.json()["document"]
     assert doc["clips"][0]["frame_count"] == 1  # o maior aparo que coube: 5 - 4
     assert doc["conflicts"] == []
+
+
+def test_restored_version_keeps_its_edits_through_a_new_render(
+    api_client: TestClient, tmp_path: Path
+) -> None:
+    """Regressão: restaurar gravava `base_log` vazio, e o render seguinte (rebase) descartava as
+    edições da versão restaurada, voltando ao documento do render."""
+    project_id = _project(api_client)
+    production_id = _seed_review(tmp_path, project_id)
+    engine = create_sync_engine(f"sqlite:///{tmp_path / 'api.db'}")
+    project, production = uuid.UUID(project_id), uuid.UUID(production_id)
+    with sessionmaker(engine)() as session, session.begin():
+        prod = session.get(Production, production)
+        assert prod is not None
+        assert prod.current_script_id is not None
+        script = prod.current_script_id
+        now = utcnow()
+        session.add(
+            Asset(
+                id=uuid.UUID(A1),
+                project_id=project,
+                kind="video",
+                storage_backend="local",
+                storage_key="clips/1.mp4",
+                mime="video/mp4",
+                size_bytes=1,
+                sha256="1" * 64,
+                duration_s=10.0,
+                retention="until_published",
+                created_at=now,
+                updated_at=now,
+            )
+        )
+        _add_scene(session, project, script, S1, 0, "Narração um que não muda.", "h1")
+        _render(session, project, production, 1, [(S1, A1, 102)])
+    base = f"/api/v1/projects/{project_id}/productions/{production_id}/timeline"
+    api_client.get(base)
+    # dez aparas congelam a versão 1 com as dez no registro; a 11ª fica só na versão 2
+    for _ in range(10):
+        trimmed = api_client.post(
+            f"{base}/ops",
+            json={
+                "base_version": 1,
+                "op": {"op": "trim", "clip": "c1", "edge": "end", "delta": -1},
+            },
+        )
+        assert trimmed.status_code == 200, trimmed.text
+    api_client.post(
+        f"{base}/ops",
+        json={"base_version": 2, "op": {"op": "trim", "clip": "c1", "edge": "end", "delta": -5}},
+    )
+
+    restored = api_client.post(f"{base}/versions/1/actions/restore", json={"base_version": 2})
+    assert restored.status_code == 200, restored.text
+    assert restored.json()["document"]["clips"][0]["frame_count"] == 92
+
+    with sessionmaker(engine)() as session, session.begin():
+        _render(session, project, production, 2, [(S1, A1, 102)])
+
+    rebased = api_client.get(base).json()
+    assert rebased["document"]["clips"][0]["frame_count"] == 92

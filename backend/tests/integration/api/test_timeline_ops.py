@@ -14,7 +14,9 @@ from autochannel.render.timeline import Clip, SceneEntry, Timeline, TimelineAudi
 from tests.integration.api.test_compliance import _project, _seed_review
 
 
-def _seed_render(tmp_path: Path, project_id: str, production_id: str) -> None:
+def _seed_render(
+    tmp_path: Path, project_id: str, production_id: str, *, variant: str = "long_16x9"
+) -> None:
     engine = create_sync_engine(f"sqlite:///{tmp_path / 'api.db'}")
     now = utcnow()
     scenes: list[SceneEntry] = []
@@ -47,6 +49,7 @@ def _seed_render(tmp_path: Path, project_id: str, production_id: str) -> None:
             )
             start += frames
         timeline = Timeline(
+            variant="short_9x16" if variant == "short_9x16" else "long_16x9",
             profile=TimelineProfile(width=1280, height=720, fps=30),
             audio=TimelineAudio(asset_id=uuid.uuid4(), duration_s=start / 30),
             scenes=scenes,
@@ -57,7 +60,7 @@ def _seed_render(tmp_path: Path, project_id: str, production_id: str) -> None:
                 id=uuid.uuid4(),
                 project_id=uuid.UUID(project_id),
                 production_id=uuid.UUID(production_id),
-                variant="long_16x9",
+                variant=variant,
                 version=1,
                 timeline=timeline.model_dump(mode="json"),
                 timeline_hash="0" * 64,
