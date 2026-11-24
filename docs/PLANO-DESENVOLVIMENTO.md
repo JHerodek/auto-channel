@@ -253,16 +253,15 @@ Fichas passo a passo: [analytics e insights](plano/F4-1-analytics-e-insights.md)
 
 - [x] **F4-T04** (palavras-chave): código concluído e gates rodados.
 - [x] F4-T11 a F4-T14.
-- [ ] F4-T09: rodar o spike com canal no YPP e decidir o ADR-017.
 - [ ] `publications`: adicionar data real de publicação e trocar a âncora da coleta (hoje `scheduled_at`/`updated_at`).
-- [ ] Confirmar o limite da cota `YOUTUBE_ANALYTICS` (hoje 10.000/dia, provisório).
-- [ ] F4-T07: conferir os limites do YPP na página oficial.
 - [ ] Disparar a geração de insights automaticamente após o snapshot d7.
 - [ ] Trocar o upsert de snapshots por um upsert atômico (há corrida teórica).
 - [ ] Revisar com `platform-compliance` (F4-T01, F4-T10) e `ui-reviewer` (telas).
 - [ ] Revisar ou reverter as alterações em `pipeline/engagement.py` e `publishers/youtube/comments.py`, que estão fora do escopo da F4.
 - [ ] Achar e corrigir o teste que trava na suíte de integração do backend.
 - [x] Escrever o manual (F4-T14) e remover os `TODO(F4-T14)` do código.
+
+As ações que dependem de você na F4 (spike de receita, limites do YPP e cota do Analytics) estão na Etapa final, em "Ações do usuário na Fase 4".
 
 - [x] **F4-T01** · Coleta do YouTube Analytics (D+1/D+7/D+28) · P0 · 1d · F1-T24a, F1-T23 · `publishers/youtube/analytics.py`
 - [x] **F4-T02a** · Tela Analytics: cards, série temporal, tabela · P0 · 1d · F4-T01 · `frontend/src/features/analytics/`
@@ -330,6 +329,14 @@ Tudo aqui exige conta, console ou serviço real do usuário (Google Cloud, GitHu
 - [ ] **F4-T09** · **Spike de receita do YouTube**: com um canal do YPP, verificar se `reports.query` com `yt-analytics-monetary.readonly` devolve `estimatedRevenue`, `estimatedAdRevenue`, `estimatedRedPartnerRevenue`, `grossRevenue`, `cpm`, `playbackBasedCpm`, `monetizedPlaybacks` e `adImpressions` em relatório de **canal** (a doc do Google é contraditória); registrar a decisão em ADR. Sem canal no YPP, a tarefa fica bloqueada e o painel usa só CSV/manual · P1 · 0,5d · F0-T22, F1-T23, F4-T01 · `docs/adr/0017-receita-youtube.md` — bloqueada: sem canal no YPP (ação do usuário)
 - [ ] **F2-T17** · Teste de fumaça em VM limpa: instalar, atualizar, reparar (arquivo apagado, banco travado), desinstalar mantendo e removendo, reinstalar sobre dados · P0 · 1d · F2-T10b, F2-T11, F2-T13b, F2-T14, F2-T15 · `docs/guias/instalacao-desktop.md`
 - [ ] **F2-T16** · Assinatura de código: pedir assinatura gratuita para open source (ex.: SignPath Foundation, verificar elegibilidade); publicar SHA-256 de cada instalador · P2 · 0,5d · F2-T09 · `.github/workflows/release.yml`
+
+#### Ações do usuário na Fase 4
+
+O que depende de você para fechar a Fase 4. O código está pronto com fakes; a confirmação real só pode ser feita por você.
+
+- **Spike de receita do YouTube (F4-T09):** com um canal no YPP, rodar `backend/scripts/spike_revenue.py` e colar no chat só a tabela de status HTTP e nomes de colunas (sem valores em dinheiro). Com o resultado, registrar a decisão no ADR-017. Sem canal no YPP, a tarefa continua bloqueada e o painel segue com CSV e lançamentos manuais.
+- **Limites do YPP (F4-T07):** conferir na página oficial do Programa de Parcerias do YouTube os limites de inscritos, horas de exibição e Shorts. Registrar a data e o link em `docs/conformidade/politicas-plataformas.md` e ajustar `YppThresholds` se mudarem. A sessão de desenvolvimento não acessa `support.google.com`.
+- **Cota do YouTube Analytics:** confirmar no console do Google Cloud o limite diário da API de Analytics (hoje 10.000/dia, provisório) e registrar a data de verificação em `publishers/quota.py`.
 
 #### Ações do usuário na Fase 5
 
