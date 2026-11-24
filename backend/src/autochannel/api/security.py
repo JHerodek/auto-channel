@@ -2,6 +2,7 @@
 
 import hmac
 import os
+import re
 import secrets
 from dataclasses import dataclass
 from typing import Final
@@ -20,6 +21,15 @@ OAUTH_CALLBACK_PATH: Final = "/api/v1/oauth/youtube/callback"
 TOKEN_EXEMPT_PATHS: Final = frozenset(
     {"/healthz", "/api/v1/session/bootstrap", OAUTH_CALLBACK_PATH}
 )
+# Callback genérico das redes sem o YouTube (ADR-013, F5-T03): a mesma regra de isenção e de log.
+RELAY_CALLBACK_RE: Final = re.compile(r"^/api/v1/oauth/(?:tiktok|instagram|facebook|x)/callback$")
+
+
+def is_oauth_callback(path: str) -> bool:
+    """Rotas de retorno do OAuth (YouTube e relay), que chegam sem o token da instância."""
+    return path == OAUTH_CALLBACK_PATH or RELAY_CALLBACK_RE.match(path) is not None
+
+
 SECURITY_HEADERS: Final = (
     ("X-Content-Type-Options", "nosniff"),
     ("Referrer-Policy", "no-referrer"),
@@ -151,7 +161,7 @@ class LocalSecurityMiddleware:
             return problem_json(path, 403, "Origem não permitida", "security.invalid_origin")
 
         # 3) Token da instância, exceto nas rotas isentas.
-        if path not in TOKEN_EXEMPT_PATHS:
+        if path not in TOKEN_EXEMPT_PATHS and not is_oauth_callback(path):
             presented = _presented_tokens(scope)
             if not presented:
                 return problem_json(path, 401, "Token ausente", "security.missing_token")
@@ -163,7 +173,7 @@ class LocalSecurityMiddleware:
 
 def _is_oauth_return(scope: Scope) -> bool:
     """Retorno do OAuth do YouTube: GET de navegação, sem Origin (ver oauth/youtube.py)."""
-    if scope["path"] != OAUTH_CALLBACK_PATH or scope["method"] != "GET":
+    if not is_oauth_callback(scope["path"]) or scope["method"] != "GET":
         return False
     headers = Headers(scope=scope)
     return headers.get("sec-fetch-mode") == "navigate" and headers.get("origin") is None

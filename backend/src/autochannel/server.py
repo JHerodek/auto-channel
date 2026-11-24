@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 import uvicorn
 
 from autochannel.api.main import create_app
-from autochannel.api.security import OAUTH_CALLBACK_PATH, build_security_settings
+from autochannel.api.security import build_security_settings, is_oauth_callback
 from autochannel.config import data_paths, get_settings
 from autochannel.db.migrate import upgrade_to_head
 from autochannel.repair.locks import remove_pid_file, write_pid_file
@@ -61,11 +61,8 @@ class RedactOAuthQuery(logging.Filter):
 
     def filter(self, record: logging.LogRecord) -> bool:
         args = record.args
-        if (
-            isinstance(args, tuple)
-            and len(args) >= 3
-            and isinstance(args[2], str)
-            and args[2].startswith(OAUTH_CALLBACK_PATH)
-        ):
-            record.args = (args[0], args[1], OAUTH_CALLBACK_PATH, *args[3:])
+        if isinstance(args, tuple) and len(args) >= 3 and isinstance(args[2], str):
+            target = args[2].split("?", 1)[0]
+            if is_oauth_callback(target):
+                record.args = (args[0], args[1], target, *args[3:])
         return True
