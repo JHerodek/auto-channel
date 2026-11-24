@@ -99,6 +99,13 @@ describe('ScenesTab', () => {
     expect(within(bar.parentElement as HTMLElement).getByRole('button')).toBeEnabled();
   });
 
+  it('não tem violações de acessibilidade (axe)', async () => {
+    installFetch(1);
+    const { container } = renderTab();
+    await screen.findByRole('button', { name: 'Livre' });
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
   it('mostra a narração da cena em texto', async () => {
     installFetch(0);
     renderTab();

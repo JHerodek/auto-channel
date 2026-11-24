@@ -77,7 +77,7 @@ class TikTokPublisher:
         async with httpx.AsyncClient(
             timeout=httpx.Timeout(300.0, connect=30.0), transport=ctx.transport
         ) as client:
-            state = _resumable(ctx.resume_state)
+            state = _resumable(ctx.resume_state, size, chunk, ranges)
             for attempt in range(2):
                 if state is None:
                     state = await self._init(client, ctx, pub, size, chunk, len(ranges))
@@ -174,10 +174,21 @@ class TikTokPublisher:
         )
 
 
-def _resumable(resume_state: dict[str, Any] | None) -> dict[str, Any] | None:
-    if resume_state and resume_state.get("upload_url") and resume_state.get("publish_id"):
-        return dict(resume_state)
-    return None
+def _resumable(
+    resume_state: dict[str, Any] | None,
+    size: int,
+    chunk: int,
+    ranges: list[tuple[int, int]],
+) -> dict[str, Any] | None:
+    """Estado salvo só vale se ainda descreve este envio; senão, novo `init` (sem Range torto)."""
+    if not (resume_state and resume_state.get("upload_url") and resume_state.get("publish_id")):
+        return None
+    if resume_state.get("video_size") != size or resume_state.get("chunk_size") != chunk:
+        return None  # o arquivo ou a constante mudaram desde o `init`
+    boundaries = {0} | {start for start, _ in ranges} | {end + 1 for _, end in ranges}
+    if int(resume_state.get("bytes_sent", 0)) not in boundaries:
+        return None  # progresso no meio de uma parte: recomeça do início
+    return dict(resume_state)
 
 
 async def _put_part(

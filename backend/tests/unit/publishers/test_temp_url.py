@@ -7,6 +7,7 @@ import httpx
 import pytest
 
 from autochannel.domain.errors import DomainError
+from autochannel.jobs.errors import RetryableError
 from autochannel.publishers.temp_url import (
     FakeTunnelProvider,
     OneFileServer,
@@ -117,7 +118,7 @@ async def test_one_active_file_at_a_time_and_the_tunnel_is_closed(storage: Path)
     async with session as url:
         assert url.startswith("https://example.invalid/")
         other = open_public_url(storage, "renders/short.mp4", FakeTunnelProvider(), clock=Clock())
-        with pytest.raises(DomainError) as info:
+        with pytest.raises(RetryableError) as info:
             async with other:
                 pass
         assert info.value.code == "temp_url.busy"

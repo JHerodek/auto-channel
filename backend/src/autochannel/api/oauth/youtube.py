@@ -179,7 +179,8 @@ async def callback(
     if not state or not code:
         return _page("Conexão inválida", "Pedido sem código ou sem estado.", 400)
     row = await session.get(OAuthState, state)
-    if row is None:
+    # Um `state` de outra rede (TikTok, X...) não pode ser gasto aqui.
+    if row is None or row.platform != PLATFORM:
         return _page("Conexão inválida", "Este pedido não existe. Inicie a conexão de novo.", 400)
     if row.used_at is not None:
         return _page("Conexão já usada", "Este pedido já foi concluído.", 400)

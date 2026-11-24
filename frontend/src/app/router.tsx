@@ -8,10 +8,12 @@ import SecurityPage from '@/features/auth/SecurityPage';
 import { OnboardingGate } from '@/features/onboarding/OnboardingGate';
 import OnboardingPage from '@/features/onboarding/OnboardingPage';
 import AnalyticsPage from '@/features/analytics/AnalyticsPage';
+import KeywordsTab from '@/features/strategy/KeywordsTab';
 import HelpPage from '@/features/help/HelpPage';
 import IdeasPage from '@/features/ideas/IdeasPage';
 import OverviewPage from '@/features/overview/OverviewPage';
 import CalendarPage from '@/features/calendar/CalendarPage';
+import PublicationsPage from '@/features/distribution/PublicationsPage';
 import SeriesPage from '@/features/series/SeriesPage';
 import EngagementPage from '@/features/engagement/EngagementPage';
 import PipelinePage from '@/features/pipeline/PipelinePage';
@@ -71,10 +73,12 @@ export const routes: RouteObject[] = [
           { path: '/p/:slug/production/:productionId', element: <StudioPage /> },
           { path: '/p/:slug/ideas', element: <IdeasPage /> },
           { path: '/p/:slug/analytics', element: <AnalyticsPage /> },
+          { path: '/p/:slug/strategy', element: <KeywordsTab /> },
           { path: '/p/:slug/calendar', element: <PlaceholderPage /> },
           { path: '/p/:slug/calendar', element: <CalendarPage /> },
           { path: '/p/:slug/series', element: <SeriesPage /> },
           { path: '/p/:slug/engagement', element: <EngagementPage /> },
+          { path: '/p/:slug/distribution', element: <PublicationsPage /> },
           ...PROJECT_SECTIONS.map((section) => ({
             path: `/p/:slug/settings/${section}`,
             element: <ProjectSettingsPage section={section} />,

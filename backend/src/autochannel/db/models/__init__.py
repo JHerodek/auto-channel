@@ -28,6 +28,7 @@ from autochannel.db.models.series import Series
 from autochannel.db.models.session import AuthSession
 from autochannel.db.models.setting import Setting
 from autochannel.db.models.social_account import SocialAccount
+from autochannel.db.models.strategy_report import StrategyReport
 from autochannel.db.models.thumbnail import Thumbnail, ThumbnailTemplate
 from autochannel.db.models.timeline_draft import TimelineDraft
 from autochannel.db.models.usage_record import UsageRecord
@@ -64,6 +65,7 @@ __all__ = [
     "Series",
     "Setting",
     "SocialAccount",
+    "StrategyReport",
     "Thumbnail",
     "ThumbnailTemplate",
     "TimelineDraft",

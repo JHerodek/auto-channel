@@ -56,3 +56,12 @@ def test_one_row_per_account_and_format() -> None:
     plans = plan_distribution(PRODUCTION, {"long_16x9", "short_9x16"}, [YT, TT])
     keys = [(p.social_account_id, p.format) for p in plans]
     assert len(keys) == len(set(keys)) == 3  # YT long, YT short, TT short
+
+
+def test_x_is_blocked_while_its_adapter_is_inactive() -> None:
+    # F5-T09: sem adaptador ativo, o X nunca vira "ready", mesmo com a conta e o render prontos.
+    account = AccountRef(id=uuid.uuid4(), platform="x", status="connected")
+    plans = plan_distribution(
+        PRODUCTION, {"short_9x16"}, [account], active_platforms={"youtube", "tiktok"}
+    )
+    assert [(p.status, p.reason) for p in plans] == [("blocked", "o adaptador de x não está ativo")]

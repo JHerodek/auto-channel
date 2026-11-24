@@ -1,3 +1,4 @@
+import os
 import shutil
 import subprocess
 import sys
@@ -42,14 +43,47 @@ def test_pid_of_another_program_is_removed(tmp_path: Path) -> None:
     assert not (tmp_path / PID_FILE_NAME).exists()
 
 
+def _long_running_server_copy(tmp_path: Path) -> tuple[Path, list[str]]:
+    """Cópia de um executável do sistema com o nome do servidor, que dorme por ~60 s.
+
+    Não se copia o próprio Python: no Windows a cópia não acha as DLLs e morre na hora.
+    """
+    if os.name == "nt":
+        source = Path(os.environ.get("SYSTEMROOT", r"C:\Windows")) / "System32" / "PING.EXE"
+        fake_server = tmp_path / "autochannel-server.exe"
+        args = ["-n", "60", "127.0.0.1"]
+    else:
+        source = Path(shutil.which("sleep") or "/bin/sleep")
+        fake_server = tmp_path / "autochannel-server"
+        args = ["60"]
+    shutil.copy(source, fake_server)
+    return fake_server, args
+
+
+def _wait_for_exec(pid: int, executable_name: str, timeout_s: float = 10.0) -> None:
+    """Espera o filho trocar a imagem do fork pelo executável do servidor falso.
+
+    Um `sleep` fixo era corrida: em runner lento, antes do `exec` o processo ainda parece
+    "outro" para o reparo, e o teste lê uma morte de PID órfão que não aconteceu.
+    """
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        try:
+            if Path(psutil.Process(pid).exe()).name == executable_name:
+                return
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            pass
+        time.sleep(0.02)
+    raise AssertionError(f"o processo {pid} não virou {executable_name} em {timeout_s} s")
+
+
 def test_running_server_only_warns_and_keeps_file(tmp_path: Path) -> None:
-    fake_server = tmp_path / "autochannel-server"
-    shutil.copy(sys.executable, fake_server)
-    proc = subprocess.Popen(  # noqa: S603 - cópia do próprio Python, sem shell
-        [str(fake_server), "-c", "import time; time.sleep(60)"]
+    fake_server, args = _long_running_server_copy(tmp_path)
+    proc = subprocess.Popen(  # noqa: S603 - cópia de executável do sistema, sem shell
+        [str(fake_server), *args]
     )
     try:
-        time.sleep(0.5)
+        _wait_for_exec(proc.pid, fake_server.name)
         write_pid_file(tmp_path, proc.pid, datetime.now(UTC))
 
         result = check_pid_file(tmp_path)

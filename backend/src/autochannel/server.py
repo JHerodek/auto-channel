@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 import uvicorn
 
 from autochannel.api.main import create_app
-from autochannel.api.security import OAUTH_CALLBACK_PATH, build_security_settings
+from autochannel.api.security import build_security_settings, is_oauth_callback
 from autochannel.config import data_paths, get_settings
 from autochannel.db.migrate import upgrade_to_head
 from autochannel.repair.locks import remove_pid_file, write_pid_file
@@ -32,6 +32,8 @@ def serve(host: str = LOCAL_HOST, port: int = 8000, reload: bool = False) -> Non
             f"endereço, com {CONTAINER_ENV}=1."
         )
     upgrade_to_head()  # banco novo nasce com o schema; banco existente só avança
+    # O filtro vale também no modo `--reload` (dev): code e state não podem ir ao log de acesso.
+    logging.getLogger("uvicorn.access").addFilter(RedactOAuthQuery())
     if reload:
         os.environ["AUTOCHANNEL_PORT"] = str(port)
         uvicorn.run("autochannel.api.main:app", host=host, port=port, reload=True)
@@ -44,7 +46,6 @@ def serve(host: str = LOCAL_HOST, port: int = 8000, reload: bool = False) -> Non
         deploy_profile=settings.deploy_profile,
     )
     app = create_app(cfg)
-    logging.getLogger("uvicorn.access").addFilter(RedactOAuthQuery())
     server = uvicorn.Server(uvicorn.Config(app, host=host, port=port))
     app.state.shutdown.bind(server)  # o botão "Sair do Auto-Channel" usa este servidor
     # PID registrado para o `--repair` saber se o servidor ainda está de pé (F2-T11).
@@ -61,11 +62,8 @@ class RedactOAuthQuery(logging.Filter):
 
     def filter(self, record: logging.LogRecord) -> bool:
         args = record.args
-        if (
-            isinstance(args, tuple)
-            and len(args) >= 3
-            and isinstance(args[2], str)
-            and args[2].startswith(OAUTH_CALLBACK_PATH)
-        ):
-            record.args = (args[0], args[1], OAUTH_CALLBACK_PATH, *args[3:])
+        if isinstance(args, tuple) and len(args) >= 3 and isinstance(args[2], str):
+            target = args[2].split("?", 1)[0]
+            if is_oauth_callback(target):
+                record.args = (args[0], args[1], target, *args[3:])
         return True

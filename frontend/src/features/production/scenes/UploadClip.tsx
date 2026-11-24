@@ -49,10 +49,12 @@ interface UploadClipProps {
   projectId: string;
   productionId: string;
   sceneId: string;
+  /** Chamado quando o servidor aceita o clipe. */
+  onUploaded?: () => void;
 }
 
 /** Clipe próprio da cena: escolher arquivo ou arrastar e soltar; o servidor valida o arquivo. */
-export function UploadClip({ projectId, productionId, sceneId }: UploadClipProps) {
+export function UploadClip({ projectId, productionId, sceneId, onUploaded }: UploadClipProps) {
   const queryClient = useQueryClient();
   const [percent, setPercent] = useState<number | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -73,6 +75,7 @@ export function UploadClip({ projectId, productionId, sceneId }: UploadClipProps
       await uploadFile(path, file, setPercent);
       setMessage(t('scenes.upload.done'));
       void queryClient.invalidateQueries({ queryKey: scenesKey(projectId, productionId) });
+      onUploaded?.();
     } catch (caught) {
       const title = caught instanceof ProblemError ? caught.message : t('problem.generic');
       setError(title);

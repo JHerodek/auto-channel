@@ -11,6 +11,7 @@ O túnel real (ex.: `cloudflared`) não existe neste código: a porta e o `FakeT
 que há até a Etapa final, e o fallback fica **desligado** sem túnel configurado.
 """
 
+import contextlib
 import re
 import secrets
 import threading
@@ -20,6 +21,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from autochannel.domain.errors import DomainError
+from autochannel.jobs.errors import RetryableError
 from autochannel.storage.local import LocalStorage
 
 TOKEN_BYTES = 32
@@ -104,7 +106,8 @@ class OneFileServer:
         if method not in ("GET", "HEAD"):
             await _respond(send, 405, b"")
             return
-        if not self._live() or not secrets.compare_digest(str(scope.get("path")), self.path):
+        requested = str(scope.get("path")).encode("utf-8", "surrogatepass")
+        if not self._live() or not secrets.compare_digest(requested, self.path.encode("utf-8")):
             await _respond(send, 404, b"")
             return
         size = self._file.stat().st_size
@@ -119,6 +122,7 @@ class OneFileServer:
         start, end = span
         status = 206 if "range" in headers else 200
         extra = [
+            *NO_CACHE,
             (b"content-type", b"video/mp4"),
             (b"content-length", str(end - start + 1).encode()),
             (b"accept-ranges", b"bytes"),
@@ -147,6 +151,12 @@ class OneFileServer:
             self.completed = True  # download completo: o token não vale mais
 
 
+NO_CACHE: list[tuple[bytes, bytes]] = [
+    (b"cache-control", b"no-store, private"),
+    (b"cdn-cache-control", b"no-store"),  # o túnel/CDN não pode guardar o vídeo
+]
+
+
 async def _respond(
     send: Send, status: int, body: bytes, extra: list[tuple[bytes, bytes]] | None = None
 ) -> None:
@@ -154,7 +164,11 @@ async def _respond(
         {
             "type": "http.response.start",
             "status": status,
-            "headers": [(b"content-length", str(len(body)).encode()), *(extra or [])],
+            "headers": [
+                (b"content-length", str(len(body)).encode()),
+                *NO_CACHE,
+                *(extra or []),
+            ],
         }
     )
     await send({"type": "http.response.body", "body": body})
@@ -170,14 +184,14 @@ class PublicUrlSession:
 
     async def __aenter__(self) -> str:
         if not _active.acquire(blocking=False):
-            raise DomainError(
-                code="temp_url.busy",
-                title="Já existe um arquivo sendo enviado por URL temporária",
-                status=409,
+            raise RetryableError(
+                "temp_url.busy", "já existe um arquivo sendo enviado por URL temporária"
             )
         try:
             base = await self.tunnel.open(local_port=0)
         except BaseException:
+            with contextlib.suppress(Exception):
+                await self.tunnel.close()  # um processo pode ter subido antes da falha
             _active.release()
             raise
         self.url = f"{base}{self.server.path}"

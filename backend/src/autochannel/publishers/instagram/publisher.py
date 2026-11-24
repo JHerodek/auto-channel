@@ -102,9 +102,16 @@ class InstagramPublisher:
             state = dict(ctx.resume_state or {})
             if not state.get("container_id"):
                 state = await self._create_container(client, ctx, pub)
+            container_id = str(state["container_id"])
+            # Uma retentativa depois de `media_publish` pode achar o contêiner já publicado:
+            # nesse caso não publica de novo (a Meta pode tratar a duplicata como spam).
+            if state.get("publishing") and await self._is_published(client, ctx, container_id):
+                return container_id
             await self._upload_bytes(client, ctx, pub, state)
-            await self._wait_finished(client, ctx, str(state["container_id"]))
-            return await self._publish(client, ctx, str(state["container_id"]))
+            await self._wait_finished(client, ctx, container_id)
+            state["publishing"] = True
+            await ctx.save_state(dict(state))  # marcador antes da publicação
+            return await self._publish(client, ctx, container_id)
 
     async def _upload_by_public_url(
         self, pub: PublicationInput, ctx: UploadContext, tunnel: TunnelProvider
@@ -214,6 +221,14 @@ class InstagramPublisher:
                 raise PermanentError("instagram.processing_failed", status_error_message(body))
             await asyncio.sleep(self.poll_interval_s)
         raise RetryableError("instagram.processing_timeout", "a Meta ainda processa o vídeo")
+
+    async def _is_published(
+        self, client: httpx.AsyncClient, ctx: UploadContext, container_id: str
+    ) -> bool:
+        body = await _graph_get(
+            client, f"{GRAPH_HOST}/{GRAPH_VERSION}/{container_id}", ctx, {"fields": "status_code"}
+        )
+        return str(body.get("status_code", "")) == "PUBLISHED"
 
     async def _publish(
         self, client: httpx.AsyncClient, ctx: UploadContext, container_id: str
