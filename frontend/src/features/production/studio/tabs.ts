@@ -3,6 +3,7 @@ export const STUDIO_TABS = [
   'script',
   'voice',
   'scenes',
+  'editor',
   'storyboard',
   'thumbnails',
   'seo',

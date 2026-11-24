@@ -14,6 +14,7 @@ import { ScenesTab } from '../scenes/ScenesTab';
 import { ScriptTab } from './ScriptTab';
 import { SeoTab } from './SeoTab';
 import { ThumbnailsTab } from './ThumbnailsTab';
+import { EditorTab } from '@/features/editor/EditorTab';
 import { VoiceTab } from './VoiceTab';
 import { parseTab, STUDIO_TABS } from './tabs';
 
@@ -164,6 +165,7 @@ export default function StudioPage() {
           />
         ) : null}
         {tab === 'scenes' ? <ScenesTab projectId={projectId} productionId={productionId} /> : null}
+        {tab === 'editor' ? <EditorTab projectId={projectId} productionId={productionId} /> : null}
 
         {tab === 'storyboard' ? (
           <StoryboardPanel

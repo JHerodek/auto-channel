@@ -46,3 +46,15 @@ export function rulerTicks(
 export function clipWidthPx(frameCount: number, zoom: number): number {
   return Math.round(frameToPx(frameCount, zoom));
 }
+
+/** Tempo `M:SS` (pt-BR) de um quadro, para leitura humana. */
+export function timecode(frame: number, fps: number): string {
+  const seconds = Math.floor(Math.max(0, frame) / fps);
+  const minutes = Math.floor(seconds / 60);
+  return `${String(minutes)}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
+/** Duração em segundos com vírgula decimal (pt-BR), a partir de quadros. */
+export function secondsLabel(frames: number, fps: number): string {
+  return `${(frames / fps).toFixed(1).replace('.', ',')} s`;
+}
