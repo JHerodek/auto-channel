@@ -47,6 +47,16 @@ YOUTUBE = QuotaRule(
     reset_tz="America/Los_Angeles",
 )
 
+# Cota da YouTube Analytics API, separada da Data API (F4-T01). LIMITE NÃO CONFIRMADO: a página de
+# limites não informa o valor diário nem o custo de reports.query (verificado em 24/11/2026).
+# Valor provisório igual ao da Data API; verificar na doc oficial antes de confiar no número.
+YOUTUBE_ANALYTICS = QuotaRule(
+    platform="youtube_analytics",
+    daily_limit=10_000,  # limite NÃO confirmado; verificar em 24/11/2026
+    costs={"reports.query": 1},
+    reset_tz="America/Los_Angeles",
+)
+
 
 @dataclass(frozen=True)
 class QuotaDecision:

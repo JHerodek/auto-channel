@@ -26,6 +26,10 @@ EXAMPLE_VALUES: dict[str, Any] = {
     "script_hook": "Você dorme mal?",
     "scene_titles": "Hook; Causas",
     "comment_text": "Adorei o vídeo, obrigado!",
+    "duration_s": 300.0,
+    "views": 112,
+    "hook_text": "Você acorda cansado?",
+    "drops": "- Cena 2: início aos 15% do vídeo, retenção 0,82 → 0,55, queda de 27 pontos",
 }
 
 SEEDS = load_seed_files(SEEDS_DIR)
@@ -39,6 +43,7 @@ def test_expected_kinds_are_seeded() -> None:
         "seo_youtube",
         "thumbnail_text",
         "comment_reply",
+        "retention_analysis",
     }
 
 

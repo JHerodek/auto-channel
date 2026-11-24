@@ -11,6 +11,7 @@ from autochannel.settings.schemas import (
     RenderSettings,
     ScheduleSettings,
     StorageSettings,
+    StrategySettings,
     VideoGenSettings,
     VideoSettings,
     VoiceSettings,
@@ -50,3 +51,4 @@ register(NamespaceSpec("render", RenderSettings, frozenset({Scope.GLOBAL})))
 register(NamespaceSpec("storage", StorageSettings, frozenset({Scope.GLOBAL})))
 register(NamespaceSpec("schedule", ScheduleSettings, _GLOBAL_PROJECT))
 register(NamespaceSpec("audio", AudioSettings, _GLOBAL_PROJECT))
+register(NamespaceSpec("strategy", StrategySettings, _GLOBAL_PROJECT))

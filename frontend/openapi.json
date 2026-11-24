@@ -1919,6 +1919,143 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/productions/{production_id}/scripts/diff": {
+      "get": {
+        "tags": ["scripts"],
+        "summary": "Diff Script Versions",
+        "description": "Compara duas versões do roteiro longo cena a cena (F3-T04, passo 2).",
+        "operationId": "scripts_diff_script_versions",
+        "parameters": [
+          {
+            "name": "production_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Production Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "title": "From"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SceneDiffOut"
+                  },
+                  "title": "Response Scripts Diff Script Versions"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/productions/{production_id}/scripts/{version}": {
+      "get": {
+        "tags": ["scripts"],
+        "summary": "Get Script Version",
+        "description": "Uma versão específica do roteiro longo, para comparação no Histórico (F3-T04).",
+        "operationId": "scripts_get_script_version",
+        "parameters": [
+          {
+            "name": "production_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Production Id"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Version"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptDetailOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project_id}/productions/{production_id}/scripts/{version}/actions/restore": {
       "post": {
         "tags": ["scripts"],
@@ -2268,6 +2405,72 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/productions/{production_id}/renders/{render_id}/job-events": {
+      "get": {
+        "tags": ["productions"],
+        "summary": "Get Render Job Events",
+        "description": "Logs dos jobs de um render (`render.*`), para o painel do Histórico (F3-T04, passo 4).",
+        "operationId": "productions_get_render_job_events",
+        "parameters": [
+          {
+            "name": "production_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Production Id"
+            }
+          },
+          {
+            "name": "render_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Render Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/JobEventOut"
+                  },
+                  "title": "Response Productions Get Render Job Events"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project_id}/productions/actions/bulk": {
       "post": {
         "tags": ["productions"],
@@ -2448,7 +2651,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PublicationOut"
+                  "$ref": "#/components/schemas/autochannel__api__calendar__PublicationOut"
                 }
               }
             }
@@ -4191,6 +4394,645 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CommentOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/analytics/summary": {
+      "get": {
+        "tags": ["analytics"],
+        "summary": "Summary",
+        "operationId": "analytics_summary",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummaryOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/analytics/series": {
+      "get": {
+        "tags": ["analytics"],
+        "summary": "Series",
+        "description": "Um ponto por dia: soma da métrica dos vídeos publicados naquele dia (zero se não houver).",
+        "operationId": "analytics_series",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "metric",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": ["views", "watch_time_min", "subs_gained"],
+              "type": "string",
+              "default": "views",
+              "title": "Metric"
+            }
+          },
+          {
+            "name": "granularity",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "const": "day",
+              "type": "string",
+              "default": "day",
+              "title": "Granularity"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SeriesPointOut"
+                  },
+                  "title": "Response Analytics Series"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/analytics/publications": {
+      "get": {
+        "tags": ["analytics"],
+        "summary": "Publications",
+        "operationId": "analytics_publications",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": ["published_at", "views", "avg_view_pct", "ctr"],
+              "type": "string",
+              "default": "published_at",
+              "title": "Sort"
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": ["asc", "desc"],
+              "type": "string",
+              "default": "desc",
+              "title": "Order"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationsPageOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/productions/{production_id}/analytics/retention": {
+      "get": {
+        "tags": ["analytics"],
+        "summary": "Retention",
+        "description": "Curva de retenção do vídeo mais maduro da produção, com marcadores e queda por cena.",
+        "operationId": "analytics_retention",
+        "parameters": [
+          {
+            "name": "production_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Production Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetentionOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/insights": {
+      "get": {
+        "tags": ["analytics"],
+        "summary": "Get Insights",
+        "operationId": "analytics_get_insights",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/InsightOut"
+                  },
+                  "title": "Response Analytics Get Insights"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/insights/{insight_id}/actions/apply": {
+      "post": {
+        "tags": ["analytics"],
+        "summary": "Apply",
+        "operationId": "analytics_apply",
+        "parameters": [
+          {
+            "name": "insight_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Insight Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InsightOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/insights/{insight_id}/actions/revert": {
+      "post": {
+        "tags": ["analytics"],
+        "summary": "Revert",
+        "operationId": "analytics_revert",
+        "parameters": [
+          {
+            "name": "insight_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Insight Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InsightOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/strategy/keywords/actions/search": {
+      "post": {
+        "tags": ["strategy"],
+        "summary": "Search",
+        "operationId": "strategy_search",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeywordSearchIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobAccepted"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/strategy/keywords": {
+      "get": {
+        "tags": ["strategy"],
+        "summary": "Read Keywords",
+        "operationId": "strategy_read_keywords",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeywordReportOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/strategy/keywords/actions/create-idea": {
+      "post": {
+        "tags": ["strategy"],
+        "summary": "Create Idea",
+        "operationId": "strategy_create_idea",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateKeywordIdeaIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdeaOut"
                 }
               }
             }
@@ -6984,6 +7826,19 @@
         "title": "ComplianceOut",
         "description": "Relatório de conformidade: bloqueado quando algum item está em `fail`."
       },
+      "CreateKeywordIdeaIn": {
+        "properties": {
+          "term": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 2,
+            "title": "Term"
+          }
+        },
+        "type": "object",
+        "required": ["term"],
+        "title": "CreateKeywordIdeaIn"
+      },
       "CredentialCreate": {
         "properties": {
           "provider": {
@@ -7210,6 +8065,44 @@
         "required": ["version", "variant", "document", "can_undo", "can_redo"],
         "title": "DraftOut"
       },
+      "DropOut": {
+        "properties": {
+          "scene_id": {
+            "type": "string",
+            "title": "Scene Id"
+          },
+          "index": {
+            "type": "integer",
+            "title": "Index"
+          },
+          "start_ratio": {
+            "type": "number",
+            "title": "Start Ratio"
+          },
+          "retention_at_start": {
+            "type": "number",
+            "title": "Retention At Start"
+          },
+          "retention_at_end": {
+            "type": "number",
+            "title": "Retention At End"
+          },
+          "drop": {
+            "type": "number",
+            "title": "Drop"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scene_id",
+          "index",
+          "start_ratio",
+          "retention_at_start",
+          "retention_at_end",
+          "drop"
+        ],
+        "title": "DropOut"
+      },
       "ExportOut": {
         "properties": {
           "path": {
@@ -7409,6 +8302,60 @@
         ],
         "title": "IdeaOut"
       },
+      "InsightOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "report_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Report Id"
+          },
+          "finding": {
+            "type": "string",
+            "title": "Finding"
+          },
+          "evidence": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Evidence"
+          },
+          "recommendation": {
+            "type": "string",
+            "title": "Recommendation"
+          },
+          "prompt_instruction": {
+            "type": "string",
+            "title": "Prompt Instruction"
+          },
+          "applied": {
+            "type": "boolean",
+            "title": "Applied"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "report_id",
+          "finding",
+          "evidence",
+          "recommendation",
+          "prompt_instruction",
+          "applied",
+          "created_at"
+        ],
+        "title": "InsightOut"
+      },
       "InstallIn": {
         "properties": {
           "accepted_license": {
@@ -7573,6 +8520,30 @@
         "title": "JobDetailOut",
         "description": "Um job com o resultado (ex.: candidatos de `assets.search`). Só existe no detalhe."
       },
+      "JobEventOut": {
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "level": {
+            "type": "string",
+            "title": "Level"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "job_type": {
+            "type": "string",
+            "title": "Job Type"
+          }
+        },
+        "type": "object",
+        "required": ["at", "level", "message", "job_type"],
+        "title": "JobEventOut"
+      },
       "JobOut": {
         "properties": {
           "id": {
@@ -7701,6 +8672,109 @@
         ],
         "title": "JobOut"
       },
+      "KeywordItemOut": {
+        "properties": {
+          "term": {
+            "type": "string",
+            "title": "Term"
+          },
+          "score": {
+            "type": "number",
+            "title": "Score"
+          },
+          "sources": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Sources"
+          },
+          "popularity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Popularity"
+          },
+          "in_titles": {
+            "type": "boolean",
+            "title": "In Titles"
+          }
+        },
+        "type": "object",
+        "required": ["term", "score", "sources", "popularity", "in_titles"],
+        "title": "KeywordItemOut"
+      },
+      "KeywordReportOut": {
+        "properties": {
+          "report_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report Id"
+          },
+          "seed": {
+            "type": "string",
+            "title": "Seed"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "youtube_suggest": {
+            "type": "boolean",
+            "title": "Youtube Suggest"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/KeywordItemOut"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": ["report_id", "seed", "created_at", "youtube_suggest", "warnings", "items"],
+        "title": "KeywordReportOut"
+      },
+      "KeywordSearchIn": {
+        "properties": {
+          "seed": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 2,
+            "title": "Seed"
+          }
+        },
+        "type": "object",
+        "required": ["seed"],
+        "title": "KeywordSearchIn"
+      },
       "LayerOut": {
         "properties": {
           "namespace": {
@@ -7760,6 +8834,33 @@
         "type": "object",
         "required": ["title"],
         "title": "ManualIdeaIn"
+      },
+      "MarkerOut": {
+        "properties": {
+          "scene_id": {
+            "type": "string",
+            "title": "Scene Id"
+          },
+          "index": {
+            "type": "integer",
+            "title": "Index"
+          },
+          "start_s": {
+            "type": "number",
+            "title": "Start S"
+          },
+          "start_ratio": {
+            "type": "number",
+            "title": "Start Ratio"
+          },
+          "narration_text": {
+            "type": "string",
+            "title": "Narration Text"
+          }
+        },
+        "type": "object",
+        "required": ["scene_id", "index", "start_s", "start_ratio", "narration_text"],
+        "title": "MarkerOut"
       },
       "MeOut": {
         "properties": {
@@ -8089,6 +9190,23 @@
         "type": "object",
         "required": ["password"],
         "title": "PasswordIn"
+      },
+      "PeriodOut": {
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date",
+            "title": "From"
+          },
+          "to": {
+            "type": "string",
+            "format": "date",
+            "title": "To"
+          }
+        },
+        "type": "object",
+        "required": ["from", "to"],
+        "title": "PeriodOut"
       },
       "PickIn": {
         "properties": {
@@ -8636,38 +9754,31 @@
         "required": ["provider", "spent_usd", "limit_usd", "pct_used"],
         "title": "ProviderSummary"
       },
-      "PublicationOut": {
+      "PublicationsPageOut": {
         "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Id"
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/autochannel__api__analytics__router__PublicationOut"
+            },
+            "type": "array",
+            "title": "Items"
           },
-          "production_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Production Id"
+          "total": {
+            "type": "integer",
+            "title": "Total"
           },
-          "status": {
-            "type": "string",
-            "title": "Status"
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
           },
-          "scheduled_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Scheduled At"
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
           }
         },
         "type": "object",
-        "required": ["id", "production_id", "status", "scheduled_at"],
-        "title": "PublicationOut"
+        "required": ["items", "total", "limit", "offset"],
+        "title": "PublicationsPageOut"
       },
       "PublishingStatusOut": {
         "properties": {
@@ -8907,6 +10018,82 @@
         "type": "object",
         "required": ["namespace", "values", "origins"],
         "title": "ResolvedOut"
+      },
+      "RetentionOut": {
+        "properties": {
+          "duration_s": {
+            "type": "number",
+            "title": "Duration S"
+          },
+          "curve": {
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Curve"
+          },
+          "markers": {
+            "items": {
+              "$ref": "#/components/schemas/MarkerOut"
+            },
+            "type": "array",
+            "title": "Markers"
+          },
+          "drops": {
+            "items": {
+              "$ref": "#/components/schemas/DropOut"
+            },
+            "type": "array",
+            "title": "Drops"
+          }
+        },
+        "type": "object",
+        "required": ["duration_s", "curve", "markers", "drops"],
+        "title": "RetentionOut"
+      },
+      "SceneDiffOut": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": ["unchanged", "edited", "added", "removed"],
+            "title": "Status"
+          },
+          "before_position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before Position"
+          },
+          "after_position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After Position"
+          },
+          "words": {
+            "items": {
+              "$ref": "#/components/schemas/WordChangeOut"
+            },
+            "type": "array",
+            "title": "Words"
+          }
+        },
+        "type": "object",
+        "required": ["status", "before_position", "after_position", "words"],
+        "title": "SceneDiffOut"
       },
       "SceneIn": {
         "properties": {
@@ -9546,6 +10733,22 @@
         "type": "object",
         "title": "SeriesPatch"
       },
+      "SeriesPointOut": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "value": {
+            "type": "number",
+            "title": "Value"
+          }
+        },
+        "type": "object",
+        "required": ["date", "value"],
+        "title": "SeriesPointOut"
+      },
       "StatusOut": {
         "properties": {
           "credentials_need_reconnect": {
@@ -9680,6 +10883,70 @@
           "attribution"
         ],
         "title": "StoryboardSceneOut"
+      },
+      "SummaryOut": {
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/PeriodOut"
+          },
+          "publications": {
+            "type": "integer",
+            "title": "Publications"
+          },
+          "views": {
+            "type": "integer",
+            "title": "Views"
+          },
+          "watch_time_min": {
+            "type": "integer",
+            "title": "Watch Time Min"
+          },
+          "avg_view_pct": {
+            "type": "number",
+            "title": "Avg View Pct"
+          },
+          "subs_gained": {
+            "type": "integer",
+            "title": "Subs Gained"
+          },
+          "ctr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ctr"
+          },
+          "deltas": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Deltas"
+          }
+        },
+        "type": "object",
+        "required": [
+          "period",
+          "publications",
+          "views",
+          "watch_time_min",
+          "avg_view_pct",
+          "subs_gained",
+          "ctr",
+          "deltas"
+        ],
+        "title": "SummaryOut"
       },
       "TestJobIn": {
         "properties": {
@@ -10029,6 +11296,22 @@
         "type": "object",
         "title": "VoiceProfilePatch"
       },
+      "WordChangeOut": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "enum": ["equal", "insert", "delete"],
+            "title": "Op"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": ["op", "text"],
+        "title": "WordChangeOut"
+      },
       "YouTubePublishingOut": {
         "properties": {
           "connected": {
@@ -10043,6 +11326,119 @@
         "type": "object",
         "required": ["connected", "audit_approved"],
         "title": "YouTubePublishingOut"
+      },
+      "autochannel__api__analytics__router__PublicationOut": {
+        "properties": {
+          "publication_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Publication Id"
+          },
+          "production_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Production Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "published_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Published At"
+          },
+          "window": {
+            "type": "string",
+            "title": "Window"
+          },
+          "views": {
+            "type": "integer",
+            "title": "Views"
+          },
+          "watch_time_min": {
+            "type": "integer",
+            "title": "Watch Time Min"
+          },
+          "avg_view_pct": {
+            "type": "number",
+            "title": "Avg View Pct"
+          },
+          "subs_gained": {
+            "type": "integer",
+            "title": "Subs Gained"
+          },
+          "impressions": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Impressions"
+          },
+          "ctr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ctr"
+          }
+        },
+        "type": "object",
+        "required": [
+          "publication_id",
+          "production_id",
+          "title",
+          "published_at",
+          "window",
+          "views",
+          "watch_time_min",
+          "avg_view_pct",
+          "subs_gained",
+          "impressions",
+          "ctr"
+        ],
+        "title": "PublicationOut"
+      },
+      "autochannel__api__calendar__PublicationOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "production_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Production Id"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "scheduled_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduled At"
+          }
+        },
+        "type": "object",
+        "required": ["id", "production_id", "status", "scheduled_at"],
+        "title": "PublicationOut"
       }
     }
   }

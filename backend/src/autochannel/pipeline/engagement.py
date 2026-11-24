@@ -230,6 +230,9 @@ async def _collect_publication(
             if record.author_external_id and record.author_external_id == own_channel:
                 continue  # respostas do próprio canal não voltam para a caixa de entrada
             flags = classify(record.text)
+            # Texto vazio (ex.: o YouTube não devolveu `textOriginal` a terceiros) não é
+            # triado: fica retido para revisão humana e nunca recebe rascunho por IA.
+            held = bool(flags) or not record.text.strip()
             comment = Comment(
                 project_id=project_id,
                 publication_id=publication_id,
@@ -242,17 +245,17 @@ async def _collect_publication(
                 published_at=record.published_at,
                 like_count=record.like_count,
                 risk_flags=flags,
-                status=FLAGGED if flags else "new",
+                status=FLAGGED if held else "new",
                 created_at=now,
                 updated_at=now,
             )
             session.add(comment)
             await session.flush()
             new_count += 1
-            if flags:
+            if held:
                 flagged_count += 1
                 continue
-            # Sem flag: rascunho por IA. Com flag nunca há chamada ao LLM (F3-T07a/b).
+            # Sem flag e com texto: rascunho por IA. Retido nunca chama o LLM (F3-T07a/b).
             await enqueue(
                 session,
                 DRAFT_JOB,

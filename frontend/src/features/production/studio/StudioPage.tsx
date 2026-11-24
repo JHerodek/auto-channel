@@ -14,6 +14,7 @@ import { ScenesTab } from '../scenes/ScenesTab';
 import { ScriptTab } from './ScriptTab';
 import { SeoTab } from './SeoTab';
 import { ThumbnailsTab } from './ThumbnailsTab';
+import { RetentionTab } from '../retention/RetentionTab';
 import { VoiceTab } from './VoiceTab';
 import { parseTab, STUDIO_TABS } from './tabs';
 
@@ -171,6 +172,9 @@ export default function StudioPage() {
             productionId={productionId}
             gateRequired={data.status === 'STORYBOARD_REVIEW'}
           />
+        ) : null}
+        {tab === 'analytics' ? (
+          <RetentionTab projectId={projectId} productionId={productionId} />
         ) : null}
         {tab === 'history' ? (
           <HistoryTab projectId={projectId} productionId={productionId} />

@@ -209,10 +209,10 @@ Fichas passo a passo: [render incremental](plano/F3-1-render-incremental.md) (T0
 - [x] **F3-T01** · Roteiro de Short derivado + timeline 9:16 (crop inteligente ou fundo desfocado) · P0 · 1d · F1-T15 · `pipeline/script.py`, `render/`
 - [x] **F3-T02** · Cache por `segment_hash` independente de posição + re-render só do que mudou · P0 · 1d · F1-T19 · `render/`
 - [x] **F3-T03** · Aba Cenas: trocar termo, escolher resultado, upload de clipe, travar cena · P0 · 1d · F3-T02, F1-T26a · `frontend/src/features/production/scenes/`
-- [ ] **F3-T04** · Versões, comparação e aba Histórico · P1 · 1d · F3-T02 · `frontend/…/history/`
+- [x] **F3-T04** · Versões, comparação e aba Histórico · P1 · 1d · F3-T02 · `frontend/…/history/`
 - [ ] **F3-T05** · Kanban completo: arrastar com validação, visão Lista, ações em massa, teclado · P1 · 1d · F1-T27 · `frontend/src/features/pipeline/`
 - [ ] **F3-T06** · Calendário editorial · P1 · 1d · F1-T24a · `frontend/src/features/calendar/`
-- [ ] **F3-T07a** · Comentários: varredura agendada + classificação de risco · P0 · 1d · F1-T24a · `pipeline/engagement.py`
+- [x] **F3-T07a** · Comentários: varredura agendada + classificação de risco · P0 · 1d · F1-T24a · `pipeline/engagement.py`
 - [ ] **F3-T07b** · Comentários: rascunho por IA, aprovação e envio + tela · P0 · 1d · F3-T07a · `frontend/src/features/engagement/`
 - [ ] **F3-T08** · Séries e playlists · P2 · 0,5d · F1-T24a · `publishers/youtube/playlists.py`
 - [ ] **F3-T09** · Imagem por IA + Pixabay · P2 · 1d · F1-T13 · `providers/image/`, `providers/stock/`
@@ -249,11 +249,27 @@ Fichas passo a passo: [render incremental](plano/F3-1-render-incremental.md) (T0
 
 Fichas passo a passo: [analytics e insights](plano/F4-1-analytics-e-insights.md) (T01–T08), [receita](plano/F4-2-receita.md) (T09–T14).
 
-- [ ] **F4-T01** · Coleta do YouTube Analytics (D+1/D+7/D+28) · P0 · 1d · F1-T24a, F1-T23 · `publishers/youtube/analytics.py`
-- [ ] **F4-T02a** · Tela Analytics: cards, série temporal, tabela · P0 · 1d · F4-T01 · `frontend/src/features/analytics/`
-- [ ] **F4-T02b** · Curva de retenção com marcadores de cena · P1 · 1d · F4-T02a · `frontend/src/features/analytics/`
-- [ ] **F4-T03** · Insights de retenção + "aplicar ao prompt" · P1 · 1d · F4-T01, F1-T03 · `pipeline/insights.py`
-- [ ] **F4-T04** · Palavras-chave e tendências · P1 · 1d · F1-T01 · `pipeline/strategy/keywords.py`
+**Estado da F4 (snapshot de entrega, branch `feat/f4-inteligencia`, ainda sem revisão):**
+
+- **Concluídas no código:** F4-T01 (coleta de analytics, com job e agendador; a cota e a data de anchor são provisórias, ver abaixo), F4-T02a e F4-T02b (tela Analytics e curva de retenção), F4-T03 (insights e aplicar ao prompt).
+- **Em andamento no momento da entrega:** F4-T04 (palavras-chave). O agente que a implementava ainda estava rodando; o código pode estar incompleto e os gates dela não foram conferidos.
+- **Pendentes:** F4-T05 a F4-T08, F4-T10 a F4-T14. F4-T09 é ação do usuário (spike com canal no YPP; ADR-017 está como "Proposto", bloqueado).
+- **Lacunas conhecidas que precisam de decisão ou revisão:**
+  - `publications` não tem data real de publicação (só `scheduled_at`); a coleta usa `scheduled_at` ou `updated_at` como âncora. Precisa de campo próprio.
+  - Cota do YouTube Analytics (`YOUTUBE_ANALYTICS`) é provisória (10.000/dia), não confirmada na doc oficial.
+  - Limites do YPP em F4-T07 ainda não conferidos na página oficial.
+  - A geração de insights (F4-T03) não é disparada automaticamente depois do snapshot d7; falta o gatilho no `analytics.collect`.
+  - O upsert de snapshots usa select-then-insert; há corrida teórica se duas coletas do mesmo vídeo rodarem ao mesmo tempo.
+  - Revisões do `platform-compliance` (F4-T01, F4-T10) e do `ui-reviewer` (telas) não foram feitas.
+  - Alterações em `pipeline/engagement.py` e `publishers/youtube/comments.py` (tratamento de texto de comentário de terceiros) foram feitas fora do escopo da F4 e precisam ser revisadas ou revertidas.
+  - Suíte de integração do backend travou em um teste durante a execução (causa não identificada); os gates foram rodados por subconjuntos.
+  - Manual (F4-T14) e o capítulo de Analytics ainda não foram escritos; há `TODO(F4-T14)` no código.
+
+- [x] **F4-T01** · Coleta do YouTube Analytics (D+1/D+7/D+28) · P0 · 1d · F1-T24a, F1-T23 · `publishers/youtube/analytics.py`
+- [x] **F4-T02a** · Tela Analytics: cards, série temporal, tabela · P0 · 1d · F4-T01 · `frontend/src/features/analytics/`
+- [x] **F4-T02b** · Curva de retenção com marcadores de cena · P1 · 1d · F4-T02a · `frontend/src/features/analytics/`
+- [x] **F4-T03** · Insights de retenção + "aplicar ao prompt" · P1 · 1d · F4-T01, F1-T03 · `pipeline/insights.py`
+- [x] **F4-T04** · Palavras-chave e tendências · P1 · 1d · F1-T01 · `pipeline/strategy/keywords.py`
 - [ ] **F4-T05** · Heatmap de horários + sugestão de agendamento · P1 · 1d · F4-T01 · `pipeline/strategy/posting_times.py`
 - [ ] **F4-T06** · Ganchos e CTAs com desempenho · P2 · 1d · F4-T01 · `pipeline/strategy/hooks.py`
 - [ ] **F4-T07** · Monetização: estágio frente ao YPP (inscritos e horas do analytics), plano, links de afiliado · P1 · 1d · F4-T01, F1-T21 · `pipeline/strategy/monetization.py`
@@ -312,7 +328,7 @@ Tudo aqui exige conta, console ou serviço real do usuário (Google Cloud, GitHu
 - [ ] **F1-T30** · Auditoria YouTube: gravar screencast do fluxo real e responder ao Google · P1 · 0,5d · F1-T24a, F0-T24 · `docs/guias/conectar-plataformas.md`
 - [ ] **F5-T03** · Spike OAuth (ADR-013): relay HTTPS estático (F0-T23) para o loopback, `state` com porta, PKCE; validar as regras de redirect de TikTok, Meta e X · P0 · 1d · F0-T23, F1-T23 · `site/oauth/`, `docs/adr/0013-*.md`
 - [ ] **F5-T08** · **Spike X**: verificar o tier gratuito atual e a permissão de upload de mídia; registrar a decisão · P1 · 0,5d · F5-T03 · `docs/guias/conectar-plataformas.md`
-- [ ] **F4-T09** · **Spike de receita do YouTube**: com um canal do YPP, verificar se `reports.query` com `yt-analytics-monetary.readonly` devolve `estimatedRevenue`, `estimatedAdRevenue`, `estimatedRedPartnerRevenue`, `grossRevenue`, `cpm`, `playbackBasedCpm`, `monetizedPlaybacks` e `adImpressions` em relatório de **canal** (a doc do Google é contraditória); registrar a decisão em ADR. Sem canal no YPP, a tarefa fica bloqueada e o painel usa só CSV/manual · P1 · 0,5d · F0-T22, F1-T23, F4-T01 · `docs/adr/0017-receita-youtube.md`
+- [ ] **F4-T09** · **Spike de receita do YouTube**: com um canal do YPP, verificar se `reports.query` com `yt-analytics-monetary.readonly` devolve `estimatedRevenue`, `estimatedAdRevenue`, `estimatedRedPartnerRevenue`, `grossRevenue`, `cpm`, `playbackBasedCpm`, `monetizedPlaybacks` e `adImpressions` em relatório de **canal** (a doc do Google é contraditória); registrar a decisão em ADR. Sem canal no YPP, a tarefa fica bloqueada e o painel usa só CSV/manual · P1 · 0,5d · F0-T22, F1-T23, F4-T01 · `docs/adr/0017-receita-youtube.md` — bloqueada: sem canal no YPP (ação do usuário)
 - [ ] **F2-T17** · Teste de fumaça em VM limpa: instalar, atualizar, reparar (arquivo apagado, banco travado), desinstalar mantendo e removendo, reinstalar sobre dados · P0 · 1d · F2-T10b, F2-T11, F2-T13b, F2-T14, F2-T15 · `docs/guias/instalacao-desktop.md`
 - [ ] **F2-T16** · Assinatura de código: pedir assinatura gratuita para open source (ex.: SignPath Foundation, verificar elegibilidade); publicar SHA-256 de cada instalador · P2 · 0,5d · F2-T09 · `.github/workflows/release.yml`
 

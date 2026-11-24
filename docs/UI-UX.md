@@ -36,6 +36,7 @@
   │     ├── ?tab=seo            SEO e metadados (por plataforma)
   │     ├── ?tab=distribution   Distribuição
   │     ├── ?tab=compliance     Conformidade
+  │     ├── ?tab=analytics      Retenção (curva do vídeo com marcadores de cena; F4-T02b)
   │     └── ?tab=history        Histórico, versões e logs
   ├── calendar                  Calendário editorial
   ├── distribution              Publicações (fila por plataforma)

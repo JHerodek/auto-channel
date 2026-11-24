@@ -14,15 +14,24 @@ _CRISIS = (
     re.compile(r"quero morrer"),
     re.compile(r"vou me matar"),
     re.compile(r"quero me matar"),
-    re.compile(r"nao aguento mais viver"),
+    re.compile(r"nao aguento mais (viver|isso|tudo)"),
     re.compile(r"nao quero mais viver"),
+    re.compile(r"acabar com (a )?(minha |essa |tudo|tudo isso)"),
+    re.compile(r"\bsuicid"),
+    re.compile(r"automutilac"),
+    re.compile(r"\bme (cortar|machucar)\b"),
 )
+# Termos médicos entram como `health` de propósito: em canal de saúde é melhor revisar a mais.
 _HEALTH = (
     re.compile(r"qual remedio (eu )?tomo"),
     re.compile(r"tenho depressao"),
     re.compile(
         r"posso parar (o |a |de tomar o |de tomar )?(antidepressivo|remedio|medicamento|insulina)"
     ),
+    re.compile(r"posso (trocar|aumentar|dobrar|diminuir) (a |o )?dose"),
+    re.compile(r"\b(overdose|dosagem|antidepressivos?|medicamentos?|remedios?|dose|insulina)\b"),
+    re.compile(r"\b(diabetes|cancer|depressao|ansiedade|transtorno|tratamento medico)\b"),
+    re.compile(r"\bisso cura\b|\bisso (realmente )?cura\b"),
     re.compile(r"meu medico (disse|falou|receitou|me passou)"),
 )
 _ABUSE = (

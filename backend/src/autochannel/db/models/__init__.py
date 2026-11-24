@@ -1,5 +1,6 @@
 """Modelos registrados aqui para o Alembic enxergar as tabelas."""
 
+from autochannel.db.models.analytics_snapshot import AnalyticsSnapshot
 from autochannel.db.models.approval import Approval
 from autochannel.db.models.asset import Asset
 from autochannel.db.models.audio_master import AudioMaster
@@ -27,6 +28,7 @@ from autochannel.db.models.series import Series
 from autochannel.db.models.session import AuthSession
 from autochannel.db.models.setting import Setting
 from autochannel.db.models.social_account import SocialAccount
+from autochannel.db.models.strategy_report import StrategyReport
 from autochannel.db.models.thumbnail import Thumbnail, ThumbnailTemplate
 from autochannel.db.models.timeline_draft import TimelineDraft
 from autochannel.db.models.usage_record import UsageRecord
@@ -35,6 +37,7 @@ from autochannel.db.models.voice_profile import VoiceProfile
 from autochannel.db.models.voiceover import Voiceover
 
 __all__ = [
+    "AnalyticsSnapshot",
     "Approval",
     "Asset",
     "AudioMaster",
@@ -62,6 +65,7 @@ __all__ = [
     "Series",
     "Setting",
     "SocialAccount",
+    "StrategyReport",
     "Thumbnail",
     "ThumbnailTemplate",
     "TimelineDraft",

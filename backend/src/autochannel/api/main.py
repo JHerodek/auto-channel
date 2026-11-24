@@ -91,6 +91,7 @@ def create_app(
                 import autochannel.jobs.handlers_dev
             # Handlers de pipeline da F1: registrados ao subir o worker.
             import autochannel.pipeline.ai_image
+            import autochannel.pipeline.analytics
             import autochannel.pipeline.assets
             import autochannel.pipeline.audio_master
             import autochannel.pipeline.engagement
@@ -98,6 +99,7 @@ def create_app(
             import autochannel.pipeline.guardrails
             import autochannel.pipeline.hardware
             import autochannel.pipeline.ideation
+            import autochannel.pipeline.insights
             import autochannel.pipeline.publish
             import autochannel.pipeline.render_assemble
             import autochannel.pipeline.render_segments
@@ -105,6 +107,7 @@ def create_app(
             import autochannel.pipeline.script
             import autochannel.pipeline.seo
             import autochannel.pipeline.storyboard
+            import autochannel.pipeline.strategy.keywords
             import autochannel.pipeline.thumbnails
             import autochannel.pipeline.timeline
             import autochannel.pipeline.video_gen

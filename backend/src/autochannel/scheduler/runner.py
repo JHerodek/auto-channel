@@ -12,6 +12,7 @@ from autochannel.domain.project import ProjectStatus
 from autochannel.jobs.events import purge_old_events
 from autochannel.jobs.queue import enqueue
 from autochannel.jobs.reaper import reap_expired
+from autochannel.pipeline.analytics import SCHEDULE_JOB as ANALYTICS_SCHEDULE_JOB
 from autochannel.pipeline.engagement import FETCH_JOB
 from autochannel.pipeline.publish import RATE_KEY
 
@@ -70,6 +71,13 @@ async def run_storage_cleanup(session_factory: async_sessionmaker[AsyncSession])
         await session.commit()
 
 
+async def run_analytics_schedule(session_factory: async_sessionmaker[AsyncSession]) -> None:
+    """Agenda o job diário que enfileira as coletas do YouTube Analytics (F4-T01)."""
+    async with session_factory() as session:
+        await enqueue(session, ANALYTICS_SCHEDULE_JOB, {}, now=utcnow())
+        await session.commit()
+
+
 def build_scheduler(session_factory: async_sessionmaker[AsyncSession]) -> AsyncIOScheduler:
     scheduler = AsyncIOScheduler(timezone="UTC")
     scheduler.add_job(
@@ -106,6 +114,14 @@ def build_scheduler(session_factory: async_sessionmaker[AsyncSession]) -> AsyncI
         hour=4,
         args=[session_factory],
         id="storage_cleanup",
+        replace_existing=True,
+    )
+    scheduler.add_job(
+        run_analytics_schedule,
+        "cron",
+        hour=5,
+        args=[session_factory],
+        id="analytics_schedule",
         replace_existing=True,
     )
     return scheduler

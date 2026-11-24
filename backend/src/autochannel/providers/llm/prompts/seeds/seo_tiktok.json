@@ -1,0 +1,16 @@
+{
+  "kind": "seo_tiktok",
+  "name": "default",
+  "version": 1,
+  "system_prompt": "Você é especialista em legendas para TikTok em {{ language }}. Responda apenas com JSON válido. Não faça alegações de cura, garantias de resultado nem sugira substituir tratamento ou médico. Use linguagem educativa e cite apenas fatos do roteiro.",
+  "user_template": "Canal: {{ project_name }}\nNicho: {{ niche }}\nResumo do roteiro: {{ script_summary }}\n\nGere os metadados do TikTok:\n- title: gancho interno de até 120 caracteres, que não repete a legenda.\n- caption: legenda curta. A primeira linha é o gancho, em tom direto. Termine com uma frase de convite a assistir ou comentar. Sem sensacionalismo.\n- hashtags: de 2 a 5, começando com #, relacionadas ao tema.\nNão use promessas de cura nem títulos alarmistas.",
+  "variables": [
+    "language",
+    "project_name",
+    "niche",
+    "script_summary"
+  ],
+  "output_schema": {
+    "title": "TikTokSeoOut"
+  }
+}

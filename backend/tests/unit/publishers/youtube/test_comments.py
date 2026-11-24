@@ -11,6 +11,7 @@ from autochannel.publishers.youtube.comments import (
     CommentsDisabledError,
     fetch_new_comments,
     insert_reply,
+    parse_comment,
     parse_threads,
 )
 from autochannel.publishers.youtube.upload import UploadAuth
@@ -167,3 +168,16 @@ async def test_insert_reply_posts_parent_and_text_and_returns_new_id() -> None:
     assert new_id == "reply-9"
     assert sent["part"] == "snippet"
     assert sent["body"] == {"snippet": {"parentId": "top-1", "textOriginal": "Obrigado!"}}
+
+
+def test_text_falls_back_to_display_text_for_third_parties() -> None:
+    # `textOriginal` só vem para o autor; para terceiros o texto vem em `textDisplay`.
+    item = {
+        "id": "c-3",
+        "snippet": {
+            "textDisplay": "texto visível",
+            "publishedAt": "2026-11-01T10:00:00Z",
+        },
+    }
+
+    assert parse_comment(item).text == "texto visível"
