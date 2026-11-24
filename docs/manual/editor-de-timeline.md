@@ -28,6 +28,8 @@ Cada ação é salva na hora. O indicador mostra **Salvo · versão N**. Se duas
 7. Para **transição**, selecione um clipe, escolha o tipo e a duração em quadros e clique em **Aplicar transição**.
 8. Para **volume**, digite um valor entre 0 e 2 no campo e saia do campo (ou tecle Enter).
 9. Para **desfazer** ou **refazer**, use os botões ou **Ctrl+Z** e **Ctrl+Shift+Z**.
+10. Para **áudio**, use o painel **Áudio do vídeo**: o volume da trilha, o ducking (o quanto a trilha abaixa quando a narração fala) e os fades de entrada e saída, em segundos. O **Padrão** volta o ducking aos valores iniciais. Na prévia o ducking é aproximado; o resultado fiel aparece no render.
+11. Para **conferir um trecho** em qualidade final, clique em **Renderizar 5 s a partir do cursor**. O vídeo do trecho aparece quando o render terminar.
 
 ## Atalhos
 
@@ -51,4 +53,4 @@ Os atalhos ficam desligados enquanto você digita em um campo de texto.
 - **"Gerando a prévia"**: os proxies 360p e as miniaturas ainda estão sendo feitos em segundo plano. A prévia aparece quando ficarem prontos. Você pode editar mesmo assim.
 - **"Ainda não há timeline"**: renderize a produção antes de abrir o editor.
 - **"Essa alteração não é possível agora"**: a operação iria contra as regras da timeline (por exemplo, dividir na borda ou aparar mais do que o clipe tem).
-- **A prévia não corresponde ao vídeo final**: a prévia usa cópias leves de 360p. Para conferir o resultado final, renderize a produção de novo.
+- **A prévia não corresponde ao vídeo final**: a prévia usa cópias leves de 360p. Para conferir um trecho com a qualidade final, use **Renderizar 5 s a partir do cursor**.
