@@ -70,7 +70,6 @@ MANUAL_EXEMPT: frozenset[str] = frozenset(
     "/p/:slug/analytics",
     "/p/:slug/calendar",
     "/p/:slug/dashboard",
-    "/p/:slug/distribution",
     "/p/:slug/engagement",
     "/p/:slug/library",
     "/p/:slug/revenue",

@@ -118,3 +118,31 @@ Roteiro do spike (feito pelo usuário, com a **própria** conta como testador, B
 **Como reabrir.** Responder o roteiro do spike (F5-T08), com data e link de cada resposta, e registrar a decisão nesta seção. Só então o adaptador (F5-T09, passos 1 a 4) é implementado.
 
 **Decisão: pendente** (spike F5-T08 na Etapa final). Data da última revisão: 24/11/2026.
+
+## Quadro-resumo
+
+| Plataforma | Upload | Agendamento nativo | Exige auditoria ou revisão | Cota por conta | Formato |
+|---|---|---|---|---|---|
+| YouTube | retomável | sim (`publishAt`) | auditoria da API (sem ela, privado) | 10.000 unidades/dia por cliente OAuth | horizontal ou vertical |
+| TikTok | `FILE_UPLOAD` em partes | não (o app publica no horário) | auditoria do app (sem ela, `SELF_ONLY`) | 15 publicações/dia (conservador) | vertical 9:16 |
+| Instagram | resumable (`rupload`) | não | revisão da Meta para escopos de publicação | 25 em 24 h (conservador) | vertical 9:16 |
+| Facebook | fases (início, partes, fim) | sim (`scheduled_publish_time`) | permissões de Página e revisão da Meta | 10/dia (conservador) | vertical 9:16 |
+| X | desativado | — | decisão do spike F5-T08 | — | — |
+
+Os limites são conservadores e estão em `politicas-plataformas.md`. Reconfirme antes de publicar como fato.
+
+## Erro → causa → ação
+
+| Erro | Causa | Ação |
+|---|---|---|
+| TikTok `403` no envio | `upload_url` venceu | O app refaz o init uma vez; se persistir, tente de novo |
+| TikTok `404` no envio | tarefa de upload inexistente | Publique de novo |
+| TikTok `400` no envio | `Content-Length` diverge da parte | Bug do app: reporte |
+| TikTok `unaudited_client_can_only_post_to_private_accounts` | app sem auditoria | A publicação fica privada até a auditoria |
+| Instagram token `190` | token expirou ou foi revogado | Reconecte o Instagram |
+| Instagram permissão (`10`, `200`) | falta revisão da Meta | Conclua a revisão do app na Meta |
+| Instagram limite (`4`, `17`, `32`, `613`) | limite de chamadas | A publicação é reagendada e tentada de novo |
+| Facebook token `190` | token da Página revogado | Reconecte o Facebook |
+| `publish.no_token_provider` | rede sem OAuth neste código | Aguarde a entrega da rede |
+| `quota.exhausted` | cota do dia ou da janela acabou | Reagendamento automático para o horário liberado |
+| `publication.seo_invalid` | legenda ou hashtags fora do limite | Ajuste o SEO da rede e agende de novo |
