@@ -126,7 +126,7 @@ async def test_collect_twice_keeps_one_snapshot_row(
         return "test-key-0000"
 
     async def fetch(
-        external_id: str, published_at: datetime, window: str, tok: str
+        external_id: str, published_at: datetime, window: str, tok: str, **_: Any
     ) -> dict[str, Any]:
         calls.append(window)
         return {
@@ -210,7 +210,9 @@ async def _collect_with_curve(
     async def token(session: AsyncSession, ctx: JobContext, account: SocialAccount) -> str:
         return "test-key-0000"
 
-    async def fetch(external_id: str, published_at: datetime, win: str, tok: str) -> dict[str, Any]:
+    async def fetch(
+        external_id: str, published_at: datetime, win: str, tok: str, **_: Any
+    ) -> dict[str, Any]:
         return {
             "views": 100,
             "watch_time_min": 10.0,
@@ -285,7 +287,7 @@ def _series_fetch(values: list[int]) -> Any:
     remaining = list(values)
 
     async def fetch(
-        external_id: str, published_at: datetime, window: str, tok: str
+        external_id: str, published_at: datetime, window: str, tok: str, **_: Any
     ) -> dict[str, Any]:
         return {
             "views": remaining.pop(0),
@@ -387,3 +389,45 @@ async def test_concurrent_collects_of_same_window_leave_one_row(
     rows = await _snapshots(factory, publication_id)
     assert len(rows) == 1
     assert rows[0].views in (300, 400)
+
+
+async def test_retry_after_failed_second_query_does_not_count_quota_twice(
+    engine: AsyncEngine,
+    fixed_clock: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Falha na 2ª consulta: só a 1ª fica contada. O retry bem-sucedido soma as 3 suas, sem
+    recontar a que já tinha sido feita (1 + 3 = 4, nunca 6)."""
+    from autochannel.jobs.errors import RetryableError
+    from autochannel.publishers import quota
+    from autochannel.publishers.youtube import analytics as yt_client
+
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, publication_id = await _seed(factory, published_at=NOW - timedelta(days=8))
+    state = {"calls": 0, "fail_second": True}
+
+    async def token(session: AsyncSession, ctx: JobContext, account: SocialAccount) -> str:
+        return "test-key-0000"
+
+    async def fake_query(auth: Any, params: dict[str, str]) -> dict[str, Any]:
+        state["calls"] += 1
+        if state["fail_second"] and state["calls"] == 2:
+            raise RetryableError("youtube.analytics_unavailable", "503 simulado")
+        return {"columnHeaders": [], "rows": []}
+
+    async def used() -> int:
+        async with factory() as session:
+            return await quota.used_today(session, quota.YOUTUBE_ANALYTICS, NOW)
+
+    monkeypatch.setattr(analytics, "_token_for", token)
+    monkeypatch.setattr(yt_client, "query_report", fake_query)
+    ctx = JobContext(uuid.uuid4(), analytics.COLLECT, "test", factory, project_id=project_id)
+    payload = {"publication_id": str(publication_id), "window": "d7"}
+
+    with pytest.raises(RetryableError):
+        await analytics.collect_analytics(ctx, payload)
+    assert await used() == 1
+
+    state["fail_second"] = False
+    await analytics.collect_analytics(ctx, payload)
+    assert await used() == 4

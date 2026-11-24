@@ -124,6 +124,59 @@ async def test_403_means_not_monetized_not_error() -> None:
     assert isinstance(result, yt.NotMonetized)
 
 
+async def test_403_without_reason_or_with_other_reason_is_not_monetized() -> None:
+    bodies: list[Any] = [
+        None,
+        {"error": {"errors": [{"reason": "forbidden"}], "code": 403}},
+        {"error": {"reason": "quotaExceeded"}},
+        {"error": "forbidden"},
+    ]
+    for body in bodies:
+        result = await yt.fetch_daily_revenue(
+            AnalyticsAuth(token="test-token-0000", renew=None),
+            date(2026, 12, 7),
+            date(2026, 12, 8),
+            transport=httpx.MockTransport(lambda request, body=body: _raw(body)),
+        )
+        assert isinstance(result, yt.NotMonetized), body
+
+
+async def test_403_with_non_json_body_is_not_monetized() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(403, content=b"<html>proxy</html>")
+
+    result = await yt.fetch_daily_revenue(
+        AnalyticsAuth(token="test-token-0000", renew=None),
+        date(2026, 12, 7),
+        date(2026, 12, 8),
+        transport=httpx.MockTransport(handler),
+    )
+    assert isinstance(result, yt.NotMonetized)
+
+
+async def test_403_insufficient_permissions_asks_for_reconnection() -> None:
+    bodies: list[Any] = [
+        {"error": {"errors": [{"reason": "insufficientPermissions"}], "code": 403}},
+        {"error": {"reason": "insufficientPermissions"}},
+        {"error": "insufficientPermissions"},
+    ]
+    for body in bodies:
+        with pytest.raises(PermanentError) as info:
+            await yt.fetch_daily_revenue(
+                AnalyticsAuth(token="test-token-0000", renew=None),
+                date(2026, 12, 7),
+                date(2026, 12, 8),
+                transport=_transport(403, body),
+            )
+        assert info.value.code == "youtube.analytics_scope_missing", body
+
+
+def _raw(body: Any) -> httpx.Response:
+    if body is None:
+        return httpx.Response(403)
+    return httpx.Response(403, json=body)
+
+
 async def test_401_renews_the_token_once_then_succeeds() -> None:
     tokens: list[str] = []
 

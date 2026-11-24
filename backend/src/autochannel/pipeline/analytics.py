@@ -8,6 +8,7 @@ enfileira `analytics.collect` com chave `sha256(publicação:janela)`: rodar de 
 
 import hashlib
 import uuid
+from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -86,20 +87,32 @@ async def _token_for(session: AsyncSession, ctx: JobContext, account: SocialAcco
 
 
 async def _fetch(
-    external_id: str, published_at: datetime, window: str, token: str
+    external_id: str,
+    published_at: datetime,
+    window: str,
+    token: str,
+    on_query: Callable[[], Awaitable[None]] | None = None,
 ) -> dict[str, Any]:
-    """Faz as três consultas da janela e devolve os campos do snapshot."""
+    """Faz as três consultas da janela e devolve os campos do snapshot.
+
+    `on_query` roda logo depois de cada consulta que respondeu: é ali que a cota é gravada, uma
+    unidade por consulta feita. Se uma consulta falha, só as anteriores ficam contadas.
+    """
     start, end = _window_dates(published_at, WINDOWS[window])
     auth = yt.AnalyticsAuth(token=token, renew=None)
-    main = await yt.query_report(
-        auth, yt.video_params(external_id, start, end, yt.CHANNEL_METRICS, "video")
+
+    async def query(params: dict[str, str]) -> dict[str, Any]:
+        report = await yt.query_report(auth, params)
+        if on_query is not None:
+            await on_query()
+        return report
+
+    main = await query(yt.video_params(external_id, start, end, yt.CHANNEL_METRICS, "video"))
+    impressions = await query(
+        yt.video_params(external_id, start, end, yt.IMPRESSION_METRICS, "video")
     )
-    impressions = await yt.query_report(
-        auth, yt.video_params(external_id, start, end, yt.IMPRESSION_METRICS, "video")
-    )
-    curve = await yt.query_report(
-        auth,
-        yt.video_params(external_id, start, end, yt.RETENTION_METRICS, "elapsedVideoTimeRatio"),
+    curve = await query(
+        yt.video_params(external_id, start, end, yt.RETENTION_METRICS, "elapsedVideoTimeRatio")
     )
     values = yt.parse_rows(main)
     imp = yt.parse_rows(impressions)
@@ -172,7 +185,9 @@ async def collect_analytics(ctx: JobContext, payload: dict[str, Any]) -> dict[st
     if window not in WINDOWS:
         raise PermanentError("analytics.window", f"janela desconhecida: {window}")
 
-    # 1) leitura, cota e token; a cota é reservada antes de qualquer consulta
+    # 1) leitura, cota e token. A cota só é conferida aqui (sem gravar): cada consulta que
+    # responde grava a sua unidade logo depois, em `record_query`. Assim um retry depois de
+    # falha na 2ª ou na 3ª consulta não conta de novo as que já foram feitas.
     async with ctx.session_factory() as session:
         publication = await session.get(Publication, publication_id)
         if (
@@ -188,17 +203,14 @@ async def collect_analytics(ctx: JobContext, payload: dict[str, Any]) -> dict[st
         published_at = publication.published_at
         project_id = publication.project_id
         token = await _token_for(session, ctx, account)
-        for _ in range(QUERIES_PER_WINDOW):
-            decision = await quota.reserve(
-                session,
-                quota.YOUTUBE_ANALYTICS,
-                "reports.query",
-                now=utcnow(),
-                project_id=project_id,
-                job_id=ctx.job_id,
+        now = utcnow()
+        used = await quota.used_today(session, quota.YOUTUBE_ANALYTICS, now)
+        units = quota.YOUTUBE_ANALYTICS.costs["reports.query"]
+        for index in range(QUERIES_PER_WINDOW):
+            decision = quota.check(
+                quota.YOUTUBE_ANALYTICS, used + index * units, "reports.query", now
             )
             if not decision.allowed:
-                await session.rollback()
                 if decision.next_available_at is None:
                     raise PermanentError("quota.invalid_decision", "cota negada sem horário")
                 raise DeferredError(
@@ -208,8 +220,20 @@ async def collect_analytics(ctx: JobContext, payload: dict[str, Any]) -> dict[st
                 )
         await session.commit()
 
+    async def record_query() -> None:
+        async with ctx.session_factory() as session:
+            await quota.consume(
+                session,
+                quota.YOUTUBE_ANALYTICS,
+                "reports.query",
+                now=utcnow(),
+                project_id=project_id,
+                job_id=ctx.job_id,
+            )
+            await session.commit()
+
     # 2) rede, fora de qualquer sessão de banco
-    fields = await _fetch(external_id, published_at, window, token)
+    fields = await _fetch(external_id, published_at, window, token, on_query=record_query)
 
     # 3) gravação atômica: INSERT ... ON CONFLICT (publicação, janela) DO UPDATE, sem select antes
     now = utcnow()

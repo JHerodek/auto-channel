@@ -5,7 +5,8 @@ métricas marcadas "usar" no ADR-017 (`estimatedRevenue`, `estimatedAdRevenue`,
 `estimatedRedPartnerRevenue`). Os valores são estimativas: a hipótese da API ainda não foi
 validada pelo spike F4-T09 (conta no YPP), então este cliente é coberto só por fakes.
 
-403 significa canal fora do YPP (ou escopo ausente): devolve `NotMonetized`, que não é erro.
+403 sem motivo de escopo significa canal fora do YPP: devolve `NotMonetized`, que não é erro.
+403 com motivo `insufficientPermissions` (escopo ausente) é erro de reconexão, como no Analytics.
 Valores monetários viram `Decimal` a partir da string do JSON, nunca `float`.
 """
 
@@ -21,6 +22,9 @@ from autochannel.publishers.youtube.analytics import REPORTS_URL, AnalyticsAuth
 
 # Métricas "usar" provisórias (ADR-017). Outras métricas do spike entram só após decisão.
 REVENUE_METRICS = "estimatedRevenue,estimatedAdRevenue,estimatedRedPartnerRevenue"
+
+# Motivo do Google para escopo OAuth ausente (mesmo caso de `youtube.analytics_scope_missing`).
+SCOPE_MISSING_REASON = "insufficientPermissions"
 
 
 @dataclass(frozen=True)
@@ -72,6 +76,26 @@ def parse_daily(payload: dict[str, Any]) -> list[DailyRevenue]:
     return days
 
 
+def _forbidden_reason(response: httpx.Response) -> str | None:
+    """Motivo do 403 no corpo do erro do Google: `error.errors[].reason` ou `error.reason`.
+    Corpo ausente, que não é JSON ou sem motivo devolve `None`."""
+    try:
+        body = response.json()
+    except ValueError:
+        return None
+    error = body.get("error") if isinstance(body, dict) else None
+    if isinstance(error, str):
+        return error
+    if not isinstance(error, dict):
+        return None
+    if isinstance(error.get("reason"), str):
+        return str(error["reason"])
+    for item in error.get("errors") or []:
+        if isinstance(item, dict) and isinstance(item.get("reason"), str):
+            return str(item["reason"])
+    return None
+
+
 def daily_params(start: date, end: date) -> dict[str, str]:
     """Parâmetros de receita por dia do canal, datas inclusivas (`AAAA-MM-DD`)."""
     return {
@@ -90,7 +114,8 @@ async def fetch_daily_revenue(
     *,
     transport: httpx.AsyncBaseTransport | None = None,
 ) -> list[DailyRevenue] | NotMonetized:
-    """Uma consulta. 401 renova o token uma vez; 403 vira `NotMonetized`; 429/5xx repetem."""
+    """Uma consulta. 401 renova o token uma vez; 403 vira `NotMonetized`, ou erro de reconexão
+    quando o motivo é escopo ausente; 429/5xx repetem."""
     params = daily_params(start, end)
     async with httpx.AsyncClient(timeout=30.0, transport=transport) as client:
         response = await _send(client, auth, params)
@@ -99,6 +124,10 @@ async def fetch_daily_revenue(
             response = await _send(client, auth, params)
     code = response.status_code
     if code == 403:
+        if _forbidden_reason(response) == SCOPE_MISSING_REASON:
+            raise PermanentError(
+                "youtube.analytics_scope_missing", "reconecte o canal para liberar o Analytics"
+            )
         return NotMonetized()
     if code == 401:
         raise PermanentError("youtube.revenue_auth", "o YouTube recusou o token")
