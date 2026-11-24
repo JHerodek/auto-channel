@@ -3575,6 +3575,130 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/productions/{production_id}/timeline/actions/dismiss-conflicts": {
+      "post": {
+        "tags": ["timeline"],
+        "summary": "Dismiss Conflicts",
+        "description": "Descarta a lista de conflitos do último rebase (o usuário já viu).",
+        "operationId": "timeline_dismiss_conflicts",
+        "parameters": [
+          {
+            "name": "production_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Production Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BaseIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/productions/{production_id}/timeline/actions/apply-conflict": {
+      "post": {
+        "tags": ["timeline"],
+        "summary": "Apply Conflict",
+        "description": "Aplicar mesmo assim (F3-T20): só para aparo; refaz o aparo até o limite do clipe.",
+        "operationId": "timeline_apply_conflict",
+        "parameters": [
+          {
+            "name": "production_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Production Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConflictIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project_id}/productions/{production_id}/shorts": {
       "get": {
         "tags": ["shorts"],
@@ -10029,6 +10153,22 @@
         "required": ["blocking", "items"],
         "title": "ComplianceOut",
         "description": "Relatório de conformidade: bloqueado quando algum item está em `fail`."
+      },
+      "ConflictIn": {
+        "properties": {
+          "base_version": {
+            "type": "integer",
+            "title": "Base Version"
+          },
+          "index": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Index"
+          }
+        },
+        "type": "object",
+        "required": ["base_version", "index"],
+        "title": "ConflictIn"
       },
       "CreateKeywordIdeaIn": {
         "properties": {

@@ -74,8 +74,11 @@ def build_segment_args(
         return args
     if scene.motion == "ken_burns":
         args += ["-loop", "1", "-i", str(scene.clip_path)]
+        head = scene.zoom_head
+        total = scene.zoom_total or (head + count if head else count)
+        progress = "on" if head == 0 else f"(on+{head})"
         zoom = (
-            f"z='min(1.0+{KEN_BURNS_ZOOM_END - 1:g}*on/{count},{KEN_BURNS_ZOOM_END:g})':"
+            f"z='min(1.0+{KEN_BURNS_ZOOM_END - 1:g}*{progress}/{total},{KEN_BURNS_ZOOM_END:g})':"
             "x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
             f"d=1:s={width}x{height}:fps={fps}"
         )
@@ -89,17 +92,25 @@ def build_segment_args(
             "format=yuv420p",
         ]
     else:
-        if scene.in_s > 0:
-            args += ["-ss", _seconds(scene.in_s)]
+        loop_head: list[str] = []
         if scene.loop:
-            args += ["-stream_loop", "-1"]
-        args += ["-i", str(scene.clip_path)]
+            # Em loop, o trim vem DEPOIS do laço: com -ss antes do -i, cada volta voltaria ao
+            # ponto de entrada, e o render final volta ao início do arquivo (F3-T21).
+            args += ["-stream_loop", "-1", "-i", str(scene.clip_path)]
+            if scene.in_s > 0:
+                loop_head = [f"trim=start_frame={round(scene.in_s * fps)}", "setpts=PTS-STARTPTS"]
+        else:
+            if scene.in_s > 0:
+                args += ["-ss", _seconds(scene.in_s)]
+            args += ["-i", str(scene.clip_path)]
         filters = [
             f"scale={width}:{height}:force_original_aspect_ratio=increase",
             f"crop={width}:{height}",
             f"fps={fps}",
             "setsar=1",
             "format=yuv420p",
+            # o trim fica depois do fps: o trecho pega os mesmos quadros do render final (F3-T21)
+            *loop_head,
         ]
     if ass is not None:
         filters.append(_ass_filter(ass, fonts_dir))

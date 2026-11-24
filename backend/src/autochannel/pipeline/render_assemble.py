@@ -31,7 +31,7 @@ from autochannel.render.errors import RenderError
 from autochannel.render.ffmpeg.binaries import ffmpeg_path
 from autochannel.render.ffmpeg.run import run_checked
 from autochannel.render.junctions import build_montage
-from autochannel.render.timeline import Timeline
+from autochannel.render.timeline import Timeline, VideoCut
 from autochannel.storage.assets import ingest
 from autochannel.storage.local import LocalStorage
 
@@ -41,6 +41,32 @@ async def _has_rows(session: AsyncSession, model: Any, production_id: uuid.UUID)
         select(func.count()).select_from(model).where(model.production_id == production_id)
     )
     return bool(count)
+
+
+async def _retire_previous_range_outputs(
+    session: AsyncSession,
+    production_id: uuid.UUID,
+    keep_render_id: uuid.UUID,
+) -> list[str]:
+    """Solta o MP4 dos trechos anteriores da produção. Devolve as chaves para apagar depois do
+    commit (se a gravação falhar, o registro continua apontando para um arquivo que existe)."""
+    previous = (
+        await session.scalars(
+            select(Render).where(
+                Render.production_id == production_id,
+                Render.variant == "range",
+                Render.id != keep_render_id,
+                Render.output_asset_id.is_not(None),
+            )
+        )
+    ).all()
+    keys: list[str] = []
+    for old in previous:
+        asset = await session.get(Asset, old.output_asset_id)
+        if asset is not None:
+            keys.append(asset.storage_key)
+        old.output_asset_id = None
+    return keys
 
 
 @job_handler("render.assemble")
@@ -95,7 +121,10 @@ async def assemble_render(ctx: JobContext, payload: dict[str, Any]) -> dict[str,
         profile = render.timeline["profile"]
         fps = int(profile["fps"])
         width, height = int(profile["width"]), int(profile["height"])
-        duration_s = int(render.timeline["total_frames"]) / fps
+        # o trecho alargado por transição tem mais quadros que o pedido: o MP4 mostra só o pedido
+        shown = render.timeline.get("video_cut")
+        shown_frames = int(shown["frames"]) if shown else int(render.timeline["total_frames"])
+        duration_s = shown_frames / fps
         project_id, production_id = render.project_id, render.production_id
         is_range = render.variant == "range"
 
@@ -129,8 +158,10 @@ async def assemble_render(ctx: JobContext, payload: dict[str, Any]) -> dict[str,
                 binary=ffmpeg_path(),
             )
             audio_path = cut_audio
+        raw_cut = render.timeline.get("video_cut")
+        video_cut = VideoCut.model_validate(raw_cut) if raw_cut else None
         try:
-            await assemble(segment_paths, audio_path, out, work_dir, fps=fps)
+            await assemble(segment_paths, audio_path, out, work_dir, fps=fps, video_cut=video_cut)
         except RenderError as error:
             if error.code == "render.av_drift":
                 raise PermanentError(error.code, str(error)) from error
@@ -164,26 +195,36 @@ async def assemble_render(ctx: JobContext, payload: dict[str, Any]) -> dict[str,
             render.status = "done"
             render.updated_at = now
             asset_id = asset.id
+            retired_keys: list[str] = []
+            if is_range:
+                # só o último trecho da produção fica no disco (F3-T21)
+                retired_keys = await _retire_previous_range_outputs(
+                    session, production_id, render_id
+                )
 
             have_seo = await _has_rows(session, SeoMetadata, production_id)
             have_thumbnail = await _has_rows(session, Thumbnail, production_id)
             row = None
-            try:
-                row = await production_service.apply_event(
-                    session,
-                    project_id=project_id,
-                    production_id=production_id,
-                    event="render_ready",
-                    now=now,
-                    actor_type="system",
-                    have_seo=have_seo,
-                    have_thumbnail=have_thumbnail,
-                )
-            except DomainError:
-                # Fora de PRODUCING a máquina recusa antes de gravar: o render fica pronto e
-                # a produção segue no estado atual.
-                row = None
+            # prévia de trecho não é o render da produção: não move o estado (F3-T21)
+            if not is_range:
+                try:
+                    row = await production_service.apply_event(
+                        session,
+                        project_id=project_id,
+                        production_id=production_id,
+                        event="render_ready",
+                        now=now,
+                        actor_type="system",
+                        have_seo=have_seo,
+                        have_thumbnail=have_thumbnail,
+                    )
+                except DomainError:
+                    # Fora de PRODUCING a máquina recusa antes de gravar: o render fica pronto e
+                    # a produção segue no estado atual.
+                    row = None
             await session.commit()
+            for key in retired_keys:
+                await storage.delete(key)
             if row is not None and ctx.event_bus is not None:
                 production_service.publish_updated(ctx.event_bus, project_id, row)
     finally:

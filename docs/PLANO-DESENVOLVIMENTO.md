@@ -231,19 +231,19 @@ Fichas passo a passo: [render incremental](plano/F3-1-render-incremental.md) (T0
 - [x] **F3-T16b** · UI: mover, excluir (*ripple*), atalhos, desfazer/refazer · P0 · 1d · F3-T16a · `frontend/src/features/editor/`
 - [x] **F3-T17** · UI: textos com presets e prévia sobre o player · P1 · 1d · F3-T12, F3-T15b · `frontend/src/features/editor/text/`
 - [x] **F3-T18** · UI: transições com presets · P1 · 1d · F3-T13, F3-T15b · `frontend/src/features/editor/transitions/`
-- [ ] **F3-T19** · Áudio: volume por trilha e clipe, fades, ducking editável (refaz o áudio mestre) · P2 · 1d · F3-T15b, F1-T16 · `render/audio_master.py`, `frontend/src/features/editor/audio/`
-- [ ] **F3-T20** · *Rebase* das edições ao regenerar roteiro ou narração, com conflitos por cena · P1 · 1d · F3-T11b, F3-T03 · `domain/timeline_rebase.py`
-- [ ] **F3-T21** · "Renderizar trecho" (prévia fiel) + E2E do editor · P0 · 1d · F3-T16b, F3-T17, F3-T18 · `frontend/e2e/`
+- [x] **F3-T19** · Áudio: volume por trilha e clipe, fades, ducking editável (refaz o áudio mestre) · P2 · 1d · F3-T15b, F1-T16 · `render/audio_master.py`, `frontend/src/features/editor/audio/`
+- [x] **F3-T20** · *Rebase* das edições ao regenerar roteiro ou narração, com conflitos por cena · P1 · 1d · F3-T11b, F3-T03 · `domain/timeline_rebase.py`
+- [x] **F3-T21** · "Renderizar trecho" (prévia fiel) + E2E do editor · P0 · 1d · F3-T16b, F3-T17, F3-T18 · `frontend/e2e/`
 
 **Vídeo por IA (opcional; desligado por padrão)**
 
 - [x] **F3-T22** · Porta `VideoGenProvider` + fake + job `assets.generate_video` (operação longa, cache por prompt, download, registro) · P1 · 1d · F1-T13, F0-T20 · `providers/video/`
 - [x] **F3-T23** · Adaptador **Veo**: namespace `video_gen` (só global e projeto), modelo livre, resolução, duração, áudio, preço/s editável, limites, custo estimado, `usage_records` · P1 · 1d · F3-T22 · `providers/video/veo.py`
-- [ ] **F3-T24** · Adaptador **ComfyUI**: URL, workflows versionados (Wan 2.2 5B, LTX-Video), timeout e cancelamento · P1 · 1d · F3-T22 · `providers/video/comfyui.py`
+- [ ] **F3-T24** · Adaptador **ComfyUI**: URL, workflows versionados (Wan 2.2 5B, LTX-Video), timeout e cancelamento · P1 · 1d · F3-T22 · `providers/video/comfyui.py` _(movida para a Etapa final: depende da documentação externa do ComfyUI)_
 - [x] **F3-T25** · Origem do visual por cena + botão "Gerar com IA" (custo e confirmação) + marcação de conteúdo sintético · P1 · 1d · F3-T23, F3-T03, F1-T22 · `frontend/src/features/production/scenes/`
 - [x] **F3-T26** · Teste de conexão do ComfyUI com GPU/VRAM detectada no desktop · P2 · 0,5d · F3-T24, F2-T07 · `frontend/src/features/settings/`
 - [x] **F3-T27** · Regra automática por tipo de cena (ComfyUI → Veo → stock) respeitando o orçamento · P2 · 0,5d · F3-T25, F3-T24 · `pipeline/assets.py`
-- [ ] **F3-T28** · Manual: cenas, editor de timeline (atalhos), vídeo por IA (ComfyUI e Veo, custos), comentários · P1 · 0,5d · F3-T21, F3-T25, F0-T27 · `docs/manual/`
+- [x] **F3-T28** · Manual: cenas, editor de timeline (atalhos), vídeo por IA (ComfyUI e Veo, custos), comentários · P1 · 0,5d · F3-T21, F3-T25, F0-T27 · `docs/manual/`
 
 ### F4: Inteligência
 
@@ -316,10 +316,11 @@ Fichas passo a passo: [agente, storage e Lambda](plano/F6-1-agente-storage-lambd
 Tudo aqui exige conta, console ou serviço real do usuário (Google Cloud, GitHub Pages, formulários, redes sociais, canal no YPP, assinatura de código). Por isso fica **por último**: o primeiro uso é local e o código de todas as fases anteriores é testado com fakes. Os IDs não mudaram e a ficha de cada tarefa continua na fase de origem.
 
 - As tarefas de código que dependiam destas passam a depender só do código. Elas usam fakes (nunca chamar API real em teste) e a confirmação real acontece nesta etapa.
-- Ordem sugerida: F0-T23, F0-T22, F0-T24, F1-T30, F5-T03, F5-T08, F5-T09, F4-T09, F2-T16.
+- Ordem sugerida: F0-T23, F0-T22, F0-T24, F1-T30, F5-T03, F5-T08, F5-T09, F4-T09, F2-T16, F3-T24.
 - Sem esta etapa o sistema roda inteiro no computador local. No YouTube, a produção fica privada ou é exportada para publicação manual (F1-T25) até a auditoria ser aprovada.
 - Estimativa da etapa: ~5d, mais o tempo de espera de terceiros (aprovação da auditoria, elegibilidade de assinatura).
 
+- [ ] **F3-T24** · Adaptador **ComfyUI** (movida da F3): validar URL, workflows (Wan 2.2 5B, LTX-Video), timeout e cancelamento contra um ComfyUI real na sua máquina com GPU; o código já sai com fakes · P1 · 1d · F3-T22
 - [ ] **F0-T23** · Site estático gratuito (GitHub Pages): descrição do app, **política de privacidade**, termos de uso e página de relay OAuth reservada (ADR-013) · P0 · 1d · F0-T01 · `site/`
 - [ ] **F0-T22** · Google Cloud: projeto, YouTube Data API v3 + YouTube Analytics API, cliente OAuth "Desktop app", tela de consentimento **"Em produção"** (evita a expiração de refresh token em 7 dias do modo Teste) · P0 · 0,5d · — · `docs/guias/conectar-plataformas.md`
 - [ ] **F0-T24** · **Enviar o formulário de auditoria da YouTube API** com descrição de uso, escopos, links do site e capturas de tela/mockups · P0 · 0,5d · F0-T22, F0-T23 · `docs/guias/conectar-plataformas.md`

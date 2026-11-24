@@ -37,7 +37,7 @@ from autochannel.render.diff import plan_render
 from autochannel.render.framegrid import build_frame_grid
 from autochannel.render.junctions import build_montage
 from autochannel.render.profile import build_profile, variant_size
-from autochannel.render.range import slice_timeline
+from autochannel.render.range import cut_span, slice_timeline, widen_for_transitions
 from autochannel.render.timeline import (
     Caption,
     Clip,
@@ -47,6 +47,7 @@ from autochannel.render.timeline import (
     TimelineAudio,
     TimelineProfile,
     Transition,
+    VideoCut,
     timeline_hash,
 )
 from autochannel.settings.schemas import RenderSettings, VideoSettings
@@ -57,6 +58,20 @@ RANGE_VARIANT = "range"  # renders de trecho ficam fora do histórico do editor 
 SHORT_VARIANT: Literal["short_9x16"] = "short_9x16"
 SHORT_CAPTION_CHARS = 26  # legendas maiores e mais curtas no 9:16 (F3-T01)
 LONG_CAPTION_CHARS = 42
+
+
+def _shift_captions(captions: list[Caption], head_s: float, duration_s: float) -> list[Caption]:
+    """Cues de uma cena no tempo de um trecho que começa `head_s` depois do início da cena e tem
+    `duration_s` de duração. Cues fora do trecho saem; os que o atravessam são cortados nas bordas.
+    """
+    shifted: list[Caption] = []
+    for cue in captions:
+        start = max(0.0, cue.start_s - head_s)
+        end = min(duration_s, cue.end_s - head_s)
+        if end <= start:
+            continue
+        shifted.append(Caption(start_s=start, end_s=end, text=cue.text))
+    return shifted
 
 
 def _scene_captions(
@@ -104,6 +119,7 @@ async def _clips_from_scenes(
         asset = await session.get(Asset, scene.resolved_asset_id)
         if asset is None:
             raise PermanentError("timeline.missing_clip", f"cena {scene.position + 1} sem clipe")
+        _require_known_duration(asset)
         motion: Literal["fit", "ken_burns"] = "ken_burns" if asset.kind == "image" else "fit"
         clips.append(Clip(asset_id=asset.id, in_s=0.0, motion=motion))
         clip_sha_by_asset[asset.id] = asset.sha256
@@ -129,14 +145,6 @@ async def _requested_draft(
     return draft
 
 
-def sliced_duration(draft: TimelineDraft | None) -> float:
-    """Duração do trecho recortado, em segundos (quadros do documento / fps)."""
-    if draft is None:
-        return 0.0
-    frames = sum(int(clip["frame_count"]) for clip in draft.document["clips"])
-    return frames / int(draft.document["fps"])
-
-
 def _texts_from_draft(draft: TimelineDraft | None) -> list[TextItem]:
     """Textos do rascunho em quadros globais; sem rascunho, nenhum texto."""
     if draft is None:
@@ -154,7 +162,7 @@ def _texts_from_draft(draft: TimelineDraft | None) -> list[TextItem]:
 
 
 async def _clips_from_draft(
-    session: AsyncSession, draft: TimelineDraft
+    session: AsyncSession, draft: TimelineDraft, *, validate: bool = True
 ) -> tuple[
     list[tuple[int, int]],
     list[Clip],
@@ -164,10 +172,11 @@ async def _clips_from_draft(
 ]:
     """Clipes do documento editado (não do roteiro): grade, clipes, hashes, cenas e transições."""
     document = draft.document
-    try:
-        validate_doc(document)
-    except DomainError as error:
-        raise PermanentError("timeline.invalid_draft", error.title) from error
+    if validate:
+        try:
+            validate_doc(document)
+        except DomainError as error:
+            raise PermanentError("timeline.invalid_draft", error.title) from error
     fps = int(document["fps"])
     grid: list[tuple[int, int]] = []
     clips: list[Clip] = []
@@ -185,16 +194,93 @@ async def _clips_from_draft(
         asset = await session.get(Asset, uuid.UUID(str(doc_clip["asset_id"])))
         if asset is None:
             raise PermanentError("timeline.missing_clip", f"clipe {doc_clip['id']} sem arquivo")
+        _require_known_duration(asset)
         motion: Literal["fit", "ken_burns"] = "ken_burns" if asset.kind == "image" else "fit"
         grid.append((int(doc_clip["start_frame"]), int(doc_clip["frame_count"])))
-        clips.append(Clip(asset_id=asset.id, in_s=int(doc_clip["in_frame"]) / fps, motion=motion))
+        in_frame = int(doc_clip["in_frame"])
+        # `in_frame` é a posição dentro da cena (também no loop): o laço do render começa no início
+        # da cena, e o trecho entra nele nessa posição. Por isso não se reduz módulo a fonte.
+        # posição do trecho dentro da cena (só um trecho alargado a preenche); o final de um
+        # rascunho aparado não muda de legenda nem de zoom
+        zoom_frames = doc_clip.get("zoom_frames")
+        clips.append(
+            Clip(
+                asset_id=asset.id,
+                in_s=in_frame / fps,
+                motion=motion,
+                head_frames=int(doc_clip.get("scene_offset", 0)),
+                zoom_total_frames=int(zoom_frames) if zoom_frames else None,
+            )
+        )
         clip_sha_by_asset[asset.id] = asset.sha256
         scene_ids.append(uuid.UUID(str(doc_clip["scene_id"])))
     return grid, clips, clip_sha_by_asset, scene_ids, transitions_out
 
 
+def _require_known_duration(asset: Asset) -> None:
+    """Vídeo sem duração medida não tem como saber se o laço está certo: recusa (F3-T21)."""
+    if asset.kind == "video" and not asset.duration_s:
+        raise PermanentError("timeline.clip_duration_unknown", "um clipe de vídeo não tem duração")
+
+
 @job_handler("timeline.build")
 async def build_timeline(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any]:
+    """Monta a timeline. Um trecho que falha antes de montar deixa um render `failed`, para que o
+    editor veja a falha em vez de ver o trecho anterior como pronto (F3-T21)."""
+    try:
+        return await _build_timeline(ctx, payload)
+    except PermanentError:
+        if payload.get("range") is not None:
+            await _record_failed_range(ctx, payload)
+        raise
+
+
+async def _record_failed_range(ctx: JobContext, payload: dict[str, Any]) -> None:
+    production_id = uuid.UUID(str(payload["production_id"]))
+    rng = payload["range"]
+    async with ctx.session_factory() as session:
+        draft = await session.get(TimelineDraft, uuid.UUID(str(payload["draft_id"])))
+        fps = int(draft.document["fps"]) if draft is not None else 30
+        version = int(
+            await session.scalar(
+                select(func.coalesce(func.max(Render.version), 0) + 1).where(
+                    Render.production_id == production_id, Render.variant == RANGE_VARIANT
+                )
+            )
+            or 1
+        )
+        now = utcnow()
+        session.add(
+            Render(
+                id=uuid.uuid4(),
+                project_id=ctx.project_id,
+                production_id=production_id,
+                variant=RANGE_VARIANT,
+                version=version,
+                # só o necessário para o status do trecho: sem arquivo, sem segmentos
+                timeline={
+                    "version": 1,
+                    "variant": "long_16x9",
+                    "profile": {"width": 0, "height": 0, "fps": fps},
+                    "audio": {
+                        "asset_id": str(uuid.UUID(int=0)),
+                        "duration_s": 0.0,
+                        "cut_start_s": int(rng["start_frame"]) / fps,
+                        "cut_duration_s": (int(rng["end_frame"]) - int(rng["start_frame"])) / fps,
+                    },
+                    "scenes": [],
+                    "total_frames": int(rng["end_frame"]) - int(rng["start_frame"]),
+                },
+                timeline_hash="0" * 64,
+                status="failed",
+                created_at=now,
+                updated_at=now,
+            )
+        )
+        await session.commit()
+
+
+async def _build_timeline(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any]:
     production_id = uuid.UUID(str(payload["production_id"]))
     variant = str(payload.get("variant", VARIANT))
     if variant not in (VARIANT, SHORT_VARIANT):
@@ -239,18 +325,53 @@ async def build_timeline(ctx: JobContext, payload: dict[str, Any]) -> dict[str, 
         range_cut = payload.get("range")
         render_variant: str = variant
         cut_start_s = 0.0
+        range_video_cut: VideoCut | None = None
+        range_audio_s: float | None = None
         if range_cut is not None:
             if draft is None:
                 raise PermanentError("timeline.range_needs_draft", "o trecho precisa do rascunho")
             start_frame, end_frame = int(range_cut["start_frame"]), int(range_cut["end_frame"])
+            requested_version = payload.get("draft_version")
+            if requested_version is not None and int(requested_version) != draft.version:
+                raise PermanentError(
+                    "timeline.draft_changed",
+                    "o rascunho mudou depois do pedido do trecho; peça o trecho de novo",
+                )
+            fps_range = int(draft.document["fps"])
+            full_frames = sum(int(clip["frame_count"]) for clip in draft.document["clips"])
+            # o rascunho e o áudio mestre têm de ter a mesma duração (±1 quadro), senão o trecho
+            # monta com o áudio deslocado; o render final recusaria o mesmo caso
+            if abs(full_frames - round(master.duration_s * fps_range)) > 1:
+                raise PermanentError(
+                    "timeline.audio_mismatch",
+                    "o rascunho e o áudio mestre têm durações diferentes; refaça o render",
+                )
+            # o trecho pede áudio do mestre: não pode passar do fim da narração
+            if end_frame / fps_range > master.duration_s + 1 / fps_range:
+                raise PermanentError("range.out_of_audio", "o trecho passa do fim da narração")
             try:
-                sliced = slice_timeline(draft.document, start_frame, end_frame)
+                requested = slice_timeline(draft.document, start_frame, end_frame)
+                widened_start, widened_end = widen_for_transitions(
+                    draft.document, start_frame, end_frame
+                )
             except DomainError as error:
                 raise PermanentError(error.code, error.title) from error
+            # transições que cruzam a borda: o trecho é montado inteiro e o vídeo é cortado de volta
+            if (widened_start, widened_end) == (start_frame, end_frame):
+                sliced = requested
+            else:
+                sliced = cut_span(draft.document, widened_start, widened_end)
+            # só há corte de vídeo quando o trecho foi alargado (senão a montagem segue em -c copy)
+            range_video_cut = (
+                VideoCut(offset_frames=start_frame - widened_start, frames=end_frame - start_frame)
+                if (widened_start, widened_end) != (start_frame, end_frame)
+                else None
+            )
+            range_audio_s = (end_frame - start_frame) / fps_range
             # rascunho transitório: só leitura, nunca entra na sessão nem vira versão
             draft = TimelineDraft(document=sliced)
             render_variant = RANGE_VARIANT
-            cut_start_s = start_frame / int(sliced["fps"])
+            cut_start_s = start_frame / fps_range
         transitions_out: list[Transition | None] = []
         if draft is None:
             draft_grid = None
@@ -264,7 +385,12 @@ async def build_timeline(ctx: JobContext, payload: dict[str, Any]) -> dict[str, 
                 clip_sha_by_asset,
                 scene_ids,
                 transitions_out,
-            ) = await _clips_from_draft(session, draft)
+            ) = await _clips_from_draft(
+                session,
+                draft,
+                # o trecho alargado por transição não segue a regra do editor (F3-T21)
+                validate=range_cut is None,
+            )
             if any(transition is not None for transition in transitions_out):
                 # Junções (F3-T13) ainda não cobrem 9:16 nem Ken Burns: recusa, não
                 # renderiza errado.
@@ -304,7 +430,7 @@ async def build_timeline(ctx: JobContext, payload: dict[str, Any]) -> dict[str, 
         audio_asset_id = master.asset_id
         audio_duration = master.duration_s
         if range_cut is not None:
-            audio_duration = float(sliced_duration(draft))
+            audio_duration = range_audio_s if range_audio_s is not None else master.duration_s
         word_rows = list(
             await session.scalar(
                 select(Voiceover.word_timings).where(
@@ -332,11 +458,16 @@ async def build_timeline(ctx: JobContext, payload: dict[str, Any]) -> dict[str, 
             frame_count=count,
             clip=clip,
             transition_out=transitions_out[index] if transitions_out else None,
-            captions=_scene_captions(
-                word_rows,
-                scene_id,
+            captions=_shift_captions(
+                _scene_captions(
+                    word_rows,
+                    scene_id,
+                    # a cena inteira até o fim do trecho: os cues são filtrados em tempo da cena
+                    (clip.head_frames + count) / profile.fps,
+                    SHORT_CAPTION_CHARS if is_short else LONG_CAPTION_CHARS,
+                ),
+                clip.head_frames / profile.fps,
                 count / profile.fps,
-                SHORT_CAPTION_CHARS if is_short else LONG_CAPTION_CHARS,
             ),
         )
         for index, ((start, count), scene_id, clip) in enumerate(
@@ -353,6 +484,14 @@ async def build_timeline(ctx: JobContext, payload: dict[str, Any]) -> dict[str, 
             cut_duration_s=audio_duration if render_variant == RANGE_VARIANT else None,
         ),
         scenes=entries,
+        # o corte leva os argumentos do mesmo perfil que montou os segmentos (F3-T21)
+        video_cut=(
+            range_video_cut.model_copy(
+                update={"encode_args": [a for a in profile.normalization_args() if a != "-an"]}
+            )
+            if range_video_cut is not None
+            else None
+        ),
         total_frames=sum(count for _, count in grid),
         # textos do editor (F3-T12): o render desenha cada um nos segmentos que ele toca
         texts=_texts_from_draft(draft),

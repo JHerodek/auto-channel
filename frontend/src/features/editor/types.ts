@@ -27,6 +27,7 @@ export interface TimelineTransition {
 }
 
 export interface TimelineAudio {
+  master_asset_id: string;
   music_volume: number;
   duck_threshold: number;
   duck_ratio: number;
@@ -36,6 +37,7 @@ export interface TimelineAudio {
 
 /** Padrões do áudio mestre (iguais aos do backend: F3-T19). */
 export const DEFAULT_AUDIO: TimelineAudio = {
+  master_asset_id: '',
   music_volume: 0.25,
   duck_threshold: 0.05,
   duck_ratio: 8,
@@ -43,8 +45,17 @@ export const DEFAULT_AUDIO: TimelineAudio = {
   fade_out_frames: 0,
 };
 
+export interface TimelineConflict {
+  code: string; // ex.: scene_removed, transition_orphan, trim_clamped (F3-T20)
+  op: string;
+  clip?: string; // clipe do render novo, quando a edição tinha um
+  edge?: string;
+  delta?: string;
+}
+
 export interface TimelineDoc {
   fps: number;
+  conflicts: TimelineConflict[];
   clips: TimelineClip[];
   texts: TimelineText[];
   transitions: TimelineTransition[];
@@ -69,8 +80,19 @@ export function parseDoc(raw: unknown): TimelineDoc {
   const list = (key: string): Record<string, unknown>[] =>
     Array.isArray(record[key]) ? (record[key] as unknown[]).filter(isRecord) : [];
   const audio = isRecord(record.audio) ? record.audio : {};
+  const conflicts = Array.isArray(record.conflicts)
+    ? (record.conflicts as unknown[]).filter(isRecord).map((item) => ({
+        code: asString(item.code),
+        op: asString(item.op),
+        ...(typeof item.clip === 'string' ? { clip: item.clip } : {}),
+        ...(typeof item.edge === 'string' ? { edge: item.edge } : {}),
+        ...(typeof item.delta === 'string' ? { delta: item.delta } : {}),
+      }))
+    : [];
   return {
+    conflicts,
     audio: {
+      master_asset_id: asString(audio.master_asset_id),
       music_volume: asNumber(audio.music_volume, DEFAULT_AUDIO.music_volume),
       duck_threshold: asNumber(audio.duck_threshold, DEFAULT_AUDIO.duck_threshold),
       duck_ratio: asNumber(audio.duck_ratio, DEFAULT_AUDIO.duck_ratio),

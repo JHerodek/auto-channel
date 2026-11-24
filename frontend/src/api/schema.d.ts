@@ -1156,6 +1156,46 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/projects/{project_id}/productions/{production_id}/timeline/actions/dismiss-conflicts': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Dismiss Conflicts
+     * @description Descarta a lista de conflitos do último rebase (o usuário já viu).
+     */
+    post: operations['timeline_dismiss_conflicts'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/productions/{production_id}/timeline/actions/apply-conflict': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Apply Conflict
+     * @description Aplicar mesmo assim (F3-T20): só para aparo; refaz o aparo até o limite do clipe.
+     */
+    post: operations['timeline_apply_conflict'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/projects/{project_id}/productions/{production_id}/shorts': {
     parameters: {
       query?: never;
@@ -3152,6 +3192,13 @@ export interface components {
       blocking: boolean;
       /** Items */
       items: components['schemas']['ComplianceItemOut'][];
+    };
+    /** ConflictIn */
+    ConflictIn: {
+      /** Base Version */
+      base_version: number;
+      /** Index */
+      index: number;
     };
     /** CreateKeywordIdeaIn */
     CreateKeywordIdeaIn: {
@@ -7409,6 +7456,78 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['RangeRenderOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  timeline_dismiss_conflicts: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        production_id: string;
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['BaseIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DraftOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  timeline_apply_conflict: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        production_id: string;
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ConflictIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DraftOut'];
         };
       };
       /** @description Validation Error */

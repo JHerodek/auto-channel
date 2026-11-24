@@ -1,10 +1,11 @@
 // "Renderizar trecho" (F3-T21, passo 3): envia o intervalo, em quadros, ao render fiel.
 // Enfileira o trecho e mostra o vídeo quando o render terminar (consulta o último trecho).
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 import { api } from '@/api/client';
 import { apiRequest } from '@/api/pending';
 import { t } from '@/lib/i18n';
+import { problemMessage } from '@/lib/problem';
 
 const RANGE_SECONDS = 5;
 
@@ -29,6 +30,7 @@ const POLL_MS = 3000;
 const TERMINAL = new Set(['done', 'failed']);
 
 export function RenderRangeButton({ projectId, productionId, playhead, totalFrames, fps }: Props) {
+  const queryClient = useQueryClient();
   const range = api.useQuery(
     'get',
     RANGE_RENDER,
@@ -47,12 +49,20 @@ export function RenderRangeButton({ projectId, productionId, playhead, totalFram
         `/api/v1/projects/${projectId}/productions/${productionId}/timeline/actions/render-range`,
         { body: rangeFromPlayhead(playhead, totalFrames, fps) },
       ),
+    // Um trecho novo invalida o último: a consulta é refeita e o resultado antigo some.
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['get', RANGE_RENDER] }),
   });
+  // Enquanto o novo trecho não chega, o resultado anterior não é mostrado.
+  const stale = render.isPending || (render.isSuccess && range.isFetching);
+  const errorText = render.isError
+    ? (problemMessage(render.error) ?? t('editor.range.failed'))
+    : null;
   return (
     <div className="flex flex-col gap-1">
       <button
         type="button"
         disabled={render.isPending || totalFrames === 0}
+        aria-busy={render.isPending}
         className="rounded-[var(--radius-control)] border border-border px-3 py-1.5 text-sm text-text disabled:opacity-50"
         onClick={() => {
           render.mutate();
@@ -61,21 +71,25 @@ export function RenderRangeButton({ projectId, productionId, playhead, totalFram
         {t('editor.range.render')}
       </button>
       <p className="text-xs text-muted">{t('editor.range.note')}</p>
-      {render.isSuccess ? (
-        <p role="status" className="text-sm">
-          {t('editor.range.queued')}
-        </p>
-      ) : null}
-      <RangeResult
-        projectId={projectId}
-        status={range.data?.status ?? null}
-        assetId={range.data?.asset_id ?? null}
-      />
-      {render.isError ? (
-        <p role="alert" className="text-sm text-danger-fg">
-          {t('editor.range.failed')}
-        </p>
-      ) : null}
+      <div aria-live="polite" className="flex flex-col gap-1">
+        {render.isSuccess ? (
+          <p role="status" className="text-sm">
+            {t('editor.range.queued')}
+          </p>
+        ) : null}
+        {stale ? null : (
+          <RangeResult
+            projectId={projectId}
+            status={range.data?.status ?? null}
+            assetId={range.data?.asset_id ?? null}
+          />
+        )}
+        {errorText !== null ? (
+          <p role="alert" className="text-sm text-danger-fg">
+            {errorText}
+          </p>
+        ) : null}
+      </div>
     </div>
   );
 }

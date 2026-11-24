@@ -39,6 +39,11 @@ def segment_hash(
     )
     if scene.motion == "ken_burns":
         extra["ken_burns_recipe"] = KEN_BURNS_RECIPE_VERSION
+        # o zoom só entra no hash quando um trecho o desloca (F3-T21): cenas inteiras mantêm o hash
+        if scene.zoom_head or (scene.zoom_total not in (None, scene.frame_count)):
+            extra["ken_burns_zoom"] = [scene.zoom_head, scene.zoom_total or scene.frame_count]
+    if scene.loop and scene.in_s > 0 and vertical_mode is None:  # trim após o laço (F3-T21)
+        extra["loop_entry"] = 1
     if vertical_mode is not None:  # só o 9:16 (F3-T01); o 16:9 mantém o hash
         extra["vertical_mode"] = vertical_mode
     if scene.overlays:  # textos sobrepostos entram só quando existem (F3-T12)

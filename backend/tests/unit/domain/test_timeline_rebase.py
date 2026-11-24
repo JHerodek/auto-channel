@@ -96,7 +96,7 @@ MAPPING: dict[str, str | None] = {"hook": "hook", "A": "A2", "B": "B", "cta": "c
 def test_trim_on_a_mapped_scene_lands_on_the_new_clip() -> None:
     log = [{"op": "trim", "clip": "c-A", "edge": "end", "delta": -30}]
 
-    doc, conflicts = rebase(OLD_DOC, log, NEW_DOC, MAPPING)
+    doc, conflicts, _ = rebase(OLD_DOC, log, NEW_DOC, MAPPING)
 
     assert conflicts == []
     assert next(c for c in doc["clips"] if c["id"] == "n-A")["frame_count"] == 120
@@ -106,7 +106,7 @@ def test_edit_on_a_removed_scene_becomes_a_scene_removed_conflict() -> None:
     old_with_x = _doc([("c-hook", "hook", 90), ("c-X", "X", 60)])
     log = [{"op": "trim", "clip": "c-X", "edge": "end", "delta": -10}]
 
-    _, conflicts = rebase(old_with_x, log, NEW_DOC, {"hook": "hook", "X": None})
+    _, conflicts, _ = rebase(old_with_x, log, NEW_DOC, {"hook": "hook", "X": None})
 
     assert conflicts == [{"code": "scene_removed", "op": "trim"}]
 
@@ -114,9 +114,12 @@ def test_edit_on_a_removed_scene_becomes_a_scene_removed_conflict() -> None:
 def test_trim_that_no_longer_fits_is_reported_and_not_applied_halfway() -> None:
     log = [{"op": "trim", "clip": "c-cta", "edge": "end", "delta": -100}]
 
-    doc, conflicts = rebase(OLD_DOC, log, NEW_DOC, MAPPING)
+    doc, conflicts, _ = rebase(OLD_DOC, log, NEW_DOC, MAPPING)
 
-    assert conflicts == [{"code": "trim_clamped", "op": "trim"}]
+    # o conflito leva o clipe, a borda e o aparo pedido: a tela vai ao clipe e aplica até o limite
+    assert conflicts == [
+        {"code": "trim_clamped", "op": "trim", "clip": "n-cta", "edge": "end", "delta": "-100"}
+    ]
     assert next(c for c in doc["clips"] if c["id"] == "n-cta")["frame_count"] == 60
 
 
@@ -131,13 +134,15 @@ def test_transition_between_a_mapped_and_a_removed_clip_is_an_orphan() -> None:
         }
     ]
 
-    _, conflicts = rebase(OLD_DOC, log, NEW_DOC, {**MAPPING, "X": None})
+    _, conflicts, _ = rebase(OLD_DOC, log, NEW_DOC, {**MAPPING, "X": None})
 
     assert conflicts == [{"code": "transition_orphan", "op": "set_transition"}]
 
 
 def test_audio_edit_is_kept_through_the_rebase() -> None:
-    doc, conflicts = rebase(OLD_DOC, [{"op": "set_audio", "music_volume": 0.1}], NEW_DOC, MAPPING)
+    doc, conflicts, _ = rebase(
+        OLD_DOC, [{"op": "set_audio", "music_volume": 0.1}], NEW_DOC, MAPPING
+    )
 
     assert conflicts == []
     assert doc["audio"]["music_volume"] == 0.1
@@ -146,7 +151,7 @@ def test_audio_edit_is_kept_through_the_rebase() -> None:
 def test_text_is_kept_through_the_rebase() -> None:
     text = {"op": "add_text", "start_frame": 0, "frame_count": 30, "text": "Oi", "preset": "title"}
 
-    doc, conflicts = rebase(OLD_DOC, [text], NEW_DOC, MAPPING)
+    doc, conflicts, _ = rebase(OLD_DOC, [text], NEW_DOC, MAPPING)
 
     assert conflicts == []
     assert [t["text"] for t in doc["texts"]] == ["Oi"]

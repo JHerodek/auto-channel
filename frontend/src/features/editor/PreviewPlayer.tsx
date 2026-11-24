@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 
 import { t } from '@/lib/i18n';
 
+import { fadeEnvelope } from './audioEnvelope';
 import { clipAtFrame, totalFrames, type TimelineDoc } from './types';
 
 interface PreviewPlayerProps {
@@ -32,6 +33,35 @@ export function PreviewPlayer(props: PreviewPlayerProps) {
   const clip = clipAtFrame(doc, playhead);
   const proxyId = clip ? (proxyByAsset[clip.asset_id] ?? null) : null;
   const src = proxyId ? `/api/v1/projects/${projectId}/assets/${proxyId}/content` : null;
+  const audio = useRef<HTMLAudioElement | null>(null);
+  const masterId = doc.audio.master_asset_id;
+  const masterSrc = masterId ? `/api/v1/projects/${projectId}/assets/${masterId}/content` : null;
+  const masterTotal = totalFrames(doc);
+
+  // Áudio mestre: a prévia segue o cursor e aplica o envelope dos fades (aproximação; sem ducking).
+  useEffect(() => {
+    const element = audio.current;
+    if (element === null || masterSrc === null) return;
+    const gain = fadeEnvelope(
+      playhead,
+      masterTotal,
+      doc.audio.fade_in_frames,
+      doc.audio.fade_out_frames,
+    );
+    element.volume = Math.min(1, Math.max(0, gain));
+    const target = playhead / doc.fps;
+    if (!playing || Math.abs(element.currentTime - target) > DRIFT_FRAMES / doc.fps) {
+      element.currentTime = target;
+    }
+  }, [
+    playhead,
+    playing,
+    masterSrc,
+    masterTotal,
+    doc.fps,
+    doc.audio.fade_in_frames,
+    doc.audio.fade_out_frames,
+  ]);
 
   // Posição dentro do clipe, em segundos, e correção de desvio.
   useEffect(() => {
@@ -55,11 +85,14 @@ export function PreviewPlayer(props: PreviewPlayerProps) {
   const fps = doc.fps;
   useEffect(() => {
     const element = video.current;
+    const sound = audio.current;
     if (!playing) {
       element?.pause();
+      sound?.pause();
       return undefined;
     }
     void element?.play().catch(() => undefined);
+    void sound?.play().catch(() => undefined);
     let carry = 0;
     let last = performance.now();
     let raf = 0;
@@ -77,6 +110,7 @@ export function PreviewPlayer(props: PreviewPlayerProps) {
     return () => {
       cancelAnimationFrame(raf);
       element?.pause();
+      sound?.pause();
     };
   }, [playing, fps]);
 
@@ -91,6 +125,9 @@ export function PreviewPlayer(props: PreviewPlayerProps) {
   );
   return (
     <div className="relative flex flex-col gap-2">
+      {masterSrc !== null ? (
+        <audio ref={audio} src={masterSrc} preload="auto" className="hidden" />
+      ) : null}
       {src !== null ? (
         <video
           ref={video}
