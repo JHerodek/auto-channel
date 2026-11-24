@@ -229,7 +229,7 @@ Fichas passo a passo: [render incremental](plano/F3-1-render-incremental.md) (T0
 - [x] **F3-T15b** · UI: playhead sincronizado ao player + snap · P0 · 1d · F3-T15a · `frontend/src/features/editor/`
 - [x] **F3-T16a** · UI: aparar e dividir · P0 · 1d · F3-T15b, F3-T11b · `frontend/src/features/editor/`
 - [x] **F3-T16b** · UI: mover, excluir (*ripple*), atalhos, desfazer/refazer · P0 · 1d · F3-T16a · `frontend/src/features/editor/`
-- [ ] **F3-T17** · UI: textos com presets e prévia sobre o player · P1 · 1d · F3-T12, F3-T15b · `frontend/src/features/editor/text/`
+- [x] **F3-T17** · UI: textos com presets e prévia sobre o player · P1 · 1d · F3-T12, F3-T15b · `frontend/src/features/editor/text/`
 - [x] **F3-T18** · UI: transições com presets · P1 · 1d · F3-T13, F3-T15b · `frontend/src/features/editor/transitions/`
 - [ ] **F3-T19** · Áudio: volume por trilha e clipe, fades, ducking editável (refaz o áudio mestre) · P2 · 1d · F3-T15b, F1-T16 · `render/audio_master.py`, `frontend/src/features/editor/audio/`
 - [ ] **F3-T20** · *Rebase* das edições ao regenerar roteiro ou narração, com conflitos por cena · P1 · 1d · F3-T11b, F3-T03 · `domain/timeline_rebase.py`

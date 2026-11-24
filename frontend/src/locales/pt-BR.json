@@ -827,5 +827,6 @@
   "settings.video.comfy.vramFree": "VRAM livre",
   "settings.video.comfy.lowVram": "VRAM abaixo de 8 GB: o vídeo pode falhar ou demorar. Você ainda pode salvar.",
   "editor.preview.label": "Prévia da timeline",
-  "editor.preview.pending": "Prévia em preparação. O vídeo aparece quando o proxy ficar pronto."
+  "editor.preview.pending": "Prévia em preparação. O vídeo aparece quando o proxy ficar pronto.",
+  "editor.text.label": "Texto"
 }

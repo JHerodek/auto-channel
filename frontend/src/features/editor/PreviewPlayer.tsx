@@ -16,6 +16,13 @@ interface PreviewPlayerProps {
   onEnd: () => void;
 }
 
+/** Posição vertical de cada estilo de texto (espelha o compilador de render). */
+const PRESET_POSITION = {
+  title: 'top-1/2 -translate-y-1/2',
+  lower_third: 'bottom-6',
+  caption_top: 'top-4',
+} as const;
+
 /** Tolerância de sincronia: a prévia só é corrigida se desviar mais de 2 quadros do cursor. */
 export const DRIFT_FRAMES = 2;
 
@@ -79,8 +86,11 @@ export function PreviewPlayer(props: PreviewPlayerProps) {
     if (playing && playhead >= total) endRef.current();
   }, [playhead, playing, total]);
 
+  const activeTexts = doc.texts.filter(
+    (text) => playhead >= text.start_frame && playhead < text.start_frame + text.frame_count,
+  );
   return (
-    <div className="flex flex-col gap-2">
+    <div className="relative flex flex-col gap-2">
       {src !== null ? (
         <video
           ref={video}
@@ -88,13 +98,25 @@ export function PreviewPlayer(props: PreviewPlayerProps) {
           muted
           playsInline
           aria-label={t('editor.preview.label')}
-          className="max-h-72 w-full rounded-md border border-border bg-black"
+          className="max-h-72 w-full rounded-md border border-border bg-surface-2"
         />
       ) : (
-        <div className="flex h-40 items-center justify-center rounded-md border border-border bg-surface text-sm text-muted">
+        <div
+          role="status"
+          className="flex h-40 items-center justify-center rounded-md border border-border bg-surface text-sm text-muted"
+        >
           {t('editor.preview.pending')}
         </div>
       )}
+      {activeTexts.map((text) => (
+        <p
+          key={text.id}
+          data-testid="preview-text"
+          className={`pointer-events-none absolute inset-x-4 px-3 text-center text-lg font-semibold text-on-accent ${PRESET_POSITION[text.preset]}`}
+        >
+          <span className="rounded bg-accent px-2 py-1">{text.text}</span>
+        </p>
+      ))}
     </div>
   );
 }

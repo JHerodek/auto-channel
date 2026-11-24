@@ -26,6 +26,21 @@ interface InspectorProps {
 }
 
 export function Inspector({ clip, index, fps, hasNext, onVolume, onTransition }: InspectorProps) {
+  // a chave por clipe reinicia os campos quando a seleção muda (evita volume obsoleto)
+  return (
+    <InspectorBody
+      key={clip?.id ?? 'none'}
+      clip={clip}
+      index={index}
+      fps={fps}
+      hasNext={hasNext}
+      onVolume={onVolume}
+      onTransition={onTransition}
+    />
+  );
+}
+
+function InspectorBody({ clip, index, fps, hasNext, onVolume, onTransition }: InspectorProps) {
   const [volume, setVolume] = useState<string>(clip ? String(clip.volume) : '1');
   const [kind, setKind] = useState<TransitionKind>('fade');
   const [frames, setFrames] = useState<string>(String(Math.round(fps / 2)));

@@ -71,7 +71,7 @@ export function ClipBlock({ clip, index, fps, zoom, selected, onSelect, onTrim }
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key === 'Enter') {
+    if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
       onSelect();
     }
@@ -95,7 +95,7 @@ export function ClipBlock({ clip, index, fps, zoom, selected, onSelect, onTrim }
         width: Math.max(width, 2),
         transform: CSS.Translate.toString(transform),
       }}
-      className={`absolute top-1 bottom-1 flex cursor-grab items-center overflow-hidden rounded-md border text-xs text-text focus:outline-none focus-visible:ring-2 ${
+      className={`absolute top-1 bottom-1 flex cursor-grab items-center overflow-hidden rounded-md border text-xs text-text ${
         selected ? 'border-accent bg-accent/20' : 'border-border bg-surface'
       }`}
     >

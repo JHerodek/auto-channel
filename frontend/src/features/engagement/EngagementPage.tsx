@@ -64,7 +64,7 @@ export default function EngagementPage() {
             }}
             className={
               filter === item.value
-                ? 'rounded-md bg-accent px-3 py-1 text-sm text-accent-fg'
+                ? 'rounded-md bg-accent px-3 py-1 text-sm text-on-accent'
                 : 'rounded-md border border-border px-3 py-1 text-sm text-text'
             }
           >
@@ -138,7 +138,7 @@ function CommentCard({ projectId, comment }: { projectId: string; comment: Comme
           {new Date(comment.published_at).toLocaleString('pt-BR')}
         </time>
         {flagged ? (
-          <span className="rounded-md bg-danger-bg px-2 py-0.5 text-danger-fg">
+          <span className="rounded-md border border-danger px-2 py-0.5 text-danger-fg">
             <span aria-hidden="true">⚑ </span>
             {t('engagement.risk.flagged')}
           </span>

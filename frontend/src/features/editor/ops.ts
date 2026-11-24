@@ -7,6 +7,7 @@ export type TimelineOp =
   | { op: 'trim'; clip: string; edge: 'start' | 'end'; delta: number }
   | { op: 'split'; clip: string; at_frame: number }
   | { op: 'move'; clip: string; to_index: number }
+  | { op: 'move'; clip: string; to_frame: number }
   | { op: 'delete'; clip: string; ripple: true }
   | { op: 'set_volume'; clip: string; volume: number }
   | { op: 'add_text'; start_frame: number; frame_count: number; text: string; preset: TextPreset }

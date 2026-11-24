@@ -26,7 +26,34 @@ def _clip_index(doc: Doc, clip_id: str) -> int:
     raise _invalid("timeline.unknown_clip", "Clipe não encontrado", "clip", clip_id)
 
 
+def _text_index(doc: Doc, item_id: str) -> int | None:
+    """Índice do texto com esse id, ou `None` se o id não é de texto (F3-T17)."""
+    for index, text in enumerate(doc.get("texts", [])):
+        if text["id"] == item_id:
+            return index
+    return None
+
+
+def _trim_text(doc: Doc, index: int, op: Op) -> None:
+    """Texto é posicionado livremente: aparar não mexe nos outros itens (sem *reflow*)."""
+    text = doc["texts"][index]
+    delta = int(op["delta"])
+    if op["edge"] == "end":
+        text["frame_count"] += delta
+    elif op["edge"] == "start":
+        text["start_frame"] += delta
+        text["frame_count"] -= delta
+    else:
+        raise _invalid("timeline.invalid_edge", "Borda inválida", "edge", str(op["edge"]))
+    if text["frame_count"] < 1 or text["start_frame"] < 0:
+        raise _invalid("timeline.trim_too_far", "Aparar demais", "delta", "o texto zeraria")
+
+
 def _trim(doc: Doc, op: Op) -> None:
+    text_index = _text_index(doc, op["clip"])
+    if text_index is not None:
+        _trim_text(doc, text_index, op)
+        return
     index = _clip_index(doc, op["clip"])
     clip = doc["clips"][index]
     delta = int(op["delta"])
@@ -66,6 +93,15 @@ def _split(doc: Doc, op: Op) -> None:
 
 
 def _move(doc: Doc, op: Op) -> None:
+    text_index = _text_index(doc, op["clip"])
+    if text_index is not None:  # texto: posição livre em quadros, sem *reflow*
+        target_frame = int(op["to_frame"])
+        if target_frame < 0:
+            raise _invalid(
+                "timeline.invalid_frame", "Posição inválida", "to_frame", str(target_frame)
+            )
+        doc["texts"][text_index]["start_frame"] = target_frame
+        return
     index = _clip_index(doc, op["clip"])
     target = int(op["to_index"])
     if not 0 <= target < len(doc["clips"]):
@@ -76,6 +112,10 @@ def _move(doc: Doc, op: Op) -> None:
 
 
 def _delete(doc: Doc, op: Op) -> None:
+    text_index = _text_index(doc, op["clip"])
+    if text_index is not None:  # texto some sem fechar buraco: não é magnético
+        doc["texts"].pop(text_index)
+        return
     index = _clip_index(doc, op["clip"])
     clip = doc["clips"].pop(index)
     doc["transitions"] = [

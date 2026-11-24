@@ -225,6 +225,9 @@ export function EditorTab({ projectId, productionId }: EditorTabProps) {
         onMove={(id, toIndex) => {
           timeline.submit(moveOp(id, toIndex));
         }}
+        onMoveText={(id, toFrame) => {
+          timeline.submit({ op: 'move', clip: id, to_frame: toFrame });
+        }}
         onTrim={(id, edge, delta) => {
           const clip = doc.clips.find((item) => item.id === id);
           if (clip) submitOp(trimOp(clip, edge, delta));

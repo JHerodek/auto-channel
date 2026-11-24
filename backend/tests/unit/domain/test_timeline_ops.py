@@ -150,3 +150,31 @@ def test_odd_transition_duration_is_refused() -> None:
                 "frame_count": 15,
             },
         )
+
+
+def test_trim_start_of_a_text_moves_its_in_point_without_touching_clips() -> None:
+    updated, _ = apply_op(_doc(), {"op": "trim", "clip": "t1", "edge": "start", "delta": 5})
+
+    assert updated["texts"][0]["start_frame"] == 15
+    assert updated["texts"][0]["frame_count"] == 55
+    assert _starts(updated) == _starts(_doc())  # clipes intactos
+
+
+def test_trim_that_zeroes_a_text_is_refused() -> None:
+    with pytest.raises(DomainError) as error:
+        apply_op(_doc(), {"op": "trim", "clip": "t1", "edge": "end", "delta": -60})
+    assert error.value.code == "timeline.trim_too_far"
+
+
+def test_move_text_sets_its_start_frame_only() -> None:
+    updated, _ = apply_op(_doc(), {"op": "move", "clip": "t1", "to_frame": 100})
+
+    assert updated["texts"][0]["start_frame"] == 100
+    assert _starts(updated) == _starts(_doc())
+
+
+def test_delete_text_does_not_close_gaps_between_clips() -> None:
+    updated, _ = apply_op(_doc(), {"op": "delete", "clip": "t1", "ripple": True})
+
+    assert updated["texts"] == []
+    assert _starts(updated) == _starts(_doc())

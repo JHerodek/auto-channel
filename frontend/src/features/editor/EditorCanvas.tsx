@@ -6,8 +6,9 @@ import type { PointerEvent, ReactNode } from 'react';
 import { t } from '@/lib/i18n';
 
 import { ClipBlock, type TrimEdge } from './ClipBlock';
+import { TextBlock } from './TextBlock';
 import { dropIndex } from './ops';
-import { clipWidthPx, frameToPx, pxToFrame, rulerTicks, timecode } from './timelineMath';
+import { frameToPx, pxToFrame, rulerTicks, timecode } from './timelineMath';
 import { totalFrames, type TimelineDoc } from './types';
 
 const RULER_HEIGHT = 24;
@@ -23,10 +24,22 @@ interface EditorCanvasProps {
   onSelect: (id: string | null) => void;
   onMove: (id: string, toIndex: number) => void;
   onTrim: (id: string, edge: TrimEdge, deltaFrames: number) => void;
+  onMoveText: (id: string, toFrame: number) => void;
 }
 
 export function EditorCanvas(props: EditorCanvasProps) {
-  const { doc, zoom, playhead, selectedId, waveform, onSeek, onSelect, onMove, onTrim } = props;
+  const {
+    doc,
+    zoom,
+    playhead,
+    selectedId,
+    waveform,
+    onSeek,
+    onSelect,
+    onMove,
+    onTrim,
+    onMoveText,
+  } = props;
   const total = Math.max(totalFrames(doc), 1);
   const width = frameToPx(total, zoom) + 64;
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
@@ -75,17 +88,18 @@ export function EditorCanvas(props: EditorCanvasProps) {
 
         <TrackRow label={t('editor.track.text')}>
           {doc.texts.map((text) => (
-            <div
+            <TextBlock
               key={text.id}
-              data-testid="text-block"
-              className="absolute top-1 bottom-1 truncate rounded-md border border-border bg-surface px-2 py-1 text-xs text-text"
-              style={{
-                left: frameToPx(text.start_frame, zoom),
-                width: Math.max(clipWidthPx(text.frame_count, zoom), 2),
+              text={text}
+              fps={doc.fps}
+              zoom={zoom}
+              onMove={(toFrame) => {
+                onMoveText(text.id, toFrame);
               }}
-            >
-              {text.text}
-            </div>
+              onTrim={(edge, delta) => {
+                onTrim(text.id, edge, delta);
+              }}
+            />
           ))}
         </TrackRow>
 
