@@ -46,7 +46,6 @@ from autochannel.publishers import quota
 from autochannel.publishers.base import PublicationInput, Publisher, UploadContext
 from autochannel.publishers.registry import default_registry
 from autochannel.publishers.youtube.playlists import add_video, ensure_playlist
-from autochannel.publishers.youtube.publisher import YouTubePublisher
 from autochannel.publishers.youtube.tokens import access_token_for
 from autochannel.publishers.youtube.upload import UploadAuth
 from autochannel.storage.local import LocalStorage

@@ -1,8 +1,8 @@
 from fastapi import APIRouter, Depends
 
-from autochannel.api.analytics import router as analytics
 from autochannel.api import calendar
 from autochannel.api import timeline as timeline_api
+from autochannel.api.analytics import router as analytics
 from autochannel.api.approvals import router as approvals
 from autochannel.api.assets import router as assets
 from autochannel.api.auth.guard import require_session

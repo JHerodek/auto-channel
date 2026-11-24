@@ -90,8 +90,8 @@ def create_app(
             if settings.deploy_profile == "dev":
                 import autochannel.jobs.handlers_dev
             # Handlers de pipeline da F1: registrados ao subir o worker.
-            import autochannel.pipeline.analytics
             import autochannel.pipeline.ai_image
+            import autochannel.pipeline.analytics
             import autochannel.pipeline.assets
             import autochannel.pipeline.audio_master
             import autochannel.pipeline.engagement

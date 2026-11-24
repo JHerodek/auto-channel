@@ -708,6 +708,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/projects/{project_id}/productions/{production_id}/distribution': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Distribution */
+    get: operations['distribution_get_distribution'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/productions/{production_id}/distribution/actions/schedule': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Schedule Distribution */
+    post: operations['distribution_schedule_distribution'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/projects/{project_id}/productions/{production_id}/render': {
     parameters: {
       query?: never;
@@ -1093,10 +1127,10 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * Validate Seo
+     * Check Seo
      * @description Regras do YouTube aplicadas ao texto em edição: a UI mostra os contadores e os problemas.
      */
-    post: operations['seo_validate_seo'];
+    post: operations['seo_check_seo'];
     delete?: never;
     options?: never;
     head?: never;
@@ -1602,78 +1636,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/v1/projects/{project_id}/analytics/summary': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Summary */
-    get: operations['analytics_summary'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/projects/{project_id}/analytics/series': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Series */
-    get: operations['analytics_series'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/projects/{project_id}/analytics/publications': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Publications */
-    get: operations['analytics_publications'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/projects/{project_id}/analytics/productions/{production_id}/retention': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Retention
-     * @description Curva de retenção do vídeo mais recente da produção, com marcas nas cenas (F4-T02b).
-     */
-    get: operations['analytics_retention'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/jobs/{job_id}': {
   '/api/v1/settings/{namespace}': {
     parameters: {
       query?: never;
@@ -1976,6 +1938,77 @@ export interface paths {
      * @description Gasto do mês por provedor, com o teto mensal quando houver.
      */
     get: operations['usage_usage_summary'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/analytics/summary': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Summary */
+    get: operations['analytics_summary'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/analytics/series': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Series */
+    get: operations['analytics_series'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/analytics/publications': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Publications */
+    get: operations['analytics_publications'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/analytics/productions/{production_id}/retention': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Retention
+     * @description Curva de retenção do vídeo mais recente da produção, com marcas nas cenas (F4-T02b).
+     */
+    get: operations['analytics_retention'];
     put?: never;
     post?: never;
     delete?: never;
@@ -3024,13 +3057,6 @@ export interface components {
       /** Pct Used */
       pct_used: number | null;
     };
-    /** PublicationRow */
-    PublicationRow: {
-      /**
-       * Publication Id
-       * Format: uuid
-       */
-      publication_id: string;
     /** PublicationOut */
     PublicationOut: {
       /**
@@ -3038,6 +3064,23 @@ export interface components {
        * Format: uuid
        */
       id: string;
+      /**
+       * Production Id
+       * Format: uuid
+       */
+      production_id: string;
+      /** Status */
+      status: string;
+      /** Scheduled At */
+      scheduled_at: string | null;
+    };
+    /** PublicationRow */
+    PublicationRow: {
+      /**
+       * Publication Id
+       * Format: uuid
+       */
+      publication_id: string;
       /**
        * Production Id
        * Format: uuid
@@ -3063,10 +3106,6 @@ export interface components {
     PublicationsOut: {
       /** Items */
       items: components['schemas']['PublicationRow'][];
-      /** Status */
-      status: string;
-      /** Scheduled At */
-      scheduled_at: string | null;
     };
     /** PublishingStatusOut */
     PublishingStatusOut: {
@@ -3207,6 +3246,7 @@ export interface components {
        * @default true
        */
       estimated: boolean;
+    };
     /** SceneDiffOut */
     SceneDiffOut: {
       /** Status */
@@ -3288,6 +3328,18 @@ export interface components {
       target_duration_s: number;
       /** Content Hash */
       content_hash: string;
+    };
+    /** ScheduleItem */
+    ScheduleItem: {
+      /**
+       * Social Account Id
+       * Format: uuid
+       */
+      social_account_id: string;
+      /** Format */
+      format: string;
+      /** Scheduled At */
+      scheduled_at?: string | null;
     };
     /**
      * ScriptDetailOut
@@ -3460,15 +3512,6 @@ export interface components {
        */
       updated_at: string;
     };
-    /** SeriesPoint */
-    SeriesPoint: {
-      /**
-       * Date
-       * Format: date
-       */
-      date: string;
-      /** Value */
-      value: number;
     /** SeriesPatch */
     SeriesPatch: {
       /** Name */
@@ -3479,6 +3522,16 @@ export interface components {
       position?: number | null;
       /** Auto Playlist */
       auto_playlist?: boolean | null;
+    };
+    /** SeriesPoint */
+    SeriesPoint: {
+      /**
+       * Date
+       * Format: date
+       */
+      date: string;
+      /** Value */
+      value: number;
     };
     /** StatusOut */
     StatusOut: {
@@ -5143,6 +5196,78 @@ export interface operations {
       };
     };
   };
+  distribution_get_distribution: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        production_id: string;
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            [key: string]: unknown;
+          }[];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  distribution_schedule_distribution: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        production_id: string;
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ScheduleItem'][];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            [key: string]: unknown;
+          }[];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
   productions_get_latest_render: {
     parameters: {
       query?: never;
@@ -5829,7 +5954,9 @@ export interface operations {
   };
   seo_get_seo: {
     parameters: {
-      query?: never;
+      query?: {
+        platform?: string;
+      };
       header?: never;
       path: {
         production_id: string;
@@ -5861,7 +5988,9 @@ export interface operations {
   };
   seo_edit_seo: {
     parameters: {
-      query?: never;
+      query?: {
+        platform?: string;
+      };
       header?: never;
       path: {
         production_id: string;
@@ -5897,9 +6026,11 @@ export interface operations {
       };
     };
   };
-  seo_validate_seo: {
+  seo_check_seo: {
     parameters: {
-      query?: never;
+      query?: {
+        platform?: string;
+      };
       header?: never;
       path: {
         production_id: string;
@@ -5935,7 +6066,9 @@ export interface operations {
   };
   seo_regenerate_seo: {
     parameters: {
-      query?: never;
+      query?: {
+        platform?: string;
+      };
       header?: never;
       path: {
         production_id: string;
