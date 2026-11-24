@@ -3,6 +3,7 @@
 # ruff: noqa: S106  (tokens de teste inventados, prefixo `test-`)
 
 import json
+from typing import Any
 
 import httpx
 import pytest
@@ -11,7 +12,7 @@ from autochannel.jobs.errors import PermanentError, RetryableError
 from autochannel.publishers.youtube import analytics as yt
 
 
-def _transport(status: int, body: dict | None = None) -> httpx.MockTransport:
+def _transport(status: int, body: dict[str, Any] | None = None) -> httpx.MockTransport:
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(status, json=body or {})
 

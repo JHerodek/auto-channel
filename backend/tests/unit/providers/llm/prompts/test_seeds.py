@@ -35,6 +35,10 @@ def test_expected_kinds_are_seeded() -> None:
     assert {seed["kind"] for seed in SEEDS} == {
         "ideation",
         "script_long",
+        "seo_facebook",
+        "seo_instagram",
+        "seo_tiktok",
+        "seo_x",
         "script_short",
         "seo_youtube",
         "thumbnail_text",

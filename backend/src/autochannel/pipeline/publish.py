@@ -30,6 +30,7 @@ from autochannel.db.models.series import Series
 from autochannel.db.models.social_account import SocialAccount
 from autochannel.db.models.thumbnail import Thumbnail
 from autochannel.domain.compliance import CheckStatus
+from autochannel.domain.distribution import FORMAT_RULES
 from autochannel.domain.errors import DomainError
 from autochannel.jobs.errors import (
     DeferredError,
@@ -43,8 +44,8 @@ from autochannel.pipeline import productions as production_service
 from autochannel.pipeline.compliance import compliance_report, latest_seo
 from autochannel.publishers import quota
 from autochannel.publishers.base import PublicationInput, Publisher, UploadContext
+from autochannel.publishers.registry import default_registry
 from autochannel.publishers.youtube.playlists import add_video, ensure_playlist
-from autochannel.publishers.youtube.publisher import YouTubePublisher
 from autochannel.publishers.youtube.tokens import access_token_for
 from autochannel.publishers.youtube.upload import UploadAuth
 from autochannel.storage.local import LocalStorage
@@ -60,16 +61,53 @@ DISCONNECTED_MESSAGE = "a conta do YouTube foi desconectada; reconecte o canal p
 
 
 def publisher_for(platform: str) -> Publisher:
-    """Escolhe o publicador. Testes trocam esta função; o app usa o adaptador real."""
-    if platform != PLATFORM:
-        raise PermanentError("publish.platform", f"plataforma sem publicador: {platform}")
-    return YouTubePublisher()
+    """Escolhe o publicador pelo registro (F5-T01). Testes trocam esta função."""
+    try:
+        return default_registry().get(platform)
+    except DomainError as error:
+        raise PermanentError(
+            "publish.platform", f"plataforma sem publicador: {platform}"
+        ) from error
+
+
+def variants_for(platform: str, format_: str) -> tuple[str, ...]:
+    """Variantes de render aceitas por (plataforma, formato), em ordem de preferência."""
+    for rule_platform, rule_format, variants in FORMAT_RULES:
+        if rule_platform == platform and rule_format == format_:
+            return variants
+    return ()
+
+
+async def _render_for(
+    session: AsyncSession, production_id: uuid.UUID, variants: tuple[str, ...]
+) -> Render | None:
+    """Render pronto mais recente, na primeira variante aceita pelo formato."""
+    for variant in variants:
+        render = await session.scalar(
+            select(Render)
+            .where(
+                Render.production_id == production_id,
+                Render.status == "done",
+                Render.variant == variant,
+            )
+            .order_by(Render.version.desc())
+            .limit(1)
+        )
+        if render is not None:
+            return render
+    return None
 
 
 async def _access_token(session: AsyncSession, ctx: JobContext, account: SocialAccount) -> str:
     """Token de acesso da conta. Testes trocam esta função para não tocar no cofre."""
     if account.status == ACCOUNT_DISCONNECTED:
         raise PermanentError("publish.account_disconnected", DISCONNECTED_MESSAGE)
+    if account.platform != PLATFORM:
+        # Cada rede entra com o próprio OAuth (F5-T04 a T07); até lá, falha clara.
+        raise PermanentError(
+            "publish.no_token_provider",
+            f"a conexão com {account.platform} ainda não está disponível",
+        )
     if ctx.kek is None:
         raise PermanentError("publish.no_kek", "cofre de credenciais não configurado")
     try:
@@ -200,26 +238,29 @@ async def upload_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[s
             await session.rollback()  # libera a trava de escrita antes de gravar em outra sessão
             await _mark(ctx, publication_id, status="failed", error=DISCONNECTED_MESSAGE)
             raise PermanentError("publish.account_disconnected", DISCONNECTED_MESSAGE)
-        render = await session.scalar(
-            select(Render)
-            .where(Render.production_id == production.id, Render.status == "done")
-            .order_by(Render.version.desc())
-            .limit(1)
+        platform = publication.platform
+        publisher = publisher_for(platform)
+        render = await _render_for(
+            session, production.id, variants_for(platform, publication.format)
         )
         if render is None or render.output_asset_id is None:
             raise PermanentError("publish.no_render", "não há render pronto para publicar")
         video = await session.get(Asset, render.output_asset_id)
         if video is None:
             raise PermanentError("publish.no_render", "o arquivo do render sumiu")
-        seo = await latest_seo(session, production.id)
+        seo = await latest_seo(session, production.id, platform=platform)
         if seo is None:
             raise PermanentError("publish.no_seo", "gere o SEO antes de publicar")
         thumbnail = await _thumbnail_path(session, storage, production.id)
-        audited = _audited(account)
+        # Só o YouTube tem a auditoria da API como flag da conta (F1-T30).
+        audited = _audited(account) if platform == PLATFORM else True
         scheduled = publication.scheduled_at
         publish_at = (
             _as_utc(scheduled)
-            if scheduled is not None and publication.use_native_schedule and audited
+            if scheduled is not None
+            and publication.use_native_schedule
+            and audited
+            and publisher.capabilities.native_schedule
             else None
         )
         if publish_at is not None and publish_at <= utcnow():
@@ -227,7 +268,48 @@ async def upload_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[s
         resume_state = dict(publication.upload_state or {}) or None
         # O token vem antes da cota: se o acesso foi revogado, nada é reservado.
         token = await _access_token(session, ctx, account)
-        if resume_state is None:
+        pub_input = PublicationInput(
+            video_path=storage.local_path(video.storage_key),
+            title=seo.title,
+            description=seo.description,
+            tags=list(seo.tags),
+            thumbnail_path=thumbnail,
+            language=seo.language,
+            made_for_kids=seo.made_for_kids,
+            synthetic_content=seo.synthetic_content,
+            publish_at=publish_at,
+            caption=seo.description,
+        )
+        problems = await publisher.validate(pub_input)
+        if problems:
+            # Validação roda antes de gastar cota ou rede (F5-T01).
+            await session.rollback()
+            message = f"publicação recusada antes do envio: {', '.join(problems)}"
+            await _mark(ctx, publication_id, status="failed", error=message)
+            raise PermanentError("publish.invalid", message)
+        account_rule = quota.ACCOUNT_RULES.get(platform)
+        if resume_state is None and account_rule is not None:
+            # F5-T10: cota por conta social, na janela da regra. Adiar não gasta tentativa.
+            # O uso é a própria publicação: ao mudar para `uploading` ela já ocupa a cota.
+            rule_project_id, rule_account_id = production.project_id, account.id
+            decision = quota.check_instants(
+                account_rule,
+                await quota.account_uses(session, rule_account_id, publication_id),
+                "publish",
+                utcnow(),
+            )
+            if not decision.allowed and decision.next_available_at is not None:
+                await session.rollback()
+                await _defer_for_quota(
+                    ctx,
+                    publication_id,
+                    rule_project_id,
+                    decision.next_available_at,
+                    platform=platform,
+                )
+            if not decision.allowed:
+                raise PermanentError("quota.invalid_decision", "cota negada sem horário")
+        if resume_state is None and platform == PLATFORM:
             # Upload novo: a cota é reservada antes de enviar. Retomadas já a reservaram.
             # O id do projeto é lido antes de qualquer rollback (que expira os objetos).
             quota_project_id = production.project_id
@@ -252,17 +334,6 @@ async def upload_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[s
         publication.status = "uploading"
         publication.updated_at = utcnow()
         await session.commit()
-        pub_input = PublicationInput(
-            video_path=storage.local_path(video.storage_key),
-            title=seo.title,
-            description=seo.description,
-            tags=list(seo.tags),
-            thumbnail_path=thumbnail,
-            language=seo.language,
-            made_for_kids=seo.made_for_kids,
-            synthetic_content=seo.synthetic_content,
-            publish_at=publish_at,
-        )
         production_id, project_id = production.id, production.project_id
 
     async def save_state(state: dict[str, Any]) -> None:
@@ -286,7 +357,7 @@ async def upload_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[s
         resume_state=resume_state,
         refresh_access_token=renew,
     )
-    publisher = publisher_for(PLATFORM)
+
     try:
         result = await publisher.upload(pub_input, upload_ctx)
     except RetryableError as error:
@@ -492,7 +563,12 @@ def _as_utc(value: datetime) -> datetime:
 
 
 async def _defer_for_quota(
-    ctx: JobContext, publication_id: uuid.UUID, project_id: uuid.UUID, next_at: datetime
+    ctx: JobContext,
+    publication_id: uuid.UUID,
+    project_id: uuid.UUID,
+    next_at: datetime,
+    *,
+    platform: str = PLATFORM,
 ) -> NoReturn:
     """Cota esgotada: adia o job até `next_at` ou falha se o `publishAt` ficou para trás."""
     async with ctx.session_factory() as session:
@@ -517,7 +593,11 @@ async def _defer_for_quota(
     if ctx.event_bus is not None:
         ctx.event_bus.publish(
             "quota.exhausted",
-            {"publication_id": str(publication_id), "run_after": next_at.isoformat()},
+            {
+                "publication_id": str(publication_id),
+                "platform": platform,
+                "run_after": next_at.isoformat(),
+            },
             project_id=project_id,
         )
     raise DeferredError("quota.exhausted", next_at, "cota diária esgotada")

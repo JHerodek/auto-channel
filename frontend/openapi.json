@@ -2112,6 +2112,132 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/productions/{production_id}/distribution": {
+      "get": {
+        "tags": ["distribution"],
+        "summary": "Get Distribution",
+        "operationId": "distribution_get_distribution",
+        "parameters": [
+          {
+            "name": "production_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Production Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  "title": "Response Distribution Get Distribution"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/productions/{production_id}/distribution/actions/schedule": {
+      "post": {
+        "tags": ["distribution"],
+        "summary": "Schedule Distribution",
+        "operationId": "distribution_schedule_distribution",
+        "parameters": [
+          {
+            "name": "production_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Production Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ScheduleItem"
+                },
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  "title": "Response Distribution Schedule Distribution"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project_id}/productions/{production_id}/render": {
       "get": {
         "tags": ["productions"],
@@ -3249,6 +3375,16 @@
               "format": "uuid",
               "title": "Project Id"
             }
+          },
+          {
+            "name": "platform",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "youtube",
+              "title": "Platform"
+            }
           }
         ],
         "responses": {
@@ -3298,6 +3434,16 @@
               "format": "uuid",
               "title": "Project Id"
             }
+          },
+          {
+            "name": "platform",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "youtube",
+              "title": "Platform"
+            }
           }
         ],
         "requestBody": {
@@ -3339,9 +3485,9 @@
     "/api/v1/projects/{project_id}/productions/{production_id}/seo/validate": {
       "post": {
         "tags": ["seo"],
-        "summary": "Validate Seo",
+        "summary": "Check Seo",
         "description": "Regras do YouTube aplicadas ao texto em edição: a UI mostra os contadores e os problemas.",
-        "operationId": "seo_validate_seo",
+        "operationId": "seo_check_seo",
         "parameters": [
           {
             "name": "production_id",
@@ -3361,6 +3507,16 @@
               "type": "string",
               "format": "uuid",
               "title": "Project Id"
+            }
+          },
+          {
+            "name": "platform",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "youtube",
+              "title": "Platform"
             }
           }
         ],
@@ -3423,6 +3579,16 @@
               "type": "string",
               "format": "uuid",
               "title": "Project Id"
+            }
+          },
+          {
+            "name": "platform",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "youtube",
+              "title": "Platform"
             }
           }
         ],
@@ -4976,310 +5142,6 @@
         }
       }
     },
-    "/api/v1/projects/{project_id}/analytics/summary": {
-      "get": {
-        "tags": ["analytics"],
-        "summary": "Summary",
-        "operationId": "analytics_summary",
-        "parameters": [
-          {
-            "name": "project_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Project Id"
-            }
-          },
-          {
-            "name": "from",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "format": "date"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "From"
-            }
-          },
-          {
-            "name": "to",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "format": "date"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "To"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SummaryOut"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/projects/{project_id}/analytics/series": {
-      "get": {
-        "tags": ["analytics"],
-        "summary": "Series",
-        "operationId": "analytics_series",
-        "parameters": [
-          {
-            "name": "project_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Project Id"
-            }
-          },
-          {
-            "name": "metric",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "enum": ["views", "watch_time_min", "subs_gained"],
-              "type": "string",
-              "default": "views",
-              "title": "Metric"
-            }
-          },
-          {
-            "name": "from",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "format": "date"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "From"
-            }
-          },
-          {
-            "name": "to",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "format": "date"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "To"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/SeriesPoint"
-                  },
-                  "title": "Response Analytics Series"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/projects/{project_id}/analytics/publications": {
-      "get": {
-        "tags": ["analytics"],
-        "summary": "Publications",
-        "operationId": "analytics_publications",
-        "parameters": [
-          {
-            "name": "project_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Project Id"
-            }
-          },
-          {
-            "name": "sort",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "enum": ["views", "avg_view_pct", "ctr"],
-              "type": "string",
-              "default": "views",
-              "title": "Sort"
-            }
-          },
-          {
-            "name": "from",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "format": "date"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "From"
-            }
-          },
-          {
-            "name": "to",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "format": "date"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "To"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PublicationsOut"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/projects/{project_id}/analytics/productions/{production_id}/retention": {
-      "get": {
-        "tags": ["analytics"],
-        "summary": "Retention",
-        "description": "Curva de retenção do vídeo mais recente da produção, com marcas nas cenas (F4-T02b).",
-        "operationId": "analytics_retention",
-        "parameters": [
-          {
-            "name": "production_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Production Id"
-            }
-          },
-          {
-            "name": "project_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Project Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RetentionOut"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/jobs/{job_id}": {
     "/api/v1/projects/{project_id}/credentials": {
       "get": {
         "tags": ["credentials"],
@@ -6495,6 +6357,309 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/UsageSummaryOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/analytics/summary": {
+      "get": {
+        "tags": ["analytics"],
+        "summary": "Summary",
+        "operationId": "analytics_summary",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummaryOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/analytics/series": {
+      "get": {
+        "tags": ["analytics"],
+        "summary": "Series",
+        "operationId": "analytics_series",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "metric",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": ["views", "watch_time_min", "subs_gained"],
+              "type": "string",
+              "default": "views",
+              "title": "Metric"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SeriesPoint"
+                  },
+                  "title": "Response Analytics Series"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/analytics/publications": {
+      "get": {
+        "tags": ["analytics"],
+        "summary": "Publications",
+        "operationId": "analytics_publications",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": ["views", "avg_view_pct", "ctr"],
+              "type": "string",
+              "default": "views",
+              "title": "Sort"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/analytics/productions/{production_id}/retention": {
+      "get": {
+        "tags": ["analytics"],
+        "summary": "Retention",
+        "description": "Curva de retenção do vídeo mais recente da produção, com marcas nas cenas (F4-T02b).",
+        "operationId": "analytics_retention",
+        "parameters": [
+          {
+            "name": "production_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Production Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetentionOut"
                 }
               }
             }
@@ -9268,6 +9433,71 @@
         "required": ["id", "production_id", "status", "scheduled_at"],
         "title": "PublicationOut"
       },
+      "PublicationRow": {
+        "properties": {
+          "publication_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Publication Id"
+          },
+          "production_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Production Id"
+          },
+          "external_id": {
+            "type": "string",
+            "title": "External Id"
+          },
+          "published_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Published On"
+          },
+          "views": {
+            "type": "integer",
+            "title": "Views"
+          },
+          "avg_view_pct": {
+            "type": "number",
+            "title": "Avg View Pct"
+          },
+          "ctr": {
+            "type": "number",
+            "title": "Ctr"
+          },
+          "window": {
+            "type": "string",
+            "title": "Window"
+          }
+        },
+        "type": "object",
+        "required": [
+          "publication_id",
+          "production_id",
+          "external_id",
+          "published_on",
+          "views",
+          "avg_view_pct",
+          "ctr",
+          "window"
+        ],
+        "title": "PublicationRow"
+      },
+      "PublicationsOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PublicationRow"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": ["items"],
+        "title": "PublicationsOut"
+      },
       "PublishingStatusOut": {
         "properties": {
           "youtube": {
@@ -9507,200 +9737,6 @@
         "required": ["namespace", "values", "origins"],
         "title": "ResolvedOut"
       },
-      "SceneDiffOut": {
-        "properties": {
-          "status": {
-            "type": "string",
-            "title": "Status"
-          },
-          "before_position": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Before Position"
-          },
-          "after_position": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pct Used"
-          }
-        },
-        "type": "object",
-        "required": ["provider", "spent_usd", "limit_usd", "pct_used"],
-        "title": "ProviderSummary"
-      },
-      "PublicationRow": {
-        "properties": {
-          "publication_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Publication Id"
-          },
-          "production_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Production Id"
-          },
-          "external_id": {
-            "type": "string",
-            "title": "External Id"
-          },
-          "published_on": {
-            "type": "string",
-            "format": "date",
-            "title": "Published On"
-          },
-          "views": {
-            "type": "integer",
-            "title": "Views"
-          },
-          "avg_view_pct": {
-            "type": "number",
-            "title": "Avg View Pct"
-          },
-          "ctr": {
-            "type": "number",
-            "title": "Ctr"
-          },
-          "window": {
-            "type": "string",
-            "title": "Window"
-          }
-        },
-        "type": "object",
-        "required": [
-          "publication_id",
-          "production_id",
-          "external_id",
-          "published_on",
-          "views",
-          "avg_view_pct",
-          "ctr",
-          "window"
-        ],
-        "title": "PublicationRow"
-      },
-      "PublicationsOut": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/PublicationRow"
-            },
-            "type": "array",
-            "title": "Items"
-          }
-        },
-        "type": "object",
-        "required": ["items"],
-        "title": "PublicationsOut"
-      },
-      "PublishingStatusOut": {
-        "properties": {
-          "youtube": {
-            "$ref": "#/components/schemas/YouTubePublishingOut"
-            "title": "After Position"
-          },
-          "words": {
-            "items": {
-              "$ref": "#/components/schemas/WordChangeOut"
-            },
-            "type": "array",
-            "title": "Words"
-          }
-        },
-        "type": "object",
-        "required": ["status", "before_position", "after_position", "words"],
-        "title": "SceneDiffOut"
-      },
-      "SceneIn": {
-        "properties": {
-          "visual_query_en": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 200,
-                "minLength": 3
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Visual Query En"
-          },
-          "caption_text": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 500
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Caption Text"
-          },
-          "locked": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Locked"
-          },
-          "visual_source": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": ["stock", "ai_image", "ai_video"]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Visual Source"
-          },
-          "video_prompt": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 1000
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Video Prompt"
-          },
-          "video_gen_provider": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": ["comfyui", "veo"]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Video Gen Provider"
-          }
-        },
-        "type": "object",
-        "title": "SceneIn"
-      },
       "RetentionDropOut": {
         "properties": {
           "scene_id": {
@@ -9800,7 +9836,124 @@
         "required": ["curve", "markers", "drops"],
         "title": "RetentionOut"
       },
-      "SceneOut": {
+      "SceneDiffOut": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "before_position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before Position"
+          },
+          "after_position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After Position"
+          },
+          "words": {
+            "items": {
+              "$ref": "#/components/schemas/WordChangeOut"
+            },
+            "type": "array",
+            "title": "Words"
+          }
+        },
+        "type": "object",
+        "required": ["status", "before_position", "after_position", "words"],
+        "title": "SceneDiffOut"
+      },
+      "SceneIn": {
+        "properties": {
+          "visual_query_en": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 3
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visual Query En"
+          },
+          "caption_text": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Caption Text"
+          },
+          "locked": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locked"
+          },
+          "visual_source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["stock", "ai_image", "ai_video"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visual Source"
+          },
+          "video_prompt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Prompt"
+          },
+          "video_gen_provider": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["comfyui", "veo"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Gen Provider"
+          }
+        },
+        "type": "object",
+        "title": "SceneIn"
+      },
       "SceneOut-Input": {
         "properties": {
           "section": {
@@ -9934,6 +10087,34 @@
           "content_hash"
         ],
         "title": "SceneRowOut"
+      },
+      "ScheduleItem": {
+        "properties": {
+          "social_account_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Social Account Id"
+          },
+          "format": {
+            "type": "string",
+            "title": "Format"
+          },
+          "scheduled_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduled At"
+          }
+        },
+        "type": "object",
+        "required": ["social_account_id", "format"],
+        "title": "ScheduleItem"
       },
       "ScriptDetailOut": {
         "properties": {
@@ -10307,21 +10488,6 @@
         ],
         "title": "SeriesOut"
       },
-      "SeriesPoint": {
-        "properties": {
-          "date": {
-            "type": "string",
-            "format": "date",
-            "title": "Date"
-          },
-          "value": {
-            "type": "number",
-            "title": "Value"
-          }
-        },
-        "type": "object",
-        "required": ["date", "value"],
-        "title": "SeriesPoint"
       "SeriesPatch": {
         "properties": {
           "name": {
@@ -10375,6 +10541,22 @@
         },
         "type": "object",
         "title": "SeriesPatch"
+      },
+      "SeriesPoint": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "value": {
+            "type": "number",
+            "title": "Value"
+          }
+        },
+        "type": "object",
+        "required": ["date", "value"],
+        "title": "SeriesPoint"
       },
       "StatusOut": {
         "properties": {

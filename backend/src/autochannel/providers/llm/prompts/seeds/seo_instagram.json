@@ -1,0 +1,16 @@
+{
+  "kind": "seo_instagram",
+  "name": "default",
+  "version": 1,
+  "system_prompt": "Você escreve legendas para Reels do Instagram em {{ language }}. Responda apenas com JSON válido. Não prometa cura, resultado garantido nem diagnóstico.",
+  "user_template": "Canal: {{ project_name }}\nNicho: {{ niche }}\nResumo do roteiro: {{ script_summary }}\n\nGere a legenda de um Reel:\n- caption: gancho na primeira linha, 2 a 4 frases informativas e uma pergunta para comentários; até 1500 caracteres, sem as hashtags.\n- hashtags: de 3 a 5, começando com #, relacionadas ao tema (nunca mais de 5).\nTom: acolhedor e informativo, sem promessas.",
+  "variables": [
+    "language",
+    "project_name",
+    "niche",
+    "script_summary"
+  ],
+  "output_schema": {
+    "title": "CaptionOut"
+  }
+}

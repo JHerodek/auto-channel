@@ -21,7 +21,12 @@ from autochannel.jobs.errors import DeferredError, PermanentError
 from autochannel.jobs.registry import JobContext
 from autochannel.pipeline import publish
 from autochannel.publishers import quota
-from autochannel.publishers.base import PublicationInput, UploadContext, UploadResult
+from autochannel.publishers.base import (
+    Capabilities,
+    PublicationInput,
+    UploadContext,
+    UploadResult,
+)
 from autochannel.publishers.errors import AuthRejectedError
 from autochannel.publishers.fake import FakePublisher
 
@@ -271,7 +276,16 @@ async def test_revoked_token_marks_the_publication_failed(
     )
 
     class Rejecting:
+        capabilities = Capabilities(
+            native_schedule=True,
+            max_video_bytes=1,
+            max_duration_s=1,
+            formats=frozenset({"long"}),
+        )
         platform = "youtube"
+
+        async def validate(self, pub: PublicationInput) -> list[str]:
+            return []
 
         async def upload(self, pub: PublicationInput, ctx: UploadContext) -> UploadResult:
             raise AuthRejectedError("youtube", "token recusado")
@@ -309,7 +323,20 @@ async def test_revoked_token_persists_the_revoked_status_of_the_account(
         raise PermanentError("youtube.token_revoked", "revogado")
 
     sent: list[object] = []
-    monkeypatch.setattr(publish, "publisher_for", lambda platform: sent.append(platform))
+
+    class Sender:
+        capabilities = Capabilities(
+            native_schedule=True, max_video_bytes=1, max_duration_s=1, formats=frozenset({"long"})
+        )
+
+        async def validate(self, pub: PublicationInput) -> list[str]:
+            return []
+
+        async def upload(self, pub: PublicationInput, ctx: UploadContext) -> UploadResult:
+            sent.append("upload")
+            raise AssertionError("não deveria enviar com o token revogado")
+
+    monkeypatch.setattr(publish, "publisher_for", lambda platform: Sender())
     monkeypatch.setattr(publish, "access_token_for", revoked)
     ctx = _ctx(factory, project_id, tmp_path)
     ctx.kek = object()  # type: ignore[assignment]

@@ -271,14 +271,14 @@ Fichas passo a passo: [analytics e insights](plano/F4-1-analytics-e-insights.md)
 
 Fichas passo a passo: [publishers](plano/F5-1-publishers.md) (T01–T07), [cota, UI e guias](plano/F5-2-quota-ui-e-guias.md) (T08–T13).
 
-- [ ] **F5-T01** · Porta `Publisher` generalizada + matriz de distribuição + `publications` por plataforma · P0 · 1d · F1-T24b · `publishers/base.py`
-- [ ] **F5-T02** · SEO por plataforma · P0 · 1d · F5-T01 · `pipeline/seo.py`
+- [x] **F5-T01** · Porta `Publisher` generalizada + matriz de distribuição + `publications` por plataforma · P0 · 1d · F1-T24b · `publishers/base.py`
+- [x] **F5-T02** · SEO por plataforma · P0 · 1d · F5-T01 · `pipeline/seo.py`
 - [ ] **F5-T04** · Publisher TikTok: **`FILE_UPLOAD` em partes**; aviso de `SELF_ONLY` sem auditoria; as regras de redirect são validadas no spike F5-T03 (Etapa final), até lá com fake · P1 · 1d · F5-T01, F3-T01 · `publishers/tiktok/`
 - [ ] **F5-T05** · Publisher Instagram Reels: **upload resumable** (`rupload`); validar o tipo de login exigido; as regras de redirect são validadas no spike F5-T03 (Etapa final), até lá com fake · P1 · 1d · F5-T01, F3-T01 · `publishers/instagram/`
 - [ ] **F5-T06** · Fallback de URL pública temporária: túnel efêmero de um único arquivo, token aleatório, encerra após o download ou em 15 min · P2 · 1d · F5-T05 · `publishers/temp_url.py`
 - [ ] **F5-T07** · Publisher Facebook (Página: upload resumable, agendamento nativo); as regras de redirect são validadas no spike F5-T03 (Etapa final), até lá com fake · P2 · 1d · F5-T01 · `publishers/facebook/`
 - [ ] **F5-T09** · Publisher X (**só se a F5-T08 aprovar**; senão, adaptador desativado e documentado); o spike F5-T08 roda na Etapa final, então o adaptador nasce desativado · P2 · 1d · F5-T01 · `publishers/x/`
-- [ ] **F5-T10** · QuotaMeter: regras por plataforma + reagendamento automático (**generaliza a F1-T24b**, sem duplicar) · P0 · 1d · F5-T01, F1-T24b · `publishers/quota.py`
+- [x] **F5-T10** · QuotaMeter: regras por plataforma + reagendamento automático (**generaliza a F1-T24b**, sem duplicar) · P0 · 1d · F5-T01, F1-T24b · `publishers/quota.py`
 - [ ] **F5-T11** · Tela Publicações · P1 · 1d · F5-T01 · `frontend/src/features/distribution/`
 - [ ] **F5-T12** · Guia de conexão por plataforma · P1 · 1d · F5-T04, F5-T05 · `docs/guias/conectar-plataformas.md`
 - [ ] **F5-T13** · Manual: conectar e publicar em cada plataforma (resume o guia técnico F5-T12 em linguagem de usuário) · P1 · 0,5d · F5-T12, F0-T27 · `docs/manual/`

@@ -51,3 +51,20 @@ sintético, público infantil) pelo agente `platform-compliance` **ainda não fo
 
 Agendar e exportar retornam 409 `compliance.blocking` enquanto houver algum item de bloqueio.
 A voz sintética gera só um aviso (`WARN`) enquanto não for confirmada.
+
+
+## Limites por plataforma (F5-T02 e F5-T10)
+
+Os valores abaixo estão no código (`pipeline/seo_rules.py`, `publishers/quota.py`). Eles são **conservadores** e foram definidos em **24/11/2026** sem conferência na página oficial nesta execução. Status: **pendente de verificação**. Antes de publicar qualquer um deles como fato, reconfirme na página oficial e troque "pendente" pela data e pelo link.
+
+| Plataforma | Legenda | Hashtags | Cota por conta (publicações) | Janela | Verificado em |
+|---|---|---|---|---|---|
+| YouTube | título ≤ 100; descrição ≤ 5000 bytes; tags ≤ 500 | ≤ 3 | 10.000 unidades/dia (já existia) | dia do fuso do Pacífico | conferido na F1 |
+| TikTok | legenda ≤ 2200 caracteres | ≤ 10 | 15 | dia (UTC) | pendente |
+| Instagram | legenda ≤ 2200 caracteres | ≤ 30 | 25 | janela móvel de 24 h | pendente |
+| Facebook | legenda ≤ 5000 caracteres | ≤ 10 | 10 | dia (UTC) | pendente |
+| X | texto ≤ 280 caracteres | ≤ 3 | sem regra: adaptador desativado até a decisão do spike F5-T08 | — | pendente (F5-T08) |
+
+Notas:
+- A cota de TikTok, Instagram e Facebook é contada pelas publicações da própria conta (`publications` em envio ou enviadas). O YouTube segue a cota por cliente OAuth em `usage_records`.
+- A janela móvel usa a data de atualização da publicação, porque `usage_records` guarda só o dia.
