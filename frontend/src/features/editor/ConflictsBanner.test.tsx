@@ -5,7 +5,9 @@ import { ConflictsBanner } from './ConflictsBanner';
 
 describe('ConflictsBanner', () => {
   it('shows nothing when no edit needs review', () => {
-    const { container } = render(<ConflictsBanner conflicts={[]} onDismiss={vi.fn()} />);
+    const { container } = render(
+      <ConflictsBanner conflicts={[]} onDismiss={vi.fn()} onApply={vi.fn()} onGoTo={vi.fn()} />,
+    );
 
     expect(container).toBeEmptyDOMElement();
   });
@@ -18,6 +20,8 @@ describe('ConflictsBanner', () => {
           { code: 'trim_clamped', op: 'trim' },
         ]}
         onDismiss={vi.fn()}
+        onApply={vi.fn()}
+        onGoTo={vi.fn()}
       />,
     );
 
@@ -31,11 +35,42 @@ describe('ConflictsBanner', () => {
   it('dismisses the list when the user acknowledges it', () => {
     const onDismiss = vi.fn();
     render(
-      <ConflictsBanner conflicts={[{ code: 'trim_clamped', op: 'trim' }]} onDismiss={onDismiss} />,
+      <ConflictsBanner
+        conflicts={[{ code: 'trim_clamped', op: 'trim' }]}
+        onDismiss={onDismiss}
+        onApply={vi.fn()}
+        onGoTo={vi.fn()}
+      />,
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Descartar avisos' }));
 
     expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ConflictsBanner actions', () => {
+  it('offers apply only for trims that did not fit, and go-to only when the clip is known', () => {
+    const onApply = vi.fn();
+    const onGoTo = vi.fn();
+    render(
+      <ConflictsBanner
+        conflicts={[
+          { code: 'trim_clamped', op: 'trim', clip: 'c1', edge: 'end', delta: '-10' },
+          { code: 'scene_removed', op: 'trim' },
+        ]}
+        onDismiss={vi.fn()}
+        onApply={onApply}
+        onGoTo={onGoTo}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar mesmo assim' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ir para o clipe' }));
+
+    expect(onApply).toHaveBeenCalledWith(0);
+    expect(onGoTo).toHaveBeenCalledWith('c1');
+    expect(screen.getAllByRole('button', { name: 'Aplicar mesmo assim' })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'Ir para o clipe' })).toHaveLength(1);
   });
 });

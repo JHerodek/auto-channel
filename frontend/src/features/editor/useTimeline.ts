@@ -14,6 +14,7 @@ const UNDO = `${TIMELINE}/actions/undo`;
 const REDO = `${TIMELINE}/actions/redo`;
 const MEDIA = `${TIMELINE}/media`;
 const DISMISS = `${TIMELINE}/actions/dismiss-conflicts`;
+const APPLY_CONFLICT = `${TIMELINE}/actions/apply-conflict`;
 const MEDIA_POLL_MS = 4000;
 
 export interface TimelineState {
@@ -27,6 +28,7 @@ export interface TimelineState {
   errorMessage: string | null;
   submit: (op: TimelineOp) => void;
   dismissConflicts: () => void;
+  applyConflict: (index: number) => void;
   undo: () => void;
   redo: () => void;
   refetch: () => void;
@@ -53,6 +55,9 @@ export function useTimeline(projectId: string, productionId: string): TimelineSt
   const undo = api.useMutation('post', UNDO, { onSuccess: () => void invalidate() });
   const redo = api.useMutation('post', REDO, { onSuccess: () => void invalidate() });
   const dismiss = api.useMutation('post', DISMISS, { onSuccess: () => void invalidate() });
+  const applyMutation = api.useMutation('post', APPLY_CONFLICT, {
+    onSuccess: () => void invalidate(),
+  });
 
   const version = query.data?.version ?? null;
   const busy = apply.isPending || undo.isPending || redo.isPending;
@@ -70,12 +75,17 @@ export function useTimeline(projectId: string, productionId: string): TimelineSt
     redo.mutate({ params: { path }, body: { base_version: version } });
   }
 
+  function applyConflict(index: number): void {
+    if (version === null || busy) return;
+    applyMutation.mutate({ params: { path }, body: { base_version: version, index } });
+  }
+
   function dismissConflicts(): void {
     if (version === null || busy) return;
     dismiss.mutate({ params: { path }, body: { base_version: version } });
   }
 
-  const failure = apply.error ?? undo.error ?? redo.error ?? dismiss.error;
+  const failure = apply.error ?? undo.error ?? redo.error ?? dismiss.error ?? applyMutation.error;
   return {
     doc: query.data ? parseDoc(query.data.document) : null,
     version,
@@ -87,6 +97,7 @@ export function useTimeline(projectId: string, productionId: string): TimelineSt
     errorMessage: failure ? problemMessage(failure, 'Não foi possível aplicar a alteração.') : null,
     submit,
     dismissConflicts,
+    applyConflict,
     undo: doUndo,
     redo: doRedo,
     refetch: () => void query.refetch(),

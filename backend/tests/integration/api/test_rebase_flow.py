@@ -149,3 +149,58 @@ def test_edits_survive_a_new_render_and_removed_scenes_drop_out(
     assert clips[0]["frame_count"] == 90  # a aparagem de 12 quadros sobreviveu ao render novo
     assert body["document"]["conflicts"] == []  # apagar a cena que já saiu não é conflito
     assert body["version"] >= 2
+
+
+def test_a_trim_that_no_longer_fits_can_be_applied_up_to_the_limit(
+    api_client: TestClient, tmp_path: Path
+) -> None:
+    project_id = _project(api_client)
+    production_id = _seed_review(tmp_path, project_id)
+    engine = create_sync_engine(f"sqlite:///{tmp_path / 'api.db'}")
+    project, production = uuid.UUID(project_id), uuid.UUID(production_id)
+    with sessionmaker(engine)() as session, session.begin():
+        prod = session.get(Production, production)
+        assert prod is not None
+        assert prod.current_script_id is not None
+        script = prod.current_script_id
+        now = utcnow()
+        session.add(
+            Asset(
+                id=uuid.UUID(A1),
+                project_id=project,
+                kind="video",
+                storage_backend="local",
+                storage_key="clips/1.mp4",
+                mime="video/mp4",
+                size_bytes=1,
+                sha256="1" * 64,
+                duration_s=10.0,
+                retention="until_published",
+                created_at=now,
+                updated_at=now,
+            )
+        )
+        _add_scene(session, project, script, S1, 0, "Narração um.", "h1")
+        _render(session, project, production, 1, [(S1, A1, 102)])
+    base = f"/api/v1/projects/{project_id}/productions/{production_id}/timeline"
+    api_client.get(base)
+    api_client.post(
+        f"{base}/ops",
+        json={"base_version": 1, "op": {"op": "trim", "clip": "c1", "edge": "end", "delta": -10}},
+    )
+
+    # o render novo traz a cena com só 5 quadros: o aparo de 10 não cabe
+    with sessionmaker(engine)() as session, session.begin():
+        _render(session, project, production, 2, [(S1, A1, 5)])
+    body = api_client.get(base).json()
+    assert [c["code"] for c in body["document"]["conflicts"]] == ["trim_clamped"]
+    assert body["document"]["conflicts"][0]["clip"] == "c1"
+
+    applied = api_client.post(
+        f"{base}/actions/apply-conflict", json={"base_version": body["version"], "index": 0}
+    )
+
+    assert applied.status_code == 200, applied.text
+    doc = applied.json()["document"]
+    assert doc["clips"][0]["frame_count"] == 1  # o maior aparo que coube: 5 - 4
+    assert doc["conflicts"] == []

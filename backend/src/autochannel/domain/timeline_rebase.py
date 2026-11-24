@@ -138,7 +138,17 @@ def rebase(
             current, _ = apply_op(current, rewritten)
         except DomainError as error:
             code = "trim_clamped" if name == "trim" else error.code
-            conflicts.append({"code": code, "op": name})
+            conflict: dict[str, Any] = {"code": code, "op": name}
+            if name == "trim":
+                # dados para "Aplicar mesmo assim": o aparo é refeito até o limite do clipe novo
+                conflict.update(
+                    {
+                        "clip": rewritten["clip"],
+                        "edge": rewritten["edge"],
+                        "delta": str(rewritten["delta"]),
+                    }
+                )
+            conflicts.append(conflict)
             continue
         applied.append(rewritten)
     return current, conflicts, applied

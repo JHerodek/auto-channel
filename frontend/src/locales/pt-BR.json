@@ -965,5 +965,7 @@
   "editor.conflict.trim_clamped": "Um aparo passava do tamanho do clipe novo e não foi aplicado.",
   "editor.conflict.clip_missing": "Um clipe da edição não existe mais no render novo.",
   "editor.conflict.generic": "Uma edição não coube no render novo.",
-  "editor.conflict.dismiss": "Descartar avisos"
+  "editor.conflict.dismiss": "Descartar avisos",
+  "editor.conflict.goTo": "Ir para o clipe",
+  "editor.conflict.applyAnyway": "Aplicar mesmo assim"
 }

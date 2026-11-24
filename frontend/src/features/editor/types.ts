@@ -48,6 +48,9 @@ export const DEFAULT_AUDIO: TimelineAudio = {
 export interface TimelineConflict {
   code: string; // ex.: scene_removed, transition_orphan, trim_clamped (F3-T20)
   op: string;
+  clip?: string; // clipe do render novo, quando a edição tinha um
+  edge?: string;
+  delta?: string;
 }
 
 export interface TimelineDoc {
@@ -81,6 +84,9 @@ export function parseDoc(raw: unknown): TimelineDoc {
     ? (record.conflicts as unknown[]).filter(isRecord).map((item) => ({
         code: asString(item.code),
         op: asString(item.op),
+        ...(typeof item.clip === 'string' ? { clip: item.clip } : {}),
+        ...(typeof item.edge === 'string' ? { edge: item.edge } : {}),
+        ...(typeof item.delta === 'string' ? { delta: item.delta } : {}),
       }))
     : [];
   return {

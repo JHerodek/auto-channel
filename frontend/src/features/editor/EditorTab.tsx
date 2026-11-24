@@ -237,7 +237,18 @@ export function EditorTab({ projectId, productionId }: EditorTabProps) {
         }}
       />
 
-      <ConflictsBanner conflicts={doc.conflicts} onDismiss={timeline.dismissConflicts} />
+      <ConflictsBanner
+        conflicts={doc.conflicts}
+        onDismiss={timeline.dismissConflicts}
+        onApply={timeline.applyConflict}
+        onGoTo={(clipId) => {
+          const clip = doc.clips.find((item) => item.id === clipId);
+          if (clip) {
+            setSelectedId(clip.id);
+            setPlayhead(clip.start_frame);
+          }
+        }}
+      />
 
       <RenderRangeButton
         projectId={projectId}

@@ -37,7 +37,7 @@ from autochannel.domain.timeline_history import (
     redo,
     undo,
 )
-from autochannel.domain.timeline_ops import AUDIO_FIELDS
+from autochannel.domain.timeline_ops import AUDIO_FIELDS, apply_op
 from autochannel.domain.timeline_rebase import match_scenes, rebase
 from autochannel.jobs.queue import enqueue
 from autochannel.jobs.types import Capability
@@ -643,6 +643,74 @@ async def dismiss_conflicts(
     draft = await _ensure_draft(session, context.project_id, production_id, "long_16x9")
     _check_base(draft, body.base_version)
     draft.document = {**draft.document, "conflicts": []}
+    draft.updated_at = utcnow()
+    await session.commit()
+    return _out(draft)
+
+
+class ConflictIn(BaseIn):
+    index: int = Field(ge=0)
+
+
+@router.post("/actions/apply-conflict", response_model=DraftOut)
+async def apply_conflict(
+    production_id: uuid.UUID, body: ConflictIn, session: SessionDep, context: ProjectContextDep
+) -> DraftOut:
+    """Aplicar mesmo assim (F3-T20): só para aparo; refaz o aparo até o limite do clipe."""
+    await get_production_or_404(session, context.project_id, production_id)
+    draft = await _ensure_draft(session, context.project_id, production_id, "long_16x9")
+    _check_base(draft, body.base_version)
+    conflicts = list(draft.document.get("conflicts", []))
+    if body.index >= len(conflicts):
+        raise DomainError(code="conflict.not_found", title="Conflito não encontrado", status=404)
+    conflict = conflicts[body.index]
+    if conflict.get("code") != "trim_clamped":
+        raise DomainError(
+            code="conflict.no_action",
+            title="Este conflito não tem ação de aplicar",
+            status=409,
+            detail="Só aparo que não coube pode ser aplicado até o limite. Os outros, descarte.",
+        )
+    delta = int(conflict["delta"])
+    applied_doc: Doc | None = None
+    applied_delta = 0
+    # do aparo pedido em direção a zero: o maior que cabe
+    candidates = range(delta, 0, -1) if delta > 0 else range(delta, 0)
+    for candidate in candidates:
+        try:
+            applied_doc, _ = apply_op(
+                draft.document,
+                {
+                    "op": "trim",
+                    "clip": conflict["clip"],
+                    "edge": conflict["edge"],
+                    "delta": candidate,
+                },
+            )
+        except DomainError:
+            continue
+        applied_delta = candidate
+        break
+    if applied_doc is None:
+        raise DomainError(
+            code="conflict.nothing_fits",
+            title="Nada cabe no clipe",
+            status=409,
+            detail="O clipe novo não comporta nenhum aparo desta edição.",
+        )
+    clip = next(c for c in applied_doc["clips"] if c["id"] == conflict["clip"])
+    op = {
+        "op": "trim",
+        "clip": conflict["clip"],
+        "edge": conflict["edge"],
+        "delta": applied_delta,
+        "_scene": clip["scene_id"],
+    }
+    del conflicts[body.index]
+    applied_doc["conflicts"] = conflicts
+    history = _history(draft)
+    draft.document = applied_doc
+    _store(draft, history, [*_base_log(draft), op])
     draft.updated_at = utcnow()
     await session.commit()
     return _out(draft)
