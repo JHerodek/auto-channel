@@ -218,3 +218,20 @@ def test_relay_callback_is_exempt_from_the_instance_token(
     response = _call(full_client, "tiktok", state)
 
     assert response.status_code == 200  # a rota responde; o `state` é a segurança
+
+
+def test_youtube_callback_refuses_a_state_from_another_platform(
+    full_client: TestClient, tmp_path: Path
+) -> None:
+    # Um `state` de TikTok não pode ser gasto pelo callback do YouTube (revisão de segurança).
+    project_id = _project(full_client)
+    state = f"{PORT}.{STATE_NONCE}"
+    _add_state(tmp_path, project_id, state=state, platform="tiktok")
+    full_client.app.state.oauth_port = PORT  # type: ignore[attr-defined]
+
+    response = full_client.get(
+        "/api/v1/oauth/youtube/callback", params={"code": "c-0000", "state": state}
+    )
+
+    assert response.status_code == 400
+    assert _used_at(tmp_path, state) is None  # o pedido do TikTok segue válido
