@@ -346,6 +346,8 @@ O que depende de você para fechar a Fase 5. Cada item diz em qual passo da fich
 - **Página do Facebook e app Meta (F5-T07, passos 1 e 2):** criar a Página e confirmar, na documentação oficial, os endpoints de Reels e as permissões. Se a Meta exigir revisão do app para publicar com contas que não são de testador, essa revisão é sua.
 - **Túnel para URL pública temporária (F5-T06, passos 1 e 3):** escolher o túnel (por exemplo `cloudflared`) e aceitar instalá-lo. Sem essa escolha, o fallback fica desligado.
 - **Publicação real de teste:** só com um pedido explícito seu, na sua conta. Nenhuma publicação real é feita durante o desenvolvimento.
+- **Decisões registradas (adiadas para a auditoria do TikTok):** conferir na documentação oficial do Direct Post o `creator_info`, o consentimento do usuário e o rótulo de conteúdo gerado por IA (`is_aigc`); ver se é exigido antes de solicitar a auditoria. Até lá, o publicador envia `SELF_ONLY` e não há escolha de privacidade. O host de upload do TikTok continua validado só pelo sufixo `tiktokapis.com`, sem lista exata; fechar a lista quando o host oficial for confirmado.
+- **X e relay OAuth (F5-T03 passos 4 e 5, F5-T08):** mandados para a Etapa final, como você decidiu.
 
 **Passos reais embutidos em tarefas de código.** Não têm ID próprio: a tarefa continua na fase de origem, fecha só com fakes (`MockTransport`, `FakeTunnelProvider`, `FakeLambdaClient`, `tofu validate`) e o passo real roda aqui, depois do uso local. Cada um está marcado como "Etapa final" na ficha.
 
