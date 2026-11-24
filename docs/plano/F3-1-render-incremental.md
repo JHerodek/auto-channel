@@ -144,6 +144,12 @@ Lista vertical com ícone **e** texto por tipo, filtro por tipo, **Comparar** (d
 **Passo 5 — Fechamento (~20 min)**
 Gates · revisão do `ui-reviewer` · `# TODO(F3-T28)` · marcar `- [x] **F3-T04**` · commit: `feat(history): aba Histórico com comparação e restauração de versões`.
 
+**Estado da entrega (F3-T04) e o que falta**
+- Feito: `GET /scripts/{version}`, `GET /scripts/diff` (comparação cena a cena com `diff_scripts`), `GET /renders/{id}/job-events` (logs dos jobs `render.*`), aba Histórico com comparação, restauração e painel de logs; testes de API e de componente.
+- Falta, antes de fechar a fase: `# TODO(F3-T28)` (manual do usuário, capítulo de Histórico, com comparação e logs de render).
+- Falta, fora desta PR: o gate de backend `mypy src` reporta `no-any-return` em `pipeline/script.py` (`call_llm` devolve `Any`, então `return result` em `script.py:176` falha em `no-any-return`). Erro já existente no HEAD da branch `feat/f3-t03-scenes-tab`; corrigir antes de rodar o gate completo.
+- Falta, fora desta PR: rodar a suíte completa com cobertura (`pytest --cov`); só os arquivos tocados foram executados.
+
 ---
 
 ### F3-T05 · Kanban completo: arrastar com validação, visão Lista, ações em massa, teclado

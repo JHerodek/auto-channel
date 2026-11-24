@@ -25,14 +25,27 @@ from autochannel.api.pagination import (
 from autochannel.api.productions.common import get_production_or_404
 from autochannel.db.models.approval import Approval
 from autochannel.db.models.audit_log import AuditLog
+from autochannel.db.models.job import Job
+from autochannel.db.models.job_event import JobEvent
 from autochannel.db.models.render import Render
 from autochannel.db.models.script import Script
 from autochannel.db.models.seo_metadata import SeoMetadata
 from autochannel.db.models.voiceover import Voiceover
+from autochannel.domain.errors import DomainError
 
 router = APIRouter(
     prefix="/projects/{project_id}/productions/{production_id}", tags=["productions"]
 )
+
+
+MAX_JOB_EVENTS = 200
+
+
+class JobEventOut(BaseModel):
+    at: datetime
+    level: str  # info | warning | error
+    message: str
+    job_type: str
 
 
 class HistoryItemOut(BaseModel):
@@ -184,3 +197,58 @@ async def get_history(
         last = page[-1]
         next_cursor = encode_cursor([last.at.isoformat(), str(last.ref_id)])
     return Page[HistoryItemOut](items=[item.out() for item in page], next_cursor=next_cursor)
+
+
+@router.get("/renders/{render_id}/job-events", response_model=list[JobEventOut])
+async def get_render_job_events(
+    production_id: uuid.UUID,
+    render_id: uuid.UUID,
+    session: SessionDep,
+    context: ProjectContextDep,
+) -> list[JobEventOut]:
+    """Logs dos jobs de um render (`render.*`), para o painel do Histórico (F3-T04, passo 4)."""
+    await get_production_or_404(session, context.project_id, production_id)
+    render = await session.get(Render, render_id)
+    if render is None or render.production_id != production_id:
+        raise DomainError(code="render.not_found", title="Render não encontrado", status=404)
+    jobs = (
+        (
+            await session.execute(
+                select(Job).where(
+                    Job.project_id == context.project_id,
+                    Job.production_id == production_id,
+                    Job.type.like("render.%"),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    job_types = {
+        job.id: job.type
+        for job in jobs
+        if str((job.payload or {}).get("render_id")) == str(render_id)
+    }
+    if not job_types:
+        return []
+    events = (
+        (
+            await session.execute(
+                select(JobEvent)
+                .where(JobEvent.job_id.in_(job_types.keys()))
+                .order_by(JobEvent.at, JobEvent.id)
+                .limit(MAX_JOB_EVENTS)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return [
+        JobEventOut(
+            at=_utc(event.at),
+            level=event.level,
+            message=event.message,
+            job_type=job_types[event.job_id],
+        )
+        for event in events
+    ]

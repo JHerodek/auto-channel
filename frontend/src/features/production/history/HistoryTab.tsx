@@ -7,6 +7,9 @@ import { EmptyState } from '@/components/EmptyState';
 import { QueryError } from '@/components/QueryError';
 import { t } from '@/lib/i18n';
 
+import { RenderJobLog } from './RenderJobLog';
+import { ScriptCompare } from './ScriptCompare';
+
 const HISTORY_PATH = '/api/v1/projects/{project_id}/productions/{production_id}/history';
 const SCRIPTS_PATH = '/api/v1/projects/{project_id}/productions/{production_id}/scripts';
 const RESTORE_PATH =
@@ -86,6 +89,7 @@ export function HistoryTab({ projectId, productionId }: HistoryTabProps) {
   const items = page.items.filter((item) => kind === 'all' || item.kind === kind);
   // Restaurar precisa do número da versão; o histórico traz o id da versão em `ref_id`.
   const versionOf = new Map((versions.data ?? []).map((v) => [v.id, v.version]));
+  const versionNumbers = (versions.data ?? []).map((v) => v.version).sort((x, y) => x - y);
   const knownKinds = new Set<string>(KINDS);
   const extraKinds = Array.from(new Set(page.items.map((item) => item.kind))).filter(
     (k) => !knownKinds.has(k),
@@ -140,6 +144,13 @@ export function HistoryTab({ projectId, productionId }: HistoryTabProps) {
                 <time dateTime={item.at} className="text-sm text-muted">
                   {new Date(item.at).toLocaleString('pt-BR')}
                 </time>
+                {item.kind === 'render' ? (
+                  <RenderJobLog
+                    projectId={projectId}
+                    productionId={productionId}
+                    renderId={item.ref_id}
+                  />
+                ) : null}
                 {version !== undefined ? (
                   <button
                     type="button"
@@ -179,6 +190,8 @@ export function HistoryTab({ projectId, productionId }: HistoryTabProps) {
           </button>
         ) : null}
       </div>
+
+      <ScriptCompare projectId={projectId} productionId={productionId} versions={versionNumbers} />
 
       <ConfirmDialog
         open={restoreTarget !== null}

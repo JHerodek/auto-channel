@@ -649,6 +649,46 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/projects/{project_id}/productions/{production_id}/scripts/diff': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Diff Script Versions
+     * @description Compara duas versões do roteiro longo cena a cena (F3-T04, passo 2).
+     */
+    get: operations['scripts_diff_script_versions'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/productions/{production_id}/scripts/{version}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Script Version
+     * @description Uma versão específica do roteiro longo, para comparação no Histórico (F3-T04).
+     */
+    get: operations['scripts_get_script_version'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/projects/{project_id}/productions/{production_id}/scripts/{version}/actions/restore': {
     parameters: {
       query?: never;
@@ -748,6 +788,26 @@ export interface paths {
     };
     /** Get History */
     get: operations['productions_get_history'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/productions/{production_id}/renders/{render_id}/job-events': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Render Job Events
+     * @description Logs dos jobs de um render (`render.*`), para o painel do Histórico (F3-T04, passo 4).
+     */
+    get: operations['productions_get_render_job_events'];
     put?: never;
     post?: never;
     delete?: never;
@@ -2521,6 +2581,20 @@ export interface components {
         [key: string]: unknown;
       } | null;
     };
+    /** JobEventOut */
+    JobEventOut: {
+      /**
+       * At
+       * Format: date-time
+       */
+      at: string;
+      /** Level */
+      level: string;
+      /** Message */
+      message: string;
+      /** Job Type */
+      job_type: string;
+    };
     /** JobOut */
     JobOut: {
       /**
@@ -2977,6 +3051,20 @@ export interface components {
         [key: string]: string;
       };
     };
+    /** SceneDiffOut */
+    SceneDiffOut: {
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: 'unchanged' | 'edited' | 'added' | 'removed';
+      /** Before Position */
+      before_position: number | null;
+      /** After Position */
+      after_position: number | null;
+      /** Words */
+      words: components['schemas']['WordChangeOut'][];
+    };
     /** SceneIn */
     SceneIn: {
       /** Visual Query En */
@@ -3404,6 +3492,16 @@ export interface components {
       style?: string | null;
       /** Is Default */
       is_default?: boolean | null;
+    };
+    /** WordChangeOut */
+    WordChangeOut: {
+      /**
+       * Op
+       * @enum {string}
+       */
+      op: 'equal' | 'insert' | 'delete';
+      /** Text */
+      text: string;
     };
     /** YouTubePublishingOut */
     YouTubePublishingOut: {
@@ -4740,6 +4838,74 @@ export interface operations {
       };
     };
   };
+  scripts_diff_script_versions: {
+    parameters: {
+      query: {
+        from: number;
+        to: number;
+      };
+      header?: never;
+      path: {
+        production_id: string;
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SceneDiffOut'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  scripts_get_script_version: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        production_id: string;
+        version: number;
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ScriptDetailOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
   scripts_restore_script_version: {
     parameters: {
       query?: never;
@@ -4925,6 +5091,39 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['Page_HistoryItemOut_'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  productions_get_render_job_events: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        production_id: string;
+        render_id: string;
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['JobEventOut'][];
         };
       };
       /** @description Validation Error */

@@ -1919,6 +1919,143 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/productions/{production_id}/scripts/diff": {
+      "get": {
+        "tags": ["scripts"],
+        "summary": "Diff Script Versions",
+        "description": "Compara duas versões do roteiro longo cena a cena (F3-T04, passo 2).",
+        "operationId": "scripts_diff_script_versions",
+        "parameters": [
+          {
+            "name": "production_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Production Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "title": "From"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SceneDiffOut"
+                  },
+                  "title": "Response Scripts Diff Script Versions"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/productions/{production_id}/scripts/{version}": {
+      "get": {
+        "tags": ["scripts"],
+        "summary": "Get Script Version",
+        "description": "Uma versão específica do roteiro longo, para comparação no Histórico (F3-T04).",
+        "operationId": "scripts_get_script_version",
+        "parameters": [
+          {
+            "name": "production_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Production Id"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Version"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptDetailOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project_id}/productions/{production_id}/scripts/{version}/actions/restore": {
       "post": {
         "tags": ["scripts"],
@@ -2251,6 +2388,72 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Page_HistoryItemOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/productions/{production_id}/renders/{render_id}/job-events": {
+      "get": {
+        "tags": ["productions"],
+        "summary": "Get Render Job Events",
+        "description": "Logs dos jobs de um render (`render.*`), para o painel do Histórico (F3-T04, passo 4).",
+        "operationId": "productions_get_render_job_events",
+        "parameters": [
+          {
+            "name": "production_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Production Id"
+            }
+          },
+          {
+            "name": "render_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Render Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/JobEventOut"
+                  },
+                  "title": "Response Productions Get Render Job Events"
                 }
               }
             }
@@ -7573,6 +7776,30 @@
         "title": "JobDetailOut",
         "description": "Um job com o resultado (ex.: candidatos de `assets.search`). Só existe no detalhe."
       },
+      "JobEventOut": {
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "level": {
+            "type": "string",
+            "title": "Level"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "job_type": {
+            "type": "string",
+            "title": "Job Type"
+          }
+        },
+        "type": "object",
+        "required": ["at", "level", "message", "job_type"],
+        "title": "JobEventOut"
+      },
       "JobOut": {
         "properties": {
           "id": {
@@ -8908,6 +9135,47 @@
         "required": ["namespace", "values", "origins"],
         "title": "ResolvedOut"
       },
+      "SceneDiffOut": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": ["unchanged", "edited", "added", "removed"],
+            "title": "Status"
+          },
+          "before_position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before Position"
+          },
+          "after_position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After Position"
+          },
+          "words": {
+            "items": {
+              "$ref": "#/components/schemas/WordChangeOut"
+            },
+            "type": "array",
+            "title": "Words"
+          }
+        },
+        "type": "object",
+        "required": ["status", "before_position", "after_position", "words"],
+        "title": "SceneDiffOut"
+      },
       "SceneIn": {
         "properties": {
           "visual_query_en": {
@@ -10028,6 +10296,22 @@
         },
         "type": "object",
         "title": "VoiceProfilePatch"
+      },
+      "WordChangeOut": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "enum": ["equal", "insert", "delete"],
+            "title": "Op"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": ["op", "text"],
+        "title": "WordChangeOut"
       },
       "YouTubePublishingOut": {
         "properties": {
