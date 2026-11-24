@@ -4390,6 +4390,309 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/analytics/summary": {
+      "get": {
+        "tags": ["analytics"],
+        "summary": "Summary",
+        "operationId": "analytics_summary",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummaryOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/analytics/series": {
+      "get": {
+        "tags": ["analytics"],
+        "summary": "Series",
+        "operationId": "analytics_series",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "metric",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": ["views", "watch_time_min", "subs_gained"],
+              "type": "string",
+              "default": "views",
+              "title": "Metric"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SeriesPoint"
+                  },
+                  "title": "Response Analytics Series"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/analytics/publications": {
+      "get": {
+        "tags": ["analytics"],
+        "summary": "Publications",
+        "operationId": "analytics_publications",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": ["views", "avg_view_pct", "ctr"],
+              "type": "string",
+              "default": "views",
+              "title": "Sort"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/analytics/productions/{production_id}/retention": {
+      "get": {
+        "tags": ["analytics"],
+        "summary": "Retention",
+        "description": "Curva de retenção do vídeo mais recente da produção, com marcas nas cenas (F4-T02b).",
+        "operationId": "analytics_retention",
+        "parameters": [
+          {
+            "name": "production_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Production Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetentionOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/jobs/{job_id}": {
       "get": {
         "tags": ["fila"],
@@ -6579,6 +6882,71 @@
         "required": ["provider", "spent_usd", "limit_usd", "pct_used"],
         "title": "ProviderSummary"
       },
+      "PublicationRow": {
+        "properties": {
+          "publication_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Publication Id"
+          },
+          "production_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Production Id"
+          },
+          "external_id": {
+            "type": "string",
+            "title": "External Id"
+          },
+          "published_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Published On"
+          },
+          "views": {
+            "type": "integer",
+            "title": "Views"
+          },
+          "avg_view_pct": {
+            "type": "number",
+            "title": "Avg View Pct"
+          },
+          "ctr": {
+            "type": "number",
+            "title": "Ctr"
+          },
+          "window": {
+            "type": "string",
+            "title": "Window"
+          }
+        },
+        "type": "object",
+        "required": [
+          "publication_id",
+          "production_id",
+          "external_id",
+          "published_on",
+          "views",
+          "avg_view_pct",
+          "ctr",
+          "window"
+        ],
+        "title": "PublicationRow"
+      },
+      "PublicationsOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PublicationRow"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": ["items"],
+        "title": "PublicationsOut"
+      },
       "PublishingStatusOut": {
         "properties": {
           "youtube": {
@@ -6734,6 +7102,105 @@
         "type": "object",
         "required": ["namespace", "values", "origins"],
         "title": "ResolvedOut"
+      },
+      "RetentionDropOut": {
+        "properties": {
+          "scene_id": {
+            "type": "string",
+            "title": "Scene Id"
+          },
+          "index": {
+            "type": "integer",
+            "title": "Index"
+          },
+          "start_ratio": {
+            "type": "number",
+            "title": "Start Ratio"
+          },
+          "end_ratio": {
+            "type": "number",
+            "title": "End Ratio"
+          },
+          "retention_at_start": {
+            "type": "number",
+            "title": "Retention At Start"
+          },
+          "retention_at_end": {
+            "type": "number",
+            "title": "Retention At End"
+          },
+          "drop": {
+            "type": "number",
+            "title": "Drop"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scene_id",
+          "index",
+          "start_ratio",
+          "end_ratio",
+          "retention_at_start",
+          "retention_at_end",
+          "drop"
+        ],
+        "title": "RetentionDropOut"
+      },
+      "RetentionMarkerOut": {
+        "properties": {
+          "scene_id": {
+            "type": "string",
+            "title": "Scene Id"
+          },
+          "index": {
+            "type": "integer",
+            "title": "Index"
+          },
+          "start_ratio": {
+            "type": "number",
+            "title": "Start Ratio"
+          },
+          "narration": {
+            "type": "string",
+            "title": "Narration"
+          }
+        },
+        "type": "object",
+        "required": ["scene_id", "index", "start_ratio", "narration"],
+        "title": "RetentionMarkerOut"
+      },
+      "RetentionOut": {
+        "properties": {
+          "curve": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Curve"
+          },
+          "markers": {
+            "items": {
+              "$ref": "#/components/schemas/RetentionMarkerOut"
+            },
+            "type": "array",
+            "title": "Markers"
+          },
+          "drops": {
+            "items": {
+              "$ref": "#/components/schemas/RetentionDropOut"
+            },
+            "type": "array",
+            "title": "Drops"
+          },
+          "estimated": {
+            "type": "boolean",
+            "title": "Estimated",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": ["curve", "markers", "drops"],
+        "title": "RetentionOut"
       },
       "SceneOut": {
         "properties": {
@@ -7168,6 +7635,22 @@
         ],
         "title": "SeriesOut"
       },
+      "SeriesPoint": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "value": {
+            "type": "number",
+            "title": "Value"
+          }
+        },
+        "type": "object",
+        "required": ["date", "value"],
+        "title": "SeriesPoint"
+      },
       "StorageUsageOut": {
         "properties": {
           "total_bytes": {
@@ -7291,6 +7774,71 @@
           "attribution"
         ],
         "title": "StoryboardSceneOut"
+      },
+      "SummaryOut": {
+        "properties": {
+          "views": {
+            "type": "number",
+            "title": "Views"
+          },
+          "watch_time_min": {
+            "type": "number",
+            "title": "Watch Time Min"
+          },
+          "avg_view_pct": {
+            "type": "number",
+            "title": "Avg View Pct"
+          },
+          "subs_gained": {
+            "type": "number",
+            "title": "Subs Gained"
+          },
+          "ctr": {
+            "type": "number",
+            "title": "Ctr"
+          },
+          "deltas": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Deltas"
+          },
+          "estimated": {
+            "type": "boolean",
+            "title": "Estimated",
+            "default": true
+          },
+          "from_date": {
+            "type": "string",
+            "format": "date",
+            "title": "From Date"
+          },
+          "to_date": {
+            "type": "string",
+            "format": "date",
+            "title": "To Date"
+          }
+        },
+        "type": "object",
+        "required": [
+          "views",
+          "watch_time_min",
+          "avg_view_pct",
+          "subs_gained",
+          "ctr",
+          "deltas",
+          "from_date",
+          "to_date"
+        ],
+        "title": "SummaryOut"
       },
       "TestJobIn": {
         "properties": {

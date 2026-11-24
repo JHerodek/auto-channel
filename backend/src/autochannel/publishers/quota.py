@@ -46,6 +46,17 @@ YOUTUBE = QuotaRule(
 )
 
 
+# Analytics tem cota própria, separada da Data API (F4-T01). A doc não fixa um custo por consulta
+# (o servidor calcula), então 1 unidade por `reports.query` é a aproximação da ficha.
+# TODO(F4-T01): confirmar o limite diário na Google Cloud Console e registrar a data aqui.
+YOUTUBE_ANALYTICS = QuotaRule(
+    platform="youtube_analytics",
+    daily_limit=10_000,
+    costs={"reports.query": 1},
+    reset_tz="America/Los_Angeles",
+)
+
+
 @dataclass(frozen=True)
 class QuotaDecision:
     allowed: bool

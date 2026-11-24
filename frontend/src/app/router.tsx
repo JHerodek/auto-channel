@@ -7,6 +7,7 @@ import LoginPage from '@/features/auth/LoginPage';
 import SecurityPage from '@/features/auth/SecurityPage';
 import { OnboardingGate } from '@/features/onboarding/OnboardingGate';
 import OnboardingPage from '@/features/onboarding/OnboardingPage';
+import AnalyticsPage from '@/features/analytics/AnalyticsPage';
 import HelpPage from '@/features/help/HelpPage';
 import IdeasPage from '@/features/ideas/IdeasPage';
 import OverviewPage from '@/features/overview/OverviewPage';
@@ -61,6 +62,7 @@ export const routes: RouteObject[] = [
           { path: '/p/:slug/pipeline', element: <PipelinePage /> },
           { path: '/p/:slug/production/:productionId', element: <StudioPage /> },
           { path: '/p/:slug/ideas', element: <IdeasPage /> },
+          { path: '/p/:slug/analytics', element: <AnalyticsPage /> },
           { path: '/p/:slug/calendar', element: <PlaceholderPage /> },
           ...PROJECT_SECTIONS.map((section) => ({
             path: `/p/:slug/settings/${section}`,

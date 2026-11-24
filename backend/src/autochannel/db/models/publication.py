@@ -46,6 +46,8 @@ class Publication(IdMixin, ProjectScopedMixin, TimestampMixin, Base):
     # queued | uploading | scheduled_remote | private_unaudited | uploaded | failed
     status: Mapped[str] = mapped_column(String(24), default="queued")
     scheduled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    # Momento em que o vídeo ficou no ar: ponto de partida do analytics (F4-T01).
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
     use_native_schedule: Mapped[bool] = mapped_column(Boolean, default=True)
     external_id: Mapped[str | None] = mapped_column(String(64), default=None)
     url: Mapped[str] = mapped_column(String(255), default="")
