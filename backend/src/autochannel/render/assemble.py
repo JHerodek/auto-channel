@@ -121,12 +121,8 @@ async def assemble(
         await run_checked(args, timeout_s=ASSEMBLE_TIMEOUT_S, binary=ffmpeg_path())
         await check_av_duration(output, fps)
         return
-    joined = work_dir / "joined.mp4"
-    await run_checked(
-        build_assemble_command(str(list_path), str(audio), str(joined)),
-        timeout_s=ASSEMBLE_TIMEOUT_S,
-        binary=ffmpeg_path(),
-    )
+    # Corte numa só passada: o trim conta os quadros decodificados do concat. Com `-c copy`
+    # o índice não bate com os timestamps no FFmpeg 8.x, e o corte sai curto.
     first, count = video_cut.offset_frames, video_cut.frames
     await run_checked(
         [
@@ -134,17 +130,25 @@ async def assemble(
             "-hide_banner",
             "-loglevel",
             "error",
+            "-f",
+            "concat",
+            "-safe",
+            "0",
             "-i",
-            str(joined),
-            "-vf",
-            f"trim=start_frame={first}:end_frame={first + count},setpts=PTS-STARTPTS",
+            str(list_path),
+            "-i",
+            str(audio),
             "-map",
             "0:v:0",
             "-map",
-            "0:a:0",
+            "1:a:0",
+            "-vf",
+            f"trim=start_frame={first}:end_frame={first + count},setpts=PTS-STARTPTS",
             *video_cut.encode_args,
             "-c:a",
-            "copy",
+            "aac",
+            "-b:a",
+            "192k",
             "-movflags",
             "+faststart",
             str(output),
