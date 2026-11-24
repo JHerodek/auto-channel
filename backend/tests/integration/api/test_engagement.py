@@ -196,3 +196,25 @@ def test_comments_are_only_reachable_through_their_own_project(
     response = api_client.post(f"/api/v1/projects/{other_id}/comments/{ids['new']}/actions/ignore")
 
     assert response.status_code == 404
+
+
+def test_approving_twice_is_refused_and_queues_one_send(
+    api_client: TestClient, tmp_path: Path
+) -> None:
+    project_id = _project(api_client, "canal-sono")
+    ids = _seed(tmp_path, project_id)
+    url = f"/api/v1/projects/{project_id}/comments/{ids['drafted']}/actions/approve-reply"
+
+    first = api_client.post(url, json={"text": "Obrigada!"})
+    second = api_client.post(url, json={"text": "Obrigada de novo!"})
+
+    assert first.status_code == 202, first.text
+    assert second.status_code == 409
+    assert second.json()["code"] == "comment.already_answered"
+    engine = create_sync_engine(f"sqlite:///{tmp_path / 'api.db'}")
+    with sessionmaker(engine)() as session:
+        assert (
+            len(session.scalars(select(Job).where(Job.type == "engagement.send_reply")).all()) == 1
+        )
+        assert len(session.scalars(select(CommentReply)).all()) == 1
+    engine.dispose()
