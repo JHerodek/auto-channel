@@ -154,6 +154,27 @@ async def compare_script_versions(
     ]
 
 
+@router.get("/scripts/{version}", response_model=ScriptDetailOut)
+async def get_script_version(
+    production_id: uuid.UUID,
+    version: int,
+    session: SessionDep,
+    context: ProjectContextDep,
+) -> dict[str, Any]:
+    """Uma versão específica do roteiro longo, para o Histórico (F3-T04)."""
+    await get_production_or_404(session, context.project_id, production_id)
+    script = await session.scalar(
+        select(Script).where(
+            Script.production_id == production_id,
+            Script.kind == "long",
+            Script.version == version,
+        )
+    )
+    if script is None:
+        raise DomainError(code="script.not_found", title="Versão não encontrada", status=404)
+    return _script_out(script, await _scene_rows(session, script.id))
+
+
 @router.get("/scripts", response_model=list[ScriptVersionOut])
 async def list_script_versions(
     production_id: uuid.UUID, session: SessionDep, context: ProjectContextDep
