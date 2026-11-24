@@ -155,4 +155,20 @@ describe('CalendarPage', () => {
     expect(screen.getByRole('button', { name: 'Semana' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getAllByRole('row')).toHaveLength(2); // cabeçalho dos dias + uma semana
   });
+
+  it('começa a semana na segunda-feira e usa os nomes do catálogo', async () => {
+    stub('2000-01-01T12:00:00Z'); // fora do mês exibido: também mostra o estado vazio
+    renderPage();
+
+    const headers = await screen.findAllByRole('columnheader');
+    expect(headers.map((header) => header.textContent)).toEqual([
+      'seg',
+      'ter',
+      'qua',
+      'qui',
+      'sex',
+      'sáb',
+      'dom',
+    ]);
+  });
 });

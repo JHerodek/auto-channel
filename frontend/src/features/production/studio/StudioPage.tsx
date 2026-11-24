@@ -165,7 +165,15 @@ export default function StudioPage() {
             allowedActions={allowedActions}
           />
         ) : null}
-        {tab === 'scenes' ? <ScenesTab projectId={projectId} productionId={productionId} /> : null}
+        {tab === 'scenes' ? (
+          <ScenesTab
+            projectId={projectId}
+            productionId={productionId}
+            onGoToScript={() => {
+              setSearchParams({ tab: 'script' });
+            }}
+          />
+        ) : null}
         {tab === 'editor' ? <EditorTab projectId={projectId} productionId={productionId} /> : null}
         {tab === 'shorts' ? <ShortsTab projectId={projectId} productionId={productionId} /> : null}
 

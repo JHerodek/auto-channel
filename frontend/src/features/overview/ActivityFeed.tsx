@@ -26,7 +26,7 @@ export function ActivityFeed({ items }: { items: ActivityItem[] }) {
             <time dateTime={item.at.toISOString()} className="shrink-0 text-muted">
               {TIME.format(item.at)}
             </time>
-            <span className={item.tone === 'error' ? 'font-medium text-danger' : undefined}>
+            <span className={item.tone === 'error' ? 'font-medium text-danger-fg' : undefined}>
               {item.text}
             </span>
           </li>

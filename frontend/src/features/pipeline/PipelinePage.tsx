@@ -3,7 +3,10 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 
 import { api } from '@/api/client';
+import { EmptyState } from '@/components/EmptyState';
 import { QueryError } from '@/components/QueryError';
+import { Skeleton } from '@/components/Skeleton';
+import { useToast } from '@/components/Toaster';
 import { useHotkey } from '@/hooks/useHotkey';
 import { t } from '@/lib/i18n';
 
@@ -35,7 +38,14 @@ export default function PipelinePage() {
     { params: { path: { project_id: projectId }, query: { limit: 200 } } },
     { enabled: projectId !== '' },
   );
-  const jobs = api.useQuery('get', '/api/v1/jobs', { params: { query: { limit: 200 } } });
+  // Só os jobs deste projeto: o progresso dos cartões não deve vir de outro canal.
+  const jobs = api.useQuery(
+    'get',
+    '/api/v1/jobs',
+    { params: { query: { limit: 200, project_id: projectId } } },
+    { enabled: projectId !== '' },
+  );
+  const toast = useToast();
   const act = api.useMutation(
     'post',
     '/api/v1/projects/{project_id}/productions/{production_id}/actions/{action}',
@@ -69,7 +79,10 @@ export default function PipelinePage() {
     act.mutate(
       { params: { path: { project_id: projectId, production_id: production.id, action } } },
       {
-        onSuccess: refresh,
+        onSuccess: () => {
+          toast.show(t('pipeline.actionDone'), 'success');
+          refresh();
+        },
         onError: () => {
           setFailure(t('pipeline.actionFailed'));
         },
@@ -93,6 +106,7 @@ export default function PipelinePage() {
                 .replace('{reason}', failed[0]?.error ?? t('pipeline.actionFailed')),
             );
           }
+          if (failed.length === 0) toast.show(t('pipeline.bulk.done'), 'success');
           setSelectedIds(new Set(failed.map((item) => item.id)));
           refresh();
         },
@@ -122,6 +136,14 @@ export default function PipelinePage() {
   if (productions.isError) {
     return (
       <QueryError message={t('pipeline.loadError')} onRetry={() => void productions.refetch()} />
+    );
+  }
+
+  if (projects.isPending || (projectId !== '' && productions.isPending)) {
+    return (
+      <section className="space-y-4 p-4">
+        <Skeleton rows={5} label={t('pipeline.loading')} />
+      </section>
     );
   }
 
@@ -156,11 +178,22 @@ export default function PipelinePage() {
         </div>
       </header>
       {failure ? (
-        <p role="alert" className="text-danger">
+        <p role="alert" className="text-danger-fg">
           {failure}
         </p>
       ) : null}
-      {view === 'kanban' ? (
+      {rows.length === 0 ? (
+        <EmptyState
+          title={t('pipeline.empty.title')}
+          description={t('pipeline.empty.description')}
+          action={{
+            label: t('pipeline.empty.action'),
+            onClick: () => {
+              void navigate(`/p/${slug}/ideas`);
+            },
+          }}
+        />
+      ) : view === 'kanban' ? (
         <KanbanBoard
           productions={rows}
           slug={slug}

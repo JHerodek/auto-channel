@@ -5,6 +5,8 @@ import { api } from '@/api/client';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { EmptyState } from '@/components/EmptyState';
 import { QueryError } from '@/components/QueryError';
+import { Skeleton } from '@/components/Skeleton';
+import { useToast } from '@/components/Toaster';
 import { t } from '@/lib/i18n';
 
 const HISTORY_PATH = '/api/v1/projects/{project_id}/productions/{production_id}/history';
@@ -50,6 +52,7 @@ function errorTitle(error: unknown): string {
 /** Aba Histórico: linha do tempo da produção, filtro por tipo e restauração de versão de roteiro. */
 export function HistoryTab({ projectId, productionId }: HistoryTabProps) {
   const queryClient = useQueryClient();
+  const toast = useToast();
   const [kind, setKind] = useState<string>('all');
   const [cursors, setCursors] = useState<(string | null)[]>([null]);
   const cursor = cursors[cursors.length - 1] ?? null;
@@ -77,6 +80,7 @@ export function HistoryTab({ projectId, productionId }: HistoryTabProps) {
   );
   const restore = api.useMutation('post', RESTORE_PATH, {
     onSuccess: () => {
+      toast.show(t('history.restore.done'), 'success');
       setRestoreTarget(null);
       void queryClient.invalidateQueries({ queryKey: ['get', HISTORY_PATH] });
       void queryClient.invalidateQueries({ queryKey: ['get', PRODUCTION_PATH] });
@@ -104,7 +108,7 @@ export function HistoryTab({ projectId, productionId }: HistoryTabProps) {
   if (history.isError) {
     return <QueryError message={t('history.loadFailed')} onRetry={() => void history.refetch()} />;
   }
-  if (history.data === undefined) return <p className="text-muted">{t('history.loading')}</p>;
+  if (history.data === undefined) return <Skeleton rows={4} label={t('history.loading')} />;
 
   const page = history.data;
   const items = page.items.filter((item) => kind === 'all' || item.kind === kind);
@@ -144,7 +148,20 @@ export function HistoryTab({ projectId, productionId }: HistoryTabProps) {
       </label>
 
       {items.length === 0 ? (
-        <EmptyState title={t('history.empty.title')} description={t('history.empty.description')} />
+        <EmptyState
+          title={t('history.empty.title')}
+          description={t('history.empty.description')}
+          action={
+            kind === 'all'
+              ? { label: t('history.empty.refresh'), onClick: () => void history.refetch() }
+              : {
+                  label: t('history.empty.clearFilter'),
+                  onClick: () => {
+                    setKind('all');
+                  },
+                }
+          }
+        />
       ) : (
         <ol className="flex flex-col gap-2">
           {items.map((item) => {

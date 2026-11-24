@@ -3,15 +3,25 @@ import type { DragEndEvent } from '@dnd-kit/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import type { FormEvent, KeyboardEvent } from 'react';
-import { useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 
 import { api } from '@/api/client';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { EmptyState } from '@/components/EmptyState';
 import { QueryError } from '@/components/QueryError';
+import { Skeleton } from '@/components/Skeleton';
+import { useToast } from '@/components/Toaster';
 import { t } from '@/lib/i18n';
 import { zonedToUtc } from '@/lib/zoned';
 
-import { dayKey, monthGrid, monthRange, rescheduleTo, timeLabel } from './calendarMath';
+import {
+  dayKey,
+  monthGrid,
+  monthRange,
+  rescheduleTo,
+  timeLabel,
+  yearMonthOf,
+} from './calendarMath';
 
 const CALENDAR_PATH = '/api/v1/projects/{project_id}/calendar';
 const PUBLICATION_PATH = '/api/v1/projects/{project_id}/publications/{publication_id}';
@@ -31,7 +41,8 @@ interface PendingMove {
   targetLabel: string;
 }
 
-const WEEKDAYS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+// A semana começa na segunda-feira (a grade em `monthGrid` segue a mesma ordem).
+const WEEKDAY_KEYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
 
 /** Chip de uma publicação: arrastável, com estado em ícone e texto. */
 function Chip({
@@ -145,14 +156,17 @@ function DayCell({
 export default function CalendarPage() {
   const { slug = '' } = useParams();
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const toast = useToast();
   const projects = api.useQuery('get', '/api/v1/projects', { params: { query: { limit: 100 } } });
   const project = projects.data?.items.find((item) => item.slug === slug);
   const projectId = project?.id ?? '';
   const timeZone = project?.timezone ?? 'UTC';
 
-  const today = new Date();
-  const [year, setYear] = useState(today.getUTCFullYear());
-  const [month, setMonth] = useState(today.getUTCMonth() + 1);
+  // "Hoje" e o mês inicial seguem o fuso do projeto (não o UTC do navegador).
+  const todayKey = dayKey(new Date().toISOString(), timeZone);
+  const [shownMonth, setShownMonth] = useState<{ year: number; month: number } | null>(null);
+  const { year, month } = shownMonth ?? yearMonthOf(todayKey);
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const [view, setView] = useState<'month' | 'week'>('month');
   const [pending, setPending] = useState<PendingMove | null>(null);
@@ -167,6 +181,7 @@ export default function CalendarPage() {
   );
   const reschedule = api.useMutation('patch', PUBLICATION_PATH, {
     onSuccess: () => {
+      toast.show(t('calendar.reschedule.done'), 'success');
       setPending(null);
       setRescheduling(null);
       void queryClient.invalidateQueries({ queryKey: ['get', CALENDAR_PATH] });
@@ -192,10 +207,9 @@ export default function CalendarPage() {
     );
   }
   // Sem o fuso do projeto, os horários sairiam em UTC: espera a lista de projetos.
-  if (projects.isPending) return <p className="text-muted">{t('calendar.loading')}</p>;
+  if (projects.isPending) return <Skeleton rows={6} label={t('calendar.loading')} />;
 
   const days = monthGrid(year, month);
-  const todayKey = dayKey(today.toISOString(), timeZone);
   const weeks = Array.from({ length: 6 }, (_, index) => days.slice(index * 7, index * 7 + 7));
   // Vista Semana: a semana do dia selecionado (ou de hoje), com as janelas sugeridas acima.
   const anchor = selectedDay ?? todayKey;
@@ -205,8 +219,7 @@ export default function CalendarPage() {
 
   function shiftMonth(delta: number) {
     const next = new Date(Date.UTC(year, month - 1 + delta, 1));
-    setYear(next.getUTCFullYear());
-    setMonth(next.getUTCMonth() + 1);
+    setShownMonth({ year: next.getUTCFullYear(), month: next.getUTCMonth() + 1 });
   }
 
   function handleDragEnd(event: DragEndEvent) {
@@ -330,6 +343,19 @@ export default function CalendarPage() {
         </div>
       ) : null}
 
+      {calendar.data && calendar.data.items.length === 0 ? (
+        <EmptyState
+          title={t('calendar.empty.title')}
+          description={t('calendar.empty.description')}
+          action={{
+            label: t('calendar.empty.action'),
+            onClick: () => {
+              void navigate(`/p/${slug}/pipeline`);
+            },
+          }}
+        />
+      ) : null}
+
       <DndContext onDragEnd={handleDragEnd}>
         <div
           role="grid"
@@ -338,9 +364,9 @@ export default function CalendarPage() {
           className="flex flex-col gap-1"
         >
           <div role="row" className="grid grid-cols-7 gap-1">
-            {WEEKDAYS.map((name) => (
+            {WEEKDAY_KEYS.map((name) => (
               <div key={name} role="columnheader" className="text-center text-sm text-muted">
-                {name}
+                {t(`calendar.weekday.${name}`)}
               </div>
             ))}
           </div>

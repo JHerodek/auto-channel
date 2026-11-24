@@ -185,14 +185,14 @@ export default function KeywordsTab() {
           </button>
         </div>
         {seedError ? (
-          <p id="keyword-seed-error" role="alert" className="text-sm text-danger">
+          <p id="keyword-seed-error" role="alert" className="text-sm text-danger-fg">
             {seedError}
           </p>
         ) : null}
       </form>
 
       {actionError ? (
-        <p role="alert" className="text-danger">
+        <p role="alert" className="text-danger-fg">
           {problemMessage(actionError) ?? t('problem.generic')}
         </p>
       ) : null}

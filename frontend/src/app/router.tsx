@@ -80,7 +80,6 @@ export const routes: RouteObject[] = [
           { path: '/p/:slug/strategy', element: <KeywordsTab /> },
           { path: '/p/:slug/strategy/hooks', element: <HooksTab /> },
           { path: '/p/:slug/strategy/monetization', element: <MonetizationTab /> },
-          { path: '/p/:slug/calendar', element: <PlaceholderPage /> },
           { path: '/p/:slug/calendar', element: <CalendarPage /> },
           { path: '/p/:slug/series', element: <SeriesPage /> },
           { path: '/p/:slug/engagement', element: <EngagementPage /> },

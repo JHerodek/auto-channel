@@ -5,8 +5,11 @@ import { useParams } from 'react-router-dom';
 
 import { api } from '@/api/client';
 import type { components } from '@/api/schema';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { EmptyState } from '@/components/EmptyState';
 import { QueryError } from '@/components/QueryError';
+import { Skeleton } from '@/components/Skeleton';
+import { useToast } from '@/components/Toaster';
 import { t } from '@/lib/i18n';
 
 const COMMENTS_PATH = '/api/v1/projects/{project_id}/comments';
@@ -52,13 +55,12 @@ export default function EngagementPage() {
         {t('engagement.title')}
       </h1>
 
-      <div role="tablist" aria-label={t('engagement.filters')} className="flex flex-wrap gap-2">
+      <div role="group" aria-label={t('engagement.filters')} className="flex flex-wrap gap-2">
         {FILTERS.map((item) => (
           <button
             key={item.value}
             type="button"
-            role="tab"
-            aria-selected={filter === item.value}
+            aria-pressed={filter === item.value}
             onClick={() => {
               setFilter(item.value);
             }}
@@ -74,11 +76,21 @@ export default function EngagementPage() {
       </div>
 
       {comments.data === undefined ? (
-        <p className="text-muted">{t('engagement.loading')}</p>
+        <Skeleton rows={3} label={t('engagement.loading')} />
       ) : comments.data.length === 0 ? (
         <EmptyState
           title={t('engagement.empty.title')}
           description={t('engagement.empty.description')}
+          action={
+            filter === 'drafted'
+              ? { label: t('engagement.empty.refresh'), onClick: () => void comments.refetch() }
+              : {
+                  label: t('engagement.empty.showDrafts'),
+                  onClick: () => {
+                    setFilter('drafted');
+                  },
+                }
+          }
         />
       ) : (
         <ul className="flex flex-col gap-3">
@@ -101,10 +113,22 @@ function CommentCard({ projectId, comment }: { projectId: string; comment: Comme
   const initialText = comment.reply?.final_text ?? comment.reply?.draft_text ?? '';
   const [text, setText] = useState(flagged ? '' : initialText);
   const [confirmed, setConfirmed] = useState(false);
+  const [confirmSend, setConfirmSend] = useState(false);
+  const toast = useToast();
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ['get', COMMENTS_PATH] });
-  const approve = api.useMutation('post', APPROVE_PATH, { onSuccess: () => void invalidate() });
-  const ignore = api.useMutation('post', IGNORE_PATH, { onSuccess: () => void invalidate() });
+  const approve = api.useMutation('post', APPROVE_PATH, {
+    onSuccess: () => {
+      toast.show(t('engagement.approved'), 'success');
+      void invalidate();
+    },
+  });
+  const ignore = api.useMutation('post', IGNORE_PATH, {
+    onSuccess: () => {
+      toast.show(t('engagement.ignored'), 'success');
+      void invalidate();
+    },
+  });
 
   const open = comment.status === 'drafted' || comment.status === 'new' || flagged;
   const canApprove = flagged
@@ -119,10 +143,11 @@ function CommentCard({ projectId, comment }: { projectId: string; comment: Comme
     });
   }
 
-  // Atalho `A` aprova o cartão em foco (sem disparar enquanto se digita no campo de texto).
+  // Atalho `A` no cartão em foco (sem disparar enquanto se digita no campo de texto). Enviar a
+  // resposta é público e irreversível, então o atalho só abre a confirmação; o envio é no diálogo.
   function onKeyDown(event: KeyboardEvent<HTMLElement>) {
-    if (event.target !== event.currentTarget) return;
-    if (event.key.toLowerCase() === 'a' && !flagged) submitApprove();
+    if (event.target !== event.currentTarget || event.repeat) return;
+    if (event.key.toLowerCase() === 'a' && !flagged && canApprove) setConfirmSend(true);
   }
 
   return (
@@ -130,7 +155,7 @@ function CommentCard({ projectId, comment }: { projectId: string; comment: Comme
       tabIndex={0}
       onKeyDown={onKeyDown}
       aria-label={t('engagement.card.label')}
-      className="flex flex-col gap-3 rounded-md border border-border bg-surface p-4 focus:outline-none focus-visible:ring-2"
+      className="flex flex-col gap-3 rounded-md border border-border bg-surface p-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
     >
       <header className="flex flex-wrap items-center gap-2 text-sm text-muted">
         <span className="font-medium text-text">{comment.author_name}</span>
@@ -206,6 +231,25 @@ function CommentCard({ projectId, comment }: { projectId: string; comment: Comme
           {t('engagement.actionFailed')}
         </p>
       ) : null}
+
+      <ConfirmDialog
+        open={confirmSend}
+        title={t('engagement.confirmSend.title')}
+        description={
+          <>
+            <p>{t('engagement.confirmSend.description')}</p>
+            <p className="mt-2 whitespace-pre-wrap text-text">{text}</p>
+          </>
+        }
+        confirmLabel={t('engagement.action.approve')}
+        onCancel={() => {
+          setConfirmSend(false);
+        }}
+        onConfirm={() => {
+          setConfirmSend(false);
+          submitApprove();
+        }}
+      />
     </article>
   );
 }

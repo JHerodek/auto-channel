@@ -224,4 +224,29 @@ describe('PipelinePage', () => {
       });
     });
   });
+
+  it('asks only for the jobs of the current project', async () => {
+    stubEventSource();
+    stubApi({ rows: [row({})] });
+    const inner = globalThis.fetch;
+    const urls: string[] = [];
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+      urls.push(urlOf(input));
+      return inner(input, init);
+    });
+    renderPipeline();
+
+    await screen.findByText('Sono');
+    const jobsCall = urls.find((url) => url.includes('/api/v1/jobs'));
+    expect(jobsCall).toContain('project_id=p1');
+  });
+
+  it('shows an empty state with an action when there are no productions', async () => {
+    stubEventSource();
+    stubApi({ rows: [] });
+    renderPipeline();
+
+    expect(await screen.findByText('Nenhuma produção ainda')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ir para as ideias' })).toBeInTheDocument();
+  });
 });

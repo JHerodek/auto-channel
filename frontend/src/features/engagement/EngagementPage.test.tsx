@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -130,5 +130,39 @@ describe('EngagementPage', () => {
 
     await screen.findByText('Posso trocar banana por maçã?');
     expect(screen.queryByRole('button', { name: 'Aprovar e enviar' })).toBeNull();
+  });
+
+  it('the A key asks for confirmation before sending a public reply', async () => {
+    const approvals = stubApi([comment({})]);
+    renderPage();
+    const card = await screen.findByRole('article');
+
+    card.focus();
+    fireEvent.keyDown(card, { key: 'a' });
+
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('Pode sim!');
+    expect(approvals).toEqual([]);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+    expect(approvals).toEqual([]);
+
+    fireEvent.keyDown(card, { key: 'a' });
+    fireEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Aprovar e enviar' }),
+    );
+    await waitFor(() => {
+      expect(approvals).toEqual([{ text: 'Pode sim!', confirm_flagged: false }]);
+    });
+  });
+
+  it('filters with toggle buttons (aria-pressed), not tabs', async () => {
+    stubApi([comment({})]);
+    renderPage();
+    await screen.findByRole('article');
+
+    expect(screen.queryByRole('tab')).toBeNull();
+    const drafted = screen.getByRole('button', { name: 'Rascunhados' });
+    expect(drafted).toHaveAttribute('aria-pressed', 'true');
   });
 });

@@ -14,11 +14,15 @@ describe('calendarMath', () => {
     expect(monthRange(2026, 2)).toEqual({ from: '2026-02-01', to: '2026-02-28' });
   });
 
-  it('monta a grade de 42 dias começando no domingo', () => {
+  it('monta a grade de 42 dias começando na segunda-feira', () => {
     const grid = monthGrid(2026, 12);
     expect(grid).toHaveLength(42);
-    expect(grid[0]).toBe('2026-11-29');
+    expect(grid[0]).toBe('2026-11-30'); // 1º/12/2026 é uma terça-feira
     expect(grid).toContain('2026-12-31');
+  });
+
+  it('quando o mês começa no domingo, a grade recua seis dias', () => {
+    expect(monthGrid(2026, 2)[0]).toBe('2026-01-26'); // 1º/02/2026 é um domingo
   });
 
   it('reagenda mantendo o horário de parede no fuso do projeto', () => {
