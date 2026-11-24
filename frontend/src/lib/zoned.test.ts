@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { zonedToUtc } from './zoned';
+import { zonedToUtc } from '@/lib/zoned';
 
 describe('zonedToUtc', () => {
   it('converts Brasília wall time (UTC-3, no DST) to UTC', () => {

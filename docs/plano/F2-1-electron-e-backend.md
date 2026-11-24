@@ -328,10 +328,12 @@ Arquivo `%APPDATA%\Auto-Channel\desktop-config.json` (validado com `zod`; `pnpm 
 **Verifique:** `pnpm test -- desktop-config` → verde.
 
 **Passo 2 — Bandeja (arquivos: `desktop/src/main/tray.ts`, `desktop/resources/icons/tray.png`; ~60 min)**
+> **Etapa final (verificação manual e ícone).** O menu e a regra de fechar no `X` estão testados. Fechar no `X` e clicar no ícone exigem a sua máquina, e o ícone definitivo é seu. O ícone atual é provisório. Para o pacote, `desktop/resources/icons` precisa entrar no `extraResources` do electron-builder (F2-T09).
 `new Tray(icon)`; menu: **Abrir Auto-Channel**, **Fila** (abre `/queue`), separador, **Sair do Auto-Channel**. Clique simples alterna mostrar/ocultar. Ícone 16×16 e 32×32 (peça ao usuário o ícone definitivo; use um quadrado com a cor `--accent` provisório). Evento da janela `close`: se `closeToTray` e **não** está saindo, `event.preventDefault(); win.hide()`.
 **Verifique:** com o app aberto, fechar no `X` esconde a janela e o ícone continua; clicar no ícone mostra.
 
 **Passo 3 — Sair com confirmação (arquivo: `desktop/src/main/quit.ts`; ~90 min)**
+> **Etapa final (verificação manual).** A lógica (com e sem trabalho, cancelar, segundo plano, falha de rede) está testada. Gerar jobs de teste na Fila e pedir Sair é uma checagem manual na sua máquina.
 `requestQuit()`: (1) consulta `GET /api/v1/jobs?status=leased&limit=1` e `GET /api/v1/jobs?type=publish.upload&status=queued&limit=1` com `Authorization: Bearer <token>` (o token vive só no main); (2) se há trabalho, `dialog.showMessageBox` ("Há um render ou envio em andamento. Sair agora vai interrompê-lo; ele será retomado na próxima abertura." botões **Continuar em segundo plano** / **Sair mesmo assim** / **Cancelar**); (3) em "Sair": `isQuitting = true`, `supervisor.stop()` (graceful, T04), destrói a `Tray`, `app.quit()`. Ligue ao IPC `IPC.quit` (T01) — é o que a SPA chama via `window.autochannel.quit()` (F0-T26). Estado de erro de rede na consulta → **trata como "há trabalho"** (pergunta).
 Testes com `fetch` falso: sem trabalho → sai direto; com trabalho → mostra o diálogo; "Cancelar" → não sai; falha de rede → pergunta.
 **Verifique:** `pnpm test -- quit` → verde; manual: gere jobs de teste (tela da Fila), peça Sair → o diálogo aparece.
@@ -395,7 +397,7 @@ Gates do backend, do frontend e do desktop · `# TODO(F2-T18)` manual (Configura
 ---
 
 ### F2-T08 · Backup e restauração (SQLite + storage + configurações em `.zip`)
-**Branch:** `feat/f2-t08-backup-restore` · **Tempo:** ~8 h (7 passos) · **Depende de:** F2-T04
+**Branch:** `feat/f2-t08-backup-restore` · **Tempo:** ~8 h (7 passos; passos 5 e 7 na Etapa final) · **Depende de:** F2-T04
 **Leia antes:** `docs/ARQUITETURA.md` §4.7 e §8.1, `docs/MODELO-DADOS.md` (retenção de assets). Documentação do SQLite: *Online Backup API* (`sqlite3.Connection.backup`). Peça revisão ao `security-auditor` (zip e caminhos).
 **Resultado observável:** gerar um backup `.zip` com a API (banco consistente com o app rodando) e restaurá-lo em uma pasta limpa; o app abre com os mesmos projetos.
 
@@ -421,11 +423,12 @@ Teste: backup do projeto de teste contém `manifest.json`, `autochannel.db` e os
 **Verifique:** `uv run pytest tests/integration/backup/test_create.py -q` → verde.
 
 **Passo 4 — Restaurar com segurança (arquivo: `autochannel/backup/restore.py`; ~100 min)**
-`restore_backup(zip_path, data_dir)` — **só com o backend parado** (comando offline): (1) abre o zip e valida o manifesto (`format == 1`, `app_version` ≤ versão atual; versão maior → erro "backup de versão mais nova"); (2) **proteção contra *zip slip***: rejeita entrada com caminho absoluto, `..` ou que resolva fora de `data_dir`; (3) confere cada SHA-256; (4) extrai para `<dados>.restore-tmp/`; (5) `PRAGMA integrity_check` no banco extraído; (6) só então **troca**: renomeia a pasta atual para `<dados>.antes-da-restauracao-AAAAMMDD-HHMMSS/` (mantida; **não apaga**) e move a nova para o lugar. Qualquer falha antes do passo 6 deixa os dados atuais **intactos**. Depois da troca, rode as migrações (`serve` faz). CLI: `autochannel restore <arquivo.zip> [--data-dir <pasta>]`.
+`restore_backup(zip_path, data_dir)` — **só com o backend parado** (comando offline): (1) abre o zip e valida o manifesto (`format == 1`, `app_version` ≤ versão atual; versão maior → erro "backup de versão mais nova"); (2) **proteção contra *zip slip***: rejeita entrada com caminho absoluto, `..` ou que resolva fora de `data_dir`; (3) confere cada SHA-256; (4) confere o tamanho de cada entrada com o manifesto e se cabe em disco (contra *zip bomb*), recusa nomes que colidem no NTFS e extrai para `<dados>.restore-tmp-<id>/`; (5) `PRAGMA integrity_check` no banco extraído e recusa de revisão do Alembic desconhecida (backup de versão mais nova); jobs `queued`/`leased` do snapshot viram `cancelled` (não rodam de novo); recusa também se o banco atual está em uso por outro escritor; (6) só então **troca**: renomeia a pasta atual para `<dados>.antes-da-restauracao-AAAAMMDD-HHMMSS/` (mantida; **não apaga**) e move a nova para o lugar. Qualquer falha antes do passo 6 deixa os dados atuais **intactos**. Depois da troca, rode as migrações (`serve` faz). CLI: `autochannel restore <arquivo.zip> [--data-dir <pasta>]`.
 Testes: restauração feliz; zip com entrada `../evil.txt` → rejeitado e nada extraído; SHA-256 adulterado → rejeitado; banco corrompido no zip → rejeitado; versão futura → erro; dados atuais intactos em todos os casos de falha.
 **Verifique:** `uv run pytest tests/integration/backup/test_restore.py -q` → todos passam.
 
-**Passo 5 — Fluxo no desktop (arquivo: `desktop/src/main/backup.ts`; ~90 min)**
+**Passo 5 — Fluxo no desktop (Etapa final) (arquivo: `desktop/src/main/backup.ts`; ~90 min)**
+> **Etapa final.** Depende de `runTool()` em `desktop/src/main/sidecar/exec.ts`, que a F2-T07 (passo 4) cria e ainda não existe. Não implemente este passo antes dela. O restante da tarefa (backend, API e tela) já está pronto e testado.
 Exportar: a SPA chama IPC `IPC.backupCreate` → o main chama `POST /api/v1/system/backup`, espera o job e abre `dialog.showSaveDialog` (padrão `Documentos\Auto-Channel\`) e **copia** o zip gerado para o destino escolhido (o backend nunca escreve fora de `backups/`). Restaurar: `dialog.showOpenDialog` (filtro `.zip`) → `ConfirmDialog` da SPA já confirmou → main: `supervisor.stop()` → executa `autochannel-server.exe restore <zip> --data-dir <dados>` (via `runTool`, T07) → mostra o resultado → `supervisor.start()` e recarrega a janela. Se a restauração falhar, a pasta antiga continua intacta e o app reinicia com ela.
 Teste com `runTool` falso: falha na restauração → o supervisor é reiniciado com os dados antigos; sucesso → reinicia.
 **Verifique:** `pnpm test -- backup` → verde.
@@ -434,7 +437,8 @@ Teste com `runTool` falso: falha na restauração → o supervisor é reiniciado
 Rota `/settings/backup`: lista de backups, **Criar backup agora** (escolha "Essencial" = `data` ou "Completo" = `full`, com o tamanho estimado), **Restaurar de um arquivo…** (diálogo de confirmação em duas etapas, com o aviso das credenciais e "uma cópia dos dados atuais será mantida"), pasta dos backups. Sem `window.autochannel` (navegador): mostra só a lista e a criação em `backups/`.
 **Verifique:** `pnpm lint && pnpm typecheck && pnpm test` (frontend) → verde.
 
-**Passo 7 — Fechamento (~25 min)**
+**Passo 7 — Fechamento (Etapa final) (~25 min)**
+> **Etapa final.** Fica junto com o passo 5: gates do desktop, revisão do `security-auditor` (zip slip, destino do arquivo, IPC) e `TODO(F2-T18)`. Os gates do backend e do frontend já passaram nos passos 1 a 4 e 6.
 Gates do backend, do frontend e do desktop · revisão do `security-auditor` (zip slip, destino do arquivo, IPC) · `# TODO(F2-T18)` manual (Backup) · marcar `- [x] **F2-T08**` · commit: `feat(backup): backup online do SQLite com manifesto, restauração segura e telas`.
 
 ---
@@ -499,11 +503,13 @@ Fluxo: ao iniciar (após 30 s) e a cada 6 h → `checkForUpdates()`; `update-ava
 Teste com `autoUpdater` simulado (EventEmitter): evento `update-available` → notificação; `update-downloaded` → chama `supervisor.stop()` **antes** de `quitAndInstall`.
 **Verifique:** `pnpm test -- updater` → verde.
 
-**Passo 5 — Instalar e abrir (manual local; ~40 min)**
+**Passo 5 — Instalar e abrir (Etapa final) (manual; ~40 min)**
+> **Etapa final.** Exige rodar o instalador na sua máquina, então fica para o fim, junto com a trilha externa. O código deste passo (`electron-builder --dir` e `pnpm dist`) já foi verificado.
 Rode `Auto-Channel-Setup-0.1.0.exe` **na sua máquina**: o instalador **não** pede administrador (sem o escudo do UAC), mostra a licença e a pasta, instala em `%LOCALAPPDATA%\Programs\Auto-Channel`, cria atalhos, e o app abre e passa pelo onboarding. Confirme em **Configurações › Aplicativos** a entrada "Auto-Channel". (A fumaça completa em VM limpa é o T17.)
 **Verifique:** `Get-ChildItem "$env:LOCALAPPDATA\Programs\Auto-Channel\resources"` → lista `backend`, `ffmpeg`, `legal`, `web`.
 
 **Passo 6 — Fluxo de release no CI (arquivo: `.github/workflows/release.yml`; ~60 min)**
+> O workflow foi escrito e validado como YAML. A tag e a publicação são da Etapa final.
 ```yaml
 name: Release
 on:

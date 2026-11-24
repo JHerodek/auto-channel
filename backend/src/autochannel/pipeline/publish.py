@@ -14,7 +14,10 @@ from pathlib import Path
 from typing import Any, NoReturn
 from zoneinfo import ZoneInfo
 
+import httpx
+import structlog
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from autochannel.db.base import utcnow
@@ -23,6 +26,7 @@ from autochannel.db.models.production import Production
 from autochannel.db.models.project import Project
 from autochannel.db.models.publication import Publication
 from autochannel.db.models.render import Render
+from autochannel.db.models.series import Series
 from autochannel.db.models.social_account import SocialAccount
 from autochannel.db.models.thumbnail import Thumbnail
 from autochannel.domain.compliance import CheckStatus
@@ -33,18 +37,22 @@ from autochannel.jobs.errors import (
     RetryableError,
     sanitize_error_message,
 )
+from autochannel.jobs.queue import enqueue
 from autochannel.jobs.registry import JobContext, job_handler
 from autochannel.pipeline import productions as production_service
 from autochannel.pipeline.compliance import compliance_report, latest_seo
 from autochannel.publishers import quota
 from autochannel.publishers.base import PublicationInput, Publisher, UploadContext
+from autochannel.publishers.youtube.playlists import add_video, ensure_playlist
 from autochannel.publishers.youtube.publisher import YouTubePublisher
 from autochannel.publishers.youtube.tokens import access_token_for
+from autochannel.publishers.youtube.upload import UploadAuth
 from autochannel.storage.local import LocalStorage
 
 FORMAT = "long"
 PLATFORM = "youtube"
 RATE_KEY = "youtube:default"  # TODO(F1-T24b): chave por projeto do Google Cloud
+PLAYLIST_JOB = "publish.playlist"  # F3-T08: vídeo na playlist da série (auto_playlist)
 # TODO(F1-T30): a auditoria aprovada vira configuração real; por ora vem da conta (padrão: não).
 AUDIT_FLAG = "api_audit_approved"
 ACCOUNT_DISCONNECTED = "disconnected"
@@ -331,7 +339,151 @@ async def upload_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[s
         await session.commit()
         if applied is not None and ctx.event_bus is not None:
             production_service.publish_updated(ctx.event_bus, project_id, applied)
+    await _enqueue_playlist(ctx, project_id, production_id, publication_id, result.external_id)
     return {"cached": False, "external_id": result.external_id, "url": result.url}
+
+
+async def _enqueue_playlist(
+    ctx: JobContext,
+    project_id: uuid.UUID,
+    production_id: uuid.UUID,
+    publication_id: uuid.UUID,
+    video_id: str,
+) -> None:
+    """Se a série da produção é `auto_playlist`, enfileira `publish.playlist` (F3-T08).
+
+    Roda depois do commit do `published`: o vídeo já está no YouTube. Uma falha aqui é registrada
+    no log e não invalida a publicação.
+    """
+    try:
+        async with ctx.session_factory() as session:
+            series_id = await session.scalar(
+                select(Production.series_id).where(Production.id == production_id)
+            )
+            if series_id is None:
+                return
+            series = await session.get(Series, series_id)
+            if series is None or not series.auto_playlist:
+                return
+            await enqueue(
+                session,
+                PLAYLIST_JOB,
+                {
+                    "series_id": str(series_id),
+                    "publication_id": str(publication_id),
+                    "video_id": video_id,
+                },
+                now=utcnow(),
+                project_id=project_id,
+                rate_key=RATE_KEY,
+                idempotency_key=f"{PLAYLIST_JOB}:{series_id}:{video_id}",
+            )
+            await session.commit()
+    except SQLAlchemyError as error:
+        structlog.get_logger().warning(
+            "publish_playlist_enqueue_failed", error_type=type(error).__name__
+        )
+
+
+def _playlist_http_client() -> httpx.AsyncClient:
+    """Cliente HTTP do job de playlist. Testes trocam esta função por um `MockTransport`."""
+    return httpx.AsyncClient(timeout=httpx.Timeout(300.0, connect=30.0))
+
+
+def _playlist_auth(ctx: JobContext, account_id: uuid.UUID, token: str) -> UploadAuth:
+    async def renew() -> str:
+        async with ctx.session_factory() as session:
+            account = await session.get(SocialAccount, account_id)
+            if account is None:
+                raise PermanentError("publish.stale", "conta sumiu")
+            fresh = await _access_token(session, ctx, account)
+            await session.commit()
+            return fresh
+
+    return UploadAuth(token=token, renew=renew)
+
+
+async def _reserve_or_defer(ctx: JobContext, project_id: uuid.UUID, operation: str) -> None:
+    """Reserva a cota da operação; sem cota, adia o job até o reset (como o upload)."""
+    async with ctx.session_factory() as session:
+        decision = await quota.reserve(
+            session,
+            quota.YOUTUBE,
+            operation,
+            now=utcnow(),
+            project_id=project_id,
+            job_id=ctx.job_id,
+        )
+        await session.commit()
+    if decision.allowed:
+        return
+    if decision.next_available_at is None:
+        raise PermanentError("quota.invalid_decision", "cota negada sem horário")
+    raise DeferredError("quota.exhausted", decision.next_available_at, "cota diária esgotada")
+
+
+@job_handler(PLAYLIST_JOB)
+async def publish_playlist(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any]:
+    """Adiciona o vídeo à playlist da série (F3-T08). Idempotente por (série, vídeo).
+
+    A playlist (`playlists.insert`) e o item (`playlistItems.insert`) custam 50 unidades cada.
+    O id da playlist e os itens já criados ficam em `series.playlist_refs`.
+    """
+    series_id = uuid.UUID(str(payload["series_id"]))
+    publication_id = uuid.UUID(str(payload["publication_id"]))
+    video_id = str(payload["video_id"])
+
+    async with ctx.session_factory() as session:
+        series = await session.get(Series, series_id)
+        if series is None:
+            raise PermanentError("series.not_found", "série não existe")
+        if not series.auto_playlist:
+            return {"skipped": "auto_playlist_off"}
+        refs: dict[str, Any] = dict(series.playlist_refs or {})
+        items: dict[str, Any] = dict(refs.get("youtube_items") or {})
+        if video_id in items:
+            return {"cached": True, "item_id": items[video_id]}
+        publication = await session.get(Publication, publication_id)
+        if publication is None or publication.external_id != video_id:
+            raise PermanentError("publish.stale", "publicação ou vídeo não confere")
+        account = await session.get(SocialAccount, publication.social_account_id)
+        if account is None:
+            raise PermanentError("publish.stale", "conta sumiu")
+        token = await _access_token(session, ctx, account)
+        account_id, project_id, title = account.id, series.project_id, series.name
+        await session.commit()
+
+    if refs.get("youtube") is None:
+        await _reserve_or_defer(ctx, project_id, "playlists.insert")
+    await _reserve_or_defer(ctx, project_id, "playlistItems.insert")
+    auth = _playlist_auth(ctx, account_id, token)
+    async with _playlist_http_client() as client:
+        playlist_id, created = await ensure_playlist(
+            client, auth, title=title, known_id=refs.get("youtube")
+        )
+        if created:
+            # Grava o id antes de adicionar o vídeo: uma falha depois não cria outra playlist.
+            async with ctx.session_factory() as session:
+                row = await session.get(Series, series_id)
+                if row is not None:
+                    saved = dict(row.playlist_refs or {})
+                    saved["youtube"] = playlist_id
+                    row.playlist_refs = saved
+                    row.updated_at = utcnow()
+                    await session.commit()
+        item_id = await add_video(client, auth, playlist_id=playlist_id, video_id=video_id)
+
+    async with ctx.session_factory() as session:
+        row = await session.get(Series, series_id)
+        if row is None:
+            raise PermanentError("series.not_found", "série sumiu")
+        saved = dict(row.playlist_refs or {})
+        saved["youtube"] = playlist_id
+        saved["youtube_items"] = {**dict(saved.get("youtube_items") or {}), video_id: item_id}
+        row.playlist_refs = saved
+        row.updated_at = utcnow()
+        await session.commit()
+    return {"playlist_id": playlist_id, "item_id": item_id, "created": created}
 
 
 def _as_utc(value: datetime) -> datetime:

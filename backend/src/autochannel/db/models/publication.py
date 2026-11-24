@@ -54,3 +54,5 @@ class Publication(IdMixin, ProjectScopedMixin, TimestampMixin, Base):
     last_error: Mapped[str] = mapped_column(Text, default="")
     quota_units_used: Mapped[int] = mapped_column(Integer, default=0)
     upload_state: Mapped[dict[str, Any] | None] = mapped_column(JSON, default=None)
+    # Comentários desligados no vídeo (YouTube `commentsDisabled`): não é erro, só não coleta.
+    comments_disabled: Mapped[bool] = mapped_column(Boolean, default=False)

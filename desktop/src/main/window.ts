@@ -18,7 +18,16 @@ function openExternalIfHttps(target: string): void {
  * `allowedUrl` devolve a URL que a janela mostra agora (tela de carregamento, de erro ou o app):
  * a navegação só é permitida dentro dela, e ela muda quando o backend fica pronto.
  */
-export function createMainWindow(url: string, allowedUrl: () => string = () => url): BrowserWindow {
+export interface MainWindowOptions {
+  /** `false` quando o app abre com a sessão (`--hidden`): só a bandeja aparece. */
+  showOnReady?: boolean;
+}
+
+export function createMainWindow(
+  url: string,
+  allowedUrl: () => string = () => url,
+  options: MainWindowOptions = {},
+): BrowserWindow {
   const win = new BrowserWindow({
     width: 1280,
     height: 800,
@@ -32,7 +41,7 @@ export function createMainWindow(url: string, allowedUrl: () => string = () => u
     },
   });
   win.once("ready-to-show", () => {
-    win.show();
+    if (options.showOnReady !== false) win.show();
   });
   win.webContents.setWindowOpenHandler(({ url: target }) => {
     openExternalIfHttps(target);
@@ -46,6 +55,8 @@ export function createMainWindow(url: string, allowedUrl: () => string = () => u
   };
   win.webContents.on("will-navigate", blockForeign);
   win.webContents.on("will-redirect", blockForeign);
-  void win.loadURL(url);
+  // A primeira tela é logo substituída pela de carregamento (`show` em index.ts, que registra os
+  // erros): uma navegação abortada por outra não pode virar rejeição não tratada.
+  win.loadURL(url).catch(() => undefined);
   return win;
 }

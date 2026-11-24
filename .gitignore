@@ -21,6 +21,8 @@ __pycache__/
 htmlcov/
 dist/
 build/
+!desktop/build/
+!desktop/build/icon.ico
 
 # Node / frontend / desktop
 node_modules/

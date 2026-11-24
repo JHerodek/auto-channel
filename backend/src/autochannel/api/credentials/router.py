@@ -14,7 +14,7 @@ from autochannel.api.deps import ProjectContextDep, SessionDep
 from autochannel.audit.service import audit_request, client_ip
 from autochannel.domain.errors import DomainError
 from autochannel.secrets.kek import KekProvider
-from autochannel.secrets.service import CredentialService, CredentialView, ScopeRef
+from autochannel.secrets.service import CredentialService, CredentialView, ScopeRef, reactivate
 
 global_router = APIRouter(prefix="/credentials", tags=["credentials"])
 project_router = APIRouter(prefix="/projects/{project_id}/credentials", tags=["credentials"])
@@ -38,12 +38,18 @@ async def _test(
     tester = TESTERS.get(credential.provider)
     status = "unsupported"
     failure: Exception | None = None
-    if tester is not None:
-        try:
-            await tester(await service.reveal(credential_id))
-            status = "ok"
-        except Exception as exc:  # o testador é código de provedor: qualquer falha vira 502
-            status, failure = "failed", exc
+    try:
+        secret = await service.reveal(credential_id)  # confirma que a KEK atual lê o segredo
+    except Exception as exc:  # KEK trocada: a credencial não é lida
+        status, failure = "failed", exc
+    else:
+        await reactivate(session, credential)  # revalidação explícita (F2-T14)
+        if tester is not None:
+            try:
+                await tester(secret)
+                status = "ok"
+            except Exception as exc:  # o testador é código de provedor: qualquer falha vira 502
+                status, failure = "failed", exc
     await audit_request(
         session,
         request,

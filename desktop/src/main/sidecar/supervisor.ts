@@ -1,13 +1,14 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import crypto from "node:crypto";
 import { EventEmitter } from "node:events";
-import { findFreePort, generateToken } from "./env";
+import { findFreePort, generateToken, isPortFree } from "./env";
 
 export type SupervisorErrorCode =
   | "backend_start_timeout"
   | "backend_spawn_failed"
   | "backend_exited_early"
-  | "backend_untrusted_responder";
+  | "backend_untrusted_responder"
+  | "backend_start_cancelled";
 
 export class SupervisorError extends Error {
   constructor(
@@ -43,6 +44,8 @@ export interface SupervisorOptions {
   /** Espera antes da `attempt`-ésima tentativa de reinício (1, 2, 3...). */
   backoffMs?: (attempt: number) => number;
   findPort?: () => Promise<number>;
+  /** Num reinício, a porta anterior só é reutilizada se continua livre (senão `findPort`). */
+  isPortFree?: (port: number) => Promise<boolean>;
   makeToken?: () => string;
   spawnFn?: typeof spawn;
   /** Mata o processo e os filhos dele quando o desligamento educado não funciona. */
@@ -149,7 +152,7 @@ export class Supervisor extends EventEmitter {
     try {
       this.port = await (this.opts.findPort ?? findFreePort)();
       this.token = (this.opts.makeToken ?? generateToken)(); // token novo a cada início
-      await this.launch();
+      await this.launch(); // `launch` não sobe nada se o `stop()` já foi pedido
     } catch (error) {
       this.starting = false;
       this.state = "idle";
@@ -214,6 +217,14 @@ export class Supervisor extends EventEmitter {
   }
 
   private async launch(): Promise<void> {
+    // O usuário pode fechar o app enquanto a chave ou a porta ainda eram preparadas. Sem esta
+    // checagem o `spawn` aconteceria depois do `stop()` e o backend ficaria órfão no Windows.
+    if (this.stopping) {
+      throw new SupervisorError(
+        "backend_start_cancelled",
+        "O backend não foi iniciado porque o aplicativo está fechando.",
+      );
+    }
     const args = this.opts.args ?? ((port: number) => ["serve", "--port", String(port)]);
     const child = (this.opts.spawnFn ?? spawn)(this.opts.exe, args(this.port), {
       env: this.opts.makeEnv({ token: this.token }),
@@ -224,13 +235,22 @@ export class Supervisor extends EventEmitter {
     this.child = child;
     this.pipeOutput(child);
     let spawnError: Error | undefined;
-    child.once("error", (error) => {
-      spawnError = error;
+    // `on`, não `once`: um segundo `error` (falha de `kill`) sem ouvinte derrubaria o processo.
+    child.on("error", (error) => {
+      spawnError ??= error;
     });
     child.once("exit", () => {
       this.onExit(child);
     });
     await this.waitHealthy(child, () => spawnError);
+    // `onExit` é ignorado durante a partida: se o filho morreu logo depois de provar o /healthz,
+    // sem esta checagem o estado viraria `running` com o backend morto e sem reinício.
+    if (child.exitCode !== null || child.signalCode !== null) {
+      throw new SupervisorError(
+        "backend_exited_early",
+        `O backend saiu logo depois de ficar pronto (código ${String(child.exitCode)}).`,
+      );
+    }
   }
 
   /** O log nunca derruba o supervisor: uma falha de disco é engolida aqui. */
@@ -267,7 +287,8 @@ export class Supervisor extends EventEmitter {
     child: ChildProcess,
     spawnError: () => Error | undefined,
   ): Promise<void> {
-    const deadline = Date.now() + this.opts.healthTimeoutMs;
+    const clock = this.opts.now ?? Date.now;
+    const deadline = clock() + this.opts.healthTimeoutMs;
     for (;;) {
       const failure = spawnError();
       if (failure) {
@@ -304,7 +325,7 @@ export class Supervisor extends EventEmitter {
           "Outro programa está respondendo na porta do backend. Feche-o e tente de novo.",
         );
       }
-      if (Date.now() >= deadline) {
+      if (clock() >= deadline) {
         throw new SupervisorError(
           "backend_start_timeout",
           `O backend não respondeu em ${String(this.opts.healthTimeoutMs / 1000)} s.`,
@@ -348,6 +369,9 @@ export class Supervisor extends EventEmitter {
   }
 
   private scheduleRestart(): void {
+    if (this.stopping) {
+      return; // durante o encerramento uma queda não vira reinício nem muda o estado
+    }
     const now = (this.opts.now ?? Date.now)();
     this.restartTimes = this.restartTimes.filter((t) => now - t < this.opts.restartWindowMs);
     if (this.restartTimes.length >= this.opts.maxRestarts) {
@@ -369,12 +393,22 @@ export class Supervisor extends EventEmitter {
     }, delayMs);
   }
 
+  /** Lê o flag de novo: o `stop()` pode tê-lo ligado durante um `await` (o TS não enxerga isso). */
+  private isStopping(): boolean {
+    return this.stopping;
+  }
+
   private async relaunch(): Promise<void> {
     if (this.stopping) {
       return;
     }
     this.starting = true;
     try {
+      // Em geral a porta é a mesma (a janela aberta continua válida). Se outro programa a
+      // ocupou enquanto o backend estava fora, escolhe outra em vez de falhar até desistir.
+      if (!(await (this.opts.isPortFree ?? isPortFree)(this.port))) {
+        this.port = await (this.opts.findPort ?? findFreePort)();
+      }
       await this.launch();
     } catch {
       this.starting = false;
@@ -383,6 +417,9 @@ export class Supervisor extends EventEmitter {
       return;
     }
     this.starting = false;
+    if (this.isStopping()) {
+      return; // o `stop()` já cuida do filho e do estado final
+    }
     this.state = "running";
     this.emit("restarted", { port: this.port, token: this.token });
   }

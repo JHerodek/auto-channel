@@ -46,9 +46,15 @@ class ThumbnailTextOut(BaseModel):
     variants: list[str] = Field(min_length=1, max_length=3)
 
 
+class CommentReplyOut(BaseModel):
+    # Limite de 280 caracteres do rascunho (F3-T07b); um humano revisa antes do envio.
+    reply_text: str = Field(min_length=1, max_length=280)
+
+
 OUTPUT_SCHEMAS: dict[str, type[BaseModel]] = {
     "IdeaBatch": IdeaBatch,
     "ScriptOut": ScriptOut,
     "SeoOut": SeoOut,
     "ThumbnailTextOut": ThumbnailTextOut,
+    "CommentReplyOut": CommentReplyOut,
 }

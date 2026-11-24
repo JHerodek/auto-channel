@@ -12,5 +12,6 @@ describe("canais IPC do preload", () => {
     expect(source).toContain(`const CHANNEL_VERSION = "${IPC.version}";`);
     expect(source).toContain(`const CHANNEL_RETRY_BACKEND = "${IPC.retryBackend}";`);
     expect(source).toContain(`const CHANNEL_OPEN_LOGS = "${IPC.openLogs}";`);
+    expect(source).toContain(`const CHANNEL_SET_AUTOSTART = "${IPC.setAutoStart}";`);
   });
 });

@@ -1,3 +1,5 @@
 node_modules
 dist
 coverage
+# Copiado de LICENSE por scripts/build-desktop-resources.sh (e pelo build-all.ps1)
+build/license.txt

@@ -1,0 +1,332 @@
+"""Editor de timeline (F3-T11a/T11b): rascunho, operações validadas, desfazer e versões.
+
+O servidor é a verdade. Cada operação exige `base_version` igual à versão atual; senão 409
+`timeline.stale` (edição concorrente). O desfazer usa as pilhas guardadas em `manual_edits`.
+"""
+
+import uuid
+from copy import deepcopy
+from datetime import datetime
+from typing import Annotated, Any, cast
+
+from fastapi import APIRouter, Query
+from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from autochannel.api.deps import ProjectContextDep, SessionDep
+from autochannel.api.productions.common import get_production_or_404
+from autochannel.db.base import utcnow
+from autochannel.db.models.asset import Asset
+from autochannel.db.models.render import Render
+from autochannel.db.models.timeline_draft import TimelineDraft
+from autochannel.domain.errors import DomainError
+from autochannel.domain.timeline_doc import Doc, validate_doc
+from autochannel.domain.timeline_drafts import should_freeze
+from autochannel.domain.timeline_history import (
+    History,
+    apply_and_record,
+    can_redo,
+    can_undo,
+    empty_history,
+    redo,
+    undo,
+)
+
+router = APIRouter(
+    prefix="/projects/{project_id}/productions/{production_id}/timeline", tags=["timeline"]
+)
+
+
+class OpIn(BaseModel):
+    base_version: int
+    op: dict[str, Any]
+
+
+class BaseIn(BaseModel):
+    base_version: int
+
+
+class DraftOut(BaseModel):
+    version: int
+    variant: str
+    document: dict[str, Any]
+    can_undo: bool
+    can_redo: bool
+
+
+class VersionOut(BaseModel):
+    version: int
+    is_current: bool
+    created_at: datetime
+
+
+def _doc_from_render(render: Render, durations: dict[uuid.UUID, float]) -> Doc:
+    """Converte a timeline congelada do render no documento editável (quadros inteiros)."""
+    timeline = render.timeline
+    fps = int(timeline["profile"]["fps"])
+    clips = []
+    for scene in timeline["scenes"]:
+        asset_id = uuid.UUID(str(scene["clip"]["asset_id"]))
+        source_s = durations.get(asset_id)
+        clips.append(
+            {
+                "id": f"c{scene['index'] + 1}",
+                "scene_id": str(scene["scene_id"]),
+                "asset_id": str(asset_id),
+                "start_frame": int(scene["start_frame"]),
+                "in_frame": round(float(scene["clip"]["in_s"]) * fps),
+                "frame_count": int(scene["frame_count"]),
+                "volume": 1.0,
+                "source_frames": round(source_s * fps) if source_s else None,
+            }
+        )
+    audio = timeline.get("audio", {})
+    return {
+        "version": 2,
+        "variant": render.variant,
+        "fps": fps,
+        "clips": clips,
+        "texts": [],
+        "transitions": [],
+        "audio": {"master_asset_id": str(audio.get("asset_id", "")), "music_volume": 0.25},
+    }
+
+
+async def _current(
+    session: AsyncSession, production_id: uuid.UUID, variant: str
+) -> TimelineDraft | None:
+    draft: TimelineDraft | None = await session.scalar(
+        select(TimelineDraft).where(
+            TimelineDraft.production_id == production_id,
+            TimelineDraft.variant == variant,
+            TimelineDraft.is_current.is_(True),
+        )
+    )
+    return draft
+
+
+async def _ensure_draft(
+    session: AsyncSession, project_id: uuid.UUID, production_id: uuid.UUID, variant: str
+) -> TimelineDraft:
+    draft = await _current(session, production_id, variant)
+    if draft is not None:
+        return draft
+    render = await session.scalar(
+        select(Render)
+        .where(Render.production_id == production_id, Render.variant == variant)
+        .order_by(Render.version.desc())
+        .limit(1)
+    )
+    if render is None:
+        raise DomainError(
+            code="timeline.no_render",
+            title="Ainda não há timeline para editar",
+            status=409,
+            detail="Gere o render uma vez para abrir o editor.",
+        )
+    asset_ids = [uuid.UUID(str(s["clip"]["asset_id"])) for s in render.timeline["scenes"]]
+    rows = (await session.execute(select(Asset).where(Asset.id.in_(asset_ids)))).scalars().all()
+    durations = {asset.id: float(asset.duration_s or 0) for asset in rows}
+    document = _doc_from_render(render, durations)
+    validate_doc(document)
+    now = utcnow()
+    draft = TimelineDraft(
+        project_id=project_id,
+        production_id=production_id,
+        variant=variant,
+        version=1,
+        is_current=True,
+        document=document,
+        manual_edits=empty_history(),
+        created_at=now,
+        updated_at=now,
+    )
+    session.add(draft)
+    await session.flush()
+    return draft
+
+
+def _history(draft: TimelineDraft) -> History:
+    if not draft.manual_edits:
+        return empty_history()
+    return cast(History, draft.manual_edits)
+
+
+def _out(draft: TimelineDraft) -> DraftOut:
+    history = _history(draft)
+    return DraftOut(
+        version=draft.version,
+        variant=draft.variant,
+        document=draft.document,
+        can_undo=can_undo(history),
+        can_redo=can_redo(history),
+    )
+
+
+def _check_base(draft: TimelineDraft, base_version: int) -> None:
+    if base_version != draft.version:
+        raise DomainError(
+            code="timeline.stale",
+            title="A timeline mudou",
+            status=409,
+            detail=f"Versão atual {draft.version}; a sua era {base_version}. Recarregue.",
+        )
+
+
+@router.get("", response_model=DraftOut)
+async def get_timeline(
+    production_id: uuid.UUID,
+    session: SessionDep,
+    context: ProjectContextDep,
+    variant: Annotated[str, Query()] = "long_16x9",
+) -> DraftOut:
+    await get_production_or_404(session, context.project_id, production_id)
+    draft = await _ensure_draft(session, context.project_id, production_id, variant)
+    await session.commit()
+    return _out(draft)
+
+
+@router.post("/ops", response_model=DraftOut)
+async def apply_timeline_op(
+    production_id: uuid.UUID,
+    body: OpIn,
+    session: SessionDep,
+    context: ProjectContextDep,
+) -> DraftOut:
+    await get_production_or_404(session, context.project_id, production_id)
+    draft = await _ensure_draft(session, context.project_id, production_id, "long_16x9")
+    _check_base(draft, body.base_version)
+    document, history = apply_and_record(draft.document, _history(draft), body.op)
+    draft.document = document
+    draft.manual_edits = dict(history)
+    draft.ops_since_version += 1
+    now = utcnow()
+    draft.updated_at = now
+    if should_freeze(draft.ops_since_version, draft.created_at, now):
+        draft = await _open_next_version(session, draft, now)
+    await session.commit()
+    return _out(draft)
+
+
+async def _open_next_version(
+    session: AsyncSession, current: TimelineDraft, now: datetime
+) -> TimelineDraft:
+    """Congela a versão atual (fica como snapshot) e abre a próxima com o mesmo conteúdo."""
+    current.is_current = False
+    successor = TimelineDraft(
+        project_id=current.project_id,
+        production_id=current.production_id,
+        variant=current.variant,
+        version=current.version + 1,
+        is_current=True,
+        document=deepcopy(current.document),
+        manual_edits=deepcopy(current.manual_edits),
+        based_on_script_id=current.based_on_script_id,
+        based_on_voiceover_id=current.based_on_voiceover_id,
+        ops_since_version=0,
+        created_at=now,
+        updated_at=now,
+    )
+    session.add(successor)
+    await session.flush()
+    return successor
+
+
+@router.get("/versions", response_model=list[VersionOut])
+async def list_versions(
+    production_id: uuid.UUID,
+    session: SessionDep,
+    context: ProjectContextDep,
+    variant: Annotated[str, Query()] = "long_16x9",
+) -> list[VersionOut]:
+    await get_production_or_404(session, context.project_id, production_id)
+    rows = (
+        await session.scalars(
+            select(TimelineDraft)
+            .where(
+                TimelineDraft.production_id == production_id,
+                TimelineDraft.variant == variant,
+            )
+            .order_by(TimelineDraft.version.desc())
+        )
+    ).all()
+    return [
+        VersionOut(version=row.version, is_current=row.is_current, created_at=row.created_at)
+        for row in rows
+    ]
+
+
+@router.post("/versions/{version}/actions/restore", response_model=DraftOut)
+async def restore_version(
+    production_id: uuid.UUID,
+    version: int,
+    session: SessionDep,
+    context: ProjectContextDep,
+) -> DraftOut:
+    """Restaurar cria uma versão nova com o conteúdo da antiga; o histórico nunca é reescrito."""
+    await get_production_or_404(session, context.project_id, production_id)
+    current = await _ensure_draft(session, context.project_id, production_id, "long_16x9")
+    source = await session.scalar(
+        select(TimelineDraft).where(
+            TimelineDraft.production_id == production_id,
+            TimelineDraft.variant == "long_16x9",
+            TimelineDraft.version == version,
+        )
+    )
+    if source is None:
+        raise DomainError(
+            code="timeline.version_not_found",
+            title="Versão não encontrada",
+            status=404,
+            detail=f"Não existe a versão {version} da timeline.",
+        )
+    now = utcnow()
+    current.is_current = False
+    restored = TimelineDraft(
+        project_id=current.project_id,
+        production_id=current.production_id,
+        variant=current.variant,
+        version=current.version + 1,
+        is_current=True,
+        document=deepcopy(source.document),
+        manual_edits=empty_history(),
+        based_on_script_id=current.based_on_script_id,
+        based_on_voiceover_id=current.based_on_voiceover_id,
+        ops_since_version=0,
+        created_at=now,
+        updated_at=now,
+    )
+    session.add(restored)
+    await session.commit()
+    return _out(restored)
+
+
+@router.post("/actions/undo", response_model=DraftOut)
+async def undo_timeline(
+    production_id: uuid.UUID, body: BaseIn, session: SessionDep, context: ProjectContextDep
+) -> DraftOut:
+    await get_production_or_404(session, context.project_id, production_id)
+    draft = await _ensure_draft(session, context.project_id, production_id, "long_16x9")
+    _check_base(draft, body.base_version)
+    document, history = undo(draft.document, _history(draft))
+    draft.document = document
+    draft.manual_edits = dict(history)
+    draft.updated_at = utcnow()
+    await session.commit()
+    return _out(draft)
+
+
+@router.post("/actions/redo", response_model=DraftOut)
+async def redo_timeline(
+    production_id: uuid.UUID, body: BaseIn, session: SessionDep, context: ProjectContextDep
+) -> DraftOut:
+    await get_production_or_404(session, context.project_id, production_id)
+    draft = await _ensure_draft(session, context.project_id, production_id, "long_16x9")
+    _check_base(draft, body.base_version)
+    document, history = redo(draft.document, _history(draft))
+    draft.document = document
+    draft.manual_edits = dict(history)
+    draft.updated_at = utcnow()
+    await session.commit()
+    return _out(draft)

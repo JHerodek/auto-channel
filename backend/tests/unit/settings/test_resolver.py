@@ -24,6 +24,9 @@ def test_without_layers_uses_system_defaults() -> None:
         "reserve_kilo_enabled": False,
         "reserve_kilo_base_url": "https://ai-gateway.kilo.ai/api/v1",
         "reserve_kilo_model": "",
+        "image_enabled": False,
+        "image_model": "",
+        "image_price_usd": 0.04,
     }
     assert set(result.origins.values()) == {"system"}
 

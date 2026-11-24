@@ -15,6 +15,10 @@ const USER_ENV: NodeJS.ProcessEnv = {
   PATH: "C:\\Windows\\system32",
   SystemRoot: "C:\\Windows",
   TEMP: "C:\\Temp",
+  TMP: "C:\\Temp",
+  USERPROFILE: "C:\\Users\\ana",
+  APPDATA: "C:\\Users\\ana\\AppData\\Roaming",
+  LOCALAPPDATA: "C:\\Users\\ana\\AppData\\Local",
   GEMINI_API_KEY: "segredo-do-usuario",
   AWS_SECRET_ACCESS_KEY: "outro-segredo",
   APP_MASTER_KEY: "chave-antiga-do-ambiente",
@@ -68,6 +72,10 @@ describe("buildEnv", () => {
         "PATH",
         "SystemRoot",
         "TEMP",
+        "TMP",
+        "USERPROFILE",
+        "APPDATA",
+        "LOCALAPPDATA",
       ].sort(),
     );
   });

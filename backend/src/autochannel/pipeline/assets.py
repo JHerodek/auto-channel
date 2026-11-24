@@ -125,6 +125,8 @@ async def resolve_assets(ctx: JobContext, payload: dict[str, Any]) -> dict[str, 
             for s in scenes
             if s.resolved_asset_id is None
             and s.asset_override_id is None
+            and not s.locked  # cena travada: nada automático (F3-T03)
+            and s.visual_source == "stock"  # cena de IA tem job próprio (F3-T09)
             and (only is None or str(s.id) in only)
         ]
         used = await _used_external_ids(session, production_id)

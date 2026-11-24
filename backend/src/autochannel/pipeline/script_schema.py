@@ -55,3 +55,72 @@ def validate_script(script: ScriptOut, target_duration_s: float) -> None:
             status=422,
             errors=problems,
         )
+
+
+SHORT_MIN_S = 20.0
+SHORT_MAX_S = 55.0
+SHORT_MAX_SCENES = 6
+SHORT_MAX_NARRATION_WORDS = 25
+SHORT_HOOK_MAX_S = 3.0  # fala do gancho antes do primeiro corte
+SHORT_WORDS_PER_SECOND = 2.7  # fala mais rápida que a de vídeo longo
+
+
+def short_word_budget(target_duration_s: float) -> int:
+    """Palavras para o Short: ~2,7 por segundo (fala mais rápida que a do longo)."""
+    return round(target_duration_s * SHORT_WORDS_PER_SECOND)
+
+
+def validate_short(script: ScriptOut) -> None:
+    """Regras do Short (puras). Duração fora de 20-55 s tem código próprio."""
+    total = sum(scene.target_duration_s for scene in script.scenes)
+    if total > SHORT_MAX_S:
+        raise DomainError(
+            code="script.short_too_long",
+            title="Short longo demais",
+            status=422,
+            errors=[{"field": "scenes", "message": f"{total:.0f} s; máximo {SHORT_MAX_S:.0f} s"}],
+        )
+    if total < SHORT_MIN_S:
+        raise DomainError(
+            code="script.short_too_short",
+            title="Short curto demais",
+            status=422,
+            errors=[{"field": "scenes", "message": f"{total:.0f} s; mínimo {SHORT_MIN_S:.0f} s"}],
+        )
+    problems: list[dict[str, str]] = []
+    scenes = script.scenes
+    if len(scenes) > SHORT_MAX_SCENES:
+        problems.append(
+            {"field": "scenes", "message": f"{len(scenes)} cenas (máximo {SHORT_MAX_SCENES})"}
+        )
+    if scenes[0].section != "hook":
+        problems.append(
+            {"field": "scenes[0].section", "message": "a primeira cena deve ser o hook"}
+        )
+    elif scenes[0].target_duration_s > SHORT_HOOK_MAX_S:
+        problems.append(
+            {
+                "field": "scenes[0].target_duration_s",
+                "message": f"o gancho deve durar até {SHORT_HOOK_MAX_S:.0f} s antes do corte",
+            }
+        )
+    if scenes[-1].section != "cta":
+        problems.append(
+            {
+                "field": f"scenes[{len(scenes) - 1}].section",
+                "message": "a última cena deve ser o CTA",
+            }
+        )
+    for index, scene in enumerate(scenes):
+        words = len(scene.narration_text.split())
+        if words > SHORT_MAX_NARRATION_WORDS:
+            problems.append(
+                {
+                    "field": f"scenes[{index}].narration_text",
+                    "message": f"{words} palavras (máximo {SHORT_MAX_NARRATION_WORDS})",
+                }
+            )
+    if problems:
+        raise DomainError(
+            code="script.invalid", title="Short fora das regras", status=422, errors=problems
+        )

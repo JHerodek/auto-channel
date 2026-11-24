@@ -1,16 +1,34 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { Logs, redact, RotatingLog } from "./logging";
 
 let dir: string;
+const opened: { close(): void }[] = [];
+
+// Arquivo aberto impede o Windows de apagar a pasta: tudo que o teste cria é fechado no fim.
+function makeLog(...args: ConstructorParameters<typeof RotatingLog>): RotatingLog {
+  const log = new RotatingLog(...args);
+  opened.push(log);
+  return log;
+}
+
+function makeLogs(...args: ConstructorParameters<typeof Logs>): Logs {
+  const logs = new Logs(...args);
+  opened.push(logs);
+  return logs;
+}
 
 beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), "ac-logs-"));
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
+  for (const item of opened.splice(0)) {
+    item.close();
+  }
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -46,7 +64,7 @@ describe("redact", () => {
 
 describe("RotatingLog", () => {
   it("anexa linhas ao arquivo", () => {
-    const log = new RotatingLog(path.join(dir, "app.log"));
+    const log = makeLog(path.join(dir, "app.log"));
 
     log.write("primeira");
     log.write("segunda");
@@ -57,17 +75,17 @@ describe("RotatingLog", () => {
   it("cria a pasta de logs se ela não existe", () => {
     const file = path.join(dir, "fundo", "logs", "app.log");
 
-    new RotatingLog(file).write("oi");
+    makeLog(file).write("oi");
 
     expect(fs.existsSync(file)).toBe(true);
   });
 
   it("passando de 5 MB, gira para app.log.1 e começa um arquivo novo", () => {
-    const log = new RotatingLog(path.join(dir, "app.log"));
-    const line = "x".repeat(1023); // 1 KB com a quebra de linha
+    const log = makeLog(path.join(dir, "app.log"));
+    const line = "x".repeat(1024 * 1024 - 1); // 1 MB com a quebra de linha
 
-    for (let i = 0; i < 6 * 1024; i += 1) {
-      log.write(line);
+    for (let i = 0; i < 6; i += 1) {
+      log.write(line); // poucas escritas grandes: a de 6144 linhas estourava o tempo no Windows
     }
 
     expect(fs.existsSync(path.join(dir, "app.log"))).toBe(true);
@@ -75,8 +93,41 @@ describe("RotatingLog", () => {
     expect(fs.statSync(path.join(dir, "app.log")).size).toBeLessThan(5 * 1024 * 1024);
   });
 
+  it("se a rotação falha (arquivo preso no Windows), continua gravando em vez de calar o log", () => {
+    const file = path.join(dir, "app.log");
+    const log = makeLog(file, { maxBytes: 100, keep: 2 });
+    vi.spyOn(fs, "renameSync").mockImplementation(() => {
+      throw Object.assign(new Error("EBUSY"), { code: "EBUSY" });
+    });
+
+    for (let i = 0; i < 10; i += 1) {
+      log.write("z".repeat(49)); // 50 bytes: passa de 100 depois de 2 linhas
+    }
+
+    const lines = fs.readFileSync(file, "utf8").trim().split("\n");
+    expect(lines).toHaveLength(10); // nada se perdeu
+    expect(fs.existsSync(`${file}.1`)).toBe(false);
+  });
+
+  it("depois que a rotação volta a funcionar, gira normalmente", () => {
+    const file = path.join(dir, "app.log");
+    const log = makeLog(file, { maxBytes: 100, keep: 2 });
+    const spy = vi.spyOn(fs, "renameSync").mockImplementationOnce(() => {
+      throw Object.assign(new Error("EBUSY"), { code: "EBUSY" });
+    });
+    for (let i = 0; i < 4; i += 1) {
+      log.write("a".repeat(49));
+    }
+    spy.mockRestore();
+
+    log.write("b".repeat(300 * 1024)); // passa do limite de nova tentativa
+    log.write("c");
+
+    expect(fs.existsSync(`${file}.1`)).toBe(true);
+  });
+
   it("guarda no máximo 5 arquivos antigos e apaga o mais antigo", () => {
-    const log = new RotatingLog(path.join(dir, "app.log"), { maxBytes: 100, keep: 5 });
+    const log = makeLog(path.join(dir, "app.log"), { maxBytes: 100, keep: 5 });
 
     for (let i = 0; i < 40; i += 1) {
       log.write(`${String(i).padStart(2, "0")}${"y".repeat(48)}`); // 50 bytes: 2 linhas por arquivo
@@ -99,7 +150,7 @@ describe("RotatingLog", () => {
   it("retoma o tamanho de um arquivo que já existia (reinício do app)", () => {
     const file = path.join(dir, "app.log");
     fs.writeFileSync(file, "z".repeat(90));
-    const log = new RotatingLog(file, { maxBytes: 100, keep: 2 });
+    const log = makeLog(file, { maxBytes: 100, keep: 2 });
 
     log.write("w".repeat(30));
 
@@ -112,7 +163,7 @@ describe("Logs", () => {
   const fixed = (): Date => new Date("2026-11-19T12:00:00.000Z");
 
   it("grava app.log e backend.log em arquivos separados", () => {
-    const logs = new Logs(dir, { now: fixed });
+    const logs = makeLogs(dir, { now: fixed });
 
     logs.info("app iniciado");
     logs.backend("stdout", "uvicorn no ar");
@@ -126,7 +177,7 @@ describe("Logs", () => {
   });
 
   it("a linha com o token sai redigida nos dois logs", () => {
-    const logs = new Logs(dir, { now: fixed });
+    const logs = makeLogs(dir, { now: fixed });
     logs.addSecret("tok-123-secreto");
 
     logs.info("iniciando com tok-123-secreto");
@@ -140,7 +191,7 @@ describe("Logs", () => {
   });
 
   it("troca caracteres de controle por espaço: a saída do filho não forja linhas de log", () => {
-    const logs = new Logs(dir, { now: fixed });
+    const logs = makeLogs(dir, { now: fixed });
 
     logs.backend("stdout", "linha\rINFO falsa\u001b[2Jcom\u0000controle");
 
@@ -155,7 +206,7 @@ describe("Logs", () => {
   });
 
   it("nunca lança, mesmo com a pasta de logs indisponível (B6)", () => {
-    const logs = new Logs(dir, { now: fixed });
+    const logs = makeLogs(dir, { now: fixed });
     fs.rmSync(dir, { recursive: true, force: true });
 
     expect(() => {
@@ -165,7 +216,7 @@ describe("Logs", () => {
   });
 
   it("registra erros com o nível ERROR", () => {
-    const logs = new Logs(dir, { now: fixed });
+    const logs = makeLogs(dir, { now: fixed });
 
     logs.error("backend_start_timeout");
 

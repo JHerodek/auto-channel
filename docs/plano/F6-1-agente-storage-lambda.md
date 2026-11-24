@@ -4,18 +4,42 @@
 > A F6 é **opcional** e é **exceção ao orçamento zero** (`docs/ARQUITETURA.md` §2.4). Nada aqui roda sem o usuário ativar o perfil `hybrid`.
 >
 > **Regras de segurança desta parte (valem para todas as fichas):**
-> 1. **Nunca** chamar a AWS de verdade (nem `aws ...`, nem `boto3` sem *stub*). Testes usam `moto` ou classes falsas; um *fixture* de sessão define `AWS_ACCESS_KEY_ID=testing`, `AWS_SECRET_ACCESS_KEY=testing`, `AWS_DEFAULT_REGION=us-east-1` e **remove** `AWS_PROFILE`, para nenhuma credencial real ser usada por engano.
+> 1. **Nunca** chamar a AWS de verdade (nem `aws ...`, nem `boto3` sem *stub*). Testes usam `moto` (`from moto import mock_aws`) ou classes falsas; um *fixture* de sessão define `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SECURITY_TOKEN` e `AWS_SESSION_TOKEN` como `testing`, `AWS_DEFAULT_REGION=us-east-1`, e **remove** `AWS_PROFILE`, para nenhuma credencial real ser usada por engano. O `mock_aws` precisa estar ativo **antes** de criar o cliente `boto3` (nunca crie cliente no nível do módulo).
 > 2. Todo segredo (token de agente, chave de assinatura HMAC, segredo de callback) aparece **uma única vez**, é guardado cifrado (F0-T11) e **nunca** vai para log, resposta ou teste (use `"test-secret-0000"`).
 > 3. Os endpoints de agente e de callback são a **única** exceção ao token de instância da F0-T09 e têm autenticação própria; cada ficha diz qual rota entra na lista de isentas e como é protegida.
 > 4. Peça revisão ao agente `security-auditor` ao fim de T01b, T02 e T03b.
 >
-> **Nomes reais a conferir com `grep` antes de começar:** `reserve`, `complete`, `fail_job`, `extend_lease` (F0-T13a/b), `Capability` (`io`, `ffmpeg`, `gpu`), `worker_id` com prefixo `inline:` (o prefixo vira o *backend* mostrado na Fila: `inline`, `agent`, `lambda`), `StorageBackend` e `LocalStorage` (F1-T11), `render_segment` e `build_segment_command` (F1-T17a), `segment_hash` (F1-T17a), `record_usage` (F0-T20), `deploy_profile` (F0-T07), `EXEMPT` do middleware (F0-T09), `RenderSettings` (F1-T12).
-> **Verificado em 17/11/2026** (Context7): Litestream 0.5.x (`litestream restore -o` e `litestream.yml` com `dbs`/`replica`), OpenTofu (`required_providers` com `hashicorp/aws`). O que for específico da AWS (Lambda em imagem de contêiner, `moto`) a ficha manda **conferir na documentação oficial** antes de usar.
+> **Nomes reais (conferidos no código em 24/11/2026; caminhos relativos a `backend/src/autochannel/`):**
+>
+> | Nome | Onde | Assinatura / observação |
+> |---|---|---|
+> | `reserve` | `jobs/queue.py` | `reserve(session, worker_id, capabilities: set[Capability], *, now, lease_seconds=60, limits_for=..., limiter=None, overflow=None, overflowed=None) -> Job \| None`. **Não filtra por tipo de job** (ver T01a passo 4) |
+> | `complete`, `fail_job`, `extend_lease`, `update_progress` | `jobs/queue.py` | `complete(session, job_id, worker_id, result, *, now)`; `fail_job(session, job_id, worker_id, exc, *, now)`; `extend_lease(session, job_id, worker_id, *, now, lease_seconds)` |
+> | `reap_expired` | `jobs/reaper.py` | o ceifador que devolve jobs com lease vencido |
+> | `Capability` | `jobs/types.py` | `IO="io"`, `FFMPEG="ffmpeg"`, `GPU="gpu"` |
+> | worker inline | `jobs/worker.py` | `worker_id="inline:main"`, `DEFAULT_CAPABILITIES = {IO, FFMPEG}` |
+> | `StorageBackend`, `LocalStorage` | `storage/port.py`, `storage/local.py` | `put_file`, `local_path` (**síncrono**), `delete`, `exists` |
+> | `storage_key`, `ingest` | `storage/assets.py` | `projects/<project_id>/<kind>/<sha[:2]>/<sha><ext>`; `ingest(session, storage, project_id, src, kind, *, source, retention, delete_source, duration_s, width, height)` |
+> | `build_segment_args`, `render_segment`, `escape_filter_path`, `count_frames` | `render/ffmpeg/segment.py` | o plano chamava de `build_segment_command`; o nome real é `build_segment_args(scene, profile, output, ass=None, fonts_dir=None, vertical_mode=None)` |
+> | `run`, `run_checked`, `ffprobe_json` | `render/ffmpeg/run.py` | |
+> | `segment_hash` | `render/hashing.py` | **não** inclui o encoder |
+> | handler `render.segment` | `pipeline/render_segments.py` | `render_scene_segment(ctx, payload)`; cria `LocalStorage(ctx.storage_root)` direto; `FONTS_DIR` = `render/fonts` |
+> | `record_usage` / `check_budget` | `usage/service.py` / `usage/budget.py` | |
+> | `deploy_profile` | `config.py` (`Settings`) | `dev \| desktop \| hybrid`, padrão `desktop` |
+> | isenções | `api/security.py` (`TOKEN_EXEMPT_PATHS`, token de instância) e `api/auth/guard.py` (`EXEMPT_PATHS`, login) | as duas comparam o **caminho exato**, não prefixo. O plano chamava de `EXEMPT` |
+> | `RenderSettings` | `settings/schemas.py` | |
+> | Tela da Fila | `frontend/src/features/queue/QueuePage.tsx` | status do sistema em `GET /api/v1/system/status` |
+>
+> **Decisão de storage no `hybrid` (revisão de 24/11/2026; ARQUITETURA §2.4):** o storage **principal continua `LocalStorage`** (no EBS, no EC2). O S3 é só **área de troca** (prefixo `render/`, insumos e saídas de agentes e do Lambda, 1 dia) e **backup** (Litestream, `backup/`). Por isso o `S3Storage` da F6-T02 implementa uma porta nova e pequena, `TransferStore`, e **não** a `StorageBackend`. Os 17 módulos que criam `LocalStorage(...)` direto continuam iguais.
+>
+> **Contrato de argumentos remotos (vale para agente e Lambda):** o servidor monta os argumentos com `build_segment_args` usando **placeholders** no lugar dos caminhos: `{input0}` (clipe), `{input1}` (legenda `.ass`, quando há legenda ou texto sobreposto), `{fonts}` (pasta de fontes empacotada do lado de quem executa) e `{output}`. O placeholder aparece **dentro** da string do `-vf`/`-filter_complex` (`ass={input1}:fontsdir={fonts}`), porque é assim que `_ass_filter` monta o filtro; `escape_filter_path` não altera `{` e `}`, então o placeholder chega intacto. Quem executa substitui: em `-i` pelo caminho cru; dentro de filtro por `escape_filter_path(caminho)`. Encoder remoto **sempre `libx264`** (`dataclasses.replace(profile, encoder="libx264")`): o Lambda não tem GPU e o EC2 também cai em `libx264`, então todo segmento de uma produção `hybrid` sai do mesmo encoder.
+>
+> **Verificado em 17/11/2026** (Context7): Litestream 0.5.x (`litestream restore -o` e `litestream.yml` com `dbs`/`replica`), OpenTofu (`required_providers` com `hashicorp/aws`). **Verificado em 24/11/2026** (Context7): `moto` (`mock_aws` como decorador ou contexto; variáveis falsas da regra 1). O que for específico da AWS (Lambda em imagem de contêiner) a ficha manda **conferir na documentação oficial** antes de usar.
 
 ---
 
 ### F6-T01a · Protocolo do Render Agent: lease por long-poll e heartbeat
-**Branch:** `feat/f6-t01a-agent-lease` · **Tempo:** ~6 h (5 passos) · **Depende de:** F3-T02
+**Branch:** `feat/f6-t01a-agent-lease` · **Tempo:** ~7 h (6 passos) · **Depende de:** F3-T02
 **Leia antes:** `docs/ARQUITETURA.md` §4.5 e §4.6 (diagrama), `docs/MODELO-DADOS.md` (`render_agents`), `.claude/rules/api-conventions.md` (última regra: endpoints de agentes).
 **Resultado observável:** um cliente de teste registra um agente, pede um lease, recebe um job `render.segment` e mantém o lease com heartbeat; fora do perfil `hybrid` as rotas respondem 404.
 
@@ -34,18 +58,30 @@ async def get_agent(request: Request, session: SessionDep) -> RenderAgent:
     # agente revogado -> 401 "agent.revoked"; token inexistente -> 401 "agent.invalid_token"
 ```
 Rotas do usuário (exigem a sessão normal): `POST /api/v1/agents` (`{"name": "pc-da-sala", "capabilities": ["ffmpeg"], "slots": 1}` → `201 {"id", "name", "token": "acag_..."}`, **o token só aparece nesta resposta**), `GET /api/v1/agents` (sem token), `POST /api/v1/agents/{id}/actions/revoke`.
-**Isenção do token de instância:** acrescente o prefixo `/api/v1/agents/` **somente** para as rotas de máquina (`lease`, `jobs/...`) ao `EXEMPT` da F0-T09 e proteja-as com `get_agent`. As rotas do usuário continuam protegidas pelo token de instância e pela sessão.
-Testes: token certo → 200; errado → 401; revogado → 401; `GET /api/v1/agents` **não** contém `token` nem `token_hash` no corpo.
+**Isenção do token de instância e do login:** hoje há **duas** listas, ambas por caminho exato: `TOKEN_EXEMPT_PATHS` em `api/security.py` (token de instância) e `EXEMPT_PATHS` em `api/auth/guard.py` (login). Acrescente nos dois módulos uma tupla `AGENT_MACHINE_PREFIXES: Final = ("/api/v1/agents/lease", "/api/v1/agents/jobs/")` e troque o teste `path in ...` por `path in ... or path.startswith(AGENT_MACHINE_PREFIXES)`. Proteja essas rotas com `get_agent`. As rotas do usuário (`/api/v1/agents`, `/api/v1/agents/{id}/actions/revoke`) **não** entram: continuam com token de instância e sessão.
+Testes: token certo → 200; errado → 401; revogado → 401; `GET /api/v1/agents` **não** contém `token` nem `token_hash` no corpo; `POST /api/v1/agents` **sem** o token de instância → 401 `security.missing_token` (a isenção não vazou para a rota do usuário); `/api/v1/agents/leasex` não é isenta (o prefixo é a rota inteira).
 **Verifique:** `uv run pytest tests/integration/api/test_agents_auth.py -q` → verde.
 
 **Passo 3 — Desligar fora do `hybrid` (arquivo: `api/agents/router.py`; ~30 min)**
 Dependência `require_hybrid` aplicada a **todas** as rotas `/api/v1/agents/*`: `deploy_profile != "hybrid"` → `404 agents.disabled` (o endpoint "não existe" no desktop e no dev; ARQUITETURA §6).
 **Verifique:** teste: com `deploy_profile="dev"` o `POST /api/v1/agents/lease` devolve 404 mesmo com token válido.
 
+**Passo 4a — Filtro por tipo no `reserve` (arquivo: `jobs/queue.py`; ~40 min)**
+O `reserve` real só filtra por capacidade. Com `ffmpeg`, o agente receberia também `render.assemble`, thumbnails e o Short, que dependem do banco e do storage local. Acrescente dois parâmetros opcionais, só por palavra-chave, sem mudar o comportamento atual:
+```python
+async def reserve(session, worker_id, capabilities, *, now, lease_seconds=60,
+                  job_types: frozenset[str] | None = None,      # só estes tipos
+                  exclude_types: frozenset[str] = frozenset(),  # nunca estes
+                  limits_for=get_limits, limiter=None, overflow=None, overflowed=None) -> Job | None
+```
+Aplique os dois filtros na mesma consulta que já filtra capacidade (dentro do `BEGIN IMMEDIATE`). Testes: job `render.assemble` na fila + `job_types={"render.segment"}` → `None`; `exclude_types={"render.segment"}` não pega o segmento; sem os parâmetros, a suíte antiga da fila continua verde.
+**Verifique:** `uv run pytest tests -q -k "queue or reserve"` → verde.
+
 **Passo 4 — `POST /api/v1/agents/lease` com long-poll (arquivo: `api/agents/lease.py`; ~100 min)**
-Corpo: `{"capabilities": ["ffmpeg"], "slots_free": 1, "version": "0.1.0", "os": "win32", "gpu": null}`. Fluxo: atualiza `last_seen_at`/`version`/`os`/`gpu`; capacidades efetivas = interseção com as cadastradas **e** só `ffmpeg`/`gpu` (agente **nunca** recebe `io`); laço até **25 s**: chama `reserve(session, worker_id=f"agent:{agent.name}", capabilities=..., now=..., lease_seconds=60)`; achou → `200` com o job (`job_id`, `type`, `payload`, `lease_expires_at`, `heartbeat_every_s: 15`); não achou em 25 s → `204`. Espera entre tentativas: `await asyncio.sleep(1.0)` (não bloqueia o *event loop*). `slots_free == 0` → `204` imediato. A reserva respeita o rate limiter e o `BEGIN IMMEDIATE` da F0.
-Teste com `FakeClock`/`now` injetado: (a) fila vazia + `timeout_s` reduzido para 0,3 s por parâmetro de teste → 204; (b) job `ffmpeg` na fila → 200 e `lease_owner == "agent:pc-da-sala"`; (c) job `io` na fila → 204 (o agente não pega); (d) dois agentes disputando 1 job → só um recebe.
-**Verifique:** `uv run pytest tests/integration/api/test_agents_lease.py -q` → 4 passed.
+Corpo: `{"capabilities": ["ffmpeg"], "slots_free": 1, "version": "0.1.0", "os": "win32", "gpu": null}`. Fluxo: atualiza `last_seen_at`/`version`/`os`/`gpu`; capacidades efetivas = interseção com as cadastradas **e** só `ffmpeg`/`gpu` (agente **nunca** recebe `io`); laço até **25 s**: chama `reserve(session, f"agent:{agent.name}", capabilities, now=..., lease_seconds=60, job_types=frozenset({"render.segment"}))`; achou → `200` com o job (`job_id`, `type`, `payload`, `lease_expires_at`, `heartbeat_every_s: 15`); não achou em 25 s → `204`. Espera entre tentativas: `await asyncio.sleep(1.0)` (não bloqueia o *event loop*). `slots_free == 0` → `204` imediato. A reserva respeita o rate limiter e o `BEGIN IMMEDIATE` da F0.
+Teste com `FakeClock`/`now` injetado: (a) fila vazia + `timeout_s` reduzido para 0,3 s por parâmetro de teste → 204; (b) job `render.segment` na fila → 200 e `lease_owner == "agent:pc-da-sala"`; (c) job `io` na fila → 204 (o agente não pega); (d) dois agentes disputando 1 job → só um recebe; (e) job `render.assemble` (capacidade `ffmpeg`) na fila → 204.
+**Worker inline no `hybrid`:** enquanto houver agente `online`, o worker `inline:main` chama `reserve(..., exclude_types=frozenset({"render.segment"}))`, senão ele pegaria o segmento primeiro. A decisão fina (agente, Lambda ou inline) vem da F6-T03b (`choose_backend`); aqui basta "agente online → inline não pega segmento".
+**Verifique:** `uv run pytest tests/integration/api/test_agents_lease.py -q` → 5 passed.
 Se falhar: o teste (a) demora 25 s → o `timeout_s` precisa ser injetável (`LeaseSettings`), não constante.
 
 **Passo 5 — Heartbeat, cancelamento e agente "offline" (arquivos: `api/agents/jobs.py`, `agent/presence.py`; ~70 min)**
@@ -60,28 +96,41 @@ Testes: heartbeat estende o lease (data nova > antiga); de outro agente → 409;
 ### F6-T02 · `S3Storage` com lifecycle
 **Branch:** `feat/f6-t02-s3-storage` · **Tempo:** ~6 h (6 passos) · **Depende de:** F1-T11
 **Leia antes:** `docs/ARQUITETURA.md` §2.4 (linhas S3 e regra do lifecycle) e §4.7, `storage/port.py` e `storage/local.py` (F1-T11). **Confira na documentação oficial do boto3** as assinaturas de `generate_presigned_url`, `put_object_tagging` e `head_object`.
-**Resultado observável:** `S3Storage` implementa a mesma porta que `LocalStorage` e gera URLs pré-assinadas; tudo testado com `moto`, sem AWS.
+**Resultado observável:** `S3Storage` implementa a porta `TransferStore` (área de troca com agentes e Lambda; **não** substitui o `LocalStorage`, ver "Decisão de storage" no topo) e gera URLs pré-assinadas; tudo testado com `moto`, sem AWS.
 
 **Passo 1 — Dependências e *guard* de credenciais nos testes (arquivos: `backend/pyproject.toml`, `tests/conftest.py`; ~30 min)**
 ```bash
 cd backend && uv add boto3 && uv add --dev "moto[s3]"
 ```
-No `conftest.py`, *fixture* `autouse` de sessão: `monkeypatch.setenv` das 3 variáveis de teste (regra 1) e `delenv("AWS_PROFILE")`. Teste que **prova** o guard: `os.environ["AWS_ACCESS_KEY_ID"] == "testing"`.
+No `conftest.py`, *fixture* `autouse` de sessão: define as 5 variáveis de teste da regra 1 e remove `AWS_PROFILE` (o `monkeypatch` é de escopo de função; num *fixture* de sessão use `pytest.MonkeyPatch.context()`). Teste que **prova** o guard: `os.environ["AWS_ACCESS_KEY_ID"] == "testing"`.
 **Verifique:** `uv run pytest tests/unit/test_aws_guard.py -q` → 1 passed.
 
-**Passo 2 — Estender a porta com URLs pré-assinadas (arquivos: `storage/port.py`, `storage/local.py`; ~40 min)**
-Acrescente à porta (com implementação trivial no `LocalStorage` que levanta `NotImplementedError("presign só em S3")`):
+**Passo 2 — Porta `TransferStore` (arquivo novo: `storage/transfer.py`; ~40 min)**
+**Não** mexa em `storage/port.py` nem em `storage/local.py`. Crie uma porta separada:
 ```python
-async def presign_get(self, key: str, *, expires_s: int = 900) -> str: ...
-async def presign_put(self, key: str, *, expires_s: int = 900, content_type: str | None = None) -> str: ...
-async def head(self, key: str) -> ObjectInfo | None: ...     # size_bytes, sha256 se houver metadado
-async def set_tags(self, key: str, tags: dict[str, str]) -> None: ...
+@dataclass(frozen=True)
+class ObjectInfo:
+    size_bytes: int
+    sha256: str | None          # do metadado, quando houver
+
+class TransferStore(Protocol):
+    async def upload(self, src: Path, key: str, *, tags: dict[str, str] | None = None) -> None: ...
+    async def download(self, key: str, dest: Path) -> None: ...
+    async def presign_get(self, key: str, *, expires_s: int = 900) -> str: ...
+    async def presign_put(self, key: str, *, expires_s: int = 900, content_type: str | None = None) -> str: ...
+    async def head(self, key: str) -> ObjectInfo | None: ...
+    async def set_tags(self, key: str, tags: dict[str, str]) -> None: ...
+    async def delete(self, key: str) -> None: ...
+
+def transfer_key(project_id: uuid.UUID, job_id: uuid.UUID, name: str) -> str:
+    return f"render/{project_id}/{job_id}/{name}"     # ex.: input0.mp4, input1.ass, output.mp4
 ```
-**Verifique:** `uv run mypy` → sem erros.
+`transfer_key` valida `name` (só `[a-z0-9_.-]`, sem `/` nem `..`). Teste: `transfer_key(p, j, "../x")` → `DomainError`.
+**Verifique:** `uv run mypy src` → sem erros; o teste passa.
 
 **Passo 3 — `S3Storage` (arquivo: `storage/s3.py`; ~120 min)**
-`S3Storage(bucket, prefix="", client=None, cache_dir: Path)`; o cliente `boto3` é injetável. `boto3` é **síncrono**: toda chamada vai em `asyncio.to_thread`. Mesma chave do `LocalStorage` (`projects/<project_id>/<kind>/<sha[:2]>/<sha><ext>`), com a mesma validação de chave (sem `..`, sem absoluta). `put_file` usa `upload_file` e grava os **metadados** `sha256` e as **tags** `retention=<asset.retention>` (usadas pelo lifecycle). `local_path(key)` **baixa** para `cache_dir` (se ainda não existe) e devolve o caminho. `presign_get/put` usam `generate_presigned_url("get_object"/"put_object", Params={"Bucket", "Key"}, ExpiresIn=expires_s)`; **limite máximo de 3600 s** (acima → `DomainError("storage.invalid_expiry")`).
-Testes com `moto` (`mock_aws`): `put_file` → `exists` verdadeiro e `head` traz o tamanho; `delete` → `exists` falso; chave `../x` → erro; `presign_get` devolve URL com `X-Amz-Signature` e `X-Amz-Expires=900`; `expires_s=7200` → erro; `local_path` baixa e o conteúdo bate.
+`S3Storage(bucket, client=None)` implementa `TransferStore`; o cliente `boto3` é injetável. `boto3` é **síncrono**: toda chamada vai em `asyncio.to_thread`. Só aceita chaves com prefixo `render/` (ou `backup/`, reservado ao Litestream), sem `..` nem caminho absoluto. `upload` usa `upload_file` com `ExtraArgs={"Metadata": {"sha256": ...}, "Tagging": "retention=ephemeral"}` (tags usadas pelo lifecycle); `download` usa `download_file` para um arquivo temporário e renomeia (nunca deixa destino parcial). `presign_get/put` usam `generate_presigned_url("get_object"/"put_object", Params={"Bucket", "Key"}, ExpiresIn=expires_s)`; **limite máximo de 3600 s** (acima → `DomainError("storage.invalid_expiry")`).
+Testes com `moto` (`mock_aws`): `upload` → `head` traz o tamanho e o `sha256`; `delete` → `head` devolve `None`; chave `../x` ou `projects/...` → erro; `presign_get` devolve URL com `X-Amz-Signature` e `X-Amz-Expires=900`; `expires_s=7200` → erro; `download` baixa e o conteúdo bate.
 **Verifique:** `uv run pytest tests/unit/storage/test_s3.py -q` → 6 passed. Nenhum teste toca a rede (`grep -rn "amazonaws.com" tests | grep -v moto` → nada).
 
 **Passo 4 — Regras de lifecycle como dado (arquivo: `storage/lifecycle.py`; ~60 min)**
@@ -89,16 +138,16 @@ Função pura `lifecycle_rules() -> list[dict]` com as regras da ARQUITETURA §2
 
 | Regra | Filtro | Ação |
 |---|---|---|
-| `intermediates-1d` | tag `retention=ephemeral` | expira em 1 dia |
-| `published-7d` | tag `published=true` | expira em 7 dias |
+| `render-1d` | prefixo `render/` | expira em 1 dia |
+| `ephemeral-1d` | tag `retention=ephemeral` | expira em 1 dia |
 | `abort-multipart` | prefixo vazio | aborta *multipart* incompleto após 1 dia |
 
-`S3Storage.mark_published(key)` põe a tag `published=true` (chamado quando a publicação conclui). **O bucket e o lifecycle reais são criados pelo OpenTofu (F6-T04a)**; esta função existe para o OpenTofu e os testes usarem **a mesma definição** (o teste de T04a lê o `.tf` e compara os números). Teste: `moto` aplica `lifecycle_rules()` e `get_bucket_lifecycle_configuration` devolve 3 regras.
+O prefixo `backup/` (Litestream) **não** entra em nenhuma regra de expiração. Como o storage principal é local, não há arquivo final no S3 e a regra "finais 7 dias após a publicação" da ARQUITETURA §2.4 não se aplica (registrado em "Divergências"). **O bucket e o lifecycle reais são criados pelo OpenTofu (F6-T04a)**; esta função existe para o OpenTofu e os testes usarem **a mesma definição** (o teste de T04a lê o `.tf` e compara os números). Teste: `moto` aplica `lifecycle_rules()` e `get_bucket_lifecycle_configuration` devolve 3 regras.
 **Verifique:** `uv run pytest tests/unit/storage/test_lifecycle.py -q` → verde.
 
 **Passo 5 — Escolha pela configuração (arquivos: `storage/registry.py`, `config.py`; ~40 min)**
-`STORAGE_BACKEND=local|s3` (já no `.env.example`) escolhe a implementação; `s3` exige `S3_BUCKET` e região (senão `DomainError("storage.s3_not_configured")` no *startup*). Nunca `if backend ==` fora do registro. Em `hybrid`, `s3` é o padrão para insumos/saídas de agentes e Lambda; o storage principal pode continuar local no EBS (decisão no T05).
-**Verifique:** teste: `STORAGE_BACKEND=s3` sem bucket → erro claro.
+`get_transfer_store(settings) -> TransferStore | None`: em `deploy_profile="hybrid"` com `S3_BUCKET` definido → `S3Storage`; `hybrid` sem `S3_BUCKET` → `DomainError("storage.s3_not_configured")` no *startup*; fora do `hybrid` → `None` (desktop e dev não têm área de troca). O `STORAGE_BACKEND` do `.env.example` **continua `local`**; o valor `s3` não é suportado (storage principal é sempre local, ver o topo) e deve dar erro claro no *startup* em vez de ser ignorado. Nunca `if backend ==` fora do registro.
+**Verifique:** testes: `hybrid` sem bucket → erro claro; `STORAGE_BACKEND=s3` → erro claro; `desktop` → `None`.
 
 **Passo 6 — Fechamento (~15 min)**
 Gate do backend · revisão do `security-auditor` (chaves de objeto, expiração) · marcar `- [x] **F6-T02**` · commit: `feat(storage): S3Storage com URLs pré-assinadas e regras de lifecycle`.
@@ -106,7 +155,7 @@ Gate do backend · revisão do `security-auditor` (chaves de objeto, expiração
 ---
 
 ### F6-T01b · Render Agent: `complete`/`fail` assinados, URLs pré-assinadas, tela de agentes e cliente
-**Branch:** `feat/f6-t01b-agent-complete` · **Tempo:** ~7 h (7 passos) · **Depende de:** F6-T01a, F6-T02
+**Branch:** `feat/f6-t01b-agent-complete` · **Tempo:** ~8,5 h (8 passos) · **Depende de:** F6-T01a, F6-T02
 **Leia antes:** `docs/ARQUITETURA.md` §4.6 (passos `complete(hash, quadros, sha256) assinado`), ficha do F6-T01a, `render/hashing.py` e `pipeline/render_segments.py` (F1-T17a).
 
 **Passo 1 — Assinatura HMAC, função pura (arquivo: `agent/signing.py`; ~60 min)**
@@ -125,31 +174,58 @@ Cabeçalhos: `X-AC-Timestamp` (segundos Unix) e `X-AC-Signature` (hex). Testes: 
 No `POST /api/v1/agents` (T01a), gere também `signing_key` (32 bytes, base64) e devolva **junto do token, uma única vez**; grave só **cifrada** (envelope AES-GCM da F0-T11, com `aad = b"agent:" + id`) em `signing_key_enc`/`signing_key_dek`. Função interna `load_signing_key(agent)`.
 **Verifique:** teste: a resposta do `POST` contém `signing_key`; o `GET` não; no banco o texto da chave de teste **não** aparece.
 
-**Passo 3 — URLs pré-assinadas no lease (arquivo: `api/agents/lease.py`; ~70 min)**
-O payload de `render.segment` ganha a seção `io` montada pelo orquestrador (ver T03a/b para o formato): `{"inputs": [{"name": "input0", "key": "..."}], "output": {"key": "..."}}`. No `lease`, troque cada chave por **URL pré-assinada**: `presign_get(key)` para entradas e `presign_put(key)` para a saída (`expires_s=900`). **O agente nunca recebe credencial AWS.** O lease sai assim:
+**Passo 3a — Separar preparo e finalização do segmento (arquivo: `pipeline/render_segments.py`; ~90 min)**
+Hoje `render_scene_segment` faz tudo num bloco: lê a cena, calcula o hash, consulta o cache, escreve o `.ass`, renderiza e grava. Extraia, **sem mudar o comportamento local** (os testes do F1/F3 continuam verdes):
+```python
+@dataclass(frozen=True)
+class SegmentPlan:
+    render_id: uuid.UUID; project_id: uuid.UUID; raw_entry: dict[str, Any]
+    spec: SceneSpec; profile: RenderProfile; vertical_mode: str | None
+    digest: str; clip_path: Path; ass_text: str | None     # None = sem legenda nem texto
+
+async def prepare_segment(ctx, payload) -> SegmentPlan | None:
+    # passos 1 e 2 atuais; devolve None quando o cache resolveu (já gravou o segmento)
+
+async def finalize_segment(ctx, plan: SegmentPlan, out: Path) -> dict[str, Any]:
+    # o `ingest` + `_upsert_segment` + `_mark_segments_done_if_complete` atuais
+
+def remote_args(plan: SegmentPlan) -> list[str]:
+    spec = dataclasses.replace(plan.spec, clip_path=Path("{input0}"))
+    profile = dataclasses.replace(plan.profile, encoder="libx264")
+    return build_segment_args(spec, profile, "{output}",
+                              ass="{input1}" if plan.ass_text else None,
+                              fonts_dir="{fonts}" if plan.ass_text else None,
+                              vertical_mode=plan.vertical_mode)
+```
+O handler local vira `plan = await prepare_segment(...)`; `None` → devolve `{"cached": True, ...}`; senão escreve `ass_text`, chama `render_segment` e `finalize_segment`.
+Teste novo: `remote_args` de uma cena com legenda contém `-i {input0}`, `ass={input1}:fontsdir={fonts}` e termina em `{output}`; nenhum caminho real do disco aparece nos argumentos.
+**Verifique:** `uv run pytest tests -q -k "render_segment or segments"` → verde (suíte antiga + o teste novo).
+
+**Passo 3 — Insumos na área de troca e URLs pré-assinadas no lease (arquivo: `api/agents/lease.py`; ~70 min)**
+Quando o `reserve` entrega um `render.segment` ao agente: `plan = await prepare_segment(...)`; se `None` (cache), conclua o job ali mesmo e volte ao laço. Senão, envie os insumos para a área de troca com `transfer_key(project_id, job_id, ...)`: o clipe como `input0<ext>` (`upload(plan.clip_path, ...)`) e, se houver, o `.ass` como `input1.ass`. Saída: `output.mp4`. Troque cada chave por **URL pré-assinada**: `presign_get` para entradas e `presign_put` para a saída (`expires_s=900`). **O agente nunca recebe credencial AWS.** O lease sai assim:
 ```json
 {"job_id": "…", "type": "render.segment", "heartbeat_every_s": 15,
- "args": ["-y", "-ss", "0", "-i", "{input0}", "…", "{output}"],
- "inputs": [{"name": "input0", "url": "https://…"}],
- "output": {"url": "https://…", "key": "projects/…/segment/ab/abcd.mp4"},
+ "args": ["-y", "-hide_banner", "-loglevel", "error", "-i", "{input0}", "-vf", "scale=…,ass={input1}:fontsdir={fonts}", "…", "{output}"],
+ "inputs": [{"name": "input0", "url": "https://…"}, {"name": "input1", "url": "https://…"}],
+ "output": {"url": "https://…", "key": "render/<project_id>/<job_id>/output.mp4"},
  "expect": {"frame_count": 102, "segment_hash": "abcd…"}}
 ```
-Teste com `moto`: o lease devolve URLs com `X-Amz-Signature`; a chave da saída fica **dentro** do prefixo do projeto do job (isolamento).
+Teste com `moto`: o lease devolve URLs com `X-Amz-Signature`; todas as chaves ficam **dentro** de `render/<project_id>/<job_id>/` do job (isolamento); cena sem legenda → só `input0`.
 **Verifique:** `uv run pytest tests/integration/api/test_agents_lease_urls.py -q` → verde.
 
 **Passo 4 — `complete` e `fail` assinados (arquivo: `api/agents/jobs.py`; ~100 min)**
-`POST /api/v1/agents/jobs/{job_id}/complete` — corpo `{"segment_hash", "frame_count", "sha256", "size_bytes", "output_key"}`. Ordem das checagens: (1) `get_agent`; (2) `lease_owner` do job é o agente; (3) **assinatura** (`verify`, janela de 300 s) → 401 `agent.bad_signature`; (4) `segment_hash` e `frame_count` iguais ao esperado do job; (5) `storage.head(output_key)` existe e `size_bytes` bate → 422 `agent.output_mismatch`; (6) mesmos passos finais do handler local (`ingest` registrando o *asset* sem baixar o arquivo, gravar `render_segments`, enfileirar `render.assemble` quando todos estiverem prontos) e `complete` do job. **Idempotente**: repetir o mesmo `complete` devolve 200 sem duplicar. `POST …/fail` (`{"code": "ffmpeg_error", "message": "…", "retryable": true}`) assinado igual; chama `fail_job` (`retryable=false` → `PermanentError`).
-Para os passos finais do handler, **extraia** uma função `finalize_segment(session, job, result)` do `pipeline/render_segments.py` (F1-T17a) e use-a nos dois caminhos (local e agente); os testes do F1 continuam verdes.
-Testes: fluxo feliz; assinatura errada → 401 e o job continua `leased`; `output_key` inexistente → 422; `complete` duplicado → 1 só `render_segments`; `fail` retryable volta à fila com `run_after`.
+`POST /api/v1/agents/jobs/{job_id}/complete` — corpo `{"segment_hash", "frame_count", "sha256", "size_bytes", "output_key"}`. Ordem das checagens: (1) `get_agent`; (2) `lease_owner` do job é o agente; (3) **assinatura** (`verify`, janela de 300 s) → 401 `agent.bad_signature`; (4) `segment_hash` e `frame_count` iguais ao esperado do job; (5) `output_key` é exatamente `transfer_key(project_id, job_id, "output.mp4")` e `transfer.head(output_key)` existe com `size_bytes` igual → senão 422 `agent.output_mismatch`; (6) **baixa** a saída (`transfer.download`) para um temporário em `ctx.storage_root`, confere `sha256` e `count_frames` (divergiu → 422 `agent.output_mismatch` e apaga o temporário); (7) `finalize_segment(ctx, plan, tmp)` (passo 3a), que faz o `ingest` local com `delete_source=True`, e `complete` do job; (8) apaga os objetos `render/<project_id>/<job_id>/` (o lifecycle de 1 dia é só a rede de segurança). O `plan` é recalculado com `prepare_segment`; guarde o `segment_hash` esperado no `result` do lease para conferir. **Idempotente**: repetir o mesmo `complete` devolve 200 sem duplicar. `POST …/fail` (`{"code": "ffmpeg_error", "message": "…", "retryable": true}`) assinado igual; chama `fail_job` (`retryable=false` → `PermanentError`).
+O segmento baixado tem poucos MB (720p, alguns segundos); baixar e conferir é mais simples e mais seguro que registrar um *asset* sem ver o arquivo.
+Testes: fluxo feliz; assinatura errada → 401 e o job continua `leased`; `output_key` de outro job → 422; `sha256` diferente do enviado → 422; `complete` duplicado → 1 só `render_segments`; `fail` retryable volta à fila com `run_after`.
 **Verifique:** `uv run pytest tests/integration/api/test_agents_complete.py tests/integration/pipeline -q` → verde.
 
 **Passo 5 — Cliente do agente (arquivos: `agent/client.py`, `agent/runner.py`; ~100 min)**
-`AgentClient(base_url, token, signing_key, http=httpx.AsyncClient)` com `lease()`, `heartbeat()`, `complete()`, `fail()` (assina com `sign`). `AgentRunner.run_once()`: `lease` → baixa as `inputs` (por URL, em `tmp`) → substitui `{inputN}`/`{output}` nos `args` → roda o FFmpeg local via `render/ffmpeg/run.py` (F1-T12), com heartbeat a cada 15 s → confere `frame_count` com ffprobe (`render_segment`) → `PUT` da saída na URL → `complete`. Erros → `fail` com `retryable` conforme o tipo. **Validação de `args`**: só aceita placeholders `{inputN}`/`{output}` como caminhos de entrada/saída e recusa argumento que comece com `http`, `ftp`, `tcp`, `pipe:` ou contenha `lavfi` (o servidor é confiável, mas o agente roda no PC do usuário).
-Teste com servidor falso (`httpx.MockTransport`) e FFmpeg real curto (clipe de 1 s): `run_once()` termina com `complete` assinado; argumento `-i http://evil/x` → recusado antes de executar.
+`AgentClient(base_url, token, signing_key, http=httpx.AsyncClient)` com `lease()`, `heartbeat()`, `complete()`, `fail()` (assina com `sign`). `AgentRunner.run_once()`: `lease` → baixa as `inputs` (por URL, em `tmp`) → `validate_ffmpeg_args` e `fill_placeholders` de `render/ffmpeg/argcheck.py` (F6-T03a passo 2; **escreva esse módulo aqui**, o T03a só o reaproveita) com `{fonts}` = `FONTS_DIR` do pacote → roda o FFmpeg com `run_checked` (`render/ffmpeg/run.py`), com heartbeat a cada 15 s → confere `count_frames` contra `expect.frame_count` → `PUT` da saída na URL → `complete` com `sha256` e `size_bytes`. Erros → `fail` com `retryable` conforme o tipo. O servidor é confiável, mas o agente roda no PC do usuário: nada é executado sem passar pelo `validate_ffmpeg_args`.
+Teste com servidor falso (`httpx.MockTransport`) e FFmpeg real curto (clipe de 1 s **com legenda**, para exercitar `ass={input1}:fontsdir={fonts}`): `run_once()` termina com `complete` assinado; argumento `-i http://evil/x` → recusado antes de executar.
 **Verifique:** `uv run pytest tests/integration/agent/test_runner.py -q` → verde.
 
 **Passo 6 — Tela de agentes (arquivos: `frontend/src/features/queue/AgentsPanel.tsx`, `CreateAgentDialog.tsx`; ~90 min)**
-Painel na rota `/queue` (aba **Agentes**; só aparece com `deploy_profile` = `hybrid`, via `GET /api/v1/system/status`): tabela (nome, SO, GPU, versão, slots, `StatusBadge` online/offline/revogado **com texto**, visto há…), botão **Novo agente** que mostra o **token e a chave de assinatura uma única vez** (cópia e caixa "Já guardei" obrigatória, como o código de recuperação da F0-T26), **Revogar** (`ConfirmDialog`). Atualiza por SSE.
+Painel na rota `/queue` (`QueuePage.tsx`; aba **Agentes**; só aparece com `deploy_profile` = `hybrid`; hoje o `StatusOut` de `GET /api/v1/system/status` **não** traz o perfil: acrescente o campo `deploy_profile` e regenere o `frontend/openapi.json`, que o CI compara com `scripts/check_openapi.py`): tabela (nome, SO, GPU, versão, slots, `StatusBadge` online/offline/revogado **com texto**, visto há…), botão **Novo agente** que mostra o **token e a chave de assinatura uma única vez** (cópia e caixa "Já guardei" obrigatória, como o código de recuperação da F0-T26), **Revogar** (`ConfirmDialog`). Atualiza por SSE.
 **Verifique:** testes de componente: os segredos somem depois de confirmar; revogar chama o endpoint; `jest-axe` sem violações; `pnpm lint && pnpm typecheck && pnpm test` → verdes.
 
 **Passo 7 — Fechamento (~20 min)**
@@ -165,11 +241,11 @@ Gates do backend e do frontend · `# TODO(F6-T05)` no cliente para o modo deskto
 > **Regra fixa:** a função **não** acessa o banco, **não** usa credencial além das URLs pré-assinadas do payload e (no T03b) do segredo do callback. Nada de `boto3` no *handler* de render.
 
 **Passo 1 — Contrato do evento (arquivo: `infra/lambda-render/contract.py`; ~50 min)**
-Modelo Pydantic do evento de entrada (mesmo formato do lease do T01b, mais o callback):
+Modelo do evento de entrada com `dataclasses` (sem Pydantic, para a imagem ficar pequena; mesmo formato do lease do T01b, mais o callback):
 ```json
-{"job_id": "…", "args": ["-y", "-ss", "0", "-i", "{input0}", "…", "{output}"],
- "inputs": [{"name": "input0", "url": "https://…"}],
- "output": {"url": "https://…", "key": "projects/…/segment/ab/abcd.mp4"},
+{"job_id": "…", "args": ["-y", "-hide_banner", "-loglevel", "error", "-i", "{input0}", "-vf", "…,ass={input1}:fontsdir={fonts}", "…", "{output}"],
+ "inputs": [{"name": "input0", "url": "https://…"}, {"name": "input1", "url": "https://…"}],
+ "output": {"url": "https://…", "key": "render/<project_id>/<job_id>/output.mp4"},
  "expect": {"frame_count": 102, "segment_hash": "abcd…"},
  "callback": {"url": "https://painel.exemplo.com/api/v1/render/callback", "secret_param": "/auto-channel/lambda-callback-secret"}}
 ```
@@ -177,17 +253,25 @@ Arquivo **sem dependências** do pacote `autochannel` (a imagem não leva o back
 **Verifique:** `uv run pytest tests/unit/lambda_render/test_contract.py -q` → verde (o teste adiciona `infra/lambda-render` ao `sys.path` por *fixture*).
 
 **Passo 2 — Validação dos argumentos (arquivo: `infra/lambda-render/validate.py`; ~50 min)**
-`validate_args(args, input_names)`: aceita só os placeholders `{input0}`… e `{output}`; recusa protocolos de rede, `pipe:`, `lavfi` e `-filter_script`; garante que `{output}` aparece **uma vez** e é o último argumento. A **mesma regra** vale para o cliente do agente (T01b passo 5). Para ter **uma só implementação**, escreva-a em `backend/src/autochannel/render/ffmpeg/argcheck.py` (sem importar nada do resto do pacote) e faça: o `agent/runner.py` importá-la normalmente, e a imagem Lambda copiar esse **único arquivo** no `Dockerfile` (passo 4). O `validate.py` de `infra/lambda-render/` vira só um *re-export* fino (`from argcheck import validate_ffmpeg_args`), com um teste que importa pelos dois caminhos. Testes em tabela: aceita o exemplo acima; recusa `http://…`, `pipe:1`, `lavfi`, saída no meio.
+O módulo `backend/src/autochannel/render/ffmpeg/argcheck.py` nasce no T01b (passo 5), **sem importar nada do resto do pacote**. Confira que ele tem as regras abaixo (complete o que faltar) e reaproveite-o: o `agent/runner.py` importa normalmente, e a imagem Lambda copia esse **único arquivo** no `Dockerfile` (passo 4). O `validate.py` de `infra/lambda-render/` vira só um *re-export* fino (`from argcheck import validate_ffmpeg_args, fill_placeholders`), com um teste que importa pelos dois caminhos.
+`validate_ffmpeg_args(args, input_names)`:
+- placeholders aceitos: `{inputN}` (só os nomes de `input_names`), `{output}` e `{fonts}`; qualquer outro `{...}` → recusa;
+- `{output}` aparece **uma vez** e é o último argumento; todo `-i` é seguido de um `{inputN}` inteiro;
+- argumento que começa com `-/` (FFmpeg 7+: lê o valor da opção de um **arquivo**), `-filter_script`, `-filter_complex_script`, `-dump_attachment` → recusa;
+- em qualquer argumento: `http:`, `https:`, `ftp:`, `tcp:`, `udp:`, `rtmp:`, `file:`, `pipe:`, `concat:`, `subfile:`, `data:` → recusa;
+- dentro do valor de `-vf`/`-filter_complex`: filtros `movie`, `amovie`, `sendcmd`, `asendcmd`, `zmq`, `azmq`, `lavfi` → recusa; `ass=` e `subtitles=` só com `{inputN}` logo depois; `fontsdir=` só com `{fonts}`.
+`fill_placeholders(args, paths: dict[str, Path]) -> list[str]`: em `-i` e no último argumento, o caminho cru; dentro de filtro, `escape_filter_path(caminho)`. Para não duplicar código, **mova** `escape_filter_path` de `render/ffmpeg/segment.py` para `argcheck.py` e faça `segment.py` importá-la de lá (os testes de `segment.py` continuam verdes).
+Testes em tabela: aceita `remote_args` de uma cena com legenda (gerado de verdade, T01b passo 3a), de uma cena Ken Burns e de uma vertical com `-filter_complex`; recusa `http://…`, `pipe:1`, `lavfi`, `movie=/etc/passwd`, `ass=/tmp/x.ass`, `-/vf`, saída no meio, `{input9}` não declarado. `fill_placeholders` com um caminho Windows (`C:\\x\\a.ass`) gera `ass=C\\:/x/a.ass`.
 **Verifique:** `uv run pytest tests/unit/lambda_render/test_validate.py -q` → verde.
 
 **Passo 3 — *Handler* com dependências injetáveis (arquivo: `infra/lambda-render/handler.py`; ~100 min)**
 ```python
 def handler(event, context, *, downloader=http_get, uploader=http_put, runner=run_ffmpeg, now=time.time):
     ev = Event.model_validate(event)
-    validate_args(ev.args, [i.name for i in ev.inputs])
+    validate_ffmpeg_args(ev.args, [i.name for i in ev.inputs])
     workdir = Path(tempfile.mkdtemp(dir="/tmp"))
     # 1) baixa cada input para workdir/<name> (downloader), limite de tamanho
-    # 2) substitui os placeholders, roda o FFmpeg com timeout (runner)
+    # 2) fill_placeholders (com {fonts} = FONTS_DIR=/opt/fonts), roda o FFmpeg com timeout (runner)
     # 3) ffprobe -count_frames: frame_count == ev.expect.frame_count, senão erro "render.frame_mismatch"
     # 4) sha256 + tamanho do arquivo; PUT na URL de saída (uploader)
     # 5) devolve {"status": "ok", "frame_count", "sha256", "size_bytes", "duration_ms"} (o callback é do T03b)
@@ -203,17 +287,18 @@ FROM public.ecr.aws/lambda/python:3.12 AS fetch
 RUN dnf install -y xz tar gzip && dnf clean all
 COPY ffmpeg.lock /tmp/ffmpeg.lock
 COPY scripts/fetch-ffmpeg /tmp/fetch-ffmpeg
-RUN python /tmp/fetch-ffmpeg --lock /tmp/ffmpeg.lock --dest /tmp/ff \
+RUN python /tmp/fetch-ffmpeg --lock /tmp/ffmpeg.lock --dest /tmp/ff --platform linux-x64 \
  && mkdir -p /opt/ffmpeg && cp /tmp/ff/bin/ffmpeg /tmp/ff/bin/ffprobe /opt/ffmpeg/   # confira o caminho real na saída do fetch
 
 FROM public.ecr.aws/lambda/python:3.12
 COPY --from=fetch /opt/ffmpeg /opt/ffmpeg
-COPY infra/lambda-render/contract.py infra/lambda-render/handler.py ${LAMBDA_TASK_ROOT}/
+COPY backend/src/autochannel/render/fonts/ /opt/fonts/
+COPY infra/lambda-render/contract.py infra/lambda-render/handler.py infra/lambda-render/validate.py ${LAMBDA_TASK_ROOT}/
 COPY backend/src/autochannel/render/ffmpeg/argcheck.py ${LAMBDA_TASK_ROOT}/
-ENV FFMPEG_PATH=/opt/ffmpeg/ffmpeg FFPROBE_PATH=/opt/ffmpeg/ffprobe
+ENV FFMPEG_PATH=/opt/ffmpeg/ffmpeg FFPROBE_PATH=/opt/ffmpeg/ffprobe FONTS_DIR=/opt/fonts
 CMD ["handler.handler"]
 ```
-(Confira as opções reais de `scripts/fetch-ffmpeg --help`; a imagem usa o **mesmo** FFmpeg `linux-x64` do `ffmpeg.lock`, ADR-015. Copia **só** `ffmpeg` e `ffprobe`.) Inclua `pydantic` por `pip install --no-cache-dir pydantic` **só se** o `contract.py` o usar (prefira `dataclasses` para manter a imagem < 400 MB).
+(Opções reais do `scripts/fetch-ffmpeg`, conferidas em 24/11/2026: `--lock`, `--dest`, `--platform {win32-x64,linux-x64}`, `--force`. A imagem usa o **mesmo** FFmpeg `linux-x64` do `ffmpeg.lock`, ADR-015, e copia **só** `ffmpeg` e `ffprobe`. As fontes vêm de `render/fonts/`, as mesmas do render local, com o `OFL.txt`.) Sem `pydantic`: o `contract.py` usa `dataclasses` para manter a imagem < 400 MB.
 **Verifique (local, sem AWS):** `docker build -f infra/lambda-render/Dockerfile -t autochannel-lambda-render .` → conclui; `docker image ls autochannel-lambda-render --format "{{.Size}}"` → abaixo de ~500 MB (limite do Free Tier do ECR); `docker run --rm --entrypoint /opt/ffmpeg/ffmpeg autochannel-lambda-render -version` → primeira linha com `8.1.3` (a versão do `ffmpeg.lock`).
 Se falhar: `dnf: command not found` → a imagem base mudou de gerenciador de pacotes (`microdnf`); confira a documentação oficial da imagem.
 
@@ -264,12 +349,13 @@ Teste: gasto 299.900 + estimativa 180 > 300.000 → `False`; 100.000 + 180 → `
 **Verifique:** `uv run pytest tests/unit/render/test_gbs.py -q` → verde.
 
 **Passo 3 — Despachante (arquivo: `render/backends/lambda_backend.py`; ~110 min)**
-`LambdaRenderBackend(client, function_name, storage, memory_mb=3072, max_concurrency=5)`. `dispatch(session, job)`: (1) confere teto de GB-s (usa `usage_records` do mês, métrica `lambda_gb_s`, provedor `lambda`) e concorrência (`jobs` com `lease_owner = "lambda:main"` em andamento < 5); (2) **reserva o job** com `lease_owner="lambda:main"` e `lease_seconds=900` (mais que o timeout da função; se a função morrer, o ceifador devolve o job); (3) monta o evento (T03a) com **URLs pré-assinadas** (`presign_get`/`presign_put`) e o bloco `callback`; (4) `client.invoke(FunctionName=..., InvocationType="Event", Payload=json.dumps(evento))` — **assíncrono** (o job não fica preso esperando); resposta diferente de 202 → `RetryableError`. Registra um evento de job "despachado ao Lambda". Integre ao *runtime* do worker (F0-T15): para `render.segment`, o worker consulta `choose_backend` antes de executar localmente.
-Testes com `FakeLambdaClient`: despacha 5 jobs → 5 `invoke` e o 6º **não** é despachado (teto de concorrência); `invoke` devolve 500 → job volta à fila com `run_after`; nenhum evento contém credencial AWS (procure `AKIA`, `aws_secret`).
+`LambdaRenderBackend(client, function_name, transfer: TransferStore, memory_mb=3072, max_concurrency=5)`. `dispatch_once(ctx, now) -> bool`: (1) confere teto de GB-s (usa `usage_records` do mês, métrica `lambda_gb_s`, provedor `lambda`) e concorrência (`jobs` com `lease_owner = "lambda:main"` em andamento < 5); (2) **reserva** com `reserve(session, "lambda:main", {Capability.FFMPEG}, now=now, lease_seconds=900, job_types=frozenset({"render.segment"}))` (T01a passo 4a; 900 s é mais que o timeout da função: se ela morrer, o `reap_expired` devolve o job); (3) `prepare_segment` (T01b passo 3a; `None` → cache resolveu, conclua o job e volte), envia os insumos para a área de troca e monta o evento (T03a) com `remote_args(plan)`, **URLs pré-assinadas** e o bloco `callback` (é o mesmo código do lease do agente: extraia `build_remote_io(ctx, plan, job)` para `render/backends/remote_io.py` e use nos dois lugares); (4) `client.invoke(FunctionName=..., InvocationType="Event", Payload=json.dumps(evento))` — **assíncrono** (o job não fica preso esperando); resposta diferente de 202 → `fail_job` retryable. Registra um evento de job "despachado ao Lambda".
+**Onde roda:** não é o worker inline que despacha (ele já seria dono do lease). Crie um laço `lambda_dispatcher` iniciado no *lifespan* (como o worker da F0-T15), **só** em `hybrid` e com `"lambda"` em `RENDER_BACKENDS`, que chama `dispatch_once` quando `choose_backend` devolve `"lambda"`. Quando `choose_backend` devolve outro *backend*, o worker inline usa `exclude_types={"render.segment"}` (T01a) e o segmento espera o agente.
+Testes com `FakeLambdaClient`: despacha 5 jobs → 5 `invoke` e o 6º **não** é despachado (teto de concorrência); `invoke` devolve 500 → job volta à fila com `run_after`; segmento com cache → nenhum `invoke`; nenhum evento contém credencial AWS (procure `AKIA`, `aws_secret`).
 **Verifique:** `uv run pytest tests/integration/render/test_lambda_dispatch.py -q` → verde.
 
 **Passo 4 — Endpoint de callback assinado (arquivo: `api/render/callback.py`; ~90 min)**
-`POST /api/v1/render/callback` (`hybrid` apenas; senão 404). **Isenta do token de instância** (acrescente a rota ao `EXEMPT` da F0-T09), protegida **só** pelo HMAC com o segredo global `lambda_callback_secret` (lido do ambiente/SSM; nunca do banco em texto). Mesma verificação do T01b (`verify`, janela de 300 s; o `job_id` do corpo entra na assinatura), mais: o job precisa estar `leased` por `lambda:main`. Corpo `{"job_id", "status": "ok"|"error", "frame_count", "sha256", "size_bytes", "output_key", "duration_ms", "message"}`. `ok` → mesmos passos de `complete` do T01b (`finalize_segment`) e **registra uso**: `record_usage(provider="lambda", metric="lambda_gb_s", quantity=memory_gb × duration_ms/1000)`; `error` → `fail_job` (retryable). **Idempotente** (callback repetido devolve 200 sem duplicar).
+`POST /api/v1/render/callback` (`hybrid` apenas; senão 404). **Isenta do token de instância e do login** (acrescente a rota exata a `TOKEN_EXEMPT_PATHS` em `api/security.py` e a `EXEMPT_PATHS` em `api/auth/guard.py`), protegida **só** pelo HMAC com o segredo global `lambda_callback_secret` (lido do ambiente/SSM; nunca do banco em texto). Mesma verificação do T01b (`verify`, janela de 300 s; o `job_id` do corpo entra na assinatura), mais: o job precisa estar `leased` por `lambda:main`. Corpo `{"job_id", "status": "ok"|"error", "frame_count", "sha256", "size_bytes", "output_key", "duration_ms", "message"}`. `ok` → mesmos passos (5) a (8) do `complete` do T01b (confere a chave, baixa, confere `sha256` e quadros, `finalize_segment`, apaga a área de troca) e **registra uso**: `record_usage(provider="lambda", metric="lambda_gb_s", quantity=memory_gb × duration_ms/1000)`; `error` → `fail_job` (retryable). **Idempotente** (callback repetido devolve 200 sem duplicar).
 Testes: assinatura errada → 401 e o job continua `leased`; `ok` conclui e grava `lambda_gb_s` (3072 MB × 12 s = 36 GB-s); duplicado → 1 só registro; `status=error` → job volta à fila.
 **Verifique:** `uv run pytest tests/integration/api/test_render_callback.py -q` → verde.
 
@@ -279,3 +365,23 @@ Se o teto estourar ou o Lambda falhar 2 vezes **no mesmo segmento**, marque o jo
 
 **Passo 6 — Fechamento (~20 min)**
 Gate do backend · tela da Fila (F0-T19): a coluna de *backend* já mostra `lambda:` (confira sem alterar) · `python scripts/check_docs.py` · revisão do `security-auditor` (callback, janela de replay, isolamento por prefixo) · marcar `- [x] **F6-T03b**` · commit: `feat(render): disparo assíncrono no Lambda, callback HMAC e teto mensal de GB-s`.
+
+---
+
+## Divergências (revisão de 24/11/2026, `/detail-phase F6 revisar`)
+
+Conferido contra o código no fim da F2 e com a F3 em andamento (F3-T02 concluída). O que mudou nesta ficha e por quê:
+
+| # | Divergência | Ajuste feito |
+|---|---|---|
+| 1 | O plano citava `build_segment_command` e `EXEMPT`. Os nomes reais são `build_segment_args` e **duas** listas de isenção por caminho exato (`TOKEN_EXEMPT_PATHS` em `api/security.py`, `EXEMPT_PATHS` em `api/auth/guard.py`) | Tabela de nomes reais no topo; T01a passo 2 usa prefixos explícitos nas duas listas, com teste de que a rota do usuário não ficou isenta |
+| 2 | O `reserve` não filtra por tipo: com `ffmpeg`, o agente e o Lambda receberiam `render.assemble`, thumbnails e o Short, que dependem do banco e do disco local; e o worker inline pegaria o segmento antes do agente | T01a passo 4a acrescenta `job_types`/`exclude_types` ao `reserve` |
+| 3 | A legenda (`.ass`) e as fontes entram **dentro** da string do filtro (`ass=…:fontsdir=…`), não como `-i`. O contrato antigo (`{inputN}` só como argumento inteiro) recusaria toda cena com legenda ou texto sobreposto | Contrato de argumentos remotos no topo (`{input1}`, `{fonts}`, escape dentro do filtro); `remote_args` no T01b passo 3a; regras do `argcheck` ampliadas no T03a passo 2 (incluindo `-/opção`, `movie=`, `sendcmd`); fontes copiadas para a imagem Lambda |
+| 4 | O handler `render.segment` faz preparo, render e gravação num bloco só, e cria `LocalStorage` direto; não havia como reaproveitar o preparo e a finalização no agente e no Lambda | T01b passo 3a extrai `prepare_segment`, `finalize_segment` e `remote_args` sem mudar o comportamento local |
+| 5 | O storage principal no `hybrid` não estava decidido (a F6-T02 deixava para o T05, que não decidia). Trocar o storage principal por S3 exigiria mexer em 17 módulos que criam `LocalStorage(...)` e em 16 chamadas síncronas a `local_path` | Decidido conforme a ARQUITETURA §2.4: storage principal **local** (EBS); S3 só como área de troca `render/` e backup. A F6-T02 vira a porta `TransferStore`; o `complete` e o callback **baixam** a saída e fazem o `ingest` local; a regra "finais 7 dias após a publicação" sai do lifecycle |
+| 6 | O `segment_hash` não inclui o encoder: segmentos NVENC (local) e `libx264` (remoto) poderiam se misturar | Encoder remoto fixado em `libx264`; no `hybrid` o EC2 também usa `libx264`. Desktop como agente com GPU fica fora do escopo da F6 |
+| 7 | `GET /api/v1/system/status` (`StatusOut`) só tem `credentials_need_reconnect` | T01b passo 6 acrescenta `deploy_profile` e regenera `frontend/openapi.json` |
+| 8 | O despacho ao Lambda pelo próprio worker inline brigaria pelo lease (o worker já é o dono) | T03b passo 3 usa um laço `lambda_dispatcher` no *lifespan* que reserva como `lambda:main` |
+| 9 | `moto` recomenda também `AWS_SECURITY_TOKEN`/`AWS_SESSION_TOKEN` falsos e `mock_aws` ativo antes de criar o cliente | Regra 1 do topo e T02 passo 1 |
+
+**Estimativa:** T01a passa de 1d para ~1d (+40 min), T01b de 1d para ~1,5d (passo 3a). As demais não mudam.

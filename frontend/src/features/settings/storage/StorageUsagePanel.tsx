@@ -4,6 +4,7 @@ import { useState } from 'react';
 
 import { api } from '@/api/client';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { formatBytes } from '@/lib/format';
 import { t } from '@/lib/i18n';
 
 const USAGE_PATH = '/api/v1/storage/usage';
@@ -14,19 +15,6 @@ const STATE_LABEL: Record<string, string> = {
   alert: 'storage.usage.state.alert',
   full: 'storage.usage.state.full',
 };
-
-/** Bytes em unidade legível (pt-BR). */
-export function formatBytes(bytes: number): string {
-  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-  let value = bytes;
-  let index = 0;
-  while (value >= 1024 && index < units.length - 1) {
-    value /= 1024;
-    index += 1;
-  }
-  const digits = index === 0 ? 0 : 1;
-  return `${value.toFixed(digits).replace('.', ',')} ${units[index] ?? 'B'}`;
-}
 
 export function StorageUsagePanel() {
   const queryClient = useQueryClient();
