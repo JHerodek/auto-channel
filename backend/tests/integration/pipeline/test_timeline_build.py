@@ -20,10 +20,13 @@ from autochannel.db.models.script import Script
 from autochannel.db.models.timeline_draft import TimelineDraft
 from autochannel.db.models.voiceover import Voiceover
 from autochannel.db.repositories import projects
+from autochannel.domain.timeline_audio import editor_mix
 from autochannel.domain.timeline_history import empty_history
-from autochannel.jobs.errors import PermanentError
+from autochannel.domain.timeline_ops import apply_op
+from autochannel.jobs.errors import DeferredError, PermanentError
 from autochannel.jobs.registry import JobContext
 from autochannel.pipeline import timeline as timeline_job
+from autochannel.pipeline.timeline_mix import master_base_scenes
 
 NOW = datetime(2026, 11, 18, 12, 0, tzinfo=UTC)
 # fronteiras medidas do áudio mestre (fps 30): quadros 0, 102, 213, 300
@@ -222,8 +225,12 @@ async def _draft_for(
     frames: list[int],
     *,
     texts: list[dict[str, object]] | None = None,
+    follow_audio: bool = True,
 ) -> uuid.UUID:
-    """Rascunho com os três clipes do roteiro, com as durações `frames` (como o editor deixaria)."""
+    """Rascunho com os três clipes do roteiro, com as durações `frames` (como o editor deixaria).
+
+    Com `follow_audio`, o áudio mestre já foi remontado para o rascunho (ADR-019), como o
+    `audio.master` deixaria depois da edição."""
     async with factory() as session:
         production = await session.get(Production, production_id)
         assert production is not None
@@ -280,7 +287,23 @@ async def _draft_for(
             )
         )
         await session.commit()
+    if follow_audio:
+        await _master_follows(factory, draft_id)
     return draft_id
+
+
+async def _master_follows(factory: async_sessionmaker[AsyncSession], draft_id: uuid.UUID) -> None:
+    """Grava no mestre a mixagem do rascunho, como o `audio.master` faria depois da edição."""
+    async with factory() as session:
+        draft = await session.get(TimelineDraft, draft_id)
+        master = await session.scalar(select(AudioMaster))
+        assert draft is not None
+        assert master is not None
+        base = master_base_scenes(master, 30)
+        assert base is not None
+        master.mix_params = {"base_scenes": base, "edit": editor_mix(draft.document, base)}
+        master.duration_s = sum(int(c["frame_count"]) for c in draft.document["clips"]) / 30
+        await session.commit()
 
 
 async def test_build_from_a_draft_freezes_the_edited_clips_and_links_the_draft(
@@ -412,7 +435,9 @@ async def test_range_is_refused_when_the_draft_and_the_audio_differ(
     """Rascunho de 288 quadros com mestre de 10 s (300): o trecho não monta com áudio deslocado."""
     factory = async_sessionmaker(engine, expire_on_commit=False)
     project_id, production_id = await _setup(factory)
-    draft_id = await _draft_for(factory, project_id, production_id, [90, 111, 87])
+    draft_id = await _draft_for(
+        factory, project_id, production_id, [90, 111, 87], follow_audio=False
+    )
 
     with pytest.raises(PermanentError) as error:
         await timeline_job.build_timeline(
@@ -483,3 +508,133 @@ async def test_trimming_the_start_of_a_clip_does_not_move_the_scene_timeline(
     assert clip["head_frames"] == 0
     assert clip["zoom_total_frames"] is None
     assert clip["in_s"] == 1.0  # o ponto na fonte, 30 quadros a 30 fps
+
+
+async def test_final_build_without_draft_id_uses_the_current_editor_draft(
+    engine: AsyncEngine, tmp_path: Path
+) -> None:
+    """Regressão (ADR-019): o render final (re-render de cena, pipeline) ignorava o rascunho, e
+    cortes, textos e ordem do editor não chegavam ao MP4."""
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, production_id = await _setup(factory)
+    draft_id = await _draft_for(factory, project_id, production_id, [90, 111, 99])
+
+    await timeline_job.build_timeline(
+        _ctx(factory, project_id, tmp_path), {"production_id": str(production_id)}
+    )
+
+    async with factory() as session:
+        render = await session.scalar(select(Render))
+    assert render is not None
+    assert render.timeline_draft_id == draft_id
+    assert [scene["frame_count"] for scene in render.timeline["scenes"]] == [90, 111, 99]
+
+
+async def test_final_build_remakes_the_master_before_using_an_edited_draft(
+    engine: AsyncEngine, tmp_path: Path
+) -> None:
+    """Rascunho aparado com o mestre ainda da narração inteira: o job não monta com áudio
+    deslocado; pede o `audio.master`, que monta de novo quando terminar."""
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, production_id = await _setup(factory)
+    await _draft_for(factory, project_id, production_id, [90, 111, 87], follow_audio=False)
+
+    result = await timeline_job.build_timeline(
+        _ctx(factory, project_id, tmp_path), {"production_id": str(production_id)}
+    )
+
+    assert result == {"deferred": "audio.master"}
+    async with factory() as session:
+        renders = await session.scalar(select(func.count()).select_from(Render))
+        audio = (await session.scalars(select(Job).where(Job.type == "audio.master"))).all()
+    assert renders == 0
+    assert [job.payload["build"] for job in audio] == [True]
+
+
+async def test_split_second_half_continues_captions_and_zoom_in_the_final(
+    engine: AsyncEngine, tmp_path: Path
+) -> None:
+    """Regressão: a 2ª metade de uma divisão repetia as legendas do início da cena e o Ken Burns
+    recomeçava o zoom."""
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, production_id = await _setup(factory, last_clip_kind="image")
+    draft_id = await _draft_for(factory, project_id, production_id, [102, 111, 87])
+    async with factory() as session:
+        draft = await session.get(TimelineDraft, draft_id)
+        assert draft is not None
+        document, _ = apply_op(draft.document, {"op": "split", "clip": "c3", "at_frame": 243})
+        draft.document = document
+        await session.commit()
+    await _master_follows(factory, draft_id)
+
+    await timeline_job.build_timeline(
+        _ctx(factory, project_id, tmp_path), {"production_id": str(production_id)}
+    )
+
+    async with factory() as session:
+        render = await session.scalar(select(Render))
+    assert render is not None
+    clips = [scene["clip"] for scene in render.timeline["scenes"]]
+    assert [clip["head_frames"] for clip in clips] == [0, 0, 0, 30]
+    assert [clip["zoom_total_frames"] for clip in clips[2:]] == [87, 87]
+
+
+async def test_stale_draft_waits_for_the_rebase_and_the_final_comes_from_the_script(
+    engine: AsyncEngine, tmp_path: Path
+) -> None:
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, production_id = await _setup(factory)
+    draft_id = await _draft_for(factory, project_id, production_id, [90, 111, 99])
+    async with factory() as session:
+        draft = await session.get(TimelineDraft, draft_id)
+        assert draft is not None
+        draft.document = {**draft.document, "base_scenes": [["outra", 10]]}
+        await session.commit()
+
+    await timeline_job.build_timeline(
+        _ctx(factory, project_id, tmp_path), {"production_id": str(production_id)}
+    )
+
+    async with factory() as session:
+        render = await session.scalar(select(Render))
+    assert render is not None
+    assert render.timeline_draft_id is None
+    assert [scene["frame_count"] for scene in render.timeline["scenes"]] == [102, 111, 87]
+
+
+async def test_range_waits_while_the_master_is_being_remade(
+    engine: AsyncEngine, tmp_path: Path
+) -> None:
+    """O trecho tem prioridade maior que a remontagem do áudio: espera, não falha nem monta com
+    o áudio antigo."""
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, production_id = await _setup(factory)
+    draft_id = await _draft_for(
+        factory, project_id, production_id, [90, 111, 99], follow_audio=False
+    )
+    async with factory() as session:
+        session.add(
+            Job(
+                project_id=project_id,
+                type="audio.master",
+                payload={"production_id": str(production_id)},
+                status="queued",
+                priority=100,
+                run_after=NOW,
+                attempts=0,
+                max_attempts=3,
+                required_capability="ffmpeg",
+            )
+        )
+        await session.commit()
+
+    with pytest.raises(DeferredError) as error:
+        await timeline_job.build_timeline(
+            _ctx(factory, project_id, tmp_path),
+            {
+                "production_id": str(production_id),
+                "draft_id": str(draft_id),
+                "range": {"start_frame": 90, "end_frame": 210},
+            },
+        )
+    assert error.value.code == "timeline.audio_pending"
