@@ -21,6 +21,8 @@ Comentário sinalizado **não tem rascunho da IA**. Você escreve a resposta.
 
 ## Filtros
 
+Os filtros são botões que você liga e desliga (o ativo fica marcado); só um fica ativo por vez. A lista ainda não filtra por plataforma: hoje só há comentários do YouTube.
+
 - **Novos**: comentários que chegaram agora.
 - **Rascunhados**: comentários com sugestão pronta para aprovar.
 - **Sinalizados**: temas sensíveis que exigem a sua resposta.
@@ -30,12 +32,13 @@ Comentário sinalizado **não tem rascunho da IA**. Você escreve a resposta.
 
 1. Abra **Comentários** e escolha o filtro **Rascunhados**.
 2. Leia o comentário e a sugestão. Edite o texto se quiser.
-3. Clique em **Aprovar e enviar** (ou tecle **A** com o cartão em foco). A resposta é publicada no YouTube.
-4. Para não responder, clique em **Ignorar**.
+3. Clique em **Aprovar e enviar**. A resposta é enviada para publicação no YouTube e a tela mostra um aviso de que deu certo. Com o cartão em foco, a tecla **A** faz o mesmo caminho, mas antes abre uma **confirmação** com o texto da resposta: o envio é público, então o atalho nunca envia direto. Confirme no diálogo, ou cancele com **Esc**.
+4. Para não responder, clique em **Ignorar**. A tela avisa que o comentário foi ignorado.
 5. Para um comentário **sinalizado**, escreva a sua resposta, marque a caixa de confirmação ("Confirmo que esta resposta é minha...") e clique em **Aprovar e enviar**.
 
 ## O que pode dar errado
 
+- **Lista vazia**: a tela sugere **Ver rascunhos** (se você estava em outro filtro) ou **Atualizar**.
 - **Botão desabilitado em sinalizado**: falta escrever a resposta ou marcar a confirmação.
 - **"Não foi possível concluir a ação"**: a resposta não foi enviada. Tente de novo. Nada é publicado pela metade.
 - **Comentários de temas de saúde ou crise**: nunca responda com a sugestão automática. Responda você mesmo, com cuidado, ou ignore.
