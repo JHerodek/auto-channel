@@ -255,7 +255,7 @@ Fichas passo a passo: [analytics e insights](plano/F4-1-analytics-e-insights.md)
 - [x] F4-T11 a F4-T14.
 - [x] `publications`: data real de publicação (`published_at`, migração `2417148b3f1a`) como âncora da coleta; sem data, a publicação não é coletada e o motivo vai em `skipped.no_published_at`.
 - [x] Disparar a geração de insights automaticamente após o snapshot d7 (`insights.generate`, chave `sha256(insights:publicação:d7)`, na mesma transação do snapshot).
-- [ ] Trocar o upsert de snapshots por um upsert atômico (há corrida teórica).
+- [x] Trocar o upsert de snapshots por um upsert atômico (há corrida teórica).
 - [ ] Revisar com `platform-compliance` (F4-T01, F4-T10) e `ui-reviewer` (telas).
 - [ ] Revisar ou reverter as alterações em `pipeline/engagement.py` e `publishers/youtube/comments.py`, que estão fora do escopo da F4.
 - [ ] Achar e corrigir o teste que trava na suíte de integração do backend.

@@ -12,6 +12,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from autochannel.db.base import utcnow
@@ -49,6 +50,32 @@ def _window_dates(published_at: datetime, days: int) -> tuple[str, str]:
     """Intervalo da janela em datas ISO: do dia da publicação até `days` dias depois."""
     start = as_utc(published_at).date()
     return start.isoformat(), (start + timedelta(days=days)).isoformat()
+
+
+def _snapshot_upsert(
+    publication_id: uuid.UUID,
+    project_id: uuid.UUID,
+    window: str,
+    fields: dict[str, Any],
+    now: datetime,
+) -> Any:
+    """INSERT ... ON CONFLICT na chave única (publication_id, window): um comando só no banco.
+    Duas coletas concorrentes da mesma janela não geram duas linhas nem erro de unicidade."""
+    values = {
+        "id": uuid.uuid4(),
+        "project_id": project_id,
+        "publication_id": publication_id,
+        "window": window,
+        "captured_at": now,
+        "created_at": now,
+        "updated_at": now,
+        **fields,
+    }
+    statement = sqlite_insert(AnalyticsSnapshot).values(values)
+    return statement.on_conflict_do_update(
+        index_elements=["publication_id", "window"],
+        set_={**fields, "captured_at": now, "updated_at": now},
+    )
 
 
 async def _token_for(session: AsyncSession, ctx: JobContext, account: SocialAccount) -> str:
@@ -184,26 +211,10 @@ async def collect_analytics(ctx: JobContext, payload: dict[str, Any]) -> dict[st
     # 2) rede, fora de qualquer sessão de banco
     fields = await _fetch(external_id, published_at, window, token)
 
-    # 3) gravação por upsert na chave (publicação, janela)
+    # 3) gravação atômica: INSERT ... ON CONFLICT (publicação, janela) DO UPDATE, sem select antes
     now = utcnow()
     async with ctx.session_factory() as session:
-        snapshot = await session.scalar(
-            select(AnalyticsSnapshot).where(
-                AnalyticsSnapshot.publication_id == publication_id,
-                AnalyticsSnapshot.window == window,
-            )
-        )
-        if snapshot is None:
-            snapshot = AnalyticsSnapshot(
-                project_id=project_id,
-                publication_id=publication_id,
-                window=window,
-                captured_at=now,
-            )
-            session.add(snapshot)
-        for name, value in fields.items():
-            setattr(snapshot, name, value)
-        snapshot.captured_at = now
+        await session.execute(_snapshot_upsert(publication_id, project_id, window, fields, now))
         # D+7 com curva gravada: dispara os insights da publicação, na mesma transação. A chave
         # é por publicação e janela, então coletar d7 de novo não duplica o job.
         if window == INSIGHTS_WINDOW and fields["retention_curve"]:

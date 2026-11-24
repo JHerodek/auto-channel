@@ -1,6 +1,7 @@
 # ruff: noqa: F811  (o fixture `engine` é reimportado de propósito)
 """Coleta do analytics com banco real e Google simulado (F4-T01): sem rede, sem duplicar."""
 
+import asyncio
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -277,3 +278,112 @@ async def test_collect_without_curve_or_not_d7_enqueues_no_insights(
     await _collect_with_curve(factory, monkeypatch, project_id, publication_id, "d1", [1.0])
 
     assert await _count_insight_jobs(factory) == 0
+
+
+def _series_fetch(values: list[int]) -> Any:
+    """Consulta falsa que devolve `views` diferentes a cada chamada (na ordem de `values`)."""
+    remaining = list(values)
+
+    async def fetch(
+        external_id: str, published_at: datetime, window: str, tok: str
+    ) -> dict[str, Any]:
+        return {
+            "views": remaining.pop(0),
+            "watch_time_min": 1.0,
+            "avg_view_duration_s": 1.0,
+            "avg_view_pct": 0.1,
+            "likes": 0,
+            "comments": 0,
+            "shares": 0,
+            "subs_gained": 0,
+            "impressions": 0,
+            "ctr": 0.0,
+            "retention_curve": None,
+        }
+
+    return fetch
+
+
+async def _collect(
+    monkeypatch: pytest.MonkeyPatch,
+    factory: async_sessionmaker[AsyncSession],
+    project_id: uuid.UUID,
+    publication_id: uuid.UUID,
+    window: str,
+    fetch: Any,
+) -> None:
+    async def token(session: AsyncSession, ctx: JobContext, account: SocialAccount) -> str:
+        return "test-key-0000"
+
+    monkeypatch.setattr(analytics, "_token_for", token)
+    monkeypatch.setattr(analytics, "_fetch", fetch)
+    ctx = JobContext(uuid.uuid4(), analytics.COLLECT, "test", factory, project_id=project_id)
+    await analytics.collect_analytics(
+        ctx, {"publication_id": str(publication_id), "window": window}
+    )
+
+
+async def _snapshots(
+    factory: async_sessionmaker[AsyncSession], publication_id: uuid.UUID
+) -> list[AnalyticsSnapshot]:
+    async with factory() as session:
+        rows = await session.scalars(
+            select(AnalyticsSnapshot)
+            .where(AnalyticsSnapshot.publication_id == publication_id)
+            .order_by(AnalyticsSnapshot.window)
+        )
+        return list(rows.all())
+
+
+async def test_second_collect_of_same_window_keeps_the_latest_values(
+    engine: AsyncEngine,
+    fixed_clock: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, publication_id = await _seed(factory, published_at=NOW - timedelta(days=8))
+
+    fetch = _series_fetch([100, 2500])
+    await _collect(monkeypatch, factory, project_id, publication_id, "d7", fetch)
+    await _collect(monkeypatch, factory, project_id, publication_id, "d7", fetch)
+
+    rows = await _snapshots(factory, publication_id)
+    assert len(rows) == 1
+    assert rows[0].window == "d7"
+    assert rows[0].views == 2500
+
+
+async def test_different_windows_make_different_rows(
+    engine: AsyncEngine,
+    fixed_clock: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, publication_id = await _seed(factory, published_at=NOW - timedelta(days=8))
+
+    fetch = _series_fetch([10, 70])
+    await _collect(monkeypatch, factory, project_id, publication_id, "d1", fetch)
+    await _collect(monkeypatch, factory, project_id, publication_id, "d7", fetch)
+
+    rows = await _snapshots(factory, publication_id)
+    assert [(row.window, row.views) for row in rows] == [("d1", 10), ("d7", 70)]
+
+
+async def test_concurrent_collects_of_same_window_leave_one_row(
+    engine: AsyncEngine,
+    fixed_clock: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Duas coletas da mesma janela ao mesmo tempo: o upsert atômico não erra nem duplica."""
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, publication_id = await _seed(factory, published_at=NOW - timedelta(days=8))
+
+    fetch = _series_fetch([300, 400])
+    await asyncio.gather(
+        _collect(monkeypatch, factory, project_id, publication_id, "d7", fetch),
+        _collect(monkeypatch, factory, project_id, publication_id, "d7", fetch),
+    )
+
+    rows = await _snapshots(factory, publication_id)
+    assert len(rows) == 1
+    assert rows[0].views in (300, 400)

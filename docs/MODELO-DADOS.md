@@ -134,7 +134,7 @@ Arquivar = estado `ARCHIVED` (reversível). Excluir = remoção física, permiti
 
 **comment_replies** (F3-T07b): `project_id`, `comment_id`, `draft_text`, `final_text NULL`, `model`, `status` (`draft`/`approved`/`sent`/`failed`), `approved_by`, `external_id`, `sent_at`, `last_error`. Só `approved` é enviado; `final_text` é o texto aprovado.
 
-**analytics_snapshots**: `publication_id`, `captured_at`, `window` (`d1`/`d7`/`d28`/`daily`), `views`, `watch_time_min`, `avg_view_duration_s`, `avg_view_pct`, `impressions`, `ctr`, `likes`, `comments`, `shares`, `subs_gained`, `retention_curve JSON`, `est_revenue_usd NULL`. índice único parcial `(publication_id, window) WHERE window <> 'daily'` para as janelas `d1`/`d7`/`d28` (F4-T01); a janela `daily` fica fora dele e é distinguida por `captured_at`.
+**analytics_snapshots**: `publication_id`, `captured_at`, `window` (`d1`/`d7`/`d28`), `views`, `watch_time_min`, `avg_view_duration_s`, `avg_view_pct`, `impressions`, `ctr`, `likes`, `comments`, `shares`, `subs_gained`, `retention_curve JSON`, `est_revenue_usd NULL`. constraint única `uq_analytics_publication_window` em `(publication_id, window)` (F4-T01); a gravação é um `INSERT ... ON CONFLICT (publication_id, window) DO UPDATE`, atômico, sem select antes. As janelas gravadas hoje são `d1`/`d7`/`d28`.
 
 **strategy_reports**: `project_id`, `kind` (`keywords`/`posting_times`/`hooks_ctas`/`monetization`/`retention_insights`/`compliance`), `period`, `content JSONB`, `model`, `applied BOOL`.
 
