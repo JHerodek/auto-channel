@@ -195,3 +195,29 @@ def test_small_file_goes_in_one_part_as_its_own_chunk_size() -> None:
     from autochannel.publishers.tiktok.chunks import plan_chunks
 
     assert plan_chunks(1 * MB, 1 * MB) == [(0, MB - 1)]
+
+
+async def test_resume_after_the_file_changed_starts_a_new_init(tmp_path: Path) -> None:
+    # O `Content-Range` declarado no `init` precisa bater com as partes que serão enviadas.
+    fake = FakeTikTok()
+    fake.fail_parts_once = {CHUNK_BYTES}
+    saved: list[dict[str, Any]] = []
+    path = _video(tmp_path)
+    with pytest.raises(RetryableError):
+        await TikTokPublisher().upload(_pub(path), _ctx(fake, saved))
+    last_saved = saved[-1]
+
+    changed = _video(tmp_path, size=SIZE + 10)  # outro arquivo: outra partição
+    new_size = PublicationInput(
+        video_path=changed,
+        title="Sono",
+        description="",
+        tags=[],
+        caption="Dormir melhor",
+        video_info=VideoInfo(size_bytes=SIZE + 10, duration_s=40.0, width=1080, height=1920),
+    )
+    result = await TikTokPublisher().upload(new_size, _ctx(fake, [], resume=last_saved))
+
+    assert result.external_id == "pub-2"  # o envio novo tem outro publish_id
+    assert len(fake.inits) == 2  # não reaproveitou o init antigo
+    assert fake.inits[-1]["source_info"]["video_size"] == SIZE + 10
