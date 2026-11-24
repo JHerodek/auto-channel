@@ -16,6 +16,7 @@ from autochannel.db.models.social_account import SocialAccount
 from autochannel.db.models.strategy_report import StrategyReport
 from autochannel.jobs.registry import JobContext
 from autochannel.pipeline.strategy import monetization
+from autochannel.publishers import quota
 from autochannel.publishers.youtube import analytics as yt
 
 NOW = datetime(2026, 11, 24, 12, 0, tzinfo=UTC)
@@ -141,3 +142,34 @@ async def test_collect_without_channel_is_permanent(engine: AsyncEngine, patched
         await monetization.collect_monetization(
             _ctx(factory, project_id), {"project_id": str(project_id)}
         )
+
+
+async def test_collect_charges_channels_list_to_the_data_api_rule(
+    engine: AsyncEngine,
+    patched: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Duas consultas de Analytics e 1 unidade de channels.list na regra da Data API (YOUTUBE),
+    nunca na regra do Analytics."""
+    charged: list[tuple[str, str]] = []
+    original_reserve = quota.reserve
+
+    async def spy(
+        session: AsyncSession, rule: quota.QuotaRule, operation: str, **kwargs: Any
+    ) -> Any:
+        charged.append((rule.platform, operation))
+        return await original_reserve(session, rule, operation, **kwargs)
+
+    monkeypatch.setattr(quota, "reserve", spy)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id = await _seed(factory)
+
+    await monetization.collect_monetization(
+        _ctx(factory, project_id), {"project_id": str(project_id)}
+    )
+
+    assert charged == [
+        ("youtube_analytics", "reports.query"),
+        ("youtube_analytics", "reports.query"),
+        ("youtube", "channels.list"),
+    ]

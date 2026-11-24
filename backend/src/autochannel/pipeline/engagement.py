@@ -230,7 +230,7 @@ async def _collect_publication(
         for record in records:
             if record.author_external_id and record.author_external_id == own_channel:
                 continue  # respostas do próprio canal não voltam para a caixa de entrada
-            # Texto vazio não pode ser classificado: vai para revisão humana, sem rascunho.
+            # Empty text (YouTube omits textOriginal for third parties; be224ca): review, no draft.
             flags = classify(record.text) if record.text.strip() else [UNREADABLE_FLAG]
             comment = Comment(
                 project_id=project_id,

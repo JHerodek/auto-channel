@@ -1,3 +1,5 @@
+import { t } from '@/lib/i18n';
+import { chartAxisLine, chartTick, chartTooltip } from '../charts/chartTheme';
 import {
   CartesianGrid,
   Line,
@@ -39,9 +41,19 @@ export function ViewsChart({ data, label, fuso = 'UTC' }: ViewsChartProps) {
       <ResponsiveContainer width="100%" height="100%">
         <LineChart data={data} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
           <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" />
-          <XAxis dataKey="date" tickFormatter={formatDay} stroke="var(--muted)" />
-          <YAxis stroke="var(--muted)" tickFormatter={(v: number) => NUMBER.format(v)} />
+          <XAxis
+            dataKey="date"
+            tickFormatter={formatDay}
+            tick={chartTick}
+            axisLine={chartAxisLine}
+          />
+          <YAxis
+            tickFormatter={(v: number) => NUMBER.format(v)}
+            tick={chartTick}
+            axisLine={chartAxisLine}
+          />
           <Tooltip
+            {...chartTooltip}
             labelFormatter={(value) => (typeof value === 'string' ? formatDay(value) : '')}
             formatter={(value) => NUMBER.format(Number(value))}
           />
@@ -60,8 +72,8 @@ export function ViewsChart({ data, label, fuso = 'UTC' }: ViewsChartProps) {
         <caption>{label}</caption>
         <thead>
           <tr>
-            <th scope="col">Data</th>
-            <th scope="col">Valor</th>
+            <th scope="col">{t('analytics.views.date')}</th>
+            <th scope="col">{t('analytics.views.value')}</th>
           </tr>
         </thead>
         <tbody>

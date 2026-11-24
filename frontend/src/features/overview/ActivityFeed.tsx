@@ -19,22 +19,20 @@ export function ActivityFeed({ items }: { items: ActivityItem[] }) {
       <h2 id="feed-title" className="text-lg font-medium text-text">
         {t('overview.feed.title')}
       </h2>
-      {items.length === 0 ? (
-        <p className="text-sm text-muted">{t('overview.feed.empty')}</p>
-      ) : (
-        <ol className="flex flex-col gap-1 text-sm">
-          {items.map((item) => (
-            <li key={item.id} className="flex gap-3 text-text">
-              <time dateTime={item.at.toISOString()} className="shrink-0 text-muted">
-                {TIME.format(item.at)}
-              </time>
-              <span className={item.tone === 'error' ? 'font-medium text-danger' : undefined}>
-                {item.text}
-              </span>
-            </li>
-          ))}
-        </ol>
-      )}
+      {/* A região fica sempre montada: leitores de tela só anunciam o que entra depois dela. */}
+      <ol aria-live="polite" aria-relevant="additions" className="flex flex-col gap-1 text-sm">
+        {items.map((item) => (
+          <li key={item.id} className="flex gap-3 text-text">
+            <time dateTime={item.at.toISOString()} className="shrink-0 text-muted">
+              {TIME.format(item.at)}
+            </time>
+            <span className={item.tone === 'error' ? 'font-medium text-danger' : undefined}>
+              {item.text}
+            </span>
+          </li>
+        ))}
+      </ol>
+      {items.length === 0 ? <p className="text-sm text-muted">{t('overview.feed.empty')}</p> : null}
     </section>
   );
 }

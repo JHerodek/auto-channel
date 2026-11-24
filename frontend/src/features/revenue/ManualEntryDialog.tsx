@@ -1,6 +1,7 @@
 // Formulário de lançamento manual de receita (F4-T12, passo 4): afiliado, patrocínio, produto
 // digital ou associação. Valor em moeda estrangeira exige a taxa informada pelo usuário (USD = 1).
 import { zodResolver } from '@hookform/resolvers/zod';
+import { useEffect, useRef } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 
@@ -49,6 +50,23 @@ function todayIso(): string {
   return `${String(now.getFullYear())}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
+/**
+ * Abre o `<dialog>` como modal nativo (foco preso, Esc fecha). Sem `showModal` (jsdom), liga só o
+ * atributo `open`; o navegador real sempre usa a API nativa.
+ */
+function openDialog(dialog: HTMLDialogElement) {
+  if (typeof dialog.showModal === 'function') dialog.showModal();
+  else dialog.setAttribute('open', '');
+}
+
+function closeDialog(dialog: HTMLDialogElement) {
+  if (typeof dialog.close === 'function') {
+    if (dialog.open) dialog.close();
+  } else {
+    dialog.removeAttribute('open');
+  }
+}
+
 export function ManualEntryDialog({
   projectId,
   onSaved,
@@ -58,6 +76,32 @@ export function ManualEntryDialog({
   onSaved: () => void;
   onCancel: () => void;
 }) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  // Guardado em ref: o pai passa uma função nova a cada render e não deve reabrir/devolver o foco.
+  const onCancelRef = useRef(onCancel);
+  useEffect(() => {
+    onCancelRef.current = onCancel;
+  });
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    // O gatilho é o elemento focado no momento de abrir; ao fechar, o foco volta para ele.
+    const opener = document.activeElement as HTMLElement | null;
+    // Esc (ou o fechamento nativo) avisa o pai, que desmonta o diálogo.
+    const handleClose = () => {
+      onCancelRef.current();
+    };
+    dialog.addEventListener('close', handleClose);
+    openDialog(dialog);
+    return () => {
+      // Remove o ouvinte antes de fechar, para o fechamento do desmonte não chamar onCancel de novo.
+      dialog.removeEventListener('close', handleClose);
+      closeDialog(dialog);
+      opener?.focus();
+    };
+  }, []);
+
   const links = api.useQuery('get', LINKS_PATH, { params: { path: { project_id: projectId } } });
   const create = api.useMutation('post', ENTRIES_PATH);
   const form = useForm<FormValues>({
@@ -109,11 +153,10 @@ export function ManualEntryDialog({
   const disabled = form.formState.isSubmitting || (needsRate && normalizedRate === null);
 
   return (
-    <section
-      role="dialog"
-      aria-modal="false"
+    <dialog
+      ref={dialogRef}
       aria-labelledby="revenue-entry-title"
-      className="flex flex-col gap-3 rounded-[var(--radius-card)] border border-border bg-surface p-4"
+      className="m-auto flex max-h-[calc(100dvh-2rem)] w-[min(42rem,calc(100vw-2rem))] flex-col gap-3 overflow-y-auto rounded-[var(--radius-card)] border border-border bg-surface p-4 text-text backdrop:bg-scrim"
     >
       <h2 id="revenue-entry-title" className="text-base font-semibold text-text">
         {t('revenue.entry.title')}
@@ -141,6 +184,8 @@ export function ManualEntryDialog({
           <input
             type="date"
             max={todayIso()}
+            aria-invalid={form.formState.errors.occurredOn !== undefined}
+            aria-describedby={form.formState.errors.occurredOn ? 'revenue-date-error' : undefined}
             className="rounded-[var(--radius-control)] border border-border bg-bg px-2 py-1"
             {...form.register('occurredOn')}
           />
@@ -150,7 +195,8 @@ export function ManualEntryDialog({
           <input
             inputMode="decimal"
             placeholder="250,00"
-            aria-describedby="revenue-amount-error"
+            aria-invalid={form.formState.errors.amount !== undefined}
+            aria-describedby={form.formState.errors.amount ? 'revenue-amount-error' : undefined}
             className="rounded-[var(--radius-control)] border border-border bg-bg px-2 py-1"
             {...form.register('amount')}
           />
@@ -173,7 +219,12 @@ export function ManualEntryDialog({
             {t('revenue.entry.rate')}
             <input
               inputMode="decimal"
-              aria-describedby="revenue-rate-hint"
+              aria-invalid={form.formState.errors.fxRate !== undefined}
+              aria-describedby={
+                form.formState.errors.fxRate
+                  ? 'revenue-rate-hint revenue-rate-error'
+                  : 'revenue-rate-hint'
+              }
               className="rounded-[var(--radius-control)] border border-border bg-bg px-2 py-1"
               {...form.register('fxRate')}
             />
@@ -216,12 +267,12 @@ export function ManualEntryDialog({
             </p>
           )}
           {form.formState.errors.fxRate && (
-            <p role="alert" className="text-sm text-danger-fg">
+            <p id="revenue-rate-error" role="alert" className="text-sm text-danger-fg">
               {form.formState.errors.fxRate.message}
             </p>
           )}
           {form.formState.errors.occurredOn && (
-            <p role="alert" className="text-sm text-danger-fg">
+            <p id="revenue-date-error" role="alert" className="text-sm text-danger-fg">
               {form.formState.errors.occurredOn.message}
             </p>
           )}
@@ -248,6 +299,6 @@ export function ManualEntryDialog({
           </div>
         </div>
       </form>
-    </section>
+    </dialog>
   );
 }

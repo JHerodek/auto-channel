@@ -152,17 +152,30 @@ async def reserve(
     """Decide e, se couber, registra o uso. Na mesma transação: quem chama faz o commit."""
     decision = check(rule, await used_today(session, rule, now), operation, now)
     if decision.allowed:
-        await record_usage(
-            session,
-            project_id=project_id,
-            provider=rule.platform,
-            metric=METRIC,
-            quantity=Decimal(decision.units),
-            cost_usd=Decimal(0),
-            job_id=job_id,
-            occurred_on=local_day(now, rule),
-        )
+        await consume(session, rule, operation, now=now, project_id=project_id, job_id=job_id)
     return decision
+
+
+async def consume(
+    session: AsyncSession,
+    rule: QuotaRule,
+    operation: str,
+    *,
+    now: datetime,
+    project_id: uuid.UUID,
+    job_id: uuid.UUID | None,
+) -> None:
+    """Registra uma operação que já foi feita, sem decidir nada. Quem chama faz o commit."""
+    await record_usage(
+        session,
+        project_id=project_id,
+        provider=rule.platform,
+        metric=METRIC,
+        quantity=Decimal(rule.costs[operation]),
+        cost_usd=Decimal(0),
+        job_id=job_id,
+        occurred_on=local_day(now, rule),
+    )
 
 
 def _aware(value: datetime) -> datetime:

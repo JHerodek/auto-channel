@@ -10,6 +10,7 @@ import unicodedata
 
 FLAG_ORDER: tuple[str, ...] = ("crisis", "health", "abuse", "spam")
 
+# Expanded in F3-T07a (0f1feb1); covered by tests/unit/pipeline/test_engagement_risk.py.
 _CRISIS = (
     re.compile(r"quero morrer"),
     re.compile(r"vou me matar"),

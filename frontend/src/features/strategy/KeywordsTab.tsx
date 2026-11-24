@@ -174,7 +174,7 @@ export default function KeywordsTab() {
             }}
             aria-invalid={seedError !== null}
             aria-describedby={seedError ? 'keyword-seed-error' : undefined}
-            className="min-w-[16rem] flex-1 rounded-[var(--radius-control)] border border-border bg-surface px-3 py-2"
+            className="w-full min-w-0 flex-1 rounded-[var(--radius-control)] border border-border bg-surface px-3 py-2 sm:w-auto"
           />
           <button
             type="submit"

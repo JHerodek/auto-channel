@@ -11,6 +11,7 @@ import {
 import type { components } from '@/api/schema';
 import { t } from '@/lib/i18n';
 
+import { chartAxisLine, chartTick, chartTooltip } from '../charts/chartTheme';
 import { formatSignedUsd, formatUsd } from './money';
 
 type MonthRow = components['schemas']['RevenueMonthOut'];
@@ -45,9 +46,19 @@ export function MarginChart({ months }: MarginChartProps) {
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={data} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
             <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" />
-            <XAxis dataKey="month" tickFormatter={monthLabel} stroke="var(--muted)" />
-            <YAxis stroke="var(--muted)" tickFormatter={(value: number) => NUMBER.format(value)} />
+            <XAxis
+              dataKey="month"
+              tickFormatter={monthLabel}
+              tick={chartTick}
+              axisLine={chartAxisLine}
+            />
+            <YAxis
+              tickFormatter={(value: number) => NUMBER.format(value)}
+              tick={chartTick}
+              axisLine={chartAxisLine}
+            />
             <Tooltip
+              {...chartTooltip}
               labelFormatter={(value) => (typeof value === 'string' ? monthLabel(value) : '')}
               formatter={(value, name) => [
                 formatUsd(String(value)),

@@ -34,7 +34,7 @@ class AnalyticsSnapshot(IdMixin, ProjectScopedMixin, TimestampMixin, Base):
         Uuid, ForeignKey("publications.id", ondelete="CASCADE"), index=True
     )
     captured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    window: Mapped[str] = mapped_column(String(8))  # d1 | d7 | d28 | daily
+    window: Mapped[str] = mapped_column(String(8))  # d1 | d7 | d28
     views: Mapped[int] = mapped_column(Integer, default=0)
     watch_time_min: Mapped[float] = mapped_column(Float, default=0.0)
     avg_view_duration_s: Mapped[float] = mapped_column(Float, default=0.0)

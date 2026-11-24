@@ -1,6 +1,7 @@
 # ruff: noqa: F811  (o fixture `engine` é reimportado de propósito)
 """Coleta do analytics com banco real e Google simulado (F4-T01): sem rede, sem duplicar."""
 
+import asyncio
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -18,6 +19,8 @@ from autochannel.db.models.publication import Publication
 from autochannel.db.models.social_account import SocialAccount
 from autochannel.jobs.registry import JobContext
 from autochannel.pipeline import analytics
+from autochannel.pipeline import insights as insights_pipeline
+from autochannel.publishers.youtube.analytics import YOUTUBE_ANALYTICS_RATE_KEY
 
 NOW = datetime(2026, 12, 30, 12, 0, tzinfo=UTC)
 
@@ -101,14 +104,17 @@ async def test_schedule_enqueues_each_due_window_once(
     project_id, _ = await _seed(factory, published_at=NOW - timedelta(days=29))
 
     first = await analytics.schedule_analytics(_ctx(factory, project_id), {})
-    assert first == {"enqueued": 3}
+    assert first == {"enqueued": 3, "skipped": {"no_published_at": 0}}
     second = await analytics.schedule_analytics(_ctx(factory, project_id), {})
-    assert second == {"enqueued": 0}
+    assert second == {"enqueued": 0, "skipped": {"no_published_at": 0}}
     async with factory() as session:
         total = await session.scalar(
             select(func.count()).select_from(Job).where(Job.type == analytics.COLLECT)
         )
     assert total == 3
+    async with factory() as session:
+        keys = set(await session.scalars(select(Job.rate_key).where(Job.type == analytics.COLLECT)))
+    assert keys == {YOUTUBE_ANALYTICS_RATE_KEY}
 
 
 async def test_collect_twice_keeps_one_snapshot_row(
@@ -124,7 +130,7 @@ async def test_collect_twice_keeps_one_snapshot_row(
         return "test-key-0000"
 
     async def fetch(
-        external_id: str, published_at: datetime, window: str, tok: str
+        external_id: str, published_at: datetime, window: str, tok: str, **_: Any
     ) -> dict[str, Any]:
         calls.append(window)
         return {
@@ -177,3 +183,255 @@ async def test_collect_refuses_an_unpublished_video(
             ctx, {"publication_id": str(publication_id), "window": "d1"}
         )
     assert info.value.code == "analytics.not_published"
+
+
+async def test_schedule_skips_publication_without_real_date(
+    engine: AsyncEngine,
+    fixed_clock: None,
+) -> None:
+    """Publicação antiga sem `published_at` não é coletada e o motivo fica no resultado."""
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, _ = await _seed(factory, published_at=None)  # type: ignore[arg-type]
+
+    result = await analytics.schedule_analytics(_ctx(factory, project_id), {})
+
+    assert result == {"enqueued": 0, "skipped": {"no_published_at": 1}}
+    async with factory() as session:
+        total = await session.scalar(
+            select(func.count()).select_from(Job).where(Job.type == analytics.COLLECT)
+        )
+    assert total == 0
+
+
+async def _collect_with_curve(
+    factory: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+    project_id: uuid.UUID,
+    publication_id: uuid.UUID,
+    window: str,
+    curve: list[float] | None,
+) -> None:
+    async def token(session: AsyncSession, ctx: JobContext, account: SocialAccount) -> str:
+        return "test-key-0000"
+
+    async def fetch(
+        external_id: str, published_at: datetime, win: str, tok: str, **_: Any
+    ) -> dict[str, Any]:
+        return {
+            "views": 100,
+            "watch_time_min": 10.0,
+            "avg_view_duration_s": 5.0,
+            "avg_view_pct": 0.3,
+            "likes": 0,
+            "comments": 0,
+            "shares": 0,
+            "subs_gained": 0,
+            "impressions": 0,
+            "ctr": 0.0,
+            "retention_curve": curve,
+        }
+
+    monkeypatch.setattr(analytics, "_token_for", token)
+    monkeypatch.setattr(analytics, "_fetch", fetch)
+    ctx = JobContext(uuid.uuid4(), analytics.COLLECT, "test", factory, project_id=project_id)
+    await analytics.collect_analytics(
+        ctx, {"publication_id": str(publication_id), "window": window}
+    )
+
+
+async def _count_insight_jobs(factory: async_sessionmaker[AsyncSession]) -> int:
+    async with factory() as session:
+        return int(
+            await session.scalar(
+                select(func.count()).select_from(Job).where(Job.type == insights_pipeline.JOB_TYPE)
+            )
+            or 0
+        )
+
+
+async def test_collect_d7_twice_enqueues_one_insights_job(
+    engine: AsyncEngine,
+    fixed_clock: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, publication_id = await _seed(factory, published_at=NOW - timedelta(days=8))
+
+    await _collect_with_curve(
+        factory, monkeypatch, project_id, publication_id, "d7", [1.0, 0.8, 0.6]
+    )
+    await _collect_with_curve(
+        factory, monkeypatch, project_id, publication_id, "d7", [1.0, 0.8, 0.6]
+    )
+
+    assert await _count_insight_jobs(factory) == 1
+    async with factory() as session:
+        job = await session.scalar(select(Job).where(Job.type == insights_pipeline.JOB_TYPE))
+    assert job is not None
+    assert job.payload == {"publication_id": str(publication_id)}
+    assert job.project_id == project_id
+
+
+async def test_collect_without_curve_or_not_d7_enqueues_no_insights(
+    engine: AsyncEngine,
+    fixed_clock: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, publication_id = await _seed(factory, published_at=NOW - timedelta(days=8))
+
+    await _collect_with_curve(factory, monkeypatch, project_id, publication_id, "d7", None)
+    await _collect_with_curve(factory, monkeypatch, project_id, publication_id, "d1", [1.0])
+
+    assert await _count_insight_jobs(factory) == 0
+
+
+def _series_fetch(values: list[int]) -> Any:
+    """Consulta falsa que devolve `views` diferentes a cada chamada (na ordem de `values`)."""
+    remaining = list(values)
+
+    async def fetch(
+        external_id: str, published_at: datetime, window: str, tok: str, **_: Any
+    ) -> dict[str, Any]:
+        return {
+            "views": remaining.pop(0),
+            "watch_time_min": 1.0,
+            "avg_view_duration_s": 1.0,
+            "avg_view_pct": 0.1,
+            "likes": 0,
+            "comments": 0,
+            "shares": 0,
+            "subs_gained": 0,
+            "impressions": 0,
+            "ctr": 0.0,
+            "retention_curve": None,
+        }
+
+    return fetch
+
+
+async def _collect(
+    monkeypatch: pytest.MonkeyPatch,
+    factory: async_sessionmaker[AsyncSession],
+    project_id: uuid.UUID,
+    publication_id: uuid.UUID,
+    window: str,
+    fetch: Any,
+) -> None:
+    async def token(session: AsyncSession, ctx: JobContext, account: SocialAccount) -> str:
+        return "test-key-0000"
+
+    monkeypatch.setattr(analytics, "_token_for", token)
+    monkeypatch.setattr(analytics, "_fetch", fetch)
+    ctx = JobContext(uuid.uuid4(), analytics.COLLECT, "test", factory, project_id=project_id)
+    await analytics.collect_analytics(
+        ctx, {"publication_id": str(publication_id), "window": window}
+    )
+
+
+async def _snapshots(
+    factory: async_sessionmaker[AsyncSession], publication_id: uuid.UUID
+) -> list[AnalyticsSnapshot]:
+    async with factory() as session:
+        rows = await session.scalars(
+            select(AnalyticsSnapshot)
+            .where(AnalyticsSnapshot.publication_id == publication_id)
+            .order_by(AnalyticsSnapshot.window)
+        )
+        return list(rows.all())
+
+
+async def test_second_collect_of_same_window_keeps_the_latest_values(
+    engine: AsyncEngine,
+    fixed_clock: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, publication_id = await _seed(factory, published_at=NOW - timedelta(days=8))
+
+    fetch = _series_fetch([100, 2500])
+    await _collect(monkeypatch, factory, project_id, publication_id, "d7", fetch)
+    await _collect(monkeypatch, factory, project_id, publication_id, "d7", fetch)
+
+    rows = await _snapshots(factory, publication_id)
+    assert len(rows) == 1
+    assert rows[0].window == "d7"
+    assert rows[0].views == 2500
+
+
+async def test_different_windows_make_different_rows(
+    engine: AsyncEngine,
+    fixed_clock: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, publication_id = await _seed(factory, published_at=NOW - timedelta(days=8))
+
+    fetch = _series_fetch([10, 70])
+    await _collect(monkeypatch, factory, project_id, publication_id, "d1", fetch)
+    await _collect(monkeypatch, factory, project_id, publication_id, "d7", fetch)
+
+    rows = await _snapshots(factory, publication_id)
+    assert [(row.window, row.views) for row in rows] == [("d1", 10), ("d7", 70)]
+
+
+async def test_concurrent_collects_of_same_window_leave_one_row(
+    engine: AsyncEngine,
+    fixed_clock: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Duas coletas da mesma janela ao mesmo tempo: o upsert atômico não erra nem duplica."""
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, publication_id = await _seed(factory, published_at=NOW - timedelta(days=8))
+
+    fetch = _series_fetch([300, 400])
+    await asyncio.gather(
+        _collect(monkeypatch, factory, project_id, publication_id, "d7", fetch),
+        _collect(monkeypatch, factory, project_id, publication_id, "d7", fetch),
+    )
+
+    rows = await _snapshots(factory, publication_id)
+    assert len(rows) == 1
+    assert rows[0].views in (300, 400)
+
+
+async def test_retry_after_failed_second_query_does_not_count_quota_twice(
+    engine: AsyncEngine,
+    fixed_clock: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Falha na 2ª consulta: só a 1ª fica contada. O retry bem-sucedido soma as 3 suas, sem
+    recontar a que já tinha sido feita (1 + 3 = 4, nunca 6)."""
+    from autochannel.jobs.errors import RetryableError
+    from autochannel.publishers import quota
+    from autochannel.publishers.youtube import analytics as yt_client
+
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, publication_id = await _seed(factory, published_at=NOW - timedelta(days=8))
+    state = {"calls": 0, "fail_second": True}
+
+    async def token(session: AsyncSession, ctx: JobContext, account: SocialAccount) -> str:
+        return "test-key-0000"
+
+    async def fake_query(auth: Any, params: dict[str, str]) -> dict[str, Any]:
+        state["calls"] += 1
+        if state["fail_second"] and state["calls"] == 2:
+            raise RetryableError("youtube.analytics_unavailable", "503 simulado")
+        return {"columnHeaders": [], "rows": []}
+
+    async def used() -> int:
+        async with factory() as session:
+            return await quota.used_today(session, quota.YOUTUBE_ANALYTICS, NOW)
+
+    monkeypatch.setattr(analytics, "_token_for", token)
+    monkeypatch.setattr(yt_client, "query_report", fake_query)
+    ctx = JobContext(uuid.uuid4(), analytics.COLLECT, "test", factory, project_id=project_id)
+    payload = {"publication_id": str(publication_id), "window": "d7"}
+
+    with pytest.raises(RetryableError):
+        await analytics.collect_analytics(ctx, payload)
+    assert await used() == 1
+
+    state["fail_second"] = False
+    await analytics.collect_analytics(ctx, payload)
+    assert await used() == 4

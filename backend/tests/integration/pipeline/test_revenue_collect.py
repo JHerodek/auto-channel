@@ -17,9 +17,12 @@ from autochannel.db.models.project import Project
 from autochannel.db.models.revenue_entry import RevenueEntry
 from autochannel.db.models.social_account import SocialAccount
 from autochannel.db.models.strategy_report import StrategyReport
+from autochannel.jobs.errors import PermanentError
 from autochannel.jobs.registry import JobContext
 from autochannel.pipeline import revenue
 from autochannel.publishers.youtube import revenue as yt
+from autochannel.publishers.youtube.analytics import YOUTUBE_ANALYTICS_RATE_KEY
+from autochannel.publishers.youtube.auth import REVENUE_SCOPE
 
 NOW = datetime(2026, 12, 10, 12, 0, tzinfo=UTC)
 
@@ -45,6 +48,7 @@ async def _seed(factory: async_sessionmaker[AsyncSession]) -> uuid.UUID:
                 external_account_id="UC-canal",
                 status="connected",
                 connected_at=NOW,
+                scopes=[REVENUE_SCOPE],
                 extra={},
                 created_at=NOW,
                 updated_at=NOW,
@@ -210,4 +214,27 @@ async def test_schedule_enqueues_one_collect_per_project_per_day(
         jobs = (await session.scalars(select(Job).where(Job.type == revenue.COLLECT))).all()
     assert len(jobs) == 1
     assert jobs[0].project_id == project_id
-    assert jobs[0].rate_key == "youtube_analytics:default"
+    assert jobs[0].rate_key == YOUTUBE_ANALYTICS_RATE_KEY
+
+
+async def test_collect_without_the_monetary_scope_fails_with_a_clear_reason(
+    engine: AsyncEngine,
+    fixed_clock: None,
+    fake_google: dict[str, Any],
+) -> None:
+    """Sem o escopo monetário o Google responderia 403, que seria lido como "fora do YPP"."""
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id = await _seed(factory)
+    async with factory() as session:
+        account = await session.scalar(
+            select(SocialAccount).where(SocialAccount.project_id == project_id)
+        )
+        assert account is not None
+        account.scopes = []
+        await session.commit()
+
+    with pytest.raises(PermanentError) as info:
+        await revenue.collect_revenue(_ctx(factory, project_id), {"project_id": str(project_id)})
+
+    assert info.value.code == "revenue.scope_missing"
+    assert fake_google["calls"] == []

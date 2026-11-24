@@ -1,6 +1,7 @@
 import { urlOf } from '@/lib/text';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
+import { useState } from 'react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -49,14 +50,79 @@ function stubApi(entryStatus = 201, entryProblem: Record<string, string> = {}) {
   return calls;
 }
 
-function renderDialog(onSaved = vi.fn()) {
+function renderDialog(onSaved = vi.fn(), onCancel = vi.fn()) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <ManualEntryDialog projectId={PROJECT_ID} onSaved={onSaved} onCancel={vi.fn()} />
+      <ManualEntryDialog projectId={PROJECT_ID} onSaved={onSaved} onCancel={onCancel} />
     </QueryClientProvider>,
   );
-  return { onSaved };
+  return { onSaved, onCancel };
+}
+
+/** Tela como em RevenuePage: o botão de abrir monta o diálogo e o pai o desmonta ao fechar. */
+function Harness() {
+  const [open, setOpen] = useState(false);
+  const [client] = useState(
+    () => new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+  );
+  return (
+    <QueryClientProvider client={client}>
+      <button
+        type="button"
+        onClick={() => {
+          setOpen(true);
+        }}
+      >
+        Novo lançamento
+      </button>
+      {open ? (
+        <ManualEntryDialog
+          projectId={PROJECT_ID}
+          onSaved={() => {
+            setOpen(false);
+          }}
+          onCancel={() => {
+            setOpen(false);
+          }}
+        />
+      ) : null}
+    </QueryClientProvider>
+  );
+}
+
+/**
+ * jsdom não tem showModal/close nem o Esc nativo. Este polyfill reproduz o que o navegador faz:
+ * showModal abre o diálogo e close fecha disparando `close`. O Esc é simulado por `cancel` + close().
+ */
+interface DialogMethods {
+  showModal: (() => void) | undefined;
+  close: ((returnValue?: string) => void) | undefined;
+}
+const originalDialog: DialogMethods = { showModal: undefined, close: undefined };
+
+function installNativeDialogPolyfill() {
+  const proto: DialogMethods = HTMLDialogElement.prototype;
+  originalDialog.showModal = proto.showModal;
+  originalDialog.close = proto.close;
+  proto.showModal = function showModal(this: HTMLDialogElement) {
+    this.setAttribute('open', '');
+  };
+  proto.close = function close(this: HTMLDialogElement) {
+    this.removeAttribute('open');
+    this.dispatchEvent(new Event('close'));
+  };
+}
+
+function removeNativeDialogPolyfill() {
+  const proto: DialogMethods = HTMLDialogElement.prototype;
+  proto.showModal = originalDialog.showModal;
+  proto.close = originalDialog.close;
+}
+
+function pressEscape(dialog: HTMLDialogElement) {
+  dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+  dialog.close();
 }
 
 describe('ManualEntryDialog', () => {
@@ -84,6 +150,21 @@ describe('ManualEntryDialog', () => {
     await user.click(screen.getByRole('button', { name: 'Salvar lançamento' }));
     expect(await screen.findByText(/Informe a taxa/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Salvar lançamento' })).toBeDisabled();
+  });
+
+  it('marca o valor inválido com aria-invalid e aponta para a mensagem de erro', async () => {
+    stubApi();
+    renderDialog();
+    const user = userEvent.setup();
+    const amount = screen.getByLabelText('Valor');
+    expect(amount).toHaveAttribute('aria-invalid', 'false');
+    expect(amount).not.toHaveAttribute('aria-describedby');
+    await user.type(amount, '0');
+    await user.selectOptions(screen.getByLabelText(/Moeda/), 'USD');
+    await user.click(screen.getByRole('button', { name: 'Salvar lançamento' }));
+    const error = await screen.findByText('Informe um valor maior que zero, como 250,00.');
+    expect(amount).toHaveAttribute('aria-invalid', 'true');
+    expect(amount).toHaveAttribute('aria-describedby', error.id);
   });
 
   it('envia o lançamento com valor em texto, taxa e fonte manual', async () => {
@@ -116,5 +197,65 @@ describe('ManualEntryDialog', () => {
     expect(
       await screen.findByText('já existe lançamento deste fluxo neste dia; edite-o'),
     ).toBeInTheDocument();
+  });
+});
+
+describe('ManualEntryDialog como modal nativo', () => {
+  beforeEach(() => {
+    vi.unstubAllGlobals();
+    stubApi();
+    installNativeDialogPolyfill();
+  });
+  afterEach(() => {
+    removeNativeDialogPolyfill();
+    vi.unstubAllGlobals();
+  });
+
+  it('abre com showModal: o diálogo fica aberto e tem nome acessível', () => {
+    const showModal = vi.spyOn(HTMLDialogElement.prototype, 'showModal');
+    renderDialog();
+    const dialog = screen.getByRole('dialog', { name: 'Novo lançamento' });
+    expect(dialog).toHaveAttribute('open');
+    expect(showModal).toHaveBeenCalledTimes(1);
+    expect(dialog).not.toHaveAttribute('aria-modal');
+    expect(dialog).not.toHaveAttribute('role');
+  });
+
+  it('Esc fecha o diálogo e avisa o pai para desmontá-lo', async () => {
+    const { onCancel } = renderDialog();
+    const dialog = screen.getByRole<HTMLDialogElement>('dialog', { name: 'Novo lançamento' });
+    pressEscape(dialog);
+    await waitFor(() => {
+      expect(onCancel).toHaveBeenCalledTimes(1);
+    });
+    expect(dialog).not.toHaveAttribute('open');
+  });
+
+  it('ao fechar, o foco volta ao botão que abriu o diálogo', async () => {
+    render(<Harness />);
+    const user = userEvent.setup();
+    const opener = screen.getByRole('button', { name: 'Novo lançamento' });
+    await user.click(opener);
+    const dialog = screen.getByRole<HTMLDialogElement>('dialog', { name: 'Novo lançamento' });
+    pressEscape(dialog);
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+    expect(opener).toHaveFocus();
+  });
+
+  it('salvar com sucesso desmonta o diálogo e devolve o foco ao botão', async () => {
+    stubApi(201);
+    render(<Harness />);
+    const user = userEvent.setup();
+    const opener = screen.getByRole('button', { name: 'Novo lançamento' });
+    await user.click(opener);
+    await user.type(screen.getByLabelText('Valor'), '250,00');
+    await user.type(screen.getByLabelText(/Taxa/), '5');
+    await user.click(screen.getByRole('button', { name: 'Salvar lançamento' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+    expect(opener).toHaveFocus();
   });
 });

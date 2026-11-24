@@ -28,12 +28,17 @@ TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token"  # noqa: S105 (URL públi
 # revocation"): POST com o parâmetro `token` (access ou refresh); 200 = revogado, 400 = erro.
 REVOKE_ENDPOINT = "https://oauth2.googleapis.com/revoke"
 CHANNELS_ENDPOINT = "https://www.googleapis.com/youtube/v3/channels"
+# Escopos da primeira conexão: upload, comentários e analytics. O monetário só é pedido quando o
+# usuário ativa o painel de receita (autorização incremental, ver `REVENUE_SCOPES`).
 SCOPES: tuple[str, ...] = (
     "https://www.googleapis.com/auth/youtube.upload",
     "https://www.googleapis.com/auth/youtube.force-ssl",
     "https://www.googleapis.com/auth/yt-analytics.readonly",
-    "https://www.googleapis.com/auth/yt-analytics-monetary.readonly",
 )
+REVENUE_SCOPE = "https://www.googleapis.com/auth/yt-analytics-monetary.readonly"
+# Pedido da ativação da receita: os escopos da conexão inicial mais o monetário.
+REVENUE_SCOPES: tuple[str, ...] = (*SCOPES, REVENUE_SCOPE)
+KNOWN_SCOPES: frozenset[str] = frozenset((*REVENUE_SCOPES,))
 
 
 logger = structlog.get_logger()
@@ -96,21 +101,39 @@ def new_pkce() -> PkcePair:
 
 
 def build_authorize_url(
-    *, client_id: str, redirect_uri: str, state: str, code_challenge: str
+    *,
+    client_id: str,
+    redirect_uri: str,
+    state: str,
+    code_challenge: str,
+    scopes: tuple[str, ...] = SCOPES,
+    include_granted_scopes: bool = False,
 ) -> str:
+    """URL de consentimento. `include_granted_scopes` só vale no fluxo incremental (ativar receita):
+    a conexão inicial não o usa, então o Google pede exatamente `SCOPES`."""
     params = {
         "client_id": client_id,
         "redirect_uri": redirect_uri,
         "response_type": "code",
-        "scope": " ".join(SCOPES),
+        "scope": " ".join(scopes),
         "state": state,
         "code_challenge": code_challenge,
         "code_challenge_method": "S256",
         "access_type": "offline",  # devolve refresh token
         "prompt": "consent",  # garante o refresh token mesmo em reconexão
-        "include_granted_scopes": "true",
     }
+    if include_granted_scopes:
+        params["include_granted_scopes"] = "true"
     return f"{AUTH_ENDPOINT}?{urlencode(params)}"
+
+
+def granted_scopes(scope_field: str) -> tuple[str, ...]:
+    """Escopos conhecidos que o Google devolveu no campo `scope` da troca de código.
+
+    Sem nenhum escopo conhecido na resposta, cai para `SCOPES` (a conexão inicial).
+    """
+    granted = tuple(item for item in scope_field.split() if item in KNOWN_SCOPES)
+    return granted or SCOPES
 
 
 @dataclass(frozen=True)
