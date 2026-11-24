@@ -98,7 +98,7 @@ Decisões (ARQUITETURA §9): SQLite padrão (ADR-002), fila com token bucket (AD
 | **F3, Produção avançada** | Qualidade e controle editorial | Re-render só do segmento e das junções afetadas; um vídeo editado na timeline renderiza igual à prévia; Short publicado; comentário respondido com aprovação; vídeo por IA gerado (ComfyUI ou Veo) dentro do teto | ~30d |
 | **F4, Inteligência** | Decisões guiadas por dados | Insight aplicado ao prompt muda o roteiro; heatmap de horários com dados reais; estágio do YPP calculado; painel de receita mostra entradas por fonte (API do YouTube se o spike confirmar, CSV do Studio e lançamentos manuais) e a margem frente aos custos | ~13,5d |
 | **F5, Omnichannel** | Distribuição em várias redes | Um vídeo publicado em ≥3 plataformas por upload direto a partir da matriz de distribuição | ~10,5d |
-| **F6, Nuvem (opcional)** | Render reserva e operação 24/7 | Render por Lambda dentro do *always free*; painel 24/7 publica no TikTok com o PC desligado; IaC sem RDS e sem NAT | ~9d |
+| **F6, Nuvem (opcional)** | Render reserva e operação 24/7 | Render por Lambda dentro do *always free*; painel 24/7 publica no TikTok com o PC desligado; IaC sem RDS e sem NAT | ~10,5d |
 | **Etapa final, trilha externa** | Publicar o site e usar contas reais | Site no ar; consentimento e auditoria da YouTube enviados; spikes de OAuth (TikTok, Meta, X) e de receita feitos; assinatura de código pedida | ~5d |
 
 ## 5. Backlog por fase
@@ -288,8 +288,8 @@ Fichas passo a passo: [publishers](plano/F5-1-publishers.md) (T01–T07), [cota,
 Fichas passo a passo: [agente, storage e Lambda](plano/F6-1-agente-storage-lambda.md) (T01a–T03b), [infra e custos](plano/F6-2-infra-e-custos.md) (T04a–T06).
 
 - [ ] **F6-T01a** · Protocolo do Render Agent: lease (long-poll) e heartbeat · P1 · 1d · F3-T02 · `agent/`, `api/agents.py`
-- [ ] **F6-T01b** · `complete`/`fail` assinados, URLs pré-assinadas, tela de agentes · P1 · 1d · F6-T01a, F6-T02 · `agent/`, `frontend/src/features/queue/`
-- [ ] **F6-T02** · `S3Storage` com lifecycle · P1 · 1d · F1-T11 · `storage/s3.py`
+- [ ] **F6-T01b** · `complete`/`fail` assinados, URLs pré-assinadas, tela de agentes · P1 · 1,5d · F6-T01a, F6-T02 · `agent/`, `frontend/src/features/queue/`
+- [ ] **F6-T02** · `S3Storage` (área de troca `render/`, porta `TransferStore`) com lifecycle · P1 · 1d · F1-T11 · `storage/s3.py`
 - [ ] **F6-T03a** · Imagem Lambda (FFmpeg do `ffmpeg.lock`) com handler por segmento, **sem acesso ao banco** · P1 · 1d · F6-T02, F1-T17b · `infra/lambda-render/`
 - [ ] **F6-T03b** · Disparo assíncrono, callback HMAC, teto mensal de GB-s · P1 · 1d · F6-T03a, F6-T01b · `render/backends/lambda.py`
 - [ ] **F6-T04a** · OpenTofu: EC2 micro (`standard`) + EBS + S3 + IAM mínimo; **sem RDS, sem NAT, sem KMS CMK** · P2 · 1d · F6-T02 · `infra/aws/`
@@ -404,7 +404,7 @@ As estimativas somam dias de trabalho focado. As datas dependem da sua dedicaç�
 | F3, Produção avançada | ~30d | [PREENCHER] | [PREENCHER] |
 | F4, Inteligência | ~13,5d | [PREENCHER] | [PREENCHER] |
 | F5, Omnichannel | ~10,5d | [PREENCHER] | [PREENCHER] |
-| F6, Nuvem (opcional) | ~9d | [PREENCHER] | [PREENCHER] |
+| F6, Nuvem (opcional) | ~10,5d | [PREENCHER] | [PREENCHER] |
 | Etapa final, trilha externa | ~5d | [PREENCHER] | [PREENCHER] |
 
 ## 10. Próximos passos imediatos
