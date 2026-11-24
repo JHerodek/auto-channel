@@ -9,6 +9,7 @@ import asyncio
 import shutil
 import tempfile
 import uuid
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -26,11 +27,18 @@ from autochannel.jobs.queue import enqueue
 from autochannel.jobs.registry import JobContext, job_handler
 from autochannel.jobs.types import Capability
 from autochannel.render.captions import Cue, caption_style_from_brand, write_ass
-from autochannel.render.ffmpeg.segment import render_segment
-from autochannel.render.hashing import segment_hash
+from autochannel.render.diff import scene_digest
+from autochannel.render.errors import RenderError
+from autochannel.render.ffmpeg.binaries import ffmpeg_path
+from autochannel.render.ffmpeg.run import run_checked
+from autochannel.render.ffmpeg.segment import SEGMENT_TIMEOUT_S, count_frames, render_segment
+from autochannel.render.ffmpeg.transitions import build_handle_args, build_junction_args
+from autochannel.render.hashing import junction_hash, segment_hash
+from autochannel.render.junctions import JunctionPiece, Piece, ScenePiece, build_montage
+from autochannel.render.overlays import localize
 from autochannel.render.profile import build_profile
 from autochannel.render.scene_spec import SceneSpec
-from autochannel.render.timeline import SceneEntry
+from autochannel.render.timeline import TextItem, Timeline
 from autochannel.settings.schemas import RenderSettings, VideoSettings
 from autochannel.settings.service import SettingsService
 from autochannel.storage.assets import ingest
@@ -45,14 +53,18 @@ async def _upsert_segment(
     *,
     project_id: uuid.UUID,
     render: Render,
-    entry: dict[str, Any],
+    kind: str,
+    scene_id: uuid.UUID,
+    position: int,
+    frame_count: int,
     digest: str,
     asset_id: uuid.UUID,
 ) -> None:
-    scene_id = uuid.UUID(str(entry["scene_id"]))
+    # Uma linha por peça da montagem: a posição é única, o scene_id pode repetir (split).
     row = await session.scalar(
         select(RenderSegment).where(
-            RenderSegment.render_id == render.id, RenderSegment.scene_id == scene_id
+            RenderSegment.render_id == render.id,
+            RenderSegment.position == position,
         )
     )
     now = utcnow()
@@ -60,13 +72,13 @@ async def _upsert_segment(
         row = RenderSegment(
             project_id=project_id,
             render_id=render.id,
-            kind="scene",
+            kind=kind,
             scene_id=scene_id,
             created_at=now,
         )
         session.add(row)
-    row.position = int(entry["index"])
-    row.frame_count = int(entry["frame_count"])
+    row.position = position
+    row.frame_count = frame_count
     row.segment_hash = digest
     row.asset_id = asset_id
     row.status = "done"
@@ -75,15 +87,12 @@ async def _upsert_segment(
 
 
 async def _mark_segments_done_if_complete(session: AsyncSession, render: Render) -> None:
-    expected = len(render.timeline["scenes"])
+    # Cenas aparadas e junções: uma peça por segmento (F3-T13).
+    expected = len(build_montage(Timeline.model_validate(render.timeline)))
     done = await session.scalar(
         select(func.count())
         .select_from(RenderSegment)
-        .where(
-            RenderSegment.render_id == render.id,
-            RenderSegment.kind == "scene",
-            RenderSegment.status == "done",
-        )
+        .where(RenderSegment.render_id == render.id, RenderSegment.status == "done")
     )
     if done == expected and render.status == "pending":
         render.status = "segments_done"
@@ -103,12 +112,17 @@ async def _mark_segments_done_if_complete(session: AsyncSession, render: Render)
 async def render_scene_segment(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any]:
     render_id = uuid.UUID(str(payload["render_id"]))
     scene_id = uuid.UUID(str(payload["scene_id"]))
+    # Peça da montagem (F3-T13). O scene_id pode repetir (split); a posição é a chave certa.
+    # Sem posição (chamada antiga, só de cena), usa a primeira peça daquela cena.
+    payload_position = payload.get("position")
     if ctx.storage_root is None:
         raise PermanentError("storage.not_configured", "raiz do storage não configurada")
     storage = LocalStorage(ctx.storage_root)
     # Disco cheio: adia sem gastar tentativa, em vez de gerar mais arquivos (F1-T28).
     async with ctx.session_factory() as session:
         await ensure_space(session, utcnow())
+    if payload.get("kind", "scene") == "junction":
+        return await _render_junction(ctx, storage, render_id, int(payload["position"]))
 
     # 1) leitura: a cena congelada, o clipe e o perfil
     async with ctx.session_factory() as session:
@@ -118,20 +132,39 @@ async def render_scene_segment(ctx: JobContext, payload: dict[str, Any]) -> dict
         project = await session.get(Project, render.project_id)
         if project is None:
             raise PermanentError("project.not_found", "projeto não existe")
-        raw_entry = next(
-            (s for s in render.timeline["scenes"] if str(s["scene_id"]) == str(scene_id)), None
-        )
-        if raw_entry is None:
-            raise PermanentError("render.scene_missing", "a cena não está na timeline")
-        entry = SceneEntry.model_validate(raw_entry)
+        montage = build_montage(Timeline.model_validate(render.timeline))
+        if payload_position is None:
+            position = next(
+                (
+                    index
+                    for index, candidate in enumerate(montage)
+                    if isinstance(candidate, ScenePiece) and candidate.scene_id == scene_id
+                ),
+                -1,
+            )
+        else:
+            position = int(payload_position)
+        piece = _piece_at(montage, position, ScenePiece)
+        entry = piece.entry
         clip = await session.get(Asset, entry.clip.asset_id)
         if clip is None:
             raise PermanentError("render.clip_missing", "o clipe da cena sumiu")
         render_values = (await SettingsService(session).resolve_for("render")).values
         video_values = (await SettingsService(session).resolve_for("video", project.id)).values
-        profile = await build_profile(
-            RenderSettings.model_validate(render_values),
-            VideoSettings.model_validate(video_values),
+        video_settings = VideoSettings.model_validate(video_values)
+        profile = await build_profile(RenderSettings.model_validate(render_values), video_settings)
+        # O formato da timeline (16:9 ou 9:16, F3-T01) manda no tamanho do segmento.
+        tl_profile = render.timeline["profile"]
+        profile = replace(profile, width=int(tl_profile["width"]), height=int(tl_profile["height"]))
+        vertical_mode = video_settings.vertical_mode if profile.height > profile.width else None
+        # textos sobrepostos (F3-T12): só os cortes que caem nesta cena, em tempo local
+        overlays = tuple(
+            localize(
+                [TextItem.model_validate(t) for t in render.timeline.get("texts", [])],
+                piece.start_frame,
+                entry.frame_count,
+                profile.fps,
+            )
         )
         spec = SceneSpec.from_entry(
             entry,
@@ -139,12 +172,13 @@ async def render_scene_segment(ctx: JobContext, payload: dict[str, Any]) -> dict
             clip_path=storage.local_path(clip.storage_key),
             clip_duration_s=float(clip.duration_s or 0.0),
             fps=profile.fps,
+            overlays=overlays,
         )
         kit = await session.scalar(select(BrandKit).where(BrandKit.project_id == project.id))
         caption_style = caption_style_from_brand(
             kit.colors if kit else None, kit.fonts if kit else None
         )
-        digest = segment_hash(spec, profile, caption_style)
+        digest = segment_hash(spec, profile, caption_style, vertical_mode)
         project_id = project.id
 
     # 2) cache entre renders do projeto: mesmo hash, segmento pronto
@@ -167,7 +201,10 @@ async def render_scene_segment(ctx: JobContext, payload: dict[str, Any]) -> dict
                 session,
                 project_id=project_id,
                 render=render,
-                entry=raw_entry,
+                kind="scene",
+                scene_id=scene_id,
+                position=position,
+                frame_count=entry.frame_count,
                 digest=digest,
                 asset_id=cached_asset,
             )
@@ -181,11 +218,16 @@ async def render_scene_segment(ctx: JobContext, payload: dict[str, Any]) -> dict
     try:
         out = work_dir / f"segment-{uuid.uuid4().hex}.mp4"
         ass_path: Path | None = None
-        if spec.captions:
+        if spec.captions or spec.overlays:
             ass_path = work_dir / f"captions-{uuid.uuid4().hex}.ass"
             cues = [Cue(c.start_s, c.end_s, c.text) for c in spec.captions]
-            ass_path.write_text(write_ass(cues, profile, caption_style), encoding="utf-8")
-        await render_segment(spec, profile, out, ass=ass_path, fonts_dir=FONTS_DIR)
+            ass_path.write_text(
+                write_ass(cues, profile, caption_style, overlays=spec.overlays),
+                encoding="utf-8",
+            )
+        await render_segment(
+            spec, profile, out, ass=ass_path, fonts_dir=FONTS_DIR, vertical_mode=vertical_mode
+        )
         async with ctx.session_factory() as session:
             asset = await ingest(
                 session,
@@ -207,7 +249,186 @@ async def render_scene_segment(ctx: JobContext, payload: dict[str, Any]) -> dict
                 session,
                 project_id=project_id,
                 render=render,
-                entry=raw_entry,
+                kind="scene",
+                scene_id=scene_id,
+                position=position,
+                frame_count=entry.frame_count,
+                digest=digest,
+                asset_id=asset.id,
+            )
+            await _mark_segments_done_if_complete(session, render)
+            await session.commit()
+            asset_id = asset.id
+    finally:
+        await asyncio.to_thread(shutil.rmtree, work_dir, True)
+    return {"cached": False, "segment_hash": digest, "asset_id": str(asset_id)}
+
+
+def _piece_at(
+    pieces: list[Piece], position: int, kind: type[ScenePiece] | type[JunctionPiece]
+) -> Any:
+    """Peça da montagem na posição pedida (cena aparada ou junção)."""
+    if not 0 <= position < len(pieces) or not isinstance(pieces[position], kind):
+        raise PermanentError("render.scene_missing", "a peça não está na montagem do render")
+    return pieces[position]
+
+
+async def _clip_path(
+    session: AsyncSession, storage: LocalStorage, asset_id: uuid.UUID
+) -> tuple[Path, Asset]:
+    asset = await session.get(Asset, asset_id)
+    if asset is None:
+        raise PermanentError("render.clip_missing", "o clipe da cena sumiu")
+    return storage.local_path(asset.storage_key), asset
+
+
+async def _render_junction(
+    ctx: JobContext,
+    storage: LocalStorage,
+    render_id: uuid.UUID,
+    position: int,
+) -> dict[str, Any]:
+    """Segmento J(A,B): a cauda de A e a cabeça de B com `d` quadros cada, e o xfade entre elas."""
+    if ctx.storage_root is None:
+        raise PermanentError("storage.not_configured", "raiz do storage não configurada")
+    # 1) leitura: as duas cenas completas (para o hash), o perfil e o formato da junção
+    async with ctx.session_factory() as session:
+        render = await session.get(Render, render_id)
+        if render is None:
+            raise PermanentError("render.not_found", "render não existe")
+        project = await session.get(Project, render.project_id)
+        if project is None:
+            raise PermanentError("project.not_found", "projeto não existe")
+        junction = _piece_at(
+            build_montage(Timeline.model_validate(render.timeline)), position, JunctionPiece
+        )
+        from_id = junction.from_scene_id
+        entry_a, entry_b = junction.from_entry, junction.to_entry
+        render_values = (await SettingsService(session).resolve_for("render")).values
+        video_values = (await SettingsService(session).resolve_for("video", project.id)).values
+        video_settings = VideoSettings.model_validate(video_values)
+        profile = await build_profile(RenderSettings.model_validate(render_values), video_settings)
+        tl_profile = render.timeline["profile"]
+        profile = replace(profile, width=int(tl_profile["width"]), height=int(tl_profile["height"]))
+        vertical_mode = video_settings.vertical_mode if profile.height > profile.width else None
+        clip_a_path, clip_a = await _clip_path(session, storage, entry_a.clip.asset_id)
+        clip_b_path, clip_b = await _clip_path(session, storage, entry_b.clip.asset_id)
+        kit = await session.scalar(select(BrandKit).where(BrandKit.project_id == project.id))
+        caption_style = caption_style_from_brand(
+            kit.colors if kit else None, kit.fonts if kit else None
+        )
+        digest_a = scene_digest(
+            entry_a,
+            profile,
+            clip_a.sha256,
+            caption_style=caption_style,
+            vertical_mode=vertical_mode,
+        )
+        digest_b = scene_digest(
+            entry_b,
+            profile,
+            clip_b.sha256,
+            caption_style=caption_style,
+            vertical_mode=vertical_mode,
+        )
+        digest = junction_hash(digest_a, digest_b, junction.d, junction.kind, profile)
+        project_id = project.id
+
+    # 2) cache: a mesma junção já renderizada em outro render do projeto
+    async with ctx.session_factory() as session:
+        cached_asset = await session.scalar(
+            select(RenderSegment.asset_id)
+            .where(
+                RenderSegment.project_id == project_id,
+                RenderSegment.segment_hash == digest,
+                RenderSegment.status == "done",
+                RenderSegment.asset_id.is_not(None),
+            )
+            .limit(1)
+        )
+        if cached_asset is not None:
+            render = await session.get(Render, render_id)
+            if render is None:
+                raise PermanentError("render.not_found", "render não existe")
+            await _upsert_segment(
+                session,
+                project_id=project_id,
+                render=render,
+                kind="junction",
+                scene_id=from_id,
+                position=position,
+                frame_count=junction.d,
+                digest=digest,
+                asset_id=cached_asset,
+            )
+            await _mark_segments_done_if_complete(session, render)
+            await session.commit()
+            return {"cached": True, "segment_hash": digest}
+
+    # 3) renderiza: cauda de A, cabeça de B (com `d` quadros cada) e o xfade entre elas
+    ctx.storage_root.mkdir(parents=True, exist_ok=True)
+    work_dir = Path(tempfile.mkdtemp(prefix="junction-", dir=ctx.storage_root))
+    try:
+        a_tail = work_dir / "a_tail.mp4"
+        b_head = work_dir / "b_head.mp4"
+        out = work_dir / f"junction-{uuid.uuid4().hex}.mp4"
+        for source, start_s, target, asset in (
+            (clip_a_path, junction.a_tail_from_s, a_tail, clip_a),
+            (clip_b_path, junction.b_head_from_s, b_head, clip_b),
+        ):
+            # Clipe de vídeo mais curto que a janela: repete em loop, como a cena faz.
+            remaining = float(asset.duration_s or 0.0) - max(0.0, start_s)
+            await run_checked(
+                build_handle_args(
+                    str(source),
+                    start_s,
+                    junction.d,
+                    profile,
+                    str(target),
+                    is_image=asset.kind == "image",
+                    loop=remaining < junction.d / profile.fps,
+                ),
+                timeout_s=SEGMENT_TIMEOUT_S,
+                binary=ffmpeg_path(),
+            )
+        await run_checked(
+            build_junction_args(
+                str(a_tail), str(b_head), str(out), junction.kind, junction.d, profile
+            ),
+            timeout_s=SEGMENT_TIMEOUT_S,
+            binary=ffmpeg_path(),
+        )
+        frames = await count_frames(out)
+        if frames != junction.d:
+            raise RenderError(
+                f"junção com {frames} quadros, esperado {junction.d}",
+                code="render.frame_mismatch",
+            )
+        async with ctx.session_factory() as session:
+            asset = await ingest(
+                session,
+                storage,
+                project_id,
+                out,
+                "segment",
+                source={"role": "junction", "segment_hash": digest},
+                retention="until_published",
+                delete_source=True,
+                duration_s=junction.d / profile.fps,
+                width=profile.width,
+                height=profile.height,
+            )
+            render = await session.get(Render, render_id)
+            if render is None:
+                raise PermanentError("render.not_found", "render não existe")
+            await _upsert_segment(
+                session,
+                project_id=project_id,
+                render=render,
+                kind="junction",
+                scene_id=from_id,
+                position=position,
+                frame_count=junction.d,
                 digest=digest,
                 asset_id=asset.id,
             )

@@ -11,6 +11,8 @@ import AnalyticsPage from '@/features/analytics/AnalyticsPage';
 import HelpPage from '@/features/help/HelpPage';
 import IdeasPage from '@/features/ideas/IdeasPage';
 import OverviewPage from '@/features/overview/OverviewPage';
+import CalendarPage from '@/features/calendar/CalendarPage';
+import SeriesPage from '@/features/series/SeriesPage';
 import PipelinePage from '@/features/pipeline/PipelinePage';
 import PipelineRedirect from '@/features/pipeline/PipelineRedirect';
 import StudioPage from '@/features/production/studio/StudioPage';
@@ -18,6 +20,10 @@ import QueuePage from '@/features/queue/QueuePage';
 import ProjectSettingsPage from '@/features/projects/ProjectSettingsPage';
 import { PlaceholderPage } from '@/features/placeholders/PlaceholderPage';
 import AppearancePage from '@/features/settings/AppearancePage';
+import AboutPage from '@/features/settings/about/AboutPage';
+import SystemPage from '@/features/settings/system/SystemPage';
+import { BackupPage } from '@/features/settings/backup/BackupPage';
+import { SettingsLayout } from '@/features/settings/SettingsLayout';
 import ProvidersPage from '@/features/settings/ProvidersPage';
 import {
   AiSettingsPage,
@@ -64,6 +70,8 @@ export const routes: RouteObject[] = [
           { path: '/p/:slug/ideas', element: <IdeasPage /> },
           { path: '/p/:slug/analytics', element: <AnalyticsPage /> },
           { path: '/p/:slug/calendar', element: <PlaceholderPage /> },
+          { path: '/p/:slug/calendar', element: <CalendarPage /> },
+          { path: '/p/:slug/series', element: <SeriesPage /> },
           ...PROJECT_SECTIONS.map((section) => ({
             path: `/p/:slug/settings/${section}`,
             element: <ProjectSettingsPage section={section} />,
@@ -72,13 +80,21 @@ export const routes: RouteObject[] = [
           { path: '/help', element: <HelpPage /> },
           { path: '/help/:capitulo', element: <HelpPage /> },
           { path: '/settings', element: <Navigate to="/settings/providers" replace /> },
-          { path: '/settings/providers', element: <ProvidersPage /> },
-          { path: '/settings/models', element: <AiSettingsPage /> },
-          { path: '/settings/voices', element: <VoiceSettingsPage /> },
-          { path: '/settings/render', element: <RenderSettingsPage /> },
-          { path: '/settings/storage', element: <StorageSettingsPage /> },
-          { path: '/settings/appearance', element: <AppearancePage /> },
-          { path: '/settings/security', element: <SecurityPage /> },
+          {
+            element: <SettingsLayout />,
+            children: [
+              { path: '/settings/providers', element: <ProvidersPage /> },
+              { path: '/settings/models', element: <AiSettingsPage /> },
+              { path: '/settings/voices', element: <VoiceSettingsPage /> },
+              { path: '/settings/render', element: <RenderSettingsPage /> },
+              { path: '/settings/storage', element: <StorageSettingsPage /> },
+              { path: '/settings/backup', element: <BackupPage /> },
+              { path: '/settings/about', element: <AboutPage /> },
+              { path: '/settings/system', element: <SystemPage /> },
+              { path: '/settings/appearance', element: <AppearancePage /> },
+              { path: '/settings/security', element: <SecurityPage /> },
+            ],
+          },
         ],
       },
     ],

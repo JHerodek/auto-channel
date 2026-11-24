@@ -125,3 +125,53 @@ def test_caption_style_version_invalidates_cached_captioned_segments(
     monkeypatch.setattr(hashing, "CAPTION_STYLE_VERSION", 99)
 
     assert segment_hash(spec, RenderProfile()) != before
+
+
+def _scene_digests(texts: dict[str, str], profile: RenderProfile) -> dict[str, str]:
+    names = ["P", "A", "B", "C"]
+    digests: dict[str, str] = {}
+    for index, name in enumerate(names):
+        entry = _entry(
+            index=index,
+            start_frame=0,
+            captions=[Caption(start_s=0.0, end_s=1.4, text=texts[name])],
+        )
+        digests[name] = segment_hash(_spec(entry), profile)
+    return digests
+
+
+def _junction_digests(scenes: dict[str, str], profile: RenderProfile) -> dict[tuple[str, str], str]:
+    pairs = [("P", "A"), ("A", "B"), ("B", "C")]
+    return {
+        pair: hashing.junction_hash(scenes[pair[0]], scenes[pair[1]], 16, "fade", profile)
+        for pair in pairs
+    }
+
+
+def test_editing_a_changes_exactly_a_and_its_two_junctions() -> None:
+    profile = RenderProfile()
+    texts = {"P": "Primeiro.", "A": "Segundo.", "B": "Terceiro.", "C": "Quarto."}
+    before_scenes = _scene_digests(texts, profile)
+    before_junctions = _junction_digests(before_scenes, profile)
+
+    edited = {**texts, "A": "Segundo, editado."}
+    after_scenes = _scene_digests(edited, profile)
+    after_junctions = _junction_digests(after_scenes, profile)
+
+    changed_scenes = [name for name in before_scenes if before_scenes[name] != after_scenes[name]]
+    changed_junctions = [
+        pair for pair in before_junctions if before_junctions[pair] != after_junctions[pair]
+    ]
+    assert changed_scenes == ["A"]
+    assert changed_junctions == [("P", "A"), ("A", "B")]
+    assert len(changed_scenes) + len(changed_junctions) == 3
+
+
+def test_junction_hash_depends_on_duration_and_transition() -> None:
+    profile = RenderProfile()
+    assert hashing.junction_hash("a", "b", 16, "fade", profile) != hashing.junction_hash(
+        "a", "b", 15, "fade", profile
+    )
+    assert hashing.junction_hash("a", "b", 16, "fade", profile) != hashing.junction_hash(
+        "a", "b", 16, "wipeleft", profile
+    )

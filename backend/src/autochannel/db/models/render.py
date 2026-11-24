@@ -1,6 +1,7 @@
 """Render de uma produção: a timeline congelada e o estado do render (MODELO-DADOS).
 
-`timeline_draft_id` (editor da F3) ainda não tem tabela; entra quando `timeline_drafts` existir.
+`timeline_draft_id` aponta para o rascunho do editor de onde o render saiu (nulo quando o render
+veio direto do roteiro). Apagar o rascunho não apaga o render: a FK vira nula.
 """
 
 import uuid
@@ -25,6 +26,9 @@ class Render(IdMixin, ProjectScopedMixin, TimestampMixin, Base):
     )
     variant: Mapped[str] = mapped_column(String(16), default="long_16x9")
     version: Mapped[int] = mapped_column(Integer)
+    timeline_draft_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("timeline_drafts.id", ondelete="SET NULL"), default=None
+    )
     timeline: Mapped[dict[str, Any]] = mapped_column(JSON)
     timeline_hash: Mapped[str] = mapped_column(String(64))
     status: Mapped[str] = mapped_column(String(16), default="pending")

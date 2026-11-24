@@ -33,6 +33,7 @@ from autochannel.providers.llm.prompts.loader import seed_prompts
 from autochannel.providers.registry import load_ai_limits
 from autochannel.scheduler.runner import build_scheduler
 from autochannel.secrets.kek import KekProvider, kek_from_env
+from autochannel.secrets.service import verify_kek
 
 
 def _log_worker_exit(task: "asyncio.Task[None]") -> None:
@@ -76,6 +77,9 @@ def create_app(
             await seed_session.commit()
             # Limites rpm/rpd de IA das Configurações (o limitador começa vazio) (F1-T01).
             await load_ai_limits(seed_session)
+            # KEK trocada (ex.: reinstalação em outro PC): marca credenciais, sem apagar (F2-T14).
+            await verify_kek(seed_session, kek)
+            await seed_session.commit()
         if settings.deploy_profile == "dev":
             # Só no perfil dev o token aparece no log, e uma vez por início (ADR-012).
             structlog.get_logger().info("instance_token", token=cfg.token)
@@ -87,8 +91,10 @@ def create_app(
                 import autochannel.jobs.handlers_dev
             # Handlers de pipeline da F1: registrados ao subir o worker.
             import autochannel.pipeline.analytics
+            import autochannel.pipeline.ai_image
             import autochannel.pipeline.assets
             import autochannel.pipeline.audio_master
+            import autochannel.pipeline.engagement
             import autochannel.pipeline.export
             import autochannel.pipeline.guardrails
             import autochannel.pipeline.hardware
@@ -102,6 +108,7 @@ def create_app(
             import autochannel.pipeline.storyboard
             import autochannel.pipeline.thumbnails
             import autochannel.pipeline.timeline
+            import autochannel.pipeline.video_gen
             import autochannel.pipeline.voice  # noqa: F401
 
             worker = Worker(

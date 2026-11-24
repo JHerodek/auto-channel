@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class AiSettings(BaseModel):
@@ -20,6 +20,11 @@ class AiSettings(BaseModel):
     # Reserva própria compatível com OpenAI (exige chave 'openai_compat' cadastrada).
     fallback_base_url: str = ""
     fallback_model: str = ""
+    # Imagem por IA (F3-T09): desligada por padrão. Modelo e preço são confirmados pelo usuário
+    # na Etapa final (conta paga); o preço padrão é só uma estimativa para o teto de orçamento.
+    image_enabled: bool = False
+    image_model: str = ""
+    image_price_usd: float = Field(default=0.04, ge=0)
     # Reservas usadas, nesta ordem, quando o Gemini estoura a cota (429) ou fica indisponível.
     # OVHcloud AI Endpoints: API compatível com OpenAI; acesso anônimo existe, limitado a
     # 2 req/min por IP e por modelo (docs.ovhcloud.com, "AI Endpoints - Getting started").
@@ -56,6 +61,8 @@ class VideoSettings(BaseModel):
     # Trilha opcional (asset kind=music) e volume dela sob a narração (F1-T16).
     music_asset_id: str = ""
     music_volume: float = Field(default=0.25, ge=0, le=1)
+    # Reenquadramento do Short 9:16 (F3-T01): fundo borrado (padrão) ou corte central.
+    vertical_mode: Literal["blur_bg", "crop_center"] = "blur_bg"
 
 
 class AudioSettings(BaseModel):
@@ -65,10 +72,50 @@ class AudioSettings(BaseModel):
     loudness_lufs: float = Field(default=-14.0, ge=-30, le=-5)
 
 
+class VeoSettings(BaseModel):
+    """Veo (F3-T23). O nome do modelo vem do usuário: o oficial muda, então começa vazio."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    model: str = ""
+    resolution: Literal["720p", "1080p"] = "720p"
+    aspect: Literal["16:9", "9:16"] = "16:9"
+    clip_seconds: int = Field(default=5, ge=1, le=8)
+    audio: bool = False
+    price_per_second_usd: float = Field(default=0.05, ge=0)
+    max_seconds_per_production: int = Field(default=10, ge=1)
+    monthly_cap_usd: float = Field(default=5.0, ge=0)
+
+
+class ComfyUISettings(BaseModel):
+    """ComfyUI local (F3-T24): URL, workflow versionado e resolução. Remoto: opção explícita."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    url: str = "http://127.0.0.1:8188"
+    workflow: str = "wan22_5b_t2v@v1"
+    resolution: Literal["720p", "1080p"] = "720p"
+    allow_remote: bool = False
+
+
 class VideoGenSettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    # Vídeo por IA vem desligado. Veo é pago: custo estimado e teto mensal são obrigatórios.
     enabled: bool = False
+    preferred: list[str] = Field(default_factory=list)  # ordem de escolha: "comfyui", "veo"
+    # Preço e modelo são estimativas editáveis; confirmar na Etapa final (conta paga).
+    price_per_second_usd: float = Field(default=0.05, ge=0)
+    monthly_cap_usd: float = Field(default=10.0, ge=0)
+    timeout_min: int = Field(default=15, ge=1, le=120)
+    veo: VeoSettings = Field(default_factory=VeoSettings)
+    comfyui: ComfyUISettings = Field(default_factory=ComfyUISettings)
+
+    @model_validator(mode="after")
+    def _veo_needs_a_model(self) -> "VideoGenSettings":
+        if self.enabled and "veo" in self.preferred and not self.veo.model.strip():
+            raise ValueError("informe o nome do modelo Veo para usá-lo")
+        return self
 
 
 class RenderSettings(BaseModel):

@@ -3,13 +3,14 @@ import { useParams, useSearchParams } from 'react-router-dom';
 
 import { api } from '@/api/client';
 import type { paths } from '@/api/schema';
-import { EmptyState } from '@/components/EmptyState';
 import { QueryError } from '@/components/QueryError';
 import { t } from '@/lib/i18n';
 
 import { ComplianceTab } from './ComplianceTab';
 import { RenderPlayer } from './RenderPlayer';
 import { StoryboardPanel } from '../storyboard/StoryboardPanel';
+import { HistoryTab } from '../history/HistoryTab';
+import { ScenesTab } from '../scenes/ScenesTab';
 import { ScriptTab } from './ScriptTab';
 import { SeoTab } from './SeoTab';
 import { ThumbnailsTab } from './ThumbnailsTab';
@@ -162,6 +163,8 @@ export default function StudioPage() {
             allowedActions={allowedActions}
           />
         ) : null}
+        {tab === 'scenes' ? <ScenesTab projectId={projectId} productionId={productionId} /> : null}
+
         {tab === 'storyboard' ? (
           <StoryboardPanel
             projectId={projectId}
@@ -170,7 +173,7 @@ export default function StudioPage() {
           />
         ) : null}
         {tab === 'history' ? (
-          <EmptyState title={t(`studio.tabs.${tab}`)} description={t('studio.empty.soon')} />
+          <HistoryTab projectId={projectId} productionId={productionId} />
         ) : null}
       </div>
     </section>

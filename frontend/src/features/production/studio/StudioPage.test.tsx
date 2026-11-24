@@ -101,11 +101,13 @@ describe('StudioPage', () => {
     expect(names).toEqual(['Arquivar']);
   });
 
-  it('shows the placeholder for tabs that are not built yet', async () => {
+  it('renders the history tab instead of the placeholder', async () => {
     stubApi();
     renderStudio('/p/canal/production/prod1?tab=history');
 
-    expect(await screen.findByText('Esta aba chega numa próxima etapa.')).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Histórico da produção|Não foi possível carregar o histórico/),
+    ).toBeInTheDocument();
   });
 
   it('has no accessibility violations on the voice tab', async () => {

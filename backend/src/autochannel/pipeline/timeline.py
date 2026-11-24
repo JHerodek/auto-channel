@@ -7,25 +7,36 @@ narração, agrupados por cena com `chunk_cues` (F1-T18).
 """
 
 import uuid
+from dataclasses import replace
 from typing import Any, Literal
 
 from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from autochannel.db.base import utcnow
 from autochannel.db.models.asset import Asset
 from autochannel.db.models.audio_master import AudioMaster
+from autochannel.db.models.brand_kit import BrandKit
 from autochannel.db.models.production import Production
 from autochannel.db.models.project import Project
 from autochannel.db.models.render import Render
+from autochannel.db.models.render_segment import RenderSegment
 from autochannel.db.models.scene import Scene
+from autochannel.db.models.script import Script
+from autochannel.db.models.timeline_draft import TimelineDraft
 from autochannel.db.models.voiceover import Voiceover
+from autochannel.db.repositories.render_segments import known_segment_assets
+from autochannel.domain.errors import DomainError
+from autochannel.domain.timeline_doc import validate_doc
 from autochannel.jobs.errors import PermanentError
 from autochannel.jobs.queue import enqueue
 from autochannel.jobs.registry import JobContext, job_handler
 from autochannel.jobs.types import Capability
-from autochannel.render.captions import WordSpan, chunk_cues
+from autochannel.render.captions import WordSpan, caption_style_from_brand, chunk_cues
+from autochannel.render.diff import plan_render
 from autochannel.render.framegrid import build_frame_grid
-from autochannel.render.profile import build_profile
+from autochannel.render.junctions import build_montage
+from autochannel.render.profile import build_profile, variant_size
 from autochannel.render.timeline import (
     Caption,
     Clip,
@@ -33,16 +44,23 @@ from autochannel.render.timeline import (
     Timeline,
     TimelineAudio,
     TimelineProfile,
+    Transition,
     timeline_hash,
 )
 from autochannel.settings.schemas import RenderSettings, VideoSettings
 from autochannel.settings.service import SettingsService
 
 VARIANT: Literal["long_16x9"] = "long_16x9"
+SHORT_VARIANT: Literal["short_9x16"] = "short_9x16"
+SHORT_CAPTION_CHARS = 26  # legendas maiores e mais curtas no 9:16 (F3-T01)
+LONG_CAPTION_CHARS = 42
 
 
 def _scene_captions(
-    word_rows: list[dict[str, Any]], scene_id: uuid.UUID, duration_s: float
+    word_rows: list[dict[str, Any]],
+    scene_id: uuid.UUID,
+    duration_s: float,
+    max_chars: int = LONG_CAPTION_CHARS,
 ) -> list[Caption]:
     """Cues da cena em tempo local. Tempos além da duração do segmento são cortados."""
     words = [
@@ -56,17 +74,122 @@ def _scene_captions(
             end_s=min(cue.end_s, duration_s),
             text=cue.text,
         )
-        for cue in chunk_cues(words)
+        for cue in chunk_cues(words, max_chars=max_chars)
         if cue.start_s < duration_s
     ]
+
+
+async def _clips_from_scenes(
+    session: AsyncSession, boundaries: list[dict[str, Any]], script_id: uuid.UUID
+) -> tuple[list[Clip], dict[uuid.UUID, str], list[uuid.UUID]]:
+    """Um clipe por fronteira do áudio mestre, na ordem da narração."""
+    scenes_by_id = {
+        scene.id: scene
+        for scene in (await session.execute(select(Scene).where(Scene.script_id == script_id)))
+        .scalars()
+        .all()
+    }
+    clips: list[Clip] = []
+    clip_sha_by_asset: dict[uuid.UUID, str] = {}
+    scene_ids: list[uuid.UUID] = []
+    for entry in boundaries:
+        scene = scenes_by_id.get(uuid.UUID(str(entry["scene_id"])))
+        if scene is None:
+            raise PermanentError("timeline.scene_mismatch", "o áudio não bate com as cenas")
+        if scene.resolved_asset_id is None:
+            raise PermanentError("timeline.missing_clip", f"cena {scene.position + 1} sem clipe")
+        asset = await session.get(Asset, scene.resolved_asset_id)
+        if asset is None:
+            raise PermanentError("timeline.missing_clip", f"cena {scene.position + 1} sem clipe")
+        motion: Literal["fit", "ken_burns"] = "ken_burns" if asset.kind == "image" else "fit"
+        clips.append(Clip(asset_id=asset.id, in_s=0.0, motion=motion))
+        clip_sha_by_asset[asset.id] = asset.sha256
+        scene_ids.append(scene.id)
+    return clips, clip_sha_by_asset, scene_ids
+
+
+async def _requested_draft(
+    session: AsyncSession, production_id: uuid.UUID, payload: dict[str, Any]
+) -> TimelineDraft | None:
+    """Rascunho pedido pelo editor (`draft_id`), sempre da mesma produção."""
+    raw = payload.get("draft_id")
+    if raw is None:
+        return None
+    draft = await session.scalar(
+        select(TimelineDraft).where(
+            TimelineDraft.id == uuid.UUID(str(raw)),
+            TimelineDraft.production_id == production_id,
+        )
+    )
+    if draft is None:
+        raise PermanentError("timeline.draft_not_found", "o rascunho não existe nesta produção")
+    return draft
+
+
+def _refuse_unsupported_edits(document: dict[str, Any]) -> None:
+    """Textos e volume do editor ainda não chegam ao render: recusa, não descarta.
+
+    Transições já chegam (F3-T13): viram junções na montagem.
+    """
+    if document.get("texts"):
+        raise PermanentError(
+            "timeline.unsupported_edits",
+            "textos do editor ainda não são levados ao render",
+        )
+    if any(float(clip.get("volume", 1.0)) != 1.0 for clip in document["clips"]):
+        raise PermanentError(
+            "timeline.unsupported_edits", "volume por clipe ainda não é levado ao render"
+        )
+
+
+async def _clips_from_draft(
+    session: AsyncSession, draft: TimelineDraft
+) -> tuple[
+    list[tuple[int, int]],
+    list[Clip],
+    dict[uuid.UUID, str],
+    list[uuid.UUID],
+    list[Transition | None],
+]:
+    """Clipes do documento editado (não do roteiro): grade, clipes, hashes, cenas e transições."""
+    document = draft.document
+    _refuse_unsupported_edits(document)
+    try:
+        validate_doc(document)
+    except DomainError as error:
+        raise PermanentError("timeline.invalid_draft", error.title) from error
+    fps = int(document["fps"])
+    grid: list[tuple[int, int]] = []
+    clips: list[Clip] = []
+    clip_sha_by_asset: dict[uuid.UUID, str] = {}
+    scene_ids: list[uuid.UUID] = []
+    transition_by_from: dict[str, Transition] = {
+        str(item["from_clip"]): Transition(
+            kind=item["kind"], duration_s=int(item["frame_count"]) / fps
+        )
+        for item in document.get("transitions", [])
+    }
+    transitions_out: list[Transition | None] = []
+    for doc_clip in document["clips"]:
+        transitions_out.append(transition_by_from.get(str(doc_clip["id"])))
+        asset = await session.get(Asset, uuid.UUID(str(doc_clip["asset_id"])))
+        if asset is None:
+            raise PermanentError("timeline.missing_clip", f"clipe {doc_clip['id']} sem arquivo")
+        motion: Literal["fit", "ken_burns"] = "ken_burns" if asset.kind == "image" else "fit"
+        grid.append((int(doc_clip["start_frame"]), int(doc_clip["frame_count"])))
+        clips.append(Clip(asset_id=asset.id, in_s=int(doc_clip["in_frame"]) / fps, motion=motion))
+        clip_sha_by_asset[asset.id] = asset.sha256
+        scene_ids.append(uuid.UUID(str(doc_clip["scene_id"])))
+    return grid, clips, clip_sha_by_asset, scene_ids, transitions_out
 
 
 @job_handler("timeline.build")
 async def build_timeline(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any]:
     production_id = uuid.UUID(str(payload["production_id"]))
     variant = str(payload.get("variant", VARIANT))
-    if variant != VARIANT:
-        raise PermanentError("timeline.variant", "só o formato 16:9 existe no MVP")
+    if variant not in (VARIANT, SHORT_VARIANT):
+        raise PermanentError("timeline.variant", "formato de timeline desconhecido")
+    is_short = variant == SHORT_VARIANT
 
     async with ctx.session_factory() as session:
         production = await session.get(Production, production_id)
@@ -75,8 +198,20 @@ async def build_timeline(ctx: JobContext, payload: dict[str, Any]) -> dict[str, 
         project = await session.get(Project, production.project_id)
         if project is None:
             raise PermanentError("project.not_found", "projeto não existe")
-        if production.current_script_id is None:
-            raise PermanentError("script.not_found", "gere o roteiro antes da timeline")
+        if is_short:
+            # O Short tem roteiro, narração e áudio mestre próprios (F3-T01).
+            script_id = await session.scalar(
+                select(Script.id)
+                .where(Script.production_id == production_id, Script.kind == "short")
+                .order_by(Script.version.desc())
+                .limit(1)
+            )
+            if script_id is None:
+                raise PermanentError("script.short_missing", "gere o roteiro do Short antes")
+        else:
+            if production.current_script_id is None:
+                raise PermanentError("script.not_found", "gere o roteiro antes da timeline")
+            script_id = production.current_script_id
         master = await session.scalar(
             select(AudioMaster).where(
                 AudioMaster.production_id == production_id, AudioMaster.variant == variant
@@ -90,33 +225,34 @@ async def build_timeline(ctx: JobContext, payload: dict[str, Any]) -> dict[str, 
             )
 
         boundaries = sorted(master.scene_boundaries, key=lambda b: float(b["start_s"]))
-        scenes_by_id = {
-            scene.id: scene
-            for scene in (
-                await session.execute(
-                    select(Scene).where(Scene.script_id == production.current_script_id)
-                )
+        draft = await _requested_draft(session, production_id, payload)
+        transitions_out: list[Transition | None] = []
+        if draft is None:
+            draft_grid = None
+            clips, clip_sha_by_asset, scene_ids = await _clips_from_scenes(
+                session, boundaries, script_id
             )
-            .scalars()
-            .all()
-        }
-
-        clips: list[Clip] = []
-        for entry in boundaries:
-            scene = scenes_by_id.get(uuid.UUID(str(entry["scene_id"])))
-            if scene is None:
-                raise PermanentError("timeline.scene_mismatch", "o áudio não bate com as cenas")
-            if scene.resolved_asset_id is None:
-                raise PermanentError(
-                    "timeline.missing_clip", f"cena {scene.position + 1} sem clipe"
-                )
-            asset = await session.get(Asset, scene.resolved_asset_id)
-            if asset is None:
-                raise PermanentError(
-                    "timeline.missing_clip", f"cena {scene.position + 1} sem clipe"
-                )
-            motion: Literal["fit", "ken_burns"] = "ken_burns" if asset.kind == "image" else "fit"
-            clips.append(Clip(asset_id=asset.id, in_s=0.0, motion=motion))
+        else:
+            (
+                draft_grid,
+                clips,
+                clip_sha_by_asset,
+                scene_ids,
+                transitions_out,
+            ) = await _clips_from_draft(session, draft)
+            if any(transition is not None for transition in transitions_out):
+                # Junções (F3-T13) ainda não cobrem 9:16 nem Ken Burns: recusa, não
+                # renderiza errado.
+                if is_short:
+                    raise PermanentError(
+                        "timeline.transition_short_unsupported",
+                        "transições ainda não são suportadas no formato 9:16",
+                    )
+                if any(clip.motion == "ken_burns" for clip in clips):
+                    raise PermanentError(
+                        "timeline.transition_image_unsupported",
+                        "transições ainda não são suportadas com imagens (Ken Burns)",
+                    )
 
         if not boundaries:
             raise PermanentError("audio_master.no_scenes", "o áudio mestre não tem fronteiras")
@@ -129,24 +265,37 @@ async def build_timeline(ctx: JobContext, payload: dict[str, Any]) -> dict[str, 
             RenderSettings.model_validate(render_values),
             VideoSettings.model_validate(video_values),
         )
+        if is_short:
+            width, height = variant_size(variant)
+            profile = replace(profile, width=width, height=height)
+        if draft is not None and int(draft.document["fps"]) != profile.fps:
+            raise PermanentError("timeline.fps_mismatch", "o rascunho é de outro fps")
+        video_settings = VideoSettings.model_validate(video_values)
+        vertical_mode = video_settings.vertical_mode if is_short else None
+        kit = await session.scalar(select(BrandKit).where(BrandKit.project_id == project.id))
+        caption_style = caption_style_from_brand(
+            kit.colors if kit else None, kit.fonts if kit else None
+        )
         audio_asset_id = master.asset_id
         audio_duration = master.duration_s
-        scene_ids = [uuid.UUID(str(b["scene_id"])) for b in boundaries]
         word_rows = list(
             await session.scalar(
                 select(Voiceover.word_timings).where(
                     Voiceover.production_id == production_id,
-                    Voiceover.script_id == production.current_script_id,
+                    Voiceover.script_id == script_id,
                 )
             )
             or []
         )
         project_id = project.id
 
-    try:
-        grid = build_frame_grid(boundary_times, profile.fps)
-    except ValueError as error:
-        raise PermanentError("timeline.invalid_boundaries", str(error)) from error
+    if draft_grid is None:
+        try:
+            grid = build_frame_grid(boundary_times, profile.fps)
+        except ValueError as error:
+            raise PermanentError("timeline.invalid_boundaries", str(error)) from error
+    else:
+        grid = draft_grid
 
     entries = [
         SceneEntry(
@@ -155,14 +304,20 @@ async def build_timeline(ctx: JobContext, payload: dict[str, Any]) -> dict[str, 
             start_frame=start,
             frame_count=count,
             clip=clip,
-            captions=_scene_captions(word_rows, scene_id, count / profile.fps),
+            transition_out=transitions_out[index] if transitions_out else None,
+            captions=_scene_captions(
+                word_rows,
+                scene_id,
+                count / profile.fps,
+                SHORT_CAPTION_CHARS if is_short else LONG_CAPTION_CHARS,
+            ),
         )
         for index, ((start, count), scene_id, clip) in enumerate(
             zip(grid, scene_ids, clips, strict=True)
         )
     ]
     timeline = Timeline(
-        variant=VARIANT,
+        variant=variant,
         profile=TimelineProfile(width=profile.width, height=profile.height, fps=profile.fps),
         audio=TimelineAudio(asset_id=audio_asset_id, duration_s=audio_duration),
         scenes=entries,
@@ -174,15 +329,16 @@ async def build_timeline(ctx: JobContext, payload: dict[str, Any]) -> dict[str, 
     async with ctx.session_factory() as session:
         latest = await session.scalar(
             select(func.max(Render.version)).where(
-                Render.production_id == production_id, Render.variant == VARIANT
+                Render.production_id == production_id, Render.variant == variant
             )
         )
         now = utcnow()
         render = Render(
             project_id=project_id,
             production_id=production_id,
-            variant=VARIANT,
+            variant=variant,
             version=int(latest or 0) + 1,
+            timeline_draft_id=draft.id if draft is not None else None,
             timeline=document,
             timeline_hash=digest,
             status="pending",
@@ -192,19 +348,65 @@ async def build_timeline(ctx: JobContext, payload: dict[str, Any]) -> dict[str, 
         session.add(render)
         await session.flush()
         render_id, version = render.id, render.version
-        for scene_id in scene_ids:
+        # Re-render incremental (F3-T02): cena com hash já pronto reaproveita o asset; só as
+        # demais viram `render.segment`. Com tudo em cache, a montagem entra direto na fila.
+        known = await known_segment_assets(session, project_id)
+        plans = plan_render(
+            timeline,
+            profile,
+            set(known),
+            clip_sha256_by_asset=clip_sha_by_asset,
+            caption_style=caption_style,
+            vertical_mode=vertical_mode,
+        )
+        pieces = build_montage(timeline)
+        for position, (plan, piece) in enumerate(zip(plans, pieces, strict=True)):
+            if plan.cached:
+                session.add(
+                    RenderSegment(
+                        project_id=project_id,
+                        render_id=render.id,
+                        kind=plan.kind,
+                        scene_id=plan.scene_id,
+                        position=position,
+                        frame_count=piece.frame_count,
+                        segment_hash=plan.segment_hash,
+                        asset_id=known[plan.segment_hash],
+                        status="done",
+                        created_at=now,
+                        updated_at=now,
+                    )
+                )
+                continue
+            segment_payload: dict[str, object] = {
+                "production_id": str(production_id),
+                "render_id": str(render.id),
+                "scene_id": str(plan.scene_id),
+                "position": position,  # peça única na montagem (o scene_id pode repetir no split)
+                "kind": plan.kind,
+            }
+            if plan.to_scene_id is not None:
+                segment_payload["to_scene_id"] = str(plan.to_scene_id)
             await enqueue(
                 session,
                 "render.segment",
-                {
-                    "production_id": str(production_id),
-                    "render_id": str(render.id),
-                    "scene_id": str(scene_id),
-                },
+                segment_payload,
                 now=now,
                 project_id=project_id,
                 required_capability=Capability.FFMPEG,
-                idempotency_key=f"render.segment:{render.id}:{scene_id}",
+                idempotency_key=f"render.segment:{render.id}:{position}",
+            )
+        to_render = sum(1 for plan in plans if not plan.cached)
+        if plans and to_render == 0:
+            render.status = "segments_done"
+            await enqueue(
+                session,
+                "render.assemble",
+                {"render_id": str(render.id)},
+                now=now,
+                project_id=project_id,
+                required_capability=Capability.FFMPEG,
+                idempotency_key=f"render.assemble:{render.id}",
             )
         await session.commit()
 
@@ -214,4 +416,5 @@ async def build_timeline(ctx: JobContext, payload: dict[str, Any]) -> dict[str, 
         "scenes": len(entries),
         "total_frames": timeline.total_frames,
         "timeline_hash": digest,
+        "to_render": to_render,
     }

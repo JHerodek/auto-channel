@@ -72,12 +72,21 @@ def ffprobe_path() -> Path:
     return _locate("ffprobe", "FFPROBE_PATH")
 
 
+def _lock_path() -> Path | None:
+    """`ffmpeg.lock` do pacote (PyInstaller) ou, no desenvolvimento, o da raiz do repositório."""
+    bundle = getattr(sys, "_MEIPASS", None)
+    if bundle is not None and (Path(bundle) / LOCK_NAME).is_file():
+        return Path(bundle) / LOCK_NAME
+    root = _repo_root()
+    return None if root is None else root / LOCK_NAME
+
+
 @lru_cache(maxsize=1)
 def ffmpeg_lock() -> dict[str, Any]:
-    root = _repo_root()
-    if root is None:
+    path = _lock_path()
+    if path is None:
         raise _missing("ffmpeg.lock não foi encontrado.")
-    data: dict[str, Any] = json.loads((root / LOCK_NAME).read_text(encoding="utf-8"))
+    data: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
     return data
 
 

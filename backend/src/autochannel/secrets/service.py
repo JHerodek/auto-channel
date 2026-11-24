@@ -14,6 +14,7 @@ from autochannel.db.base import utcnow
 from autochannel.db.models.credential import Credential
 from autochannel.domain.errors import DomainError
 from autochannel.secrets.crypto import Envelope, decrypt, encrypt
+from autochannel.secrets.errors import SecretsError
 from autochannel.secrets.kek import KekProvider
 
 ScopeType = Literal["global", "project"]
@@ -227,3 +228,63 @@ class CredentialService:
         )
         rows = (await self._session.execute(statement)).scalars().all()
         return [CredentialView.model_validate(row) for row in rows]
+
+
+INVALID_STATUS = "invalid"
+ACTIVE_STATUS = "active"
+
+
+async def verify_kek(session: AsyncSession, kek: KekProvider) -> bool:
+    """Startup (F2-T14): confere se a KEK atual lê as credenciais. Devolve `True` se não lê.
+
+    Se não lê, marca **todas** as credenciais como `invalid` e grava uma linha de auditoria
+    `credential.kek_mismatch`. Nada é apagado. Sem `APP_MASTER_KEY` não há o que concluir.
+    """
+    credential = (
+        await session.execute(select(Credential).order_by(Credential.created_at).limit(1))
+    ).scalar_one_or_none()
+    if credential is None:
+        return False
+    try:
+        key = kek.get(credential.key_version)
+    except SecretsError as exc:
+        if exc.code == "secrets.missing_master_key":
+            return False
+        raise
+    try:
+        decrypt(
+            _envelope_of(credential),
+            key,
+            _aad(_scope_of(credential), credential.provider, credential.kind, credential.id),
+        )
+    except SecretsError:
+        pass
+    else:
+        return False
+    everyone = (await session.execute(select(Credential))).scalars().all()
+    for row in everyone:
+        row.status = INVALID_STATUS
+    await session.flush()
+    await _audit(
+        session,
+        "credential.kek_mismatch",
+        credential,
+        after={"credentials_marked_invalid": len(everyone)},
+    )
+    return True
+
+
+async def reactivate(session: AsyncSession, credential: Credential) -> None:
+    """Revalidação explícita: a credencial voltou a ser lida, então volta a `active`."""
+    if credential.status == INVALID_STATUS:
+        credential.status = ACTIVE_STATUS
+        await session.flush()
+
+
+async def needs_reconnect(session: AsyncSession) -> bool:
+    found = (
+        await session.execute(
+            select(Credential.id).where(Credential.status == INVALID_STATUS).limit(1)
+        )
+    ).first()
+    return found is not None

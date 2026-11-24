@@ -2,13 +2,15 @@
 
 import logging
 import os
+from datetime import UTC, datetime
 
 import uvicorn
 
 from autochannel.api.main import create_app
 from autochannel.api.security import OAUTH_CALLBACK_PATH, build_security_settings
-from autochannel.config import get_settings
+from autochannel.config import data_paths, get_settings
 from autochannel.db.migrate import upgrade_to_head
+from autochannel.repair.locks import remove_pid_file, write_pid_file
 
 LOCAL_HOST = "127.0.0.1"
 CONTAINER_ENV = "AUTOCHANNEL_IN_CONTAINER"
@@ -45,7 +47,13 @@ def serve(host: str = LOCAL_HOST, port: int = 8000, reload: bool = False) -> Non
     logging.getLogger("uvicorn.access").addFilter(RedactOAuthQuery())
     server = uvicorn.Server(uvicorn.Config(app, host=host, port=port))
     app.state.shutdown.bind(server)  # o botão "Sair do Auto-Channel" usa este servidor
-    server.run()
+    # PID registrado para o `--repair` saber se o servidor ainda está de pé (F2-T11).
+    data_dir = data_paths(settings).db.parent
+    write_pid_file(data_dir, os.getpid(), datetime.now(UTC))
+    try:
+        server.run()
+    finally:
+        remove_pid_file(data_dir)
 
 
 class RedactOAuthQuery(logging.Filter):

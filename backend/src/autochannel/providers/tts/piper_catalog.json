@@ -1,0 +1,17 @@
+{
+  "_aviso": "Vozes Piper. Só entram na lista exibida as que tiverem commercial_use_ok = true, com licença e SHA-256 conferidos (F2-T15). Entradas com null ficam ocultas até a validação do usuário.",
+  "voices": [
+    {
+      "id": "pt_BR-faber-medium",
+      "language": "pt-BR",
+      "model_url": "https://huggingface.co/rhasspy/piper-voices/resolve/main/pt/pt_BR/faber/medium/pt_BR-faber-medium.onnx",
+      "config_url": "https://huggingface.co/rhasspy/piper-voices/resolve/main/pt/pt_BR/faber/medium/pt_BR-faber-medium.onnx.json",
+      "sha256_model": null,
+      "sha256_config": null,
+      "size_mb": 63,
+      "license_name": null,
+      "license_url": null,
+      "commercial_use_ok": null
+    }
+  ]
+}

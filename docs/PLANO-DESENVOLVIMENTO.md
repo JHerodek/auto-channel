@@ -98,7 +98,7 @@ Decisões (ARQUITETURA §9): SQLite padrão (ADR-002), fila com token bucket (AD
 | **F3, Produção avançada** | Qualidade e controle editorial | Re-render só do segmento e das junções afetadas; um vídeo editado na timeline renderiza igual à prévia; Short publicado; comentário respondido com aprovação; vídeo por IA gerado (ComfyUI ou Veo) dentro do teto | ~30d |
 | **F4, Inteligência** | Decisões guiadas por dados | Insight aplicado ao prompt muda o roteiro; heatmap de horários com dados reais; estágio do YPP calculado; painel de receita mostra entradas por fonte (API do YouTube se o spike confirmar, CSV do Studio e lançamentos manuais) e a margem frente aos custos | ~13,5d |
 | **F5, Omnichannel** | Distribuição em várias redes | Um vídeo publicado em ≥3 plataformas por upload direto a partir da matriz de distribuição | ~10,5d |
-| **F6, Nuvem (opcional)** | Render reserva e operação 24/7 | Render por Lambda dentro do *always free*; painel 24/7 publica no TikTok com o PC desligado; IaC sem RDS e sem NAT | ~9d |
+| **F6, Nuvem (opcional)** | Render reserva e operação 24/7 | Render por Lambda dentro do *always free*; painel 24/7 publica no TikTok com o PC desligado; IaC sem RDS e sem NAT | ~10,5d |
 | **Etapa final, trilha externa** | Publicar o site e usar contas reais | Site no ar; consentimento e auditoria da YouTube enviados; spikes de OAuth (TikTok, Meta, X) e de receita feitos; assinatura de código pedida | ~5d |
 
 ## 5. Backlog por fase
@@ -184,35 +184,34 @@ Fichas passo a passo: [IA e roteiro](plano/F1-1-ia-e-roteiro.md) (T01–T07), [v
 Fichas passo a passo: [Electron e backend](plano/F2-1-electron-e-backend.md) (T01–T09), [instalador e reparo](plano/F2-2-instalador-e-reparo.md) (T10a–T18).
 
 - [x] **F2-T01** · Projeto Electron + TS em `desktop/` (`contextIsolation`, sem `nodeIntegration`); ESLint, Prettier, `typecheck`, Vitest; job `desktop` no CI · P0 · 1d · F1-T29 · `desktop/`, `.github/workflows/ci.yml`
-- [x] **F2-T02** · Empacotar o backend (PyInstaller) como processo único com entrypoints `serve` e `--repair` · P0 · 1d · F2-T01 · `backend/packaging/`
+- [x] **F2-T02** · Empacotar o backend (PyInstaller) como processo único com entrypoints `serve` e `--repair` (o reparo é real desde a F2-T11: `autochannel --repair` executa `run_repair`) · P0 · 1d · F2-T01 · `backend/packaging/`
 - [x] **F2-T03** · Embutir o FFmpeg do `ffmpeg.lock` + `THIRD_PARTY_NOTICES` no pacote + detecção de encoders de hardware · P0 · 0,5d · F2-T02, F0-T02 · `desktop/resources/`
 - [x] **F2-T04** · Supervisor: porta aleatória em `127.0.0.1`, token por instância como cookie na sessão, health check, reinício, logs com rotação · P0 · 1d · F2-T02, F0-T09 · `desktop/src/main/supervisor.ts`
-- [ ] **F2-T05** · KEK no `safeStorage` (DPAPI do usuário) · P0 · 0,5d · F2-T04, F0-T11 · `desktop/src/main/secrets.ts`
-- [ ] **F2-T06** · Bandeja, auto-início, notificações nativas; **Sair do Auto-Channel** (menu `⏻` e bandeja) encerra o sidecar e a bandeja, perguntando antes se há render ou upload em andamento; fechar no `X` só minimiza (configurável) · P1 · 1d · F2-T04 · `desktop/src/main/tray.ts`
-- [ ] **F2-T07** · Primeira execução: benchmark, escolha do perfil de render e detecção de GPU/VRAM · P1 · 1d · F2-T03, F2-T04 · `desktop/`, `frontend/src/features/onboarding/`
-- [ ] **F2-T08** · Backup e restauração: API de backup online do SQLite + storage + configurações num `.zip` · P0 · 1d · F2-T04 · `autochannel/backup/`, `desktop/src/main/backup.ts`
-- [ ] **F2-T09** · electron-builder (NSIS, **por usuário**, `oneClick: false`, licença Apache 2.0, pasta, pt-BR) + electron-updater via GitHub Releases · P0 · 1d · F2-T04 · `desktop/electron-builder.yml`, `.github/workflows/release.yml`
-- [ ] **F2-T10a** · NSIS customizado: detectar instalação existente e mostrar página de manutenção (**Reparar / Desinstalar**) · P0 · 1d · F2-T09 · `desktop/build/installer.nsh`
-- [ ] **F2-T10b** · "Modificar" em Aplicativos instalados apontando para a manutenção + parâmetros silenciosos (`/S`, `/repair`, `/uninstall`, `/keepdata`) · P1 · 1d · F2-T10a · `desktop/build/installer.nsh`
-- [ ] **F2-T11** · `--repair`: `PRAGMA integrity_check`, checkpoint do WAL, migrações, locks e PIDs órfãos, atalhos, auto-início, caches; log em `logs/repair-*.log`; **nunca toca dados**. Acionado pelo instalador depois de reinstalar os arquivos · P0 · 1d · F2-T02, F2-T10a · `autochannel/repair/`
-- [ ] **F2-T12** · Diagnóstico e reparo no app (Configurações › Sobre) + pacote de diagnóstico sem segredos · P1 · 1d · F2-T11 · `frontend/src/features/settings/about/`
-- [ ] **F2-T13a** · Desinstalar: parar processos, checkpoint, escolher entre **manter dados** (padrão) e **remover tudo** · P0 · 1d · F2-T10a · `desktop/build/installer.nsh`
-- [ ] **F2-T13b** · "Remover tudo": backup antes (F2-T08), aviso sobre credenciais, limpeza de registro, atalhos e `%APPDATA%` · P0 · 1d · F2-T13a, F2-T08 · `desktop/build/installer.nsh`
-- [ ] **F2-T14** · Reinstalar sobre dados mantidos: detectar `%APPDATA%/Auto-Channel`, migrar e reconectar sem onboarding · P1 · 0,5d · F2-T13a · `desktop/src/main/`
-- [ ] **F2-T15** · Componentes no app: atalho, auto-início e vozes Piper (**só com licença compatível com uso comercial**, licença exibida antes do download) · P1 · 1d · F2-T06, F1-T08 · `frontend/src/features/settings/system/`
-- [ ] **F2-T17** · Teste de fumaça em VM limpa: instalar, atualizar, reparar (arquivo apagado, banco travado), desinstalar mantendo e removendo, reinstalar sobre dados · P0 · 1d · F2-T10b, F2-T11, F2-T13b, F2-T14, F2-T15 · `docs/guias/instalacao-desktop.md`
+- [x] **F2-T05** · KEK no `safeStorage` (DPAPI do usuário) · P0 · 0,5d · F2-T04, F0-T11 · `desktop/src/main/secrets.ts`
+- [x] **F2-T06** · Bandeja, auto-início, notificações nativas; **Sair do Auto-Channel** (menu `⏻` e bandeja) encerra o sidecar e a bandeja, perguntando antes se há render ou upload em andamento; fechar no `X` só minimiza (configurável) · P1 · 1d · F2-T04 · `desktop/src/main/tray.ts`
+- [x] **F2-T07** · Primeira execução: benchmark, escolha do perfil de render e detecção de GPU/VRAM · P1 · 1d · F2-T03, F2-T04 · `desktop/`, `frontend/src/features/onboarding/`
+- [x] **F2-T08** · Backup e restauração: API de backup online do SQLite + storage + configurações num `.zip` · P0 · 1d · F2-T04 · `autochannel/backup/`, `frontend/src/features/settings/backup/`. Passo 5 (fluxo no desktop, depende de `runTool` da F2-T07) e passo 7 (fechamento com revisão do `security-auditor`) ficam na Etapa final
+- [x] **F2-T09** · electron-builder (NSIS, **por usuário**, `oneClick: false`, licença Apache 2.0, pasta, pt-BR) + electron-updater via GitHub Releases · P0 · 1d · F2-T04 · `desktop/electron-builder.yml`, `.github/workflows/release.yml`
+- [x] **F2-T10a** · NSIS customizado: detectar instalação existente e mostrar página de manutenção (**Reparar / Desinstalar**) · P0 · 1d · F2-T09 · `desktop/build/installer.nsh`
+- [x] **F2-T10b** · "Modificar" em Aplicativos instalados apontando para a manutenção + parâmetros silenciosos (`/S`, `/repair`, `/uninstall`, `/keepdata`) · P1 · 1d · F2-T10a · `desktop/build/installer.nsh`
+- [x] **F2-T11** · `--repair`: `PRAGMA integrity_check`, checkpoint do WAL, migrações, locks e PIDs órfãos, atalhos, auto-início, caches; log em `logs/repair-*.log`; **nunca toca dados**. Acionado pelo instalador depois de reinstalar os arquivos · P0 · 1d · F2-T02, F2-T10a · `autochannel/repair/`
+- [x] **F2-T12** · Diagnóstico e reparo no app (Configurações › Sobre) + pacote de diagnóstico sem segredos · P1 · 1d · F2-T11 · `frontend/src/features/settings/about/`
+- [x] **F2-T13a** · Desinstalar: parar processos, checkpoint, escolher entre **manter dados** (padrão) e **remover tudo** · P0 · 1d · F2-T10a · `desktop/build/installer.nsh`
+- [x] **F2-T13b** · "Remover tudo": backup antes (F2-T08), aviso sobre credenciais, limpeza de registro, atalhos e `%APPDATA%` · P0 · 1d · F2-T13a, F2-T08 · `desktop/build/installer.nsh`
+- [x] **F2-T14** · Reinstalar sobre dados mantidos: detectar `%APPDATA%/Auto-Channel`, migrar e reconectar sem onboarding · P1 · 0,5d · F2-T13a · `desktop/src/main/`
+- [x] **F2-T15** · Componentes no app: atalho, auto-início e vozes Piper (**só com licença compatível com uso comercial**, licença exibida antes do download) · P1 · 1d · F2-T06, F1-T08 · `frontend/src/features/settings/system/`
 - [ ] **F2-T18** · Manual: instalação, atualização, reparo, desinstalação, backup e segurança (login opcional, `--reset-login`) · P1 · 0,5d · F2-T17, F0-T27 · `docs/manual/`
 
 ### F3: Produção avançada
 
 Fichas passo a passo: [render incremental](plano/F3-1-render-incremental.md) (T01–T10), [editor de timeline](plano/F3-2-editor-de-timeline.md) (T11a–T21), [vídeo por IA](plano/F3-3-video-por-ia.md) (T22–T28).
 
-- [ ] **F3-T01** · Roteiro de Short derivado + timeline 9:16 (crop inteligente ou fundo desfocado) · P0 · 1d · F1-T15 · `pipeline/script.py`, `render/`
-- [ ] **F3-T02** · Cache por `segment_hash` independente de posição + re-render só do que mudou · P0 · 1d · F1-T19 · `render/`
-- [ ] **F3-T03** · Aba Cenas: trocar termo, escolher resultado, upload de clipe, travar cena · P0 · 1d · F3-T02, F1-T26a · `frontend/src/features/production/scenes/`
-- [ ] **F3-T04** · Versões, comparação e aba Histórico · P1 · 1d · F3-T02 · `frontend/…/history/`
-- [ ] **F3-T05** · Kanban completo: arrastar com validação, visão Lista, ações em massa, teclado · P1 · 1d · F1-T27 · `frontend/src/features/pipeline/`
-- [ ] **F3-T06** · Calendário editorial · P1 · 1d · F1-T24a · `frontend/src/features/calendar/`
+- [x] **F3-T01** · Roteiro de Short derivado + timeline 9:16 (crop inteligente ou fundo desfocado) · P0 · 1d · F1-T15 · `pipeline/script.py`, `render/`
+- [x] **F3-T02** · Cache por `segment_hash` independente de posição + re-render só do que mudou · P0 · 1d · F1-T19 · `render/`
+- [x] **F3-T03** · Aba Cenas: trocar termo, escolher resultado, upload de clipe, travar cena · P0 · 1d · F3-T02, F1-T26a · `frontend/src/features/production/scenes/`
+- [x] **F3-T04** · Versões, comparação e aba Histórico · P1 · 1d · F3-T02 · `frontend/…/history/`
+- [x] **F3-T05** · Kanban completo: arrastar com validação, visão Lista, ações em massa, teclado · P1 · 1d · F1-T27 · `frontend/src/features/pipeline/`
+- [x] **F3-T06** · Calendário editorial · P1 · 1d · F1-T24a · `frontend/src/features/calendar/`
 - [ ] **F3-T07a** · Comentários: varredura agendada + classificação de risco · P0 · 1d · F1-T24a · `pipeline/engagement.py`
 - [ ] **F3-T07b** · Comentários: rascunho por IA, aprovação e envio + tela · P0 · 1d · F3-T07a · `frontend/src/features/engagement/`
 - [ ] **F3-T08** · Séries e playlists · P2 · 0,5d · F1-T24a · `publishers/youtube/playlists.py`
@@ -221,10 +220,10 @@ Fichas passo a passo: [render incremental](plano/F3-1-render-incremental.md) (T0
 
 **Editor de timeline**
 
-- [ ] **F3-T11a** · `timeline_drafts` + API de operações validadas (`trim`, `split`, `move`, `delete`, `add_text`, `set_transition`, `set_volume`) · P0 · 1d · F3-T02 · `domain/timeline_ops.py`, `api/timeline.py`
-- [ ] **F3-T11b** · Desfazer/refazer no servidor + versões por autosave · P0 · 1d · F3-T11a · `domain/timeline_ops.py`
-- [ ] **F3-T12** · Compilador: textos sobrepostos (ASS/`drawtext`, presets do brand kit) · P0 · 1d · F3-T11a · `render/ffmpeg/`
-- [ ] **F3-T13** · Compilador: **segmentos de junção** com `xfade`, invalidando só as junções vizinhas, com golden tests · P0 · 1d · F3-T11a · `render/ffmpeg/transitions.py`
+- [x] **F3-T11a** · `timeline_drafts` + API de operações validadas (`trim`, `split`, `move`, `delete`, `add_text`, `set_transition`, `set_volume`) · P0 · 1d · F3-T02 · `domain/timeline_ops.py`, `api/timeline.py`
+- [x] **F3-T11b** · Desfazer/refazer no servidor + versões por autosave · P0 · 1d · F3-T11a · `domain/timeline_ops.py`
+- [x] **F3-T12** · Compilador: textos sobrepostos (ASS/`drawtext`, presets do brand kit) · P0 · 1d · F3-T11a · `render/ffmpeg/`
+- [x] **F3-T13** · Compilador: **segmentos de junção** com `xfade`, invalidando só as junções vizinhas, com golden tests · P0 · 1d · F3-T11a · `render/ffmpeg/transitions.py`
 - [ ] **F3-T14** · Proxies 360p, miniaturas e forma de onda · P1 · 1d · F3-T02 · `render/proxies.py`
 - [ ] **F3-T15a** · UI: timeline multitrilha (régua, zoom, trilhas) · P0 · 1d · F3-T11a, F3-T14 · `frontend/src/features/editor/`
 - [ ] **F3-T15b** · UI: playhead sincronizado ao player + snap · P0 · 1d · F3-T15a · `frontend/src/features/editor/`
@@ -238,7 +237,7 @@ Fichas passo a passo: [render incremental](plano/F3-1-render-incremental.md) (T0
 
 **Vídeo por IA (opcional; desligado por padrão)**
 
-- [ ] **F3-T22** · Porta `VideoGenProvider` + fake + job `assets.generate_video` (operação longa, cache por prompt, download, registro) · P1 · 1d · F1-T13, F0-T20 · `providers/video/`
+- [x] **F3-T22** · Porta `VideoGenProvider` + fake + job `assets.generate_video` (operação longa, cache por prompt, download, registro) · P1 · 1d · F1-T13, F0-T20 · `providers/video/`
 - [ ] **F3-T23** · Adaptador **Veo**: namespace `video_gen` (só global e projeto), modelo livre, resolução, duração, áudio, preço/s editável, limites, custo estimado, `usage_records` · P1 · 1d · F3-T22 · `providers/video/veo.py`
 - [ ] **F3-T24** · Adaptador **ComfyUI**: URL, workflows versionados (Wan 2.2 5B, LTX-Video), timeout e cancelamento · P1 · 1d · F3-T22 · `providers/video/comfyui.py`
 - [ ] **F3-T25** · Origem do visual por cena + botão "Gerar com IA" (custo e confirmação) + marcação de conteúdo sintético · P1 · 1d · F3-T23, F3-T03, F1-T22 · `frontend/src/features/production/scenes/`
@@ -289,8 +288,8 @@ Fichas passo a passo: [publishers](plano/F5-1-publishers.md) (T01–T07), [cota,
 Fichas passo a passo: [agente, storage e Lambda](plano/F6-1-agente-storage-lambda.md) (T01a–T03b), [infra e custos](plano/F6-2-infra-e-custos.md) (T04a–T06).
 
 - [ ] **F6-T01a** · Protocolo do Render Agent: lease (long-poll) e heartbeat · P1 · 1d · F3-T02 · `agent/`, `api/agents.py`
-- [ ] **F6-T01b** · `complete`/`fail` assinados, URLs pré-assinadas, tela de agentes · P1 · 1d · F6-T01a, F6-T02 · `agent/`, `frontend/src/features/queue/`
-- [ ] **F6-T02** · `S3Storage` com lifecycle · P1 · 1d · F1-T11 · `storage/s3.py`
+- [ ] **F6-T01b** · `complete`/`fail` assinados, URLs pré-assinadas, tela de agentes · P1 · 1,5d · F6-T01a, F6-T02 · `agent/`, `frontend/src/features/queue/`
+- [ ] **F6-T02** · `S3Storage` (área de troca `render/`, porta `TransferStore`) com lifecycle · P1 · 1d · F1-T11 · `storage/s3.py`
 - [ ] **F6-T03a** · Imagem Lambda (FFmpeg do `ffmpeg.lock`) com handler por segmento, **sem acesso ao banco** · P1 · 1d · F6-T02, F1-T17b · `infra/lambda-render/`
 - [ ] **F6-T03b** · Disparo assíncrono, callback HMAC, teto mensal de GB-s · P1 · 1d · F6-T03a, F6-T01b · `render/backends/lambda.py`
 - [ ] **F6-T04a** · OpenTofu: EC2 micro (`standard`) + EBS + S3 + IAM mínimo; **sem RDS, sem NAT, sem KMS CMK** · P2 · 1d · F6-T02 · `infra/aws/`
@@ -314,6 +313,7 @@ Tudo aqui exige conta, console ou serviço real do usuário (Google Cloud, GitHu
 - [ ] **F5-T03** · Spike OAuth (ADR-013): relay HTTPS estático (F0-T23) para o loopback, `state` com porta, PKCE; validar as regras de redirect de TikTok, Meta e X · P0 · 1d · F0-T23, F1-T23 · `site/oauth/`, `docs/adr/0013-*.md`
 - [ ] **F5-T08** · **Spike X**: verificar o tier gratuito atual e a permissão de upload de mídia; registrar a decisão · P1 · 0,5d · F5-T03 · `docs/guias/conectar-plataformas.md`
 - [ ] **F4-T09** · **Spike de receita do YouTube**: com um canal do YPP, verificar se `reports.query` com `yt-analytics-monetary.readonly` devolve `estimatedRevenue`, `estimatedAdRevenue`, `estimatedRedPartnerRevenue`, `grossRevenue`, `cpm`, `playbackBasedCpm`, `monetizedPlaybacks` e `adImpressions` em relatório de **canal** (a doc do Google é contraditória); registrar a decisão em ADR. Sem canal no YPP, a tarefa fica bloqueada e o painel usa só CSV/manual · P1 · 0,5d · F0-T22, F1-T23, F4-T01 · `docs/adr/0017-receita-youtube.md`
+- [ ] **F2-T17** · Teste de fumaça em VM limpa: instalar, atualizar, reparar (arquivo apagado, banco travado), desinstalar mantendo e removendo, reinstalar sobre dados · P0 · 1d · F2-T10b, F2-T11, F2-T13b, F2-T14, F2-T15 · `docs/guias/instalacao-desktop.md`
 - [ ] **F2-T16** · Assinatura de código: pedir assinatura gratuita para open source (ex.: SignPath Foundation, verificar elegibilidade); publicar SHA-256 de cada instalador · P2 · 0,5d · F2-T09 · `.github/workflows/release.yml`
 
 **Passos reais embutidos em tarefas de código.** Não têm ID próprio: a tarefa continua na fase de origem, fecha só com fakes (`MockTransport`, `FakeTunnelProvider`, `FakeLambdaClient`, `tofu validate`) e o passo real roda aqui, depois do uso local. Cada um está marcado como "Etapa final" na ficha.
@@ -326,6 +326,17 @@ Tudo aqui exige conta, console ou serviço real do usuário (Google Cloud, GitHu
 | Reservas de IA reais (OVHcloud AI Endpoints anônimo e Kilo Gateway): **já confirmado na documentação oficial (18/11/2026)**: URL base do OVH, 2 req/min por IP e modelo no anônimo, `gpt-oss-120b` com `json_schema` e function calling no catálogo, Kilo anônimo só para modelos `:free` (200 req/h por IP) em `https://ai-gateway.kilo.ai/api/v1`. **Mitigado no código:** o adaptador tenta `json_schema` estrito (com `additionalProperties: false` e todos os campos em `required`), desce para `json_schema` sem `strict` e depois para `json_object` com o schema no prompt, sempre validando com o Pydantic, e lembra o formato aceito. **Falta, só com chamada real:** ver qual desses formatos o OVH aceita com `gpt-oss-120b` (a doc não cita `strict` nem testa esse modelo) e escolher um modelo `:free` do Kilo (a lista muda) | F1-T02 | Adaptador OpenAI compatível testado com `MockTransport`; Kilo desligado e sem modelo por padrão |
 | Registro do app Meta, Página do Facebook e app review | F5-T07 | Publisher testado com a Meta simulada |
 | Criar tag, `GH_TOKEN` e primeiro *release* (rascunho) no GitHub | F2-T09, passo 6 | `release.yml` escrito e validado como YAML; `pnpm dist` roda local, sem `--publish` |
+| Instalar o `Auto-Channel-Setup-0.1.0.exe` na sua máquina e conferir se pede administrador, se mostra licença e pasta, e se o app abre com o onboarding | F2-T09, passo 5 | Instalador gerado e conferido em `desktop/release/win-unpacked` (pacote sem instalação); o instalador NSIS não foi instalado nesta máquina |
+| Testes na VM Windows limpa do instalador de manutenção (F2-T10a): instalar, rodar de novo, escolher Atualizar, Reparar e Desinstalar | F2-T10a, passo 6 | Código, NSIS e testes de texto prontos; o `Auto-Channel-Setup` compila sem avisos no Linux, mas não foi executado no Windows |
+| Refazer o `.exe` do backend (PyInstaller) e testar `--repair` empacotado no Windows (arquivo apagado, banco travado, PID órfão) | F2-T11, passo 7 | `--repair` testado no Python com fixtures e pelo CLI real; o binário empacotado não foi gerado |
+| Testes na VM Windows da desinstalação: "Manter meus dados" (tudo permanece), "Remover tudo" (zip antes da remoção, `%APPDATA%\Auto-Channel` apagado, Run sem a entrada), e `Auto-Channel uninstall.exe /S --delete-app-data` (deve recusar e não apagar nada) | F2-T13a, passo 5 e F2-T13b, passo 5 | Código, NSIS e testes de texto da ordem de remoção prontos; sem execução no Windows |
+| Fechar no `X` e clicar no ícone da bandeja, sair com render ou envio em andamento, e ícone definitivo da bandeja | F2-T06, passos 2 e 3 | Menu, regra de fechar e fluxo de saída testados; ícone atual é provisório; `resources/icons` precisa entrar no pacote (F2-T09) |
+| Desinstalar mantendo dados, reinstalar e confirmar que o app abre direto na Esteira, sem onboarding (F2-T14) | F2-T14, passo 5 | Migração, detecção de dados, KEK ilegível e banner testados com fakes e pelo `serve` real; a reinstalação no Windows não foi feita |
+| Testar na VM: botão Modificar em Aplicativos instalados, e os comandos `/S`, `/S /repair`, `/S /uninstall /keepdata` e `/S /uninstall` (F2-T10b, passo 5) | F2-T10b, passo 5 | Parâmetros e registro de Modificar testados pelo texto do instalador; o `.exe` compila sem avisos, mas não foi executado no Windows |
+| Testar na VM o reparo pelo app (Configurações, Sobre: Reparar com confirmação, log e reinício do backend) e o pacote de diagnóstico aberto no Windows (F2-T12, passo 3 e 4) | F2-T12, passos 3 e 4 | Repair em Node, tela e pacote testados com fakes; o reparo real com `autochannel-server.exe` e o diálogo do Windows não foram executados |
+| Validar as vozes Piper: ler a licença do modelo e do conjunto de dados de cada voz, marcar `commercial_use_ok` e preencher os SHA-256 (baixar uma vez e calcular) em `backend/src/autochannel/providers/tts/piper_catalog.json`. Enquanto isso o catálogo fica vazio (F2-T15, passo 2) | F2-T15, passo 2 | Catálogo, validação e download testados com fakes; nenhuma voz está liberada até essa validação |
+| Testar na VM o atalho na área de trabalho, o início com o Windows e o download de uma voz validada (F2-T15, passos 1, 3 e 5) | F2-T15, passo 7 | Código e testes prontos; a execução no Windows e a rede real não foram feitas |
+| Fluxo de backup e restauração no desktop (IPC, diálogos, parada e reinício do supervisor) e revisão do `security-auditor` (zip slip, destino do arquivo, IPC) | F2-T08, passos 5 e 7 | Backend, API e tela `/settings/backup` prontos e testados; a restauração fica desativada fora do desktop. Depende de `runTool` (F2-T07, passo 4), que ainda não existe |
 | `tofu plan`/`apply`, `docker push` ao ECR, primeira invocação real do Lambda, domínio e primeiro `setup` do painel (**só se a F6 for usada**) | F6-T03b, F6-T04a (passo 7), F6-T04b (passo 6), F6-T05 | IaC validada com `tofu validate`; testes com `moto` e `FakeLambdaClient` |
 
 ## 6. Estratégia de testes
@@ -393,7 +404,7 @@ As estimativas somam dias de trabalho focado. As datas dependem da sua dedicaç�
 | F3, Produção avançada | ~30d | [PREENCHER] | [PREENCHER] |
 | F4, Inteligência | ~13,5d | [PREENCHER] | [PREENCHER] |
 | F5, Omnichannel | ~10,5d | [PREENCHER] | [PREENCHER] |
-| F6, Nuvem (opcional) | ~9d | [PREENCHER] | [PREENCHER] |
+| F6, Nuvem (opcional) | ~10,5d | [PREENCHER] | [PREENCHER] |
 | Etapa final, trilha externa | ~5d | [PREENCHER] | [PREENCHER] |
 
 ## 10. Próximos passos imediatos
