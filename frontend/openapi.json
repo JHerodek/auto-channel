@@ -7,7 +7,9 @@
   "paths": {
     "/healthz": {
       "get": {
-        "tags": ["sistema"],
+        "tags": [
+          "sistema"
+        ],
         "summary": "Healthz",
         "description": "Saúde da instância. Com `?challenge=<texto>`, devolve também `proof`.\n\n`proof` é o HMAC-SHA256 do desafio com o token da instância. O Electron confere antes de\nentregar o cookie: um processo que ocupou a porta no lugar do backend não conhece o token\ne não consegue provar nada. O token em si nunca sai por aqui.",
         "operationId": "sistema_healthz",
@@ -60,7 +62,9 @@
     },
     "/api/v1/session/bootstrap": {
       "post": {
-        "tags": ["sessão"],
+        "tags": [
+          "sessão"
+        ],
         "summary": "Bootstrap",
         "operationId": "sessão_bootstrap",
         "requestBody": {
@@ -92,7 +96,9 @@
     },
     "/api/v1/system/version": {
       "get": {
-        "tags": ["system"],
+        "tags": [
+          "system"
+        ],
         "summary": "Get Version",
         "operationId": "system_get_version",
         "responses": {
@@ -111,7 +117,9 @@
     },
     "/api/v1/system/status": {
       "get": {
-        "tags": ["system"],
+        "tags": [
+          "system"
+        ],
         "summary": "Get Status",
         "description": "Avisos de estado do app (F2-T14): credenciais que precisam ser conectadas de novo.",
         "operationId": "system_get_status",
@@ -131,7 +139,9 @@
     },
     "/api/v1/system/onboarding": {
       "get": {
-        "tags": ["system"],
+        "tags": [
+          "system"
+        ],
         "summary": "Get Onboarding",
         "description": "Assistente de primeiro uso: concluído com chave do Gemini e ao menos um projeto.",
         "operationId": "system_get_onboarding",
@@ -151,7 +161,9 @@
     },
     "/api/v1/system/hardware": {
       "get": {
-        "tags": ["system"],
+        "tags": [
+          "system"
+        ],
         "summary": "Get Hardware",
         "description": "Encoders de vídeo que a máquina usa. A detecção é um job; aqui sai o último resultado.\n\nSem resultado ainda (ou com `?refresh=true`), enfileira a detecção e responde 202. Uma\ndetecção em andamento é reaproveitada em vez de enfileirar outra.",
         "operationId": "system_get_hardware",
@@ -196,7 +208,9 @@
     },
     "/api/v1/system/shutdown": {
       "post": {
-        "tags": ["system"],
+        "tags": [
+          "system"
+        ],
         "summary": "Shutdown",
         "description": "Encerra a instância com segurança: o lifespan para o worker antes de sair.",
         "operationId": "system_shutdown",
@@ -220,7 +234,9 @@
     },
     "/api/v1/system/test-job": {
       "post": {
-        "tags": ["system"],
+        "tags": [
+          "system"
+        ],
         "summary": "Create Test Jobs",
         "description": "Jogo de demonstração da F0 (só no perfil dev; no resto, a rota não existe).",
         "operationId": "system_create_test_jobs",
@@ -260,7 +276,9 @@
     },
     "/api/v1/system/benchmark": {
       "get": {
-        "tags": ["system"],
+        "tags": [
+          "system"
+        ],
         "summary": "Get Benchmark",
         "description": "Último resultado da medição e o perfil sugerido. Sem resultado, enfileira a medição.",
         "operationId": "system_get_benchmark",
@@ -305,7 +323,9 @@
     },
     "/api/v1/system/benchmark/actions/apply": {
       "post": {
-        "tags": ["system"],
+        "tags": [
+          "system"
+        ],
         "summary": "Apply Benchmark",
         "description": "Grava o perfil sugerido nas Configurações globais: `render` e `video` (com auditoria).",
         "operationId": "system_apply_benchmark",
@@ -327,7 +347,9 @@
     },
     "/api/v1/system/diagnostics": {
       "get": {
-        "tags": ["system"],
+        "tags": [
+          "system"
+        ],
         "summary": "Get Diagnostics",
         "description": "Resultado do último diagnóstico concluído.",
         "operationId": "system_get_diagnostics",
@@ -348,7 +370,9 @@
         }
       },
       "post": {
-        "tags": ["system"],
+        "tags": [
+          "system"
+        ],
         "summary": "Start Diagnostics",
         "description": "Enfileira o diagnóstico somente leitura (F2-T12). Não corrige nada.",
         "operationId": "system_start_diagnostics",
@@ -372,7 +396,9 @@
     },
     "/api/v1/system/diagnostic-bundle": {
       "post": {
-        "tags": ["system"],
+        "tags": [
+          "system"
+        ],
         "summary": "Create Diagnostic Bundle",
         "description": "Gera o pacote de diagnóstico sem segredos em Exportações. O destino não vem do cliente.",
         "operationId": "system_create_diagnostic_bundle",
@@ -392,7 +418,9 @@
     },
     "/api/v1/system/backup": {
       "post": {
-        "tags": ["system"],
+        "tags": [
+          "system"
+        ],
         "summary": "Create Backup",
         "description": "Enfileira o backup. Um clique duplo (ou retry) devolve o job que já está na fila.\n\nCom `Idempotency-Key`, a mesma chave devolve sempre o mesmo job. Sem ela, vale o mesmo escopo\nenquanto houver um backup `queued` ou `leased`: o storage não é copiado duas vezes juntas.",
         "operationId": "system_create_backup",
@@ -451,7 +479,9 @@
     },
     "/api/v1/system/backups": {
       "get": {
-        "tags": ["system"],
+        "tags": [
+          "system"
+        ],
         "summary": "List Backups",
         "operationId": "system_list_backups",
         "responses": {
@@ -474,7 +504,9 @@
     },
     "/api/v1/voices/catalog": {
       "get": {
-        "tags": ["voices"],
+        "tags": [
+          "voices"
+        ],
         "summary": "Get Catalog",
         "description": "Só as vozes com uso comercial confirmado (`commercial_use_ok` verdadeiro).",
         "operationId": "voices_get_catalog",
@@ -494,7 +526,9 @@
     },
     "/api/v1/voices/{voice_id}/actions/install": {
       "post": {
-        "tags": ["voices"],
+        "tags": [
+          "voices"
+        ],
         "summary": "Install Voice",
         "description": "Instala a voz. Exige o aceite da licença, que fica registrado na auditoria.",
         "operationId": "voices_install_voice",
@@ -549,7 +583,9 @@
     },
     "/api/v1/voices/{voice_id}": {
       "delete": {
-        "tags": ["voices"],
+        "tags": [
+          "voices"
+        ],
         "summary": "Remove Voice",
         "description": "Remove o modelo instalado (o catálogo continua igual).",
         "operationId": "voices_remove_voice",
@@ -583,7 +619,9 @@
     },
     "/api/v1/projects": {
       "post": {
-        "tags": ["projects"],
+        "tags": [
+          "projects"
+        ],
         "summary": "Create Project",
         "operationId": "projects_create_project",
         "requestBody": {
@@ -620,7 +658,9 @@
         }
       },
       "get": {
-        "tags": ["projects"],
+        "tags": [
+          "projects"
+        ],
         "summary": "List Projects",
         "operationId": "projects_list_projects",
         "parameters": [
@@ -695,7 +735,9 @@
     },
     "/api/v1/projects/{project_id}": {
       "get": {
-        "tags": ["projects"],
+        "tags": [
+          "projects"
+        ],
         "summary": "Get Project",
         "operationId": "projects_get_project",
         "parameters": [
@@ -734,7 +776,9 @@
         }
       },
       "patch": {
-        "tags": ["projects"],
+        "tags": [
+          "projects"
+        ],
         "summary": "Update Project",
         "operationId": "projects_update_project",
         "parameters": [
@@ -783,7 +827,9 @@
         }
       },
       "delete": {
-        "tags": ["projects"],
+        "tags": [
+          "projects"
+        ],
         "summary": "Delete Project",
         "operationId": "projects_delete_project",
         "parameters": [
@@ -833,7 +879,9 @@
     },
     "/api/v1/projects/{project_id}/actions/archive": {
       "post": {
-        "tags": ["projects"],
+        "tags": [
+          "projects"
+        ],
         "summary": "Archive Project",
         "operationId": "projects_archive_project",
         "parameters": [
@@ -874,7 +922,9 @@
     },
     "/api/v1/projects/{project_id}/actions/restore": {
       "post": {
-        "tags": ["projects"],
+        "tags": [
+          "projects"
+        ],
         "summary": "Restore Project",
         "operationId": "projects_restore_project",
         "parameters": [
@@ -915,7 +965,9 @@
     },
     "/api/v1/projects/{project_id}/export": {
       "get": {
-        "tags": ["projects"],
+        "tags": [
+          "projects"
+        ],
         "summary": "Export Project",
         "operationId": "projects_export_project",
         "parameters": [
@@ -954,7 +1006,9 @@
     },
     "/api/v1/projects/{project_id}/productions": {
       "get": {
-        "tags": ["productions"],
+        "tags": [
+          "productions"
+        ],
         "summary": "List Productions",
         "operationId": "productions_list_productions",
         "parameters": [
@@ -1039,7 +1093,9 @@
     },
     "/api/v1/projects/{project_id}/productions/{production_id}": {
       "get": {
-        "tags": ["productions"],
+        "tags": [
+          "productions"
+        ],
         "summary": "Get Production",
         "operationId": "productions_get_production",
         "parameters": [
@@ -1088,7 +1144,9 @@
         }
       },
       "delete": {
-        "tags": ["productions"],
+        "tags": [
+          "productions"
+        ],
         "summary": "Delete Production",
         "operationId": "productions_delete_production",
         "parameters": [
@@ -1132,7 +1190,9 @@
     },
     "/api/v1/projects/{project_id}/productions/{production_id}/actions/{action}": {
       "post": {
-        "tags": ["productions"],
+        "tags": [
+          "productions"
+        ],
         "summary": "Run Action",
         "operationId": "productions_run_action",
         "parameters": [
@@ -1220,7 +1280,9 @@
     },
     "/api/v1/projects/{project_id}/productions/{production_id}/export": {
       "get": {
-        "tags": ["productions"],
+        "tags": [
+          "productions"
+        ],
         "summary": "Get Export",
         "description": "Pacote da última exportação concluída. O job guarda o caminho no `result`.",
         "operationId": "productions_get_export",
@@ -1272,7 +1334,9 @@
     },
     "/api/v1/projects/{project_id}/series": {
       "get": {
-        "tags": ["productions"],
+        "tags": [
+          "productions"
+        ],
         "summary": "List Series",
         "operationId": "productions_list_series",
         "parameters": [
@@ -1315,7 +1379,9 @@
         }
       },
       "post": {
-        "tags": ["productions"],
+        "tags": [
+          "productions"
+        ],
         "summary": "Create Series",
         "operationId": "productions_create_series",
         "parameters": [
@@ -1366,7 +1432,9 @@
     },
     "/api/v1/projects/{project_id}/series/{series_id}": {
       "patch": {
-        "tags": ["productions"],
+        "tags": [
+          "productions"
+        ],
         "summary": "Update Series",
         "operationId": "productions_update_series",
         "parameters": [
@@ -1425,7 +1493,9 @@
         }
       },
       "delete": {
-        "tags": ["productions"],
+        "tags": [
+          "productions"
+        ],
         "summary": "Delete Series",
         "operationId": "productions_delete_series",
         "parameters": [
@@ -1469,7 +1539,9 @@
     },
     "/api/v1/projects/{project_id}/ideas/actions/generate": {
       "post": {
-        "tags": ["ideas"],
+        "tags": [
+          "ideas"
+        ],
         "summary": "Generate",
         "operationId": "ideas_generate",
         "parameters": [
@@ -1520,7 +1592,9 @@
     },
     "/api/v1/projects/{project_id}/ideas": {
       "get": {
-        "tags": ["ideas"],
+        "tags": [
+          "ideas"
+        ],
         "summary": "List Ideas",
         "operationId": "ideas_list_ideas",
         "parameters": [
@@ -1603,7 +1677,9 @@
         }
       },
       "post": {
-        "tags": ["ideas"],
+        "tags": [
+          "ideas"
+        ],
         "summary": "Create Manual",
         "operationId": "ideas_create_manual",
         "parameters": [
@@ -1654,7 +1730,9 @@
     },
     "/api/v1/projects/{project_id}/ideas/{idea_id}/actions/approve": {
       "post": {
-        "tags": ["ideas"],
+        "tags": [
+          "ideas"
+        ],
         "summary": "Approve",
         "operationId": "ideas_approve",
         "parameters": [
@@ -1705,7 +1783,9 @@
     },
     "/api/v1/projects/{project_id}/ideas/{idea_id}/actions/reject": {
       "post": {
-        "tags": ["ideas"],
+        "tags": [
+          "ideas"
+        ],
         "summary": "Reject",
         "operationId": "ideas_reject",
         "parameters": [
@@ -1756,7 +1836,9 @@
     },
     "/api/v1/projects/{project_id}/productions/{production_id}/script": {
       "get": {
-        "tags": ["scripts"],
+        "tags": [
+          "scripts"
+        ],
         "summary": "Get Current Script",
         "operationId": "scripts_get_current_script",
         "parameters": [
@@ -1805,7 +1887,9 @@
         }
       },
       "put": {
-        "tags": ["scripts"],
+        "tags": [
+          "scripts"
+        ],
         "summary": "Edit Script",
         "operationId": "scripts_edit_script",
         "parameters": [
@@ -1866,7 +1950,9 @@
     },
     "/api/v1/projects/{project_id}/productions/{production_id}/scripts/compare": {
       "get": {
-        "tags": ["scripts"],
+        "tags": [
+          "scripts"
+        ],
         "summary": "Compare Script Versions",
         "description": "Diff de cena a cena entre duas versões do roteiro (F3-T04, passo 2).",
         "operationId": "scripts_compare_script_versions",
@@ -1942,7 +2028,9 @@
     },
     "/api/v1/projects/{project_id}/productions/{production_id}/scripts": {
       "get": {
-        "tags": ["scripts"],
+        "tags": [
+          "scripts"
+        ],
         "summary": "List Script Versions",
         "operationId": "scripts_list_script_versions",
         "parameters": [
@@ -1997,7 +2085,9 @@
     },
     "/api/v1/projects/{project_id}/productions/{production_id}/scripts/{version}/actions/restore": {
       "post": {
-        "tags": ["scripts"],
+        "tags": [
+          "scripts"
+        ],
         "summary": "Restore Script Version",
         "description": "Restaura uma versão antiga criando uma NOVA versão com o mesmo conteúdo (F3-T04).\n\nO histórico nunca é reescrito: a versão antiga continua onde estava.",
         "operationId": "scripts_restore_script_version",
@@ -2058,7 +2148,9 @@
     },
     "/api/v1/projects/{project_id}/productions/{production_id}/approvals": {
       "get": {
-        "tags": ["approvals"],
+        "tags": [
+          "approvals"
+        ],
         "summary": "List Approvals",
         "operationId": "approvals_list_approvals",
         "parameters": [
@@ -2114,7 +2206,9 @@
     },
     "/api/v1/projects/{project_id}/productions/{production_id}/distribution": {
       "get": {
-        "tags": ["distribution"],
+        "tags": [
+          "distribution"
+        ],
         "summary": "Get Distribution",
         "operationId": "distribution_get_distribution",
         "parameters": [
@@ -2170,7 +2264,9 @@
     },
     "/api/v1/projects/{project_id}/productions/{production_id}/distribution/actions/schedule": {
       "post": {
-        "tags": ["distribution"],
+        "tags": [
+          "distribution"
+        ],
         "summary": "Schedule Distribution",
         "operationId": "distribution_schedule_distribution",
         "parameters": [
@@ -2238,9 +2334,274 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/publications": {
+      "get": {
+        "tags": [
+          "publications"
+        ],
+        "summary": "List Publications",
+        "operationId": "publications_list_publications",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "platform",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Platform"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Publications List Publications"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/platforms": {
+      "get": {
+        "tags": [
+          "publications"
+        ],
+        "summary": "List Platforms",
+        "operationId": "publications_list_platforms",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  "title": "Response Publications List Platforms"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/publications/{publication_id}/actions/cancel": {
+      "post": {
+        "tags": [
+          "publications"
+        ],
+        "summary": "Cancel Publication",
+        "operationId": "publications_cancel_publication",
+        "parameters": [
+          {
+            "name": "publication_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Publication Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Publications Cancel Publication"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/publications/{publication_id}/actions/retry": {
+      "post": {
+        "tags": [
+          "publications"
+        ],
+        "summary": "Retry Publication",
+        "operationId": "publications_retry_publication",
+        "parameters": [
+          {
+            "name": "publication_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Publication Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Publications Retry Publication"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project_id}/productions/{production_id}/render": {
       "get": {
-        "tags": ["productions"],
+        "tags": [
+          "productions"
+        ],
         "summary": "Get Latest Render",
         "operationId": "productions_get_latest_render",
         "parameters": [
@@ -2291,7 +2652,9 @@
     },
     "/api/v1/projects/{project_id}/productions/{production_id}/voice/actions/regenerate": {
       "post": {
-        "tags": ["productions"],
+        "tags": [
+          "productions"
+        ],
         "summary": "Regenerate Voice",
         "operationId": "productions_regenerate_voice",
         "parameters": [
@@ -2342,7 +2705,9 @@
     },
     "/api/v1/projects/{project_id}/productions/{production_id}/render-plan": {
       "get": {
-        "tags": ["productions"],
+        "tags": [
+          "productions"
+        ],
         "summary": "Get Render Plan",
         "operationId": "productions_get_render_plan",
         "parameters": [
@@ -2393,7 +2758,9 @@
     },
     "/api/v1/projects/{project_id}/productions/{production_id}/history": {
       "get": {
-        "tags": ["productions"],
+        "tags": [
+          "productions"
+        ],
         "summary": "Get History",
         "operationId": "productions_get_history",
         "parameters": [
@@ -2472,7 +2839,9 @@
     },
     "/api/v1/projects/{project_id}/productions/{production_id}/renders/{render_id}/logs": {
       "get": {
-        "tags": ["productions"],
+        "tags": [
+          "productions"
+        ],
         "summary": "Get Render Logs",
         "description": "Eventos dos jobs de um render (segmentos, junções e montagem), em ordem de tempo (F3-T04).",
         "operationId": "productions_get_render_logs",
@@ -2538,7 +2907,9 @@
     },
     "/api/v1/projects/{project_id}/productions/actions/bulk": {
       "post": {
-        "tags": ["productions"],
+        "tags": [
+          "productions"
+        ],
         "summary": "Run Bulk Action",
         "operationId": "productions_run_bulk_action",
         "parameters": [
@@ -2589,7 +2960,9 @@
     },
     "/api/v1/production-transitions": {
       "get": {
-        "tags": ["productions"],
+        "tags": [
+          "productions"
+        ],
         "summary": "List Transitions",
         "description": "Origem e destino das transições de destino fixo (a mesma tabela que a máquina usa).",
         "operationId": "productions_list_transitions",
@@ -2614,7 +2987,9 @@
     },
     "/api/v1/projects/{project_id}/calendar": {
       "get": {
-        "tags": ["calendar"],
+        "tags": [
+          "calendar"
+        ],
         "summary": "Get Calendar",
         "operationId": "calendar_get_calendar",
         "parameters": [
@@ -2675,7 +3050,9 @@
     },
     "/api/v1/projects/{project_id}/publications/{publication_id}": {
       "patch": {
-        "tags": ["calendar"],
+        "tags": [
+          "calendar"
+        ],
         "summary": "Reschedule Publication",
         "operationId": "calendar_reschedule_publication",
         "parameters": [
@@ -2736,7 +3113,9 @@
     },
     "/api/v1/projects/{project_id}/productions/{production_id}/timeline": {
       "get": {
-        "tags": ["timeline"],
+        "tags": [
+          "timeline"
+        ],
         "summary": "Get Timeline",
         "operationId": "timeline_get_timeline",
         "parameters": [
@@ -2797,7 +3176,9 @@
     },
     "/api/v1/projects/{project_id}/productions/{production_id}/timeline/ops": {
       "post": {
-        "tags": ["timeline"],
+        "tags": [
+          "timeline"
+        ],
         "summary": "Apply Timeline Op",
         "operationId": "timeline_apply_timeline_op",
         "parameters": [
@@ -2858,7 +3239,9 @@
     },
     "/api/v1/projects/{project_id}/productions/{production_id}/timeline/versions": {
       "get": {
-        "tags": ["timeline"],
+        "tags": [
+          "timeline"
+        ],
         "summary": "List Versions",
         "operationId": "timeline_list_versions",
         "parameters": [
@@ -2923,7 +3306,9 @@
     },
     "/api/v1/projects/{project_id}/productions/{production_id}/timeline/versions/{version}/actions/restore": {
       "post": {
-        "tags": ["timeline"],
+        "tags": [
+          "timeline"
+        ],
         "summary": "Restore Version",
         "description": "Restaurar cria uma versão nova com o conteúdo da antiga; o histórico nunca é reescrito.",
         "operationId": "timeline_restore_version",
@@ -2984,7 +3369,9 @@
     },
     "/api/v1/projects/{project_id}/productions/{production_id}/timeline/actions/undo": {
       "post": {
-        "tags": ["timeline"],
+        "tags": [
+          "timeline"
+        ],
         "summary": "Undo Timeline",
         "operationId": "timeline_undo_timeline",
         "parameters": [
@@ -3045,7 +3432,9 @@
     },
     "/api/v1/projects/{project_id}/productions/{production_id}/timeline/actions/redo": {
       "post": {
-        "tags": ["timeline"],
+        "tags": [
+          "timeline"
+        ],
         "summary": "Redo Timeline",
         "operationId": "timeline_redo_timeline",
         "parameters": [
@@ -3106,7 +3495,9 @@
     },
     "/api/v1/projects/{project_id}/publishing-status": {
       "get": {
-        "tags": ["publishing"],
+        "tags": [
+          "publishing"
+        ],
         "summary": "Get Publishing Status",
         "description": "Conta do YouTube conectada e se a auditoria da API já foi aprovada (sem auditoria, o vídeo\nfica privado; a UI avisa antes de agendar).",
         "operationId": "publishing_get_publishing_status",
@@ -3148,7 +3539,9 @@
     },
     "/api/v1/storage/usage": {
       "get": {
-        "tags": ["storage"],
+        "tags": [
+          "storage"
+        ],
         "summary": "Get Usage",
         "operationId": "storage_get_usage",
         "responses": {
@@ -3167,7 +3560,9 @@
     },
     "/api/v1/storage/actions/clean-cache": {
       "post": {
-        "tags": ["storage"],
+        "tags": [
+          "storage"
+        ],
         "summary": "Clean Cache",
         "description": "Apaga o cache regenerável. Com `dry_run=true` só mostra o que sairia e quanto espaço.",
         "operationId": "storage_clean_cache",
@@ -3209,7 +3604,9 @@
     },
     "/api/v1/projects/{project_id}/assets/{asset_id}/content": {
       "get": {
-        "tags": ["assets"],
+        "tags": [
+          "assets"
+        ],
         "summary": "Get Asset Content",
         "operationId": "assets_get_asset_content",
         "parameters": [
@@ -3258,7 +3655,9 @@
     },
     "/api/v1/projects/{project_id}/brand-kit": {
       "get": {
-        "tags": ["brand-kit"],
+        "tags": [
+          "brand-kit"
+        ],
         "summary": "Get Brand Kit",
         "operationId": "brand-kit_get_brand_kit",
         "parameters": [
@@ -3299,7 +3698,9 @@
         }
       },
       "put": {
-        "tags": ["brand-kit"],
+        "tags": [
+          "brand-kit"
+        ],
         "summary": "Put Brand Kit",
         "operationId": "brand-kit_put_brand_kit",
         "parameters": [
@@ -3352,7 +3753,9 @@
     },
     "/api/v1/projects/{project_id}/productions/{production_id}/seo": {
       "get": {
-        "tags": ["seo"],
+        "tags": [
+          "seo"
+        ],
         "summary": "Get Seo",
         "operationId": "seo_get_seo",
         "parameters": [
@@ -3411,7 +3814,9 @@
         }
       },
       "put": {
-        "tags": ["seo"],
+        "tags": [
+          "seo"
+        ],
         "summary": "Edit Seo",
         "operationId": "seo_edit_seo",
         "parameters": [
@@ -3484,7 +3889,9 @@
     },
     "/api/v1/projects/{project_id}/productions/{production_id}/seo/validate": {
       "post": {
-        "tags": ["seo"],
+        "tags": [
+          "seo"
+        ],
         "summary": "Check Seo",
         "description": "Regras do YouTube aplicadas ao texto em edição: a UI mostra os contadores e os problemas.",
         "operationId": "seo_check_seo",
@@ -3556,7 +3963,9 @@
     },
     "/api/v1/projects/{project_id}/productions/{production_id}/seo/actions/regenerate": {
       "post": {
-        "tags": ["seo"],
+        "tags": [
+          "seo"
+        ],
         "summary": "Regenerate Seo",
         "description": "Enfileira `seo.generate` de novo (nova versão; as anteriores ficam no histórico).\n\nSem `idempotency_key` de propósito: a chave devolveria o job anterior já `succeeded` e nada\nseria regenerado. O handler relê roteiro, guardrails e conformidade do banco.",
         "operationId": "seo_regenerate_seo",
@@ -3616,7 +4025,9 @@
     },
     "/api/v1/projects/{project_id}/productions/{production_id}/storyboard": {
       "get": {
-        "tags": ["storyboard"],
+        "tags": [
+          "storyboard"
+        ],
         "summary": "Get Storyboard",
         "operationId": "storyboard_get_storyboard",
         "parameters": [
@@ -3671,7 +4082,9 @@
     },
     "/api/v1/projects/{project_id}/productions/{production_id}/scenes/{scene_id}/actions/search": {
       "post": {
-        "tags": ["storyboard"],
+        "tags": [
+          "storyboard"
+        ],
         "summary": "Search Scene Clip",
         "operationId": "storyboard_search_scene_clip",
         "parameters": [
@@ -3742,7 +4155,9 @@
     },
     "/api/v1/projects/{project_id}/productions/{production_id}/scenes/{scene_id}/actions/pick": {
       "post": {
-        "tags": ["storyboard"],
+        "tags": [
+          "storyboard"
+        ],
         "summary": "Pick Scene Clip",
         "operationId": "storyboard_pick_scene_clip",
         "parameters": [
@@ -3813,7 +4228,9 @@
     },
     "/api/v1/projects/{project_id}/productions/{production_id}/scenes": {
       "get": {
-        "tags": ["scenes"],
+        "tags": [
+          "scenes"
+        ],
         "summary": "List Scenes",
         "operationId": "scenes_list_scenes",
         "parameters": [
@@ -3868,7 +4285,9 @@
     },
     "/api/v1/projects/{project_id}/productions/{production_id}/scenes/{scene_id}": {
       "patch": {
-        "tags": ["scenes"],
+        "tags": [
+          "scenes"
+        ],
         "summary": "Patch Scene",
         "operationId": "scenes_patch_scene",
         "parameters": [
@@ -3939,7 +4358,9 @@
     },
     "/api/v1/projects/{project_id}/productions/{production_id}/scenes/{scene_id}/actions/upload": {
       "post": {
-        "tags": ["scenes"],
+        "tags": [
+          "scenes"
+        ],
         "summary": "Upload Scene Clip",
         "operationId": "scenes_upload_scene_clip",
         "parameters": [
@@ -4010,7 +4431,9 @@
     },
     "/api/v1/projects/{project_id}/productions/{production_id}/scenes/{scene_id}/actions/generate-video": {
       "post": {
-        "tags": ["scenes"],
+        "tags": [
+          "scenes"
+        ],
         "summary": "Generate Scene Video",
         "description": "Gera o vídeo por IA da cena. Exige `confirm: true` (custo estimado mostrado antes na UI).",
         "operationId": "scenes_generate_scene_video",
@@ -4082,7 +4505,9 @@
     },
     "/api/v1/projects/{project_id}/productions/{production_id}/scenes/{scene_id}/actions/rerender": {
       "post": {
-        "tags": ["scenes"],
+        "tags": [
+          "scenes"
+        ],
         "summary": "Rerender Scene",
         "operationId": "scenes_rerender_scene",
         "parameters": [
@@ -4143,7 +4568,9 @@
     },
     "/api/v1/projects/{project_id}/voice-profiles": {
       "get": {
-        "tags": ["voice-profiles"],
+        "tags": [
+          "voice-profiles"
+        ],
         "summary": "List Profiles",
         "operationId": "voice-profiles_list_profiles",
         "parameters": [
@@ -4187,7 +4614,9 @@
         }
       },
       "post": {
-        "tags": ["voice-profiles"],
+        "tags": [
+          "voice-profiles"
+        ],
         "summary": "Create Profile",
         "operationId": "voice-profiles_create_profile",
         "parameters": [
@@ -4240,7 +4669,9 @@
     },
     "/api/v1/projects/{project_id}/voice-profiles/{profile_id}": {
       "patch": {
-        "tags": ["voice-profiles"],
+        "tags": [
+          "voice-profiles"
+        ],
         "summary": "Update Profile",
         "operationId": "voice-profiles_update_profile",
         "parameters": [
@@ -4301,7 +4732,9 @@
         }
       },
       "delete": {
-        "tags": ["voice-profiles"],
+        "tags": [
+          "voice-profiles"
+        ],
         "summary": "Delete Profile",
         "operationId": "voice-profiles_delete_profile",
         "parameters": [
@@ -4345,7 +4778,9 @@
     },
     "/api/v1/projects/{project_id}/productions/{production_id}/compliance": {
       "get": {
-        "tags": ["compliance"],
+        "tags": [
+          "compliance"
+        ],
         "summary": "Get Compliance",
         "operationId": "compliance_get_compliance",
         "parameters": [
@@ -4396,7 +4831,9 @@
     },
     "/api/v1/projects/{project_id}/productions/{production_id}/compliance/answers": {
       "put": {
-        "tags": ["compliance"],
+        "tags": [
+          "compliance"
+        ],
         "summary": "Put Answers",
         "operationId": "compliance_put_answers",
         "parameters": [
@@ -4459,7 +4896,9 @@
     },
     "/api/v1/projects/{project_id}/comments": {
       "get": {
-        "tags": ["engagement"],
+        "tags": [
+          "engagement"
+        ],
         "summary": "List Comments",
         "operationId": "engagement_list_comments",
         "parameters": [
@@ -4533,7 +4972,9 @@
     },
     "/api/v1/projects/{project_id}/comments/{comment_id}/actions/approve-reply": {
       "post": {
-        "tags": ["engagement"],
+        "tags": [
+          "engagement"
+        ],
         "summary": "Approve Reply",
         "description": "Aprova a resposta e enfileira o envio. Comentário sinalizado pede texto humano.",
         "operationId": "engagement_approve_reply",
@@ -4593,7 +5034,9 @@
     },
     "/api/v1/projects/{project_id}/comments/{comment_id}/actions/ignore": {
       "post": {
-        "tags": ["engagement"],
+        "tags": [
+          "engagement"
+        ],
         "summary": "Ignore Comment",
         "operationId": "engagement_ignore_comment",
         "parameters": [
@@ -4644,7 +5087,9 @@
     },
     "/api/v1/projects/{project_id}/productions/{production_id}/thumbnails": {
       "get": {
-        "tags": ["thumbnails"],
+        "tags": [
+          "thumbnails"
+        ],
         "summary": "List Thumbnails",
         "operationId": "thumbnails_list_thumbnails",
         "parameters": [
@@ -4699,7 +5144,9 @@
     },
     "/api/v1/projects/{project_id}/productions/{production_id}/thumbnails/actions/regenerate": {
       "post": {
-        "tags": ["thumbnails"],
+        "tags": [
+          "thumbnails"
+        ],
         "summary": "Regenerate Thumbnails",
         "operationId": "thumbnails_regenerate_thumbnails",
         "parameters": [
@@ -4748,7 +5195,9 @@
     },
     "/api/v1/projects/{project_id}/productions/{production_id}/thumbnails/{thumbnail_id}/actions/select": {
       "post": {
-        "tags": ["thumbnails"],
+        "tags": [
+          "thumbnails"
+        ],
         "summary": "Select Thumbnail",
         "operationId": "thumbnails_select_thumbnail",
         "parameters": [
@@ -4811,7 +5260,9 @@
     },
     "/api/v1/projects/{project_id}/oauth/youtube/start": {
       "post": {
-        "tags": ["oauth"],
+        "tags": [
+          "oauth"
+        ],
         "summary": "Start",
         "operationId": "oauth_start",
         "parameters": [
@@ -4854,7 +5305,9 @@
     },
     "/api/v1/projects/{project_id}/oauth/youtube/actions/disconnect": {
       "post": {
-        "tags": ["oauth"],
+        "tags": [
+          "oauth"
+        ],
         "summary": "Disconnect",
         "description": "Desconecta o YouTube do projeto: revoga o token no Google (falha de rede não bloqueia),\napaga o segredo do cofre e marca a conta como `disconnected`. A linha da conta fica (as\npublicações apontam para ela); reconectar o mesmo canal a reativa.",
         "operationId": "oauth_disconnect",
@@ -4896,7 +5349,9 @@
     },
     "/api/v1/oauth/youtube/callback": {
       "get": {
-        "tags": ["oauth"],
+        "tags": [
+          "oauth"
+        ],
         "summary": "Callback",
         "operationId": "oauth_callback",
         "parameters": [
@@ -4960,7 +5415,9 @@
     },
     "/api/v1/credentials": {
       "get": {
-        "tags": ["credentials"],
+        "tags": [
+          "credentials"
+        ],
         "summary": "List Global Credentials",
         "operationId": "credentials_list_global_credentials",
         "responses": {
@@ -4981,7 +5438,9 @@
         }
       },
       "post": {
-        "tags": ["credentials"],
+        "tags": [
+          "credentials"
+        ],
         "summary": "Create Global Credential",
         "operationId": "credentials_create_global_credential",
         "requestBody": {
@@ -5020,7 +5479,9 @@
     },
     "/api/v1/credentials/{credential_id}": {
       "put": {
-        "tags": ["credentials"],
+        "tags": [
+          "credentials"
+        ],
         "summary": "Replace Global Credential",
         "operationId": "credentials_replace_global_credential",
         "parameters": [
@@ -5069,7 +5530,9 @@
         }
       },
       "delete": {
-        "tags": ["credentials"],
+        "tags": [
+          "credentials"
+        ],
         "summary": "Delete Global Credential",
         "operationId": "credentials_delete_global_credential",
         "parameters": [
@@ -5103,7 +5566,9 @@
     },
     "/api/v1/credentials/{credential_id}/test": {
       "post": {
-        "tags": ["credentials"],
+        "tags": [
+          "credentials"
+        ],
         "summary": "Test Global Credential",
         "operationId": "credentials_test_global_credential",
         "parameters": [
@@ -5144,7 +5609,9 @@
     },
     "/api/v1/projects/{project_id}/credentials": {
       "get": {
-        "tags": ["credentials"],
+        "tags": [
+          "credentials"
+        ],
         "summary": "List Project Credentials",
         "operationId": "credentials_list_project_credentials",
         "parameters": [
@@ -5187,7 +5654,9 @@
         }
       },
       "post": {
-        "tags": ["credentials"],
+        "tags": [
+          "credentials"
+        ],
         "summary": "Create Project Credential",
         "operationId": "credentials_create_project_credential",
         "parameters": [
@@ -5238,7 +5707,9 @@
     },
     "/api/v1/projects/{project_id}/credentials/{credential_id}": {
       "put": {
-        "tags": ["credentials"],
+        "tags": [
+          "credentials"
+        ],
         "summary": "Replace Project Credential",
         "operationId": "credentials_replace_project_credential",
         "parameters": [
@@ -5297,7 +5768,9 @@
         }
       },
       "delete": {
-        "tags": ["credentials"],
+        "tags": [
+          "credentials"
+        ],
         "summary": "Delete Project Credential",
         "operationId": "credentials_delete_project_credential",
         "parameters": [
@@ -5341,7 +5814,9 @@
     },
     "/api/v1/projects/{project_id}/credentials/{credential_id}/test": {
       "post": {
-        "tags": ["credentials"],
+        "tags": [
+          "credentials"
+        ],
         "summary": "Test Project Credential",
         "operationId": "credentials_test_project_credential",
         "parameters": [
@@ -5392,7 +5867,9 @@
     },
     "/api/v1/settings/{namespace}": {
       "get": {
-        "tags": ["settings"],
+        "tags": [
+          "settings"
+        ],
         "summary": "Get Global Settings",
         "operationId": "settings_get_global_settings",
         "parameters": [
@@ -5448,7 +5925,9 @@
         }
       },
       "put": {
-        "tags": ["settings"],
+        "tags": [
+          "settings"
+        ],
         "summary": "Put Global Settings",
         "operationId": "settings_put_global_settings",
         "parameters": [
@@ -5498,7 +5977,9 @@
         }
       },
       "delete": {
-        "tags": ["settings"],
+        "tags": [
+          "settings"
+        ],
         "summary": "Delete Global Settings",
         "operationId": "settings_delete_global_settings",
         "parameters": [
@@ -5531,7 +6012,9 @@
     },
     "/api/v1/projects/{project_id}/settings/{namespace}": {
       "get": {
-        "tags": ["settings"],
+        "tags": [
+          "settings"
+        ],
         "summary": "Get Project Settings",
         "operationId": "settings_get_project_settings",
         "parameters": [
@@ -5597,7 +6080,9 @@
         }
       },
       "put": {
-        "tags": ["settings"],
+        "tags": [
+          "settings"
+        ],
         "summary": "Put Project Settings",
         "operationId": "settings_put_project_settings",
         "parameters": [
@@ -5657,7 +6142,9 @@
         }
       },
       "delete": {
-        "tags": ["settings"],
+        "tags": [
+          "settings"
+        ],
         "summary": "Delete Project Settings",
         "operationId": "settings_delete_project_settings",
         "parameters": [
@@ -5700,7 +6187,9 @@
     },
     "/api/v1/events": {
       "get": {
-        "tags": ["eventos"],
+        "tags": [
+          "eventos"
+        ],
         "summary": "Events",
         "operationId": "eventos_events",
         "parameters": [
@@ -5762,7 +6251,9 @@
     },
     "/api/v1/me": {
       "get": {
-        "tags": ["me"],
+        "tags": [
+          "me"
+        ],
         "summary": "Get Me",
         "operationId": "me_get_me",
         "responses": {
@@ -5779,7 +6270,9 @@
         }
       },
       "patch": {
-        "tags": ["me"],
+        "tags": [
+          "me"
+        ],
         "summary": "Patch Me",
         "operationId": "me_patch_me",
         "requestBody": {
@@ -5818,7 +6311,9 @@
     },
     "/api/v1/onboarding/checklist": {
       "get": {
-        "tags": ["onboarding"],
+        "tags": [
+          "onboarding"
+        ],
         "summary": "Get Checklist",
         "operationId": "onboarding_get_checklist",
         "responses": {
@@ -5837,7 +6332,9 @@
     },
     "/api/v1/audit-logs": {
       "get": {
-        "tags": ["audit"],
+        "tags": [
+          "audit"
+        ],
         "summary": "List Audit Logs",
         "operationId": "audit_list_audit_logs",
         "parameters": [
@@ -5930,7 +6427,9 @@
     },
     "/api/v1/auth/status": {
       "get": {
-        "tags": ["auth"],
+        "tags": [
+          "auth"
+        ],
         "summary": "Auth Status",
         "description": "Só consulta: não renova a inatividade da sessão.",
         "operationId": "auth_auth_status",
@@ -5950,7 +6449,9 @@
     },
     "/api/v1/auth/login": {
       "post": {
-        "tags": ["auth"],
+        "tags": [
+          "auth"
+        ],
         "summary": "Login",
         "operationId": "auth_login",
         "requestBody": {
@@ -5982,7 +6483,9 @@
     },
     "/api/v1/auth/logout": {
       "post": {
-        "tags": ["auth"],
+        "tags": [
+          "auth"
+        ],
         "summary": "Logout",
         "operationId": "auth_logout",
         "responses": {
@@ -5994,7 +6497,9 @@
     },
     "/api/v1/auth/enable": {
       "post": {
-        "tags": ["auth"],
+        "tags": [
+          "auth"
+        ],
         "summary": "Enable",
         "description": "Liga o login e já abre a sessão de quem acabou de digitar a senha.",
         "operationId": "auth_enable",
@@ -6034,7 +6539,9 @@
     },
     "/api/v1/auth/disable": {
       "post": {
-        "tags": ["auth"],
+        "tags": [
+          "auth"
+        ],
         "summary": "Disable",
         "operationId": "auth_disable",
         "requestBody": {
@@ -6066,7 +6573,9 @@
     },
     "/api/v1/auth/change-password": {
       "post": {
-        "tags": ["auth"],
+        "tags": [
+          "auth"
+        ],
         "summary": "Change Password",
         "description": "Troca a senha, derruba as outras sessões e abre uma nova para quem trocou.",
         "operationId": "auth_change_password",
@@ -6099,7 +6608,9 @@
     },
     "/api/v1/auth/recovery-code": {
       "post": {
-        "tags": ["auth"],
+        "tags": [
+          "auth"
+        ],
         "summary": "Regenerate Recovery Code",
         "operationId": "auth_regenerate_recovery_code",
         "requestBody": {
@@ -6138,7 +6649,9 @@
     },
     "/api/v1/auth/recover": {
       "post": {
-        "tags": ["auth"],
+        "tags": [
+          "auth"
+        ],
         "summary": "Recover",
         "operationId": "auth_recover",
         "requestBody": {
@@ -6170,7 +6683,9 @@
     },
     "/api/v1/projects/{project_id}/budgets": {
       "get": {
-        "tags": ["usage"],
+        "tags": [
+          "usage"
+        ],
         "summary": "List Budgets",
         "operationId": "usage_list_budgets",
         "parameters": [
@@ -6213,7 +6728,9 @@
         }
       },
       "put": {
-        "tags": ["usage"],
+        "tags": [
+          "usage"
+        ],
         "summary": "Upsert Budgets",
         "description": "Upsert por provedor (nulo = teto do projeto inteiro) no período mensal.",
         "operationId": "usage_upsert_budgets",
@@ -6273,7 +6790,9 @@
     },
     "/api/v1/projects/{project_id}/budgets/{budget_id}": {
       "delete": {
-        "tags": ["usage"],
+        "tags": [
+          "usage"
+        ],
         "summary": "Delete Budget",
         "operationId": "usage_delete_budget",
         "parameters": [
@@ -6317,7 +6836,9 @@
     },
     "/api/v1/projects/{project_id}/usage/summary": {
       "get": {
-        "tags": ["usage"],
+        "tags": [
+          "usage"
+        ],
         "summary": "Usage Summary",
         "description": "Gasto do mês por provedor, com o teto mensal quando houver.",
         "operationId": "usage_usage_summary",
@@ -6376,7 +6897,9 @@
     },
     "/api/v1/projects/{project_id}/analytics/summary": {
       "get": {
-        "tags": ["analytics"],
+        "tags": [
+          "analytics"
+        ],
         "summary": "Summary",
         "operationId": "analytics_summary",
         "parameters": [
@@ -6451,7 +6974,9 @@
     },
     "/api/v1/projects/{project_id}/analytics/series": {
       "get": {
-        "tags": ["analytics"],
+        "tags": [
+          "analytics"
+        ],
         "summary": "Series",
         "operationId": "analytics_series",
         "parameters": [
@@ -6470,7 +6995,11 @@
             "in": "query",
             "required": false,
             "schema": {
-              "enum": ["views", "watch_time_min", "subs_gained"],
+              "enum": [
+                "views",
+                "watch_time_min",
+                "subs_gained"
+              ],
               "type": "string",
               "default": "views",
               "title": "Metric"
@@ -6541,7 +7070,9 @@
     },
     "/api/v1/projects/{project_id}/analytics/publications": {
       "get": {
-        "tags": ["analytics"],
+        "tags": [
+          "analytics"
+        ],
         "summary": "Publications",
         "operationId": "analytics_publications",
         "parameters": [
@@ -6560,7 +7091,11 @@
             "in": "query",
             "required": false,
             "schema": {
-              "enum": ["views", "avg_view_pct", "ctr"],
+              "enum": [
+                "views",
+                "avg_view_pct",
+                "ctr"
+              ],
               "type": "string",
               "default": "views",
               "title": "Sort"
@@ -6627,7 +7162,9 @@
     },
     "/api/v1/projects/{project_id}/analytics/productions/{production_id}/retention": {
       "get": {
-        "tags": ["analytics"],
+        "tags": [
+          "analytics"
+        ],
         "summary": "Retention",
         "description": "Curva de retenção do vídeo mais recente da produção, com marcas nas cenas (F4-T02b).",
         "operationId": "analytics_retention",
@@ -6679,7 +7216,9 @@
     },
     "/api/v1/jobs/{job_id}": {
       "get": {
-        "tags": ["fila"],
+        "tags": [
+          "fila"
+        ],
         "summary": "Get Job",
         "operationId": "fila_get_job",
         "parameters": [
@@ -6720,7 +7259,9 @@
     },
     "/api/v1/jobs": {
       "get": {
-        "tags": ["fila"],
+        "tags": [
+          "fila"
+        ],
         "summary": "List Jobs",
         "operationId": "fila_list_jobs",
         "parameters": [
@@ -6782,7 +7323,11 @@
             "schema": {
               "anyOf": [
                 {
-                  "enum": ["inline", "agent", "lambda"],
+                  "enum": [
+                    "inline",
+                    "agent",
+                    "lambda"
+                  ],
                   "type": "string"
                 },
                 {
@@ -6881,7 +7426,9 @@
     },
     "/api/v1/rate-buckets": {
       "get": {
-        "tags": ["fila"],
+        "tags": [
+          "fila"
+        ],
         "summary": "List Rate Buckets",
         "operationId": "fila_list_rate_buckets",
         "responses": {
@@ -6967,7 +7514,12 @@
           }
         },
         "type": "object",
-        "required": ["author", "provider", "license", "page_url"],
+        "required": [
+          "author",
+          "provider",
+          "license",
+          "page_url"
+        ],
         "title": "AttributionOut"
       },
       "AuditLogOut": {
@@ -7074,14 +7626,20 @@
           }
         },
         "type": "object",
-        "required": ["login_enabled", "authenticated"],
+        "required": [
+          "login_enabled",
+          "authenticated"
+        ],
         "title": "AuthStatusOut"
       },
       "BackupIn": {
         "properties": {
           "scope": {
             "type": "string",
-            "enum": ["data", "full"],
+            "enum": [
+              "data",
+              "full"
+            ],
             "title": "Scope",
             "default": "data"
           }
@@ -7106,7 +7664,11 @@
           }
         },
         "type": "object",
-        "required": ["name", "size_bytes", "created_at"],
+        "required": [
+          "name",
+          "size_bytes",
+          "created_at"
+        ],
         "title": "BackupItemOut"
       },
       "BackupJobOut": {
@@ -7117,7 +7679,9 @@
           }
         },
         "type": "object",
-        "required": ["job_id"],
+        "required": [
+          "job_id"
+        ],
         "title": "BackupJobOut"
       },
       "BaseIn": {
@@ -7128,7 +7692,9 @@
           }
         },
         "type": "object",
-        "required": ["base_version"],
+        "required": [
+          "base_version"
+        ],
         "title": "BaseIn"
       },
       "BenchmarkOut": {
@@ -7150,7 +7716,12 @@
           }
         },
         "type": "object",
-        "required": ["realtime_factor", "cpu_count", "ram_gb", "recommendation"],
+        "required": [
+          "realtime_factor",
+          "cpu_count",
+          "ram_gb",
+          "recommendation"
+        ],
         "title": "BenchmarkOut"
       },
       "BenchmarkRecommendation": {
@@ -7173,7 +7744,12 @@
           }
         },
         "type": "object",
-        "required": ["resolution", "preset", "slots", "encoder"],
+        "required": [
+          "resolution",
+          "preset",
+          "slots",
+          "encoder"
+        ],
         "title": "BenchmarkRecommendation"
       },
       "Body_scenes_upload_scene_clip": {
@@ -7185,7 +7761,9 @@
           }
         },
         "type": "object",
-        "required": ["file"],
+        "required": [
+          "file"
+        ],
         "title": "Body_scenes_upload_scene_clip"
       },
       "BootstrapIn": {
@@ -7196,7 +7774,9 @@
           }
         },
         "type": "object",
-        "required": ["token"],
+        "required": [
+          "token"
+        ],
         "title": "BootstrapIn"
       },
       "BrandKitIn": {
@@ -7265,7 +7845,10 @@
           },
           "on_exceed": {
             "type": "string",
-            "enum": ["block_paid", "notify_only"],
+            "enum": [
+              "block_paid",
+              "notify_only"
+            ],
             "title": "On Exceed",
             "default": "block_paid"
           },
@@ -7276,7 +7859,9 @@
           }
         },
         "type": "object",
-        "required": ["limit_usd"],
+        "required": [
+          "limit_usd"
+        ],
         "title": "BudgetIn"
       },
       "BudgetOut": {
@@ -7348,7 +7933,10 @@
           }
         },
         "type": "object",
-        "required": ["ids", "event"],
+        "required": [
+          "ids",
+          "event"
+        ],
         "title": "BulkIn"
       },
       "BulkItemOut": {
@@ -7375,7 +7963,10 @@
           }
         },
         "type": "object",
-        "required": ["id", "ok"],
+        "required": [
+          "id",
+          "ok"
+        ],
         "title": "BulkItemOut"
       },
       "BulkOut": {
@@ -7389,7 +7980,9 @@
           }
         },
         "type": "object",
-        "required": ["results"],
+        "required": [
+          "results"
+        ],
         "title": "BulkOut"
       },
       "BundleOut": {
@@ -7404,7 +7997,10 @@
           }
         },
         "type": "object",
-        "required": ["name", "size_bytes"],
+        "required": [
+          "name",
+          "size_bytes"
+        ],
         "title": "BundleOut"
       },
       "CalendarItemOut": {
@@ -7469,7 +8065,10 @@
           }
         },
         "type": "object",
-        "required": ["items", "suggested_windows"],
+        "required": [
+          "items",
+          "suggested_windows"
+        ],
         "title": "CalendarOut"
       },
       "CatalogOut": {
@@ -7483,7 +8082,9 @@
           }
         },
         "type": "object",
-        "required": ["items"],
+        "required": [
+          "items"
+        ],
         "title": "CatalogOut"
       },
       "ChangePasswordIn": {
@@ -7502,7 +8103,10 @@
           }
         },
         "type": "object",
-        "required": ["old_password", "new_password"],
+        "required": [
+          "old_password",
+          "new_password"
+        ],
         "title": "ChangePasswordIn"
       },
       "ChecklistItem": {
@@ -7525,7 +8129,10 @@
           }
         },
         "type": "object",
-        "required": ["key", "done"],
+        "required": [
+          "key",
+          "done"
+        ],
         "title": "ChecklistItem"
       },
       "ChecklistOut": {
@@ -7566,7 +8173,12 @@
           }
         },
         "type": "object",
-        "required": ["items", "done_count", "total", "next_key"],
+        "required": [
+          "items",
+          "done_count",
+          "total",
+          "next_key"
+        ],
         "title": "ChecklistOut"
       },
       "CleanCacheOut": {
@@ -7592,7 +8204,12 @@
           }
         },
         "type": "object",
-        "required": ["dry_run", "deleted", "bytes", "reasons"],
+        "required": [
+          "dry_run",
+          "deleted",
+          "bytes",
+          "reasons"
+        ],
         "title": "CleanCacheOut"
       },
       "CommentOut": {
@@ -7680,7 +8297,12 @@
           }
         },
         "type": "object",
-        "required": ["synthetic_content", "synthetic_reviewed", "made_for_kids", "kids_reviewed"],
+        "required": [
+          "synthetic_content",
+          "synthetic_reviewed",
+          "made_for_kids",
+          "kids_reviewed"
+        ],
         "title": "ComplianceAnswers"
       },
       "ComplianceItemOut": {
@@ -7699,7 +8321,11 @@
           }
         },
         "type": "object",
-        "required": ["code", "status", "message"],
+        "required": [
+          "code",
+          "status",
+          "message"
+        ],
         "title": "ComplianceItemOut"
       },
       "ComplianceOut": {
@@ -7717,7 +8343,10 @@
           }
         },
         "type": "object",
-        "required": ["blocking", "items"],
+        "required": [
+          "blocking",
+          "items"
+        ],
         "title": "ComplianceOut",
         "description": "Relatório de conformidade: bloqueado quando algum item está em `fail`."
       },
@@ -7731,7 +8360,11 @@
           },
           "kind": {
             "type": "string",
-            "enum": ["api_key", "oauth_token", "oauth_client"],
+            "enum": [
+              "api_key",
+              "oauth_token",
+              "oauth_client"
+            ],
             "title": "Kind"
           },
           "label": {
@@ -7758,7 +8391,12 @@
           }
         },
         "type": "object",
-        "required": ["provider", "kind", "label", "secret"],
+        "required": [
+          "provider",
+          "kind",
+          "label",
+          "secret"
+        ],
         "title": "CredentialCreate"
       },
       "CredentialReplace": {
@@ -7773,7 +8411,9 @@
           }
         },
         "type": "object",
-        "required": ["secret"],
+        "required": [
+          "secret"
+        ],
         "title": "CredentialReplace"
       },
       "CredentialTestOut": {
@@ -7784,7 +8424,9 @@
           }
         },
         "type": "object",
-        "required": ["status"],
+        "required": [
+          "status"
+        ],
         "title": "CredentialTestOut"
       },
       "CredentialView": {
@@ -7882,7 +8524,11 @@
           }
         },
         "type": "object",
-        "required": ["step", "status", "message"],
+        "required": [
+          "step",
+          "status",
+          "message"
+        ],
         "title": "DiagnosticStep"
       },
       "DiagnosticsOut": {
@@ -7896,7 +8542,9 @@
           }
         },
         "type": "object",
-        "required": ["steps"],
+        "required": [
+          "steps"
+        ],
         "title": "DiagnosticsOut"
       },
       "DisconnectOut": {
@@ -7915,7 +8563,11 @@
           }
         },
         "type": "object",
-        "required": ["status", "disconnected_accounts", "remote_revoked"],
+        "required": [
+          "status",
+          "disconnected_accounts",
+          "remote_revoked"
+        ],
         "title": "DisconnectOut",
         "description": "Resultado da desconexão: nunca devolve segredo, só o estado."
       },
@@ -7944,7 +8596,13 @@
           }
         },
         "type": "object",
-        "required": ["version", "variant", "document", "can_undo", "can_redo"],
+        "required": [
+          "version",
+          "variant",
+          "document",
+          "can_undo",
+          "can_redo"
+        ],
         "title": "DraftOut"
       },
       "ExportOut": {
@@ -7962,7 +8620,10 @@
           }
         },
         "type": "object",
-        "required": ["path", "files"],
+        "required": [
+          "path",
+          "files"
+        ],
         "title": "ExportOut",
         "description": "Pacote de publicação manual (F1-T25): pasta e arquivos gerados."
       },
@@ -8025,7 +8686,9 @@
           }
         },
         "type": "object",
-        "required": ["encoders"],
+        "required": [
+          "encoders"
+        ],
         "title": "HardwareOut"
       },
       "HistoryItemOut": {
@@ -8053,7 +8716,13 @@
           }
         },
         "type": "object",
-        "required": ["at", "kind", "label", "ref_id", "actor"],
+        "required": [
+          "at",
+          "kind",
+          "label",
+          "ref_id",
+          "actor"
+        ],
         "title": "HistoryItemOut"
       },
       "IdeaOut": {
@@ -8154,7 +8823,9 @@
           }
         },
         "type": "object",
-        "required": ["accepted_license"],
+        "required": [
+          "accepted_license"
+        ],
         "title": "InstallIn"
       },
       "JobAccepted": {
@@ -8166,7 +8837,9 @@
           }
         },
         "type": "object",
-        "required": ["job_id"],
+        "required": [
+          "job_id"
+        ],
         "title": "JobAccepted"
       },
       "JobDetailOut": {
@@ -8334,7 +9007,13 @@
           }
         },
         "type": "object",
-        "required": ["at", "level", "message", "job_type", "job_status"],
+        "required": [
+          "at",
+          "level",
+          "message",
+          "job_type",
+          "job_status"
+        ],
         "title": "JobLogOut"
       },
       "JobOut": {
@@ -8489,7 +9168,11 @@
           }
         },
         "type": "object",
-        "required": ["namespace", "value", "version"],
+        "required": [
+          "namespace",
+          "value",
+          "version"
+        ],
         "title": "LayerOut"
       },
       "ManualIdeaIn": {
@@ -8522,7 +9205,9 @@
           }
         },
         "type": "object",
-        "required": ["title"],
+        "required": [
+          "title"
+        ],
         "title": "ManualIdeaIn"
       },
       "MeOut": {
@@ -8533,7 +9218,11 @@
           },
           "theme": {
             "type": "string",
-            "enum": ["light", "dark", "system"],
+            "enum": [
+              "light",
+              "dark",
+              "system"
+            ],
             "title": "Theme"
           },
           "locale": {
@@ -8565,7 +9254,12 @@
           }
         },
         "type": "object",
-        "required": ["name", "theme", "locale", "auto_lock_minutes"],
+        "required": [
+          "name",
+          "theme",
+          "locale",
+          "auto_lock_minutes"
+        ],
         "title": "MeOut"
       },
       "MePatch": {
@@ -8587,7 +9281,11 @@
             "anyOf": [
               {
                 "type": "string",
-                "enum": ["light", "dark", "system"]
+                "enum": [
+                  "light",
+                  "dark",
+                  "system"
+                ]
               },
               {
                 "type": "null"
@@ -8672,7 +9370,12 @@
           }
         },
         "type": "object",
-        "required": ["vault_ready", "has_gemini_key", "project_count", "completed"],
+        "required": [
+          "vault_ready",
+          "has_gemini_key",
+          "project_count",
+          "completed"
+        ],
         "title": "OnboardingOut"
       },
       "OpIn": {
@@ -8688,7 +9391,10 @@
           }
         },
         "type": "object",
-        "required": ["base_version", "op"],
+        "required": [
+          "base_version",
+          "op"
+        ],
         "title": "OpIn"
       },
       "Page_AuditLogOut_": {
@@ -8713,7 +9419,10 @@
           }
         },
         "type": "object",
-        "required": ["items", "next_cursor"],
+        "required": [
+          "items",
+          "next_cursor"
+        ],
         "title": "Page[AuditLogOut]"
       },
       "Page_HistoryItemOut_": {
@@ -8738,7 +9447,10 @@
           }
         },
         "type": "object",
-        "required": ["items", "next_cursor"],
+        "required": [
+          "items",
+          "next_cursor"
+        ],
         "title": "Page[HistoryItemOut]"
       },
       "Page_IdeaOut_": {
@@ -8763,7 +9475,10 @@
           }
         },
         "type": "object",
-        "required": ["items", "next_cursor"],
+        "required": [
+          "items",
+          "next_cursor"
+        ],
         "title": "Page[IdeaOut]"
       },
       "Page_JobOut_": {
@@ -8788,7 +9503,10 @@
           }
         },
         "type": "object",
-        "required": ["items", "next_cursor"],
+        "required": [
+          "items",
+          "next_cursor"
+        ],
         "title": "Page[JobOut]"
       },
       "Page_ProductionOut_": {
@@ -8813,7 +9531,10 @@
           }
         },
         "type": "object",
-        "required": ["items", "next_cursor"],
+        "required": [
+          "items",
+          "next_cursor"
+        ],
         "title": "Page[ProductionOut]"
       },
       "Page_ProjectOut_": {
@@ -8838,7 +9559,10 @@
           }
         },
         "type": "object",
-        "required": ["items", "next_cursor"],
+        "required": [
+          "items",
+          "next_cursor"
+        ],
         "title": "Page[ProjectOut]"
       },
       "PasswordIn": {
@@ -8851,7 +9575,9 @@
           }
         },
         "type": "object",
-        "required": ["password"],
+        "required": [
+          "password"
+        ],
         "title": "PasswordIn"
       },
       "PickIn": {
@@ -8870,7 +9596,10 @@
           }
         },
         "type": "object",
-        "required": ["query", "external_id"],
+        "required": [
+          "query",
+          "external_id"
+        ],
         "title": "PickIn"
       },
       "ProductionOut": {
@@ -9096,7 +9825,9 @@
           }
         },
         "type": "object",
-        "required": ["name"],
+        "required": [
+          "name"
+        ],
         "title": "ProjectCreate"
       },
       "ProjectOut": {
@@ -9216,7 +9947,11 @@
       },
       "ProjectStatus": {
         "type": "string",
-        "enum": ["active", "paused", "archived"],
+        "enum": [
+          "active",
+          "paused",
+          "archived"
+        ],
         "title": "ProjectStatus"
       },
       "ProjectUpdate": {
@@ -9360,7 +10095,11 @@
           }
         },
         "type": "object",
-        "required": ["project_id", "name", "bytes"],
+        "required": [
+          "project_id",
+          "name",
+          "bytes"
+        ],
         "title": "ProjectUsageOut"
       },
       "ProviderSummary": {
@@ -9397,7 +10136,12 @@
           }
         },
         "type": "object",
-        "required": ["provider", "spent_usd", "limit_usd", "pct_used"],
+        "required": [
+          "provider",
+          "spent_usd",
+          "limit_usd",
+          "pct_used"
+        ],
         "title": "ProviderSummary"
       },
       "PublicationOut": {
@@ -9430,7 +10174,12 @@
           }
         },
         "type": "object",
-        "required": ["id", "production_id", "status", "scheduled_at"],
+        "required": [
+          "id",
+          "production_id",
+          "status",
+          "scheduled_at"
+        ],
         "title": "PublicationOut"
       },
       "PublicationRow": {
@@ -9495,7 +10244,9 @@
           }
         },
         "type": "object",
-        "required": ["items"],
+        "required": [
+          "items"
+        ],
         "title": "PublicationsOut"
       },
       "PublishingStatusOut": {
@@ -9505,7 +10256,9 @@
           }
         },
         "type": "object",
-        "required": ["youtube"],
+        "required": [
+          "youtube"
+        ],
         "title": "PublishingStatusOut"
       },
       "RateBucketOut": {
@@ -9572,7 +10325,9 @@
           }
         },
         "type": "object",
-        "required": ["code"],
+        "required": [
+          "code"
+        ],
         "title": "RecoverIn"
       },
       "RecoveryCodeOut": {
@@ -9583,7 +10338,9 @@
           }
         },
         "type": "object",
-        "required": ["recovery_code"],
+        "required": [
+          "recovery_code"
+        ],
         "title": "RecoveryCodeOut"
       },
       "RenderOut": {
@@ -9627,7 +10384,9 @@
           }
         },
         "type": "object",
-        "required": ["status"],
+        "required": [
+          "status"
+        ],
         "title": "RenderOut",
         "description": "Render mais recente. `status=\"none\"` quando a produção ainda não tem render."
       },
@@ -9647,7 +10406,11 @@
           }
         },
         "type": "object",
-        "required": ["total", "to_render", "cached"],
+        "required": [
+          "total",
+          "to_render",
+          "cached"
+        ],
         "title": "RenderPlanOut",
         "description": "Quanto do último render seria refeito agora (F3-T02). Zero quando não há render."
       },
@@ -9699,7 +10462,15 @@
           }
         },
         "type": "object",
-        "required": ["id", "status", "draft_text", "final_text", "model", "sent_at", "last_error"],
+        "required": [
+          "id",
+          "status",
+          "draft_text",
+          "final_text",
+          "model",
+          "sent_at",
+          "last_error"
+        ],
         "title": "ReplyOut"
       },
       "RescheduleIn": {
@@ -9711,7 +10482,9 @@
           }
         },
         "type": "object",
-        "required": ["scheduled_at"],
+        "required": [
+          "scheduled_at"
+        ],
         "title": "RescheduleIn"
       },
       "ResolvedOut": {
@@ -9734,7 +10507,11 @@
           }
         },
         "type": "object",
-        "required": ["namespace", "values", "origins"],
+        "required": [
+          "namespace",
+          "values",
+          "origins"
+        ],
         "title": "ResolvedOut"
       },
       "RetentionDropOut": {
@@ -9800,7 +10577,12 @@
           }
         },
         "type": "object",
-        "required": ["scene_id", "index", "start_ratio", "narration"],
+        "required": [
+          "scene_id",
+          "index",
+          "start_ratio",
+          "narration"
+        ],
         "title": "RetentionMarkerOut"
       },
       "RetentionOut": {
@@ -9833,7 +10615,11 @@
           }
         },
         "type": "object",
-        "required": ["curve", "markers", "drops"],
+        "required": [
+          "curve",
+          "markers",
+          "drops"
+        ],
         "title": "RetentionOut"
       },
       "SceneDiffOut": {
@@ -9873,7 +10659,12 @@
           }
         },
         "type": "object",
-        "required": ["status", "before_position", "after_position", "words"],
+        "required": [
+          "status",
+          "before_position",
+          "after_position",
+          "words"
+        ],
         "title": "SceneDiffOut"
       },
       "SceneIn": {
@@ -9918,7 +10709,11 @@
             "anyOf": [
               {
                 "type": "string",
-                "enum": ["stock", "ai_image", "ai_video"]
+                "enum": [
+                  "stock",
+                  "ai_image",
+                  "ai_video"
+                ]
               },
               {
                 "type": "null"
@@ -9942,7 +10737,10 @@
             "anyOf": [
               {
                 "type": "string",
-                "enum": ["comfyui", "veo"]
+                "enum": [
+                  "comfyui",
+                  "veo"
+                ]
               },
               {
                 "type": "null"
@@ -9958,7 +10756,12 @@
         "properties": {
           "section": {
             "type": "string",
-            "enum": ["hook", "summary", "body", "cta"],
+            "enum": [
+              "hook",
+              "summary",
+              "body",
+              "cta"
+            ],
             "title": "Section"
           },
           "narration_text": {
@@ -10052,7 +10855,12 @@
           },
           "section": {
             "type": "string",
-            "enum": ["hook", "summary", "body", "cta"],
+            "enum": [
+              "hook",
+              "summary",
+              "body",
+              "cta"
+            ],
             "title": "Section"
           },
           "narration_text": {
@@ -10113,7 +10921,10 @@
           }
         },
         "type": "object",
-        "required": ["social_account_id", "format"],
+        "required": [
+          "social_account_id",
+          "format"
+        ],
         "title": "ScheduleItem"
       },
       "ScriptDetailOut": {
@@ -10164,7 +10975,15 @@
           }
         },
         "type": "object",
-        "required": ["id", "version", "kind", "content", "model", "created_at", "scenes"],
+        "required": [
+          "id",
+          "version",
+          "kind",
+          "content",
+          "model",
+          "created_at",
+          "scenes"
+        ],
         "title": "ScriptDetailOut",
         "description": "Versão atual do roteiro com as cenas e o relatório de guardrails."
       },
@@ -10196,7 +11015,13 @@
           }
         },
         "type": "object",
-        "required": ["hook", "summary", "cta", "disclaimer", "scenes"],
+        "required": [
+          "hook",
+          "summary",
+          "cta",
+          "disclaimer",
+          "scenes"
+        ],
         "title": "ScriptOut"
       },
       "ScriptVersionOut": {
@@ -10219,7 +11044,12 @@
           }
         },
         "type": "object",
-        "required": ["id", "version", "model", "created_at"],
+        "required": [
+          "id",
+          "version",
+          "model",
+          "created_at"
+        ],
         "title": "ScriptVersionOut"
       },
       "SearchIn": {
@@ -10232,7 +11062,9 @@
           }
         },
         "type": "object",
-        "required": ["query"],
+        "required": [
+          "query"
+        ],
         "title": "SearchIn"
       },
       "SeoCheckOut": {
@@ -10313,7 +11145,10 @@
           }
         },
         "type": "object",
-        "required": ["title", "description"],
+        "required": [
+          "title",
+          "description"
+        ],
         "title": "SeoIn"
       },
       "SeoOut": {
@@ -10422,7 +11257,9 @@
           }
         },
         "type": "object",
-        "required": ["name"],
+        "required": [
+          "name"
+        ],
         "title": "SeriesCreate"
       },
       "SeriesOut": {
@@ -10555,7 +11392,10 @@
           }
         },
         "type": "object",
-        "required": ["date", "value"],
+        "required": [
+          "date",
+          "value"
+        ],
         "title": "SeriesPoint"
       },
       "StatusOut": {
@@ -10566,7 +11406,9 @@
           }
         },
         "type": "object",
-        "required": ["credentials_need_reconnect"],
+        "required": [
+          "credentials_need_reconnect"
+        ],
         "title": "StatusOut"
       },
       "StorageUsageOut": {
@@ -10603,7 +11445,14 @@
           }
         },
         "type": "object",
-        "required": ["total_bytes", "quota_bytes", "percent", "state", "by_project", "by_kind"],
+        "required": [
+          "total_bytes",
+          "quota_bytes",
+          "percent",
+          "state",
+          "by_project",
+          "by_kind"
+        ],
         "title": "StorageUsageOut"
       },
       "StoryboardSceneOut": {
@@ -10789,7 +11638,9 @@
           }
         },
         "type": "object",
-        "required": ["job_ids"],
+        "required": [
+          "job_ids"
+        ],
         "title": "TestJobsOut"
       },
       "ThumbnailOut": {
@@ -10827,7 +11678,14 @@
           }
         },
         "type": "object",
-        "required": ["id", "variant_index", "text", "layout", "asset_id", "is_selected"],
+        "required": [
+          "id",
+          "variant_index",
+          "text",
+          "layout",
+          "asset_id",
+          "is_selected"
+        ],
         "title": "ThumbnailOut"
       },
       "UsageSummaryOut": {
@@ -10913,7 +11771,11 @@
           }
         },
         "type": "object",
-        "required": ["loc", "msg", "type"],
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
         "title": "ValidationError"
       },
       "VoiceOut": {
@@ -10944,7 +11806,14 @@
           }
         },
         "type": "object",
-        "required": ["id", "language", "size_mb", "license_name", "license_url", "installed"],
+        "required": [
+          "id",
+          "language",
+          "size_mb",
+          "license_name",
+          "license_url",
+          "installed"
+        ],
         "title": "VoiceOut"
       },
       "VoiceProfileIn": {
@@ -10957,7 +11826,11 @@
           },
           "provider": {
             "type": "string",
-            "enum": ["edge", "piper", "fake"],
+            "enum": [
+              "edge",
+              "piper",
+              "fake"
+            ],
             "title": "Provider"
           },
           "voice_id": {
@@ -10999,7 +11872,11 @@
           }
         },
         "type": "object",
-        "required": ["name", "provider", "voice_id"],
+        "required": [
+          "name",
+          "provider",
+          "voice_id"
+        ],
         "title": "VoiceProfileIn"
       },
       "VoiceProfilePatch": {
@@ -11107,7 +11984,10 @@
           }
         },
         "type": "object",
-        "required": ["op", "text"],
+        "required": [
+          "op",
+          "text"
+        ],
         "title": "WordChangeOut"
       },
       "YouTubePublishingOut": {
@@ -11122,7 +12002,10 @@
           }
         },
         "type": "object",
-        "required": ["connected", "audit_approved"],
+        "required": [
+          "connected",
+          "audit_approved"
+        ],
         "title": "YouTubePublishingOut"
       },
       "autochannel__api__timeline__VersionOut": {
@@ -11142,7 +12025,11 @@
           }
         },
         "type": "object",
-        "required": ["version", "is_current", "created_at"],
+        "required": [
+          "version",
+          "is_current",
+          "created_at"
+        ],
         "title": "VersionOut"
       },
       "autochannel__api__v1__system__VersionOut": {
@@ -11153,7 +12040,9 @@
           }
         },
         "type": "object",
-        "required": ["version"],
+        "required": [
+          "version"
+        ],
         "title": "VersionOut"
       }
     }

@@ -92,3 +92,29 @@ Roteiro do spike (feito pelo usuário, com a **própria** conta como testador, B
 **Tokens.** O token de longa duração vale cerca de **60 dias** e é **trocado** antes de vencer (o app renova com 7 dias de folga). Não há `refresh_token` na Meta.
 
 **Limite de publicações.** A Meta limita as publicações por conta a cada 24 horas. O app usa **25** como teto conservador e reagenda quando o limite estoura.
+
+## Facebook (Página)
+
+**Pré-requisitos.** Uma Página do Facebook administrada pelo usuário e um app na Meta com as permissões de Página. Para publicar com contas que não são de testador, a Meta exige revisão dos escopos.
+
+**Escopos pedidos.** `pages_show_list`, `pages_manage_posts` e `pages_read_engagement`. **Verificado em:** pendente (confirmar no spike da Etapa final).
+
+**Token.** O app troca o token do usuário pelo token da **Página** escolhida (lista em `me/accounts`). Publicar na Página exige o token da Página, não o do usuário. O token da Página fica cifrado no cofre.
+
+**Upload e agendamento.** O vídeo sobe em fases (início, partes, finalização). O agendamento é nativo: `published=false`, `video_state=SCHEDULED` e `scheduled_publish_time` em UNIX (UTC), dentro do intervalo aceito pela Meta. Os limites do intervalo (mínimo de alguns minutos e máximo de 30 dias) são **valores conservadores**, a reconfirmar.
+
+**SPIKE: incerto.** Nomes exatos dos campos das fases de upload, formato do link do vídeo e limites de duração. O usuário confirma com uma Página real na Etapa final.
+
+**Cota.** Não há limite diário confirmado; o app usa 10 publicações por dia como teto conservador (ver `politicas-plataformas.md`).
+
+**Erros.** Token expirado ou revogado: reconecte o Facebook. Permissão faltando: a Meta precisa revisar o app. Limite de chamadas: a publicação é tentada de novo.
+
+## X (Twitter): decisão e adaptador desativado
+
+**Status.** Adaptador **desativado**. O registro de publicadores não tem o X, então a matriz mostra as publicações do X como bloqueadas com o motivo "adaptador desativado". A UI mostra "X indisponível".
+
+**Por quê.** A decisão sobre o tier gratuito, o custo por post e o upload de mídia depende do spike F5-T08, que é uma ação do usuário no console do X e nas páginas de preços. Sem essa resposta, não há código de rede para o X.
+
+**Como reabrir.** Responder o roteiro do spike (F5-T08), com data e link de cada resposta, e registrar a decisão nesta seção. Só então o adaptador (F5-T09, passos 1 a 4) é implementado.
+
+**Decisão: pendente** (spike F5-T08 na Etapa final). Data da última revisão: 24/11/2026.
