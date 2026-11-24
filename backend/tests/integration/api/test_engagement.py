@@ -196,3 +196,15 @@ def test_comments_are_only_reachable_through_their_own_project(
     response = api_client.post(f"/api/v1/projects/{other_id}/comments/{ids['new']}/actions/ignore")
 
     assert response.status_code == 404
+
+
+def test_human_reply_with_a_link_is_refused(api_client: TestClient, tmp_path: Path) -> None:
+    project_id = _project(api_client, "canal-sono")
+    ids = _seed(tmp_path, project_id)
+    url = f"/api/v1/projects/{project_id}/comments/{ids['flagged']}/actions/approve-reply"
+
+    response = api_client.post(
+        url, json={"text": "veja https://golpe.example", "confirm_flagged": True}
+    )
+
+    assert response.status_code == 422, response.text

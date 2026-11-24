@@ -22,7 +22,7 @@ from autochannel.db.models.publication import Publication
 from autochannel.domain.errors import DomainError
 from autochannel.jobs.queue import enqueue
 from autochannel.pipeline.approvals import record_approval
-from autochannel.pipeline.engagement import FLAGGED, SEND_JOB
+from autochannel.pipeline.engagement import FLAGGED, SEND_JOB, reply_problems
 from autochannel.pipeline.publish import RATE_KEY
 
 router = APIRouter(prefix="/projects/{project_id}/comments", tags=["engagement"])
@@ -152,6 +152,10 @@ async def approve_reply(
             code="publication.not_found", title="Publicação do comentário sumiu", status=409
         )
     text = (body.text or "").strip()
+    # Resposta escrita pelo humano passa pelas mesmas regras do rascunho (sem links).
+    problems = reply_problems(text)
+    if problems:
+        raise DomainError(code="comment.reply_invalid", title="; ".join(problems), status=422)
     now = utcnow()
 
     if comment.status == FLAGGED or comment.risk_flags:
