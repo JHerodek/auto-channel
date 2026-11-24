@@ -57,3 +57,19 @@ Cada problema abaixo tem o sintoma, o que ele significa e a ação que resolve.
 
 **Sintoma:** a tela mostra "Não foi possível carregar".
 **O que fazer:** confira se o app continua aberto e tente de novo. Se o problema continuar, feche e abra o app. O login exige a senha quando estiver ligado.
+
+## A publicação ficou privada
+
+Algumas redes só deixam o vídeo público depois que o aplicativo é aprovado. No TikTok, isso é a auditoria do app; até lá, a publicação aparece como "Privada até a auditoria". Nada está quebrado: o aviso é esperado.
+
+## Cota esgotada
+
+A rede limitou quantas publicações aceita na janela dela. O app reagenda a publicação para o horário em que a cota volta. Você não precisa fazer nada; a hora aparece na coluna Erro.
+
+## A conta aparece como revogada
+
+Você removeu o acesso na rede, ou a rede encerrou a sessão. Clique em **Reconectar** no cartão da conta e faça o login de novo.
+
+## O Instagram recusou o vídeo
+
+Confira a coluna Erro. Os motivos comuns são: o vídeo não está na vertical (9:16), a legenda passou de 2200 caracteres ou tem hashtags demais, e o aplicativo ainda precisa de revisão da Meta.

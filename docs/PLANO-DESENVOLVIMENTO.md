@@ -271,17 +271,19 @@ Fichas passo a passo: [analytics e insights](plano/F4-1-analytics-e-insights.md)
 
 Fichas passo a passo: [publishers](plano/F5-1-publishers.md) (T01–T07), [cota, UI e guias](plano/F5-2-quota-ui-e-guias.md) (T08–T13).
 
+Pendências que dependem de conta, console ou decisão sua (F5-T03, F5-T08 e a validação com conta real de T04, T05 e T07) estão na **Etapa final**, não aqui.
+
 - [x] **F5-T01** · Porta `Publisher` generalizada + matriz de distribuição + `publications` por plataforma · P0 · 1d · F1-T24b · `publishers/base.py`
 - [x] **F5-T02** · SEO por plataforma · P0 · 1d · F5-T01 · `pipeline/seo.py`
-- [x] **F5-T04** · Publisher TikTok: **`FILE_UPLOAD` em partes**; aviso de `SELF_ONLY` sem auditoria; as regras de redirect são validadas no spike F5-T03 (Etapa final), até lá com fake · P1 · 1d · F5-T01, F3-T01 · `publishers/tiktok/`
-- [x] **F5-T05** · Publisher Instagram Reels: **upload resumable** (`rupload`); validar o tipo de login exigido; as regras de redirect são validadas no spike F5-T03 (Etapa final), até lá com fake · P1 · 1d · F5-T01, F3-T01 · `publishers/instagram/`
+- [x] **F5-T04** · Publisher TikTok: **`FILE_UPLOAD` em partes**; aviso de `SELF_ONLY` sem auditoria · P1 · 1d · F5-T01, F3-T01 · `publishers/tiktok/`
+- [x] **F5-T05** · Publisher Instagram Reels: **upload resumable** (`rupload`); validar o tipo de login exigido · P1 · 1d · F5-T01, F3-T01 · `publishers/instagram/`
 - [x] **F5-T06** · Fallback de URL pública temporária: túnel efêmero de um único arquivo, token aleatório, encerra após o download ou em 15 min · P2 · 1d · F5-T05 · `publishers/temp_url.py`
-- [x] **F5-T07** · Publisher Facebook (Página: upload resumable, agendamento nativo); as regras de redirect são validadas no spike F5-T03 (Etapa final), até lá com fake · P2 · 1d · F5-T01 · `publishers/facebook/`
-- [x] **F5-T09** · Publisher X (**só se a F5-T08 aprovar**; senão, adaptador desativado e documentado); o spike F5-T08 roda na Etapa final, então o adaptador nasce desativado · P2 · 1d · F5-T01 · `publishers/x/`
+- [x] **F5-T07** · Publisher Facebook (Página: upload resumable, agendamento nativo) · P2 · 1d · F5-T01 · `publishers/facebook/`
+- [x] **F5-T09** · Publisher X (**só se a F5-T08 aprovar**; hoje, desativado) · P2 · 1d · F5-T01 · `publishers/x/`
 - [x] **F5-T10** · QuotaMeter: regras por plataforma + reagendamento automático (**generaliza a F1-T24b**, sem duplicar) · P0 · 1d · F5-T01, F1-T24b · `publishers/quota.py`
 - [x] **F5-T11** · Tela Publicações · P1 · 1d · F5-T01 · `frontend/src/features/distribution/`
-- [ ] **F5-T12** · Guia de conexão por plataforma · P1 · 1d · F5-T04, F5-T05 · `docs/guias/conectar-plataformas.md`
-- [ ] **F5-T13** · Manual: conectar e publicar em cada plataforma (resume o guia técnico F5-T12 em linguagem de usuário) · P1 · 0,5d · F5-T12, F0-T27 · `docs/manual/`
+- [x] **F5-T12** · Guia de conexão por plataforma · P1 · 1d · F5-T04, F5-T05 · `docs/guias/conectar-plataformas.md`
+- [x] **F5-T13** · Manual: conectar e publicar em cada plataforma (resume o guia técnico F5-T12 em linguagem de usuário) · P1 · 0,5d · F5-T12, F0-T27 · `docs/manual/`
 
 ### F6: Nuvem (opcional; exceção ao orçamento zero após o Free Tier)
 
@@ -325,6 +327,9 @@ Tudo aqui exige conta, console ou serviço real do usuário (Google Cloud, GitHu
 | Revogação real do refresh token no Google (`POST https://oauth2.googleapis.com/revoke`) ao reconectar **e ao desconectar** o YouTube (`POST …/oauth/youtube/actions/disconnect`, botão no Estúdio) | F1-T23 | Revogação atrás da porta `TokenRevoker`, validada com fake e `MockTransport`; a chamada real só roda com o cliente OAuth real (F0-T22). Sem rede ou sem revogar, a desconexão local conclui e a resposta traz `remote_revoked: false` |
 | Reservas de IA reais (OVHcloud AI Endpoints anônimo e Kilo Gateway): **já confirmado na documentação oficial (18/11/2026)**: URL base do OVH, 2 req/min por IP e modelo no anônimo, `gpt-oss-120b` com `json_schema` e function calling no catálogo, Kilo anônimo só para modelos `:free` (200 req/h por IP) em `https://ai-gateway.kilo.ai/api/v1`. **Mitigado no código:** o adaptador tenta `json_schema` estrito (com `additionalProperties: false` e todos os campos em `required`), desce para `json_schema` sem `strict` e depois para `json_object` com o schema no prompt, sempre validando com o Pydantic, e lembra o formato aceito. **Falta, só com chamada real:** ver qual desses formatos o OVH aceita com `gpt-oss-120b` (a doc não cita `strict` nem testa esse modelo) e escolher um modelo `:free` do Kilo (a lista muda) | F1-T02 | Adaptador OpenAI compatível testado com `MockTransport`; Kilo desligado e sem modelo por padrão |
 | Registro do app Meta, Página do Facebook e app review | F5-T07 | Publisher testado com a Meta simulada |
+| Registro do app TikTok, redirect aceito pelo console e validação com conta real (envio de vídeo, `SELF_ONLY` e status) | F5-T04, passos 2, 3 e 5 | Publicador testado com o TikTok simulado (`MockTransport`); o endpoint de OAuth, de status e de `creator_info` ainda precisam ser confirmados no console |
+| Redirects de TikTok, Meta e X registrados nos consoles, com a matriz e a decisão por plataforma (plano B se não aceitarem o relay) | F5-T03, passos 4 e 5 | Relay, página por plataforma e callback do TikTok prontos; Instagram, Facebook e X respondem 409 até esta decisão |
+| Callback de Instagram, Facebook e X (depende do tipo de login e da decisão do relay) | F5-T03, passo 3 | Callback genérico pronto para o TikTok; as outras plataformas respondem 409 |
 | Criar tag, `GH_TOKEN` e primeiro *release* (rascunho) no GitHub | F2-T09, passo 6 | `release.yml` escrito e validado como YAML; `pnpm dist` roda local, sem `--publish` |
 | Instalar o `Auto-Channel-Setup-0.1.0.exe` na sua máquina e conferir se pede administrador, se mostra licença e pasta, e se o app abre com o onboarding | F2-T09, passo 5 | Instalador gerado e conferido em `desktop/release/win-unpacked` (pacote sem instalação); o instalador NSIS não foi instalado nesta máquina |
 | Testes na VM Windows limpa do instalador de manutenção (F2-T10a): instalar, rodar de novo, escolher Atualizar, Reparar e Desinstalar | F2-T10a, passo 6 | Código, NSIS e testes de texto prontos; o `Auto-Channel-Setup` compila sem avisos no Linux, mas não foi executado no Windows |
