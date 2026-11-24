@@ -114,6 +114,7 @@ export function SceneVideoControls({ projectId, productionId, scene }: Props) {
             <button
               type="button"
               disabled={generate.isPending || prompt.trim() === ''}
+              className="rounded-[var(--radius-control)] border border-border px-3 py-1.5 text-sm text-text disabled:opacity-50"
               onClick={() => {
                 setConfirming(true);
               }}

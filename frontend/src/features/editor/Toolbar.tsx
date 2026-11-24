@@ -41,26 +41,52 @@ export function Toolbar(props: ToolbarProps) {
         onClick={props.onSplit}
         disabled={!canSplit}
         title={props.splitTitle ?? undefined}
+        className="rounded-[var(--radius-control)] border border-border px-3 py-1.5 text-sm text-text disabled:opacity-50"
       >
         {t('editor.action.split')}
       </button>
-      <button type="button" onClick={props.onDelete} disabled={!props.canDelete}>
+      <button
+        type="button"
+        onClick={props.onDelete}
+        disabled={!props.canDelete}
+        className="rounded-[var(--radius-control)] border border-border px-3 py-1.5 text-sm text-text disabled:opacity-50"
+      >
         {t('editor.action.delete')}
       </button>
-      <button type="button" onClick={props.onUndo} disabled={!props.canUndo}>
+      <button
+        type="button"
+        onClick={props.onUndo}
+        disabled={!props.canUndo}
+        className="rounded-[var(--radius-control)] border border-border px-3 py-1.5 text-sm text-text disabled:opacity-50"
+      >
         {t('editor.action.undo')}
       </button>
-      <button type="button" onClick={props.onRedo} disabled={!props.canRedo}>
+      <button
+        type="button"
+        onClick={props.onRedo}
+        disabled={!props.canRedo}
+        className="rounded-[var(--radius-control)] border border-border px-3 py-1.5 text-sm text-text disabled:opacity-50"
+      >
         {t('editor.action.redo')}
       </button>
       <span className="mx-1 h-5 w-px bg-border" aria-hidden="true" />
-      <button type="button" aria-label={t('editor.zoom.out')} onClick={props.onZoomOut}>
+      <button
+        type="button"
+        aria-label={t('editor.zoom.out')}
+        onClick={props.onZoomOut}
+        className="rounded-[var(--radius-control)] border border-border px-3 py-1.5 text-sm text-text disabled:opacity-50"
+      >
         −
       </button>
       <span className="min-w-16 text-center text-xs text-muted" data-testid="zoom-label">
         {props.zoom} px/quadro
       </span>
-      <button type="button" aria-label={t('editor.zoom.in')} onClick={props.onZoomIn}>
+      <button
+        type="button"
+        aria-label={t('editor.zoom.in')}
+        onClick={props.onZoomIn}
+        className="rounded-[var(--radius-control)] border border-border px-3 py-1.5 text-sm text-text disabled:opacity-50"
+      >
         +
       </button>
       <span className="mx-1 h-5 w-px bg-border" aria-hidden="true" />
@@ -96,7 +122,11 @@ export function Toolbar(props: ToolbarProps) {
             </option>
           ))}
         </select>
-        <button type="submit" disabled={text.trim() === ''}>
+        <button
+          type="submit"
+          disabled={text.trim() === ''}
+          className="rounded-[var(--radius-control)] border border-border px-3 py-1.5 text-sm text-text disabled:opacity-50"
+        >
           {t('editor.text.add')}
         </button>
       </form>

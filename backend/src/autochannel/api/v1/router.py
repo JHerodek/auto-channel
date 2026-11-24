@@ -20,6 +20,7 @@ from autochannel.api.scenes import router as scenes
 from autochannel.api.scripts import router as scripts
 from autochannel.api.seo import router as seo
 from autochannel.api.settings import router as settings
+from autochannel.api.shorts import router as shorts
 from autochannel.api.storage import router as storage
 from autochannel.api.thumbnails import router as thumbnails
 from autochannel.api.usage import router as usage
@@ -54,6 +55,7 @@ api_v1.include_router(bulk.router)
 api_v1.include_router(bulk.transitions_router)
 api_v1.include_router(calendar.router)
 api_v1.include_router(timeline_api.router)
+api_v1.include_router(shorts.router)
 api_v1.include_router(media.project_router)
 api_v1.include_router(storage.router)
 api_v1.include_router(assets.router)

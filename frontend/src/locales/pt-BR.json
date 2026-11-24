@@ -844,5 +844,22 @@
   "editor.range.failed": "Não foi possível enfileirar o trecho.",
   "editor.range.rendering": "Renderizando o trecho…",
   "editor.range.renderFailed": "O render do trecho falhou. Tente de novo.",
-  "editor.range.videoLabel": "Trecho renderizado"
+  "editor.range.videoLabel": "Trecho renderizado",
+  "studio.tabs.shorts": "Shorts",
+  "shorts.title": "Shorts (vídeo vertical 9:16)",
+  "shorts.loading": "Carregando Shorts…",
+  "shorts.loadFailed": "Não foi possível carregar os Shorts.",
+  "shorts.script": "Roteiro do Short",
+  "shorts.version": "versão",
+  "shorts.none": "Ainda não há roteiro do Short.",
+  "shorts.stale": "O roteiro longo mudou depois deste Short. Gere o roteiro do Short de novo.",
+  "shorts.needLong": "Gere o roteiro longo antes do Short.",
+  "shorts.generateScript": "Gerar roteiro do Short",
+  "shorts.render": "Gerar o vídeo do Short",
+  "shorts.rendering": "Gerando o vídeo do Short…",
+  "shorts.renderFailed": "O vídeo do Short falhou. Tente de novo.",
+  "shorts.videoLabel": "Vídeo do Short",
+  "shorts.vertical.label": "Como preencher a tela vertical",
+  "shorts.vertical.blur_bg": "Fundo borrado (o vídeo inteiro com o fundo esticado e borrado)",
+  "shorts.vertical.crop_center": "Corte central (recorta o meio do vídeo)"
 }

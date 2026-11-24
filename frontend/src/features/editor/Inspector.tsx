@@ -116,6 +116,7 @@ function InspectorBody({ clip, index, fps, hasNext, onVolume, onTransition }: In
           </label>
           <button
             type="button"
+            className="rounded-[var(--radius-control)] border border-border px-3 py-1.5 text-sm text-text disabled:opacity-50"
             onClick={() => {
               const count = Math.round(Number(frames));
               if (Number.isInteger(count) && count > 0) onTransition(kind, count);

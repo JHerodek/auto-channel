@@ -3268,6 +3268,217 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/productions/{production_id}/shorts": {
+      "get": {
+        "tags": ["shorts"],
+        "summary": "Get Shorts",
+        "operationId": "shorts_get_shorts",
+        "parameters": [
+          {
+            "name": "production_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Production Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShortsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/productions/{production_id}/shorts/actions/generate-script": {
+      "post": {
+        "tags": ["shorts"],
+        "summary": "Generate Short Script",
+        "operationId": "shorts_generate_short_script",
+        "parameters": [
+          {
+            "name": "production_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Production Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/productions/{production_id}/shorts/actions/render": {
+      "post": {
+        "tags": ["shorts"],
+        "summary": "Render Short",
+        "operationId": "shorts_render_short",
+        "parameters": [
+          {
+            "name": "production_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Production Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/productions/{production_id}/shorts/vertical-mode": {
+      "put": {
+        "tags": ["shorts"],
+        "summary": "Set Vertical Mode",
+        "description": "Muda só `vertical_mode` na camada do projeto; as outras configurações de vídeo ficam.",
+        "operationId": "shorts_set_vertical_mode",
+        "parameters": [
+          {
+            "name": "production_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Production Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerticalModeIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShortsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project_id}/publishing-status": {
       "get": {
         "tags": ["publishing"],
@@ -10931,6 +11142,85 @@
         "required": ["date", "value"],
         "title": "SeriesPoint"
       },
+      "ShortRenderOut": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "asset_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asset Id"
+          }
+        },
+        "type": "object",
+        "required": ["status", "asset_id"],
+        "title": "ShortRenderOut"
+      },
+      "ShortScriptOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "stale": {
+            "type": "boolean",
+            "title": "Stale"
+          }
+        },
+        "type": "object",
+        "required": ["id", "version", "stale"],
+        "title": "ShortScriptOut"
+      },
+      "ShortsOut": {
+        "properties": {
+          "can_generate_script": {
+            "type": "boolean",
+            "title": "Can Generate Script"
+          },
+          "script": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ShortScriptOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "render": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ShortRenderOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "vertical_mode": {
+            "type": "string",
+            "enum": ["blur_bg", "crop_center"],
+            "title": "Vertical Mode"
+          }
+        },
+        "type": "object",
+        "required": ["can_generate_script", "script", "render", "vertical_mode"],
+        "title": "ShortsOut"
+      },
       "StatusOut": {
         "properties": {
           "credentials_need_reconnect": {
@@ -11318,6 +11608,18 @@
         "type": "object",
         "required": ["loc", "msg", "type"],
         "title": "ValidationError"
+      },
+      "VerticalModeIn": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": ["blur_bg", "crop_center"],
+            "title": "Mode"
+          }
+        },
+        "type": "object",
+        "required": ["mode"],
+        "title": "VerticalModeIn"
       },
       "VoiceOut": {
         "properties": {

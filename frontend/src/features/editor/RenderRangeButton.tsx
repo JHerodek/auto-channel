@@ -53,6 +53,7 @@ export function RenderRangeButton({ projectId, productionId, playhead, totalFram
       <button
         type="button"
         disabled={render.isPending || totalFrames === 0}
+        className="rounded-[var(--radius-control)] border border-border px-3 py-1.5 text-sm text-text disabled:opacity-50"
         onClick={() => {
           render.mutate();
         }}

@@ -4,6 +4,7 @@ export const STUDIO_TABS = [
   'voice',
   'scenes',
   'editor',
+  'shorts',
   'storyboard',
   'thumbnails',
   'seo',

@@ -42,6 +42,7 @@ export function AudioPanel({ audio, fps, onChange }: AudioPanelProps) {
           <button
             type="button"
             disabled={isDefaultDucking}
+            className="rounded-[var(--radius-control)] border border-border px-3 py-1.5 text-sm text-text disabled:opacity-50"
             onClick={() => {
               onChange({
                 duck_threshold: DEFAULT_AUDIO.duck_threshold,

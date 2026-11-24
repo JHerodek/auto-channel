@@ -67,7 +67,11 @@ export function VideoGenSettingsPage() {
           </select>
         </label>
         <div>
-          <button type="submit" disabled={check.isPending || url.trim() === ''}>
+          <button
+            type="submit"
+            disabled={check.isPending || url.trim() === ''}
+            className="rounded-[var(--radius-control)] border border-border px-3 py-1.5 text-sm text-text disabled:opacity-50"
+          >
             {t('settings.video.comfy.test')}
           </button>
         </div>

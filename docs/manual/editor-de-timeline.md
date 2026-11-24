@@ -7,6 +7,8 @@ order: 30
 
 # Editor de timeline
 
+![Aba Editor com dois clipes na timeline, tema claro](img/editor-timeline-claro.png)
+![Aba Editor com dois clipes na timeline, tema escuro](img/editor-timeline-escuro.png)
 O **Editor** (aba do Estúdio) deixa você ajustar o vídeo depois da primeira renderização: aparar e dividir clipes, mover, excluir, adicionar textos, escolher transições e ajustar o volume. O que você vê na prévia é o que será renderizado.
 
 ## O que é
