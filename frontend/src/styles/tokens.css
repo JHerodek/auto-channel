@@ -28,6 +28,12 @@
   --danger-fg: #b4232f;
   --on-danger: #101319;
   --scrim: rgb(0 0 0 / 0.5);
+  /* Séries de gráficos (FRONTEND §4): contraste de 3:1 ou mais contra --surface e --bg. */
+  --chart-1: #2f6fb0;
+  --chart-2: #1b7f6b;
+  --chart-3: #8a5a00;
+  --chart-4: #7a4fb0;
+  --chart-5: #b4232f;
   --radius-card: 1.2rem;
   --radius-control: 0.6rem;
 }
@@ -54,9 +60,19 @@
   --danger: #ff7782;
   --danger-fg: #ff7782;
   --on-danger: #101319;
+  --chart-1: #7fb0e3;
+  --chart-2: #41f1b6;
+  --chart-3: #ffbb55;
+  --chart-4: #c39bf0;
+  --chart-5: #ff7782;
 }
 
 @theme inline {
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
   --color-bg: var(--bg);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);

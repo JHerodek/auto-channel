@@ -48,11 +48,22 @@ class CheckStatus(StrEnum):
     FAIL = "fail"
 
 
+PLATFORM_LABELS = {
+    "youtube": "YouTube",
+    "tiktok": "TikTok",
+    "instagram": "Instagram",
+    "facebook": "Facebook",
+    "x": "X",
+}
+DEFAULT_PUBLISHING_PLATFORM = "youtube"  # o que `blocking` considera: a única plataforma publicável
+
+
 @dataclass(frozen=True)
 class CheckItem:
     code: str
     status: CheckStatus
     message: str
+    platform: str | None = None  # None: vale para todas; senão só bloqueia essa plataforma
 
 
 @dataclass(frozen=True)
@@ -68,7 +79,9 @@ class ComplianceFacts:
     has_attribution_assets: bool
     attribution_in_description: bool
     guardrail_severity: str  # none | warning | blocking
-    seo_problems: list[str] = field(default_factory=list)
+    seo_problems: list[str] = field(default_factory=list)  # YouTube
+    # F5-T02: problemas de SEO das outras plataformas, só para as que têm metadados gerados
+    seo_problems_by_platform: dict[str, list[str]] = field(default_factory=dict)
     # F3-T10: licença da trilha (asset `music`), originalidade e afiliados (heurísticas)
     music_license: str | None = None  # None: sem trilha; "" : trilha sem licença registrada
     music_attribution_required: bool = False
@@ -85,9 +98,16 @@ class ComplianceFacts:
 class ComplianceReport:
     items: list[CheckItem]
 
+    def blocking_for(self, platform: str) -> bool:
+        """Bloqueia a publicação em `platform`: itens gerais e os da própria plataforma."""
+        return any(
+            item.status is CheckStatus.FAIL and item.platform in (None, platform)
+            for item in self.items
+        )
+
     @property
     def blocking(self) -> bool:
-        return any(item.status is CheckStatus.FAIL for item in self.items)
+        return self.blocking_for(DEFAULT_PUBLISHING_PLATFORM)
 
 
 def evaluate(facts: ComplianceFacts) -> ComplianceReport:
@@ -176,16 +196,39 @@ def evaluate(facts: ComplianceFacts) -> ComplianceReport:
                 "seo_limits",
                 CheckStatus.FAIL,
                 "Metadados fora dos limites do YouTube: " + ", ".join(facts.seo_problems) + ".",
+                platform="youtube",
             )
         )
     else:
-        items.append(CheckItem("seo_limits", CheckStatus.OK, "Metadados dentro dos limites."))
+        items.append(
+            CheckItem(
+                "seo_limits",
+                CheckStatus.OK,
+                "Metadados dentro dos limites.",
+                platform="youtube",
+            )
+        )
+    items.extend(_platform_seo_items(facts.seo_problems_by_platform))
 
     items.extend(_music_items(facts))
     items.extend(_originality_items(facts))
     items.append(_affiliate_item(facts))
 
     return ComplianceReport(items)
+
+
+def _platform_seo_items(problems_by_platform: dict[str, list[str]]) -> list[CheckItem]:
+    items: list[CheckItem] = []
+    for platform, problems in problems_by_platform.items():
+        label = PLATFORM_LABELS.get(platform, platform)
+        if problems:
+            message = f"Metadados fora dos limites do {label}: " + ", ".join(problems) + "."
+            status = CheckStatus.FAIL
+        else:
+            message = f"Metadados dentro dos limites do {label}."
+            status = CheckStatus.OK
+        items.append(CheckItem("seo_limits", status, message, platform=platform))
+    return items
 
 
 def _music_items(facts: ComplianceFacts) -> list[CheckItem]:

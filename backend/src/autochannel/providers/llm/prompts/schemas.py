@@ -58,11 +58,26 @@ class CommentReplyOut(BaseModel):
     reply_text: str = Field(min_length=1, max_length=280)
 
 
+class InsightOut(BaseModel):
+    # Achado com números vindos da curva (ex.: "Queda de 27% na cena 2"). Números fora dos dados
+    # enviados são descartados pelo job (F4-T03), então o texto deve citar só o que foi recebido.
+    finding: str = Field(min_length=10, max_length=300)
+    evidence: list[str] = Field(min_length=1, max_length=5)
+    recommendation: str = Field(min_length=5, max_length=200)
+    # Texto pronto para entrar no prompt do roteiro, como uma diretriz.
+    prompt_instruction: str = Field(min_length=10, max_length=300)
+
+
+class InsightBatch(BaseModel):
+    insights: list[InsightOut] = Field(min_length=1, max_length=5)
+
+
 OUTPUT_SCHEMAS: dict[str, type[BaseModel]] = {
     "IdeaBatch": IdeaBatch,
     "ScriptOut": ScriptOut,
     "SeoOut": SeoOut,
     "CaptionOut": CaptionOut,
+    "InsightBatch": InsightBatch,
     "ThumbnailTextOut": ThumbnailTextOut,
     "CommentReplyOut": CommentReplyOut,
 }

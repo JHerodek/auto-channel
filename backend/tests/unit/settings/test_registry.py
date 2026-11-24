@@ -23,4 +23,5 @@ def test_all_namespaces_are_registered() -> None:
         "storage",
         "schedule",
         "audio",
+        "strategy",
     }

@@ -34,6 +34,11 @@ async def mark_rate_limited(ctx: JobContext, rate_key: str, retry_after: float |
 async def call_llm[T: BaseModel](
     ctx: JobContext, rate_key: str, call: Awaitable[LLMResult[T]]
 ) -> LLMResult[T]:
+    return await guard_llm(ctx, rate_key, call)
+
+
+async def guard_llm[R](ctx: JobContext, rate_key: str, call: Awaitable[R]) -> R:
+    """Aguarda qualquer chamada de provedor de texto e traduz os erros para o worker (F4-T04)."""
     try:
         return await call
     except RateLimitedError as error:
