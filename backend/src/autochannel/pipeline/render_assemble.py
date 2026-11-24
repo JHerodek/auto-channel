@@ -26,8 +26,10 @@ from autochannel.domain.errors import DomainError
 from autochannel.jobs.errors import PermanentError
 from autochannel.jobs.registry import JobContext, job_handler
 from autochannel.pipeline import productions as production_service
-from autochannel.render.assemble import assemble
+from autochannel.render.assemble import ASSEMBLE_TIMEOUT_S, assemble
 from autochannel.render.errors import RenderError
+from autochannel.render.ffmpeg.binaries import ffmpeg_path
+from autochannel.render.ffmpeg.run import run_checked
 from autochannel.render.junctions import build_montage
 from autochannel.render.timeline import Timeline
 from autochannel.storage.assets import ingest
@@ -95,6 +97,7 @@ async def assemble_render(ctx: JobContext, payload: dict[str, Any]) -> dict[str,
         width, height = int(profile["width"]), int(profile["height"])
         duration_s = int(render.timeline["total_frames"]) / fps
         project_id, production_id = render.project_id, render.production_id
+        is_range = render.variant == "range"
 
     # 2) montagem fora da sessão; o FFmpeg não pode segurar a transação
     ctx.storage_root.mkdir(parents=True, exist_ok=True)
@@ -102,6 +105,30 @@ async def assemble_render(ctx: JobContext, payload: dict[str, Any]) -> dict[str,
     started = time.monotonic()
     try:
         out = work_dir / f"render-{uuid.uuid4().hex}.mp4"
+        cut = render.timeline["audio"]
+        if cut.get("cut_duration_s") is not None:
+            # trecho: corta o mestre com precisão de amostra (-ss/-t depois do -i) antes de montar
+            cut_audio = work_dir / "audio-cut.flac"
+            await run_checked(
+                [
+                    "-y",
+                    "-hide_banner",
+                    "-loglevel",
+                    "error",
+                    "-i",
+                    str(audio_path),
+                    "-ss",
+                    f"{float(cut['cut_start_s']):.6f}",
+                    "-t",
+                    f"{float(cut['cut_duration_s']):.6f}",
+                    "-c:a",
+                    "flac",
+                    str(cut_audio),
+                ],
+                timeout_s=ASSEMBLE_TIMEOUT_S,
+                binary=ffmpeg_path(),
+            )
+            audio_path = cut_audio
         try:
             await assemble(segment_paths, audio_path, out, work_dir, fps=fps)
         except RenderError as error:
@@ -119,7 +146,8 @@ async def assemble_render(ctx: JobContext, payload: dict[str, Any]) -> dict[str,
                 out,
                 "render",
                 source={"role": "render", "render_id": str(render_id)},
-                retention="until_published",
+                # render de trecho é preview: some sozinho pela limpeza (F3-T21)
+                retention="ephemeral" if is_range else "until_published",
                 delete_source=True,
                 duration_s=duration_s,
                 width=width,

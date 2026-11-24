@@ -16,6 +16,10 @@ const SCENE: SceneData = {
   locked: false,
   asset_override_id: null,
   content_hash: 'h1',
+  visual_source: 'stock',
+  video_prompt: '',
+  video_gen_provider: null,
+  target_duration_s: 4,
 };
 
 function json(body: unknown, status = 200): Response {

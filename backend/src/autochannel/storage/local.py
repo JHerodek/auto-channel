@@ -23,6 +23,11 @@ class LocalStorage:
     def __init__(self, root: Path) -> None:
         self._root = root.resolve()
 
+    @property
+    def root(self) -> Path:
+        """Pasta raiz do storage (também usada para arquivos temporários do mesmo disco)."""
+        return self._root
+
     def _resolve(self, key: str) -> Path:
         """Recusa chave absoluta, vazia ou com `..`; confere que o resultado fica na raiz."""
         if not key or key.startswith(("/", "\\")) or "\\" in key:

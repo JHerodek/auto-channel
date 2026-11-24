@@ -327,9 +327,10 @@ async def test_render_is_a_frozen_copy_that_later_draft_edits_do_not_change(
     assert [scene["frame_count"] for scene in render.timeline["scenes"]] == [90, 111, 87]
 
 
-async def test_draft_with_text_is_refused_instead_of_dropping_it(
+async def test_text_from_the_draft_reaches_the_render_timeline(
     engine: AsyncEngine, tmp_path: Path
 ) -> None:
+    """Texto do editor não é mais recusado: vai para o render, que o desenha (F3-T12)."""
     factory = async_sessionmaker(engine, expire_on_commit=False)
     project_id, production_id = await _setup(factory)
     draft_id = await _draft_for(
@@ -337,16 +338,28 @@ async def test_draft_with_text_is_refused_instead_of_dropping_it(
         project_id,
         production_id,
         [102, 111, 87],
-        texts=[{"id": "t1", "text": "3 ALIMENTOS", "start_frame": 0, "frame_count": 30}],
+        texts=[
+            {
+                "id": "t1",
+                "text": "3 ALIMENTOS",
+                "start_frame": 0,
+                "frame_count": 30,
+                "preset": "title",
+            }
+        ],
     )
 
-    with pytest.raises(PermanentError) as refused:
-        await timeline_job.build_timeline(
-            _ctx(factory, project_id, tmp_path),
-            {"production_id": str(production_id), "draft_id": str(draft_id)},
-        )
+    await timeline_job.build_timeline(
+        _ctx(factory, project_id, tmp_path),
+        {"production_id": str(production_id), "draft_id": str(draft_id)},
+    )
 
-    assert refused.value.code == "timeline.unsupported_edits"
+    async with factory() as session:
+        render = await session.scalar(select(Render))
+    assert render is not None
+    assert render.timeline["texts"] == [
+        {"id": "t1", "start_frame": 0, "frame_count": 30, "text": "3 ALIMENTOS", "preset": "title"}
+    ]
 
 
 async def test_unknown_draft_is_refused(engine: AsyncEngine, tmp_path: Path) -> None:
@@ -360,3 +373,31 @@ async def test_unknown_draft_is_refused(engine: AsyncEngine, tmp_path: Path) -> 
         )
 
     assert missing.value.code == "timeline.draft_not_found"
+
+
+async def test_range_render_keeps_only_the_range_and_cuts_the_audio(
+    engine: AsyncEngine, tmp_path: Path
+) -> None:
+    """Trecho de 4 s (F3-T21): render de variante `range`, 120 quadros, áudio cortado."""
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, production_id = await _setup(factory)
+    draft_id = await _draft_for(factory, project_id, production_id, [90, 111, 87])
+
+    await timeline_job.build_timeline(
+        _ctx(factory, project_id, tmp_path),
+        {
+            "production_id": str(production_id),
+            "draft_id": str(draft_id),
+            "range": {"start_frame": 90, "end_frame": 210},
+        },
+    )
+
+    async with factory() as session:
+        render = await session.scalar(select(Render).where(Render.variant == "range"))
+    assert render is not None
+    assert render.timeline["total_frames"] == 120
+    # clipes de 90, 111 e 87: o trecho 90-210 pega 111 do meio e 9 do último
+    assert [scene["frame_count"] for scene in render.timeline["scenes"]] == [111, 9]
+    assert render.timeline["audio"]["cut_start_s"] == 3.0
+    assert render.timeline["audio"]["cut_duration_s"] == 4.0
+    assert render.timeline_draft_id is None  # o rascunho transitório não fica ligado ao render

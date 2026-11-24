@@ -150,3 +150,61 @@ def test_odd_transition_duration_is_refused() -> None:
                 "frame_count": 15,
             },
         )
+
+
+def test_trim_start_of_a_text_moves_its_in_point_without_touching_clips() -> None:
+    updated, _ = apply_op(_doc(), {"op": "trim", "clip": "t1", "edge": "start", "delta": 5})
+
+    assert updated["texts"][0]["start_frame"] == 15
+    assert updated["texts"][0]["frame_count"] == 55
+    assert _starts(updated) == _starts(_doc())  # clipes intactos
+
+
+def test_trim_that_zeroes_a_text_is_refused() -> None:
+    with pytest.raises(DomainError) as error:
+        apply_op(_doc(), {"op": "trim", "clip": "t1", "edge": "end", "delta": -60})
+    assert error.value.code == "timeline.trim_too_far"
+
+
+def test_move_text_sets_its_start_frame_only() -> None:
+    updated, _ = apply_op(_doc(), {"op": "move", "clip": "t1", "to_frame": 100})
+
+    assert updated["texts"][0]["start_frame"] == 100
+    assert _starts(updated) == _starts(_doc())
+
+
+def test_delete_text_does_not_close_gaps_between_clips() -> None:
+    updated, _ = apply_op(_doc(), {"op": "delete", "clip": "t1", "ripple": True})
+
+    assert updated["texts"] == []
+    assert _starts(updated) == _starts(_doc())
+
+
+def test_set_audio_changes_only_the_given_fields() -> None:
+    updated, _ = apply_op(_doc(), {"op": "set_audio", "music_volume": 0.18, "fade_out_frames": 45})
+
+    assert updated["audio"] == {
+        "master_asset_id": "m1",
+        "music_volume": 0.18,
+        "fade_out_frames": 45,
+    }
+
+
+def test_set_audio_out_of_range_is_refused() -> None:
+    with pytest.raises(DomainError) as error:
+        apply_op(_doc(), {"op": "set_audio", "music_volume": 1.5})
+    assert error.value.code == "timeline.audio_out_of_range"
+
+
+def test_set_audio_unknown_field_is_refused() -> None:
+    with pytest.raises(DomainError) as error:
+        apply_op(_doc(), {"op": "set_audio", "reverb": 0.3})
+    assert error.value.code == "timeline.unknown_audio_field"
+
+
+def test_set_audio_is_reversible() -> None:
+    before = _doc()
+    _, inverse = apply_op(before, {"op": "set_audio", "duck_ratio": 4})
+
+    restored, _ = apply_op(_doc(), inverse)
+    assert restored["audio"] == before["audio"]
