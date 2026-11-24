@@ -32,6 +32,8 @@ def serve(host: str = LOCAL_HOST, port: int = 8000, reload: bool = False) -> Non
             f"endereço, com {CONTAINER_ENV}=1."
         )
     upgrade_to_head()  # banco novo nasce com o schema; banco existente só avança
+    # O filtro vale também no modo `--reload` (dev): code e state não podem ir ao log de acesso.
+    logging.getLogger("uvicorn.access").addFilter(RedactOAuthQuery())
     if reload:
         os.environ["AUTOCHANNEL_PORT"] = str(port)
         uvicorn.run("autochannel.api.main:app", host=host, port=port, reload=True)
@@ -44,7 +46,6 @@ def serve(host: str = LOCAL_HOST, port: int = 8000, reload: bool = False) -> Non
         deploy_profile=settings.deploy_profile,
     )
     app = create_app(cfg)
-    logging.getLogger("uvicorn.access").addFilter(RedactOAuthQuery())
     server = uvicorn.Server(uvicorn.Config(app, host=host, port=port))
     app.state.shutdown.bind(server)  # o botão "Sair do Auto-Channel" usa este servidor
     # PID registrado para o `--repair` saber se o servidor ainda está de pé (F2-T11).

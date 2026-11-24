@@ -22,7 +22,7 @@ TOKEN_EXEMPT_PATHS: Final = frozenset(
     {"/healthz", "/api/v1/session/bootstrap", OAUTH_CALLBACK_PATH}
 )
 # Callback genérico das redes sem o YouTube (ADR-013, F5-T03): a mesma regra de isenção e de log.
-RELAY_CALLBACK_RE: Final = re.compile(r"^/api/v1/oauth/(?:tiktok|instagram|facebook|x)/callback$")
+RELAY_CALLBACK_RE: Final = re.compile(r"^/api/v1/oauth/(?:tiktok|instagram|facebook|x)/callback\Z")
 
 
 def is_oauth_callback(path: str) -> bool:
@@ -172,7 +172,7 @@ class LocalSecurityMiddleware:
 
 
 def _is_oauth_return(scope: Scope) -> bool:
-    """Retorno do OAuth do YouTube: GET de navegação, sem Origin (ver oauth/youtube.py)."""
+    """Retorno do OAuth (YouTube e relay): GET de navegação, sem Origin (ver oauth/)."""
     if not is_oauth_callback(scope["path"]) or scope["method"] != "GET":
         return False
     headers = Headers(scope=scope)

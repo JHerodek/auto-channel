@@ -31,7 +31,8 @@ def _page(title: str, message: str, status: int = 200) -> HTMLResponse:
         f"<h1>{html.escape(title)}</h1><p>{html.escape(message)}</p>"
         "<p>Você pode fechar esta janela.</p></html>"
     )
-    return HTMLResponse(body, status_code=status)
+    # O code fica na URL do pedido: a resposta não pode ir para cache.
+    return HTMLResponse(body, status_code=status, headers={"Cache-Control": "no-store"})
 
 
 def _port_of(state: str) -> int | None:
@@ -71,10 +72,17 @@ async def relay_callback(
         return _page("Conexão expirada", "Inicie a conexão de novo pelo app.", 400)
 
     # Consumo atômico: só uma requisição vence, mesmo que o mesmo `state` chegue duas vezes.
+    now = utcnow()
     consumed = await session.execute(
         update(OAuthState)
-        .where(OAuthState.state == state, OAuthState.used_at.is_(None))
-        .values(used_at=utcnow())
+        .where(
+            OAuthState.state == state,
+            OAuthState.used_at.is_(None),
+            OAuthState.platform == platform,  # as condições valem no próprio UPDATE
+            # Sem fuso, como as datas que o SQLite devolve (a avaliação do UPDATE é em Python).
+            OAuthState.expires_at >= now.replace(tzinfo=None),
+        )
+        .values(used_at=now)
     )
     if cast(CursorResult[Any], consumed).rowcount != 1:
         return _page("Conexão já usada", "Este pedido já foi concluído.", 400)

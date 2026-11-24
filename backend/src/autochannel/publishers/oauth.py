@@ -12,6 +12,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 
 class OAuthFlow(Protocol):
+    """Contrato: a troca usa o `code_verifier` (PKCE). Sem PKCE, a segurança fica só no `state`.
+
+    A mensagem devolvida vai para a página de retorno: não inclua a resposta bruta do provedor
+    (ela pode trazer dados sensíveis); mensagens curtas, em pt-BR, sem tokens.
+    """
+
     async def complete(
         self,
         session: AsyncSession,
