@@ -37,8 +37,9 @@ def validate_doc(doc: Doc) -> None:
             _problem(errors, f"{prefix}.frame_count", "clipe com menos de 1 quadro")
         if clip["in_frame"] < 0:
             _problem(errors, f"{prefix}.in_frame", "ponto de entrada negativo")
-        # `source_frames` não limita o clipe: o render repete (loop) um vídeo mais curto que a
-        # cena (`RenderScene.loop`), então passar do fim da fonte é válido.
+        source = clip.get("source_frames")
+        if source is not None and clip["in_frame"] + clip["frame_count"] > source:
+            _problem(errors, f"{prefix}.frame_count", "passa do fim do clipe fonte")
         if not 0 <= clip.get("volume", 1.0) <= 2:
             _problem(errors, f"{prefix}.volume", "volume entre 0 e 2")
         expected_start = clip["start_frame"] + clip["frame_count"]

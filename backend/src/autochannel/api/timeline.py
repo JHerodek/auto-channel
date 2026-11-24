@@ -79,16 +79,23 @@ def _doc_from_render(render: Render, durations: dict[uuid.UUID, float]) -> Doc:
     for scene in timeline["scenes"]:
         asset_id = uuid.UUID(str(scene["clip"]["asset_id"]))
         source_s = durations.get(asset_id)
+        in_frame = round(float(scene["clip"]["in_s"]) * fps)
+        frame_count = int(scene["frame_count"])
+        # O render repete (loop) um vídeo mais curto que a cena: a fonte efetiva inclui essa
+        # repetição, senão o rascunho recusaria o próprio render (F3-T21).
+        source_frames = round(source_s * fps) if source_s else None
+        if source_frames is not None:
+            source_frames = max(source_frames, in_frame + frame_count)
         clips.append(
             {
                 "id": f"c{scene['index'] + 1}",
                 "scene_id": str(scene["scene_id"]),
                 "asset_id": str(asset_id),
                 "start_frame": int(scene["start_frame"]),
-                "in_frame": round(float(scene["clip"]["in_s"]) * fps),
-                "frame_count": int(scene["frame_count"]),
+                "in_frame": in_frame,
+                "frame_count": frame_count,
                 "volume": 1.0,
-                "source_frames": round(source_s * fps) if source_s else None,
+                "source_frames": source_frames,
             }
         )
     audio = timeline.get("audio", {})

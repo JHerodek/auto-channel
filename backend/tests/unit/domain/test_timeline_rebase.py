@@ -116,7 +116,10 @@ def test_trim_that_no_longer_fits_is_reported_and_not_applied_halfway() -> None:
 
     doc, conflicts, _ = rebase(OLD_DOC, log, NEW_DOC, MAPPING)
 
-    assert conflicts == [{"code": "trim_clamped", "op": "trim"}]
+    # o conflito leva o clipe, a borda e o aparo pedido: a tela vai ao clipe e aplica até o limite
+    assert conflicts == [
+        {"code": "trim_clamped", "op": "trim", "clip": "n-cta", "edge": "end", "delta": "-100"}
+    ]
     assert next(c for c in doc["clips"] if c["id"] == "n-cta")["frame_count"] == 60
 
 
