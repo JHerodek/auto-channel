@@ -45,6 +45,7 @@ from autochannel.pipeline import productions as production_service
 from autochannel.pipeline.compliance import compliance_report, latest_seo
 from autochannel.publishers import quota
 from autochannel.publishers.base import PublicationInput, Publisher, UploadContext, VideoInfo
+from autochannel.publishers.facebook import tokens as facebook_tokens
 from autochannel.publishers.registry import default_registry
 from autochannel.publishers.tiktok import tokens as tiktok_tokens
 from autochannel.publishers.youtube.playlists import add_video, ensure_playlist
@@ -60,7 +61,7 @@ PLAYLIST_JOB = "publish.playlist"  # F3-T08: vídeo na playlist da série (auto_
 # TODO(F1-T30): a auditoria aprovada vira configuração real; por ora vem da conta (padrão: não).
 AUDIT_FLAG = "api_audit_approved"
 ACCOUNT_DISCONNECTED = "disconnected"
-TOKEN_PLATFORMS = frozenset({"youtube", "tiktok"})  # redes com OAuth neste código
+TOKEN_PLATFORMS = frozenset({"youtube", "tiktok", "facebook"})  # redes com OAuth neste código
 NETWORK_LABELS = {"tiktok": "TikTok", "instagram": "Instagram", "facebook": "Facebook", "x": "X"}
 DISCONNECTED_MESSAGE = "a conta do YouTube foi desconectada; reconecte o canal para publicar"
 
@@ -116,6 +117,8 @@ async def _access_token(session: AsyncSession, ctx: JobContext, account: SocialA
     if ctx.kek is None:
         raise PermanentError("publish.no_kek", "cofre de credenciais não configurado")
     try:
+        if account.platform == "facebook":
+            return await facebook_tokens.access_token_for(session, ctx.kek, account)
         if account.platform == "tiktok":
             return await tiktok_tokens.access_token_for(session, ctx.kek, account)
         return await access_token_for(session, ctx.kek, account)

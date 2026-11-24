@@ -10,6 +10,7 @@ import OnboardingPage from '@/features/onboarding/OnboardingPage';
 import AnalyticsPage from '@/features/analytics/AnalyticsPage';
 import HelpPage from '@/features/help/HelpPage';
 import IdeasPage from '@/features/ideas/IdeasPage';
+import PublicationsPage from '@/features/distribution/PublicationsPage';
 import OverviewPage from '@/features/overview/OverviewPage';
 import CalendarPage from '@/features/calendar/CalendarPage';
 import SeriesPage from '@/features/series/SeriesPage';
@@ -70,6 +71,7 @@ export const routes: RouteObject[] = [
           { path: '/p/:slug/ideas', element: <IdeasPage /> },
           { path: '/p/:slug/analytics', element: <AnalyticsPage /> },
           { path: '/p/:slug/calendar', element: <PlaceholderPage /> },
+          { path: '/p/:slug/distribution', element: <PublicationsPage /> },
           { path: '/p/:slug/calendar', element: <CalendarPage /> },
           { path: '/p/:slug/series', element: <SeriesPage /> },
           ...PROJECT_SECTIONS.map((section) => ({
