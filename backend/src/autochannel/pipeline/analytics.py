@@ -86,19 +86,24 @@ async def _fetch(
 
 @job_handler("analytics.schedule")
 async def schedule_analytics(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any]:
+    """Enfileira as janelas vencidas. Sem `published_at` a publicação não entra na coleta: o
+    motivo fica contado no resultado do job (sem fallback para `scheduled_at` ou `updated_at`)."""
     now = utcnow()
     enqueued = 0
+    no_published_at = 0
     async with ctx.session_factory() as session:
         publications = (
             await session.scalars(
                 select(Publication).where(
                     Publication.status.in_(LIVE_STATUSES),
-                    Publication.published_at.is_not(None),
                     Publication.external_id.is_not(None),
                 )
             )
         ).all()
         for publication in publications:
+            if publication.published_at is None:
+                no_published_at += 1
+                continue
             collected = set(
                 await session.scalars(
                     select(AnalyticsSnapshot.window).where(
@@ -122,7 +127,7 @@ async def schedule_analytics(ctx: JobContext, payload: dict[str, Any]) -> dict[s
                 )
                 enqueued += 1
         await session.commit()
-    return {"enqueued": enqueued}
+    return {"enqueued": enqueued, "skipped": {"no_published_at": no_published_at}}
 
 
 @job_handler(COLLECT)

@@ -253,7 +253,7 @@ Fichas passo a passo: [analytics e insights](plano/F4-1-analytics-e-insights.md)
 
 - [x] **F4-T04** (palavras-chave): código concluído e gates rodados.
 - [x] F4-T11 a F4-T14.
-- [ ] `publications`: adicionar data real de publicação e trocar a âncora da coleta (hoje `scheduled_at`/`updated_at`).
+- [x] `publications`: data real de publicação (`published_at`, migração `2417148b3f1a`) como âncora da coleta; sem data, a publicação não é coletada e o motivo vai em `skipped.no_published_at`.
 - [ ] Disparar a geração de insights automaticamente após o snapshot d7.
 - [ ] Trocar o upsert de snapshots por um upsert atômico (há corrida teórica).
 - [ ] Revisar com `platform-compliance` (F4-T01, F4-T10) e `ui-reviewer` (telas).

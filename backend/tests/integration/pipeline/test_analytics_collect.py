@@ -101,9 +101,9 @@ async def test_schedule_enqueues_each_due_window_once(
     project_id, _ = await _seed(factory, published_at=NOW - timedelta(days=29))
 
     first = await analytics.schedule_analytics(_ctx(factory, project_id), {})
-    assert first == {"enqueued": 3}
+    assert first == {"enqueued": 3, "skipped": {"no_published_at": 0}}
     second = await analytics.schedule_analytics(_ctx(factory, project_id), {})
-    assert second == {"enqueued": 0}
+    assert second == {"enqueued": 0, "skipped": {"no_published_at": 0}}
     async with factory() as session:
         total = await session.scalar(
             select(func.count()).select_from(Job).where(Job.type == analytics.COLLECT)
@@ -177,3 +177,21 @@ async def test_collect_refuses_an_unpublished_video(
             ctx, {"publication_id": str(publication_id), "window": "d1"}
         )
     assert info.value.code == "analytics.not_published"
+
+
+async def test_schedule_skips_publication_without_real_date(
+    engine: AsyncEngine,
+    fixed_clock: None,
+) -> None:
+    """Publicação antiga sem `published_at` não é coletada e o motivo fica no resultado."""
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, _ = await _seed(factory, published_at=None)  # type: ignore[arg-type]
+
+    result = await analytics.schedule_analytics(_ctx(factory, project_id), {})
+
+    assert result == {"enqueued": 0, "skipped": {"no_published_at": 1}}
+    async with factory() as session:
+        total = await session.scalar(
+            select(func.count()).select_from(Job).where(Job.type == analytics.COLLECT)
+        )
+    assert total == 0
