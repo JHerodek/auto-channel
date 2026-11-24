@@ -12,6 +12,7 @@ from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from autochannel.api.errors import problem_json
+from autochannel.api.oauth.paths import is_oauth_callback_path
 
 COOKIE_NAME: Final = "ac_token"
 # O retorno do OAuth do YouTube chega ao navegador do sistema, sem o token da instância.
@@ -151,7 +152,7 @@ class LocalSecurityMiddleware:
             return problem_json(path, 403, "Origem não permitida", "security.invalid_origin")
 
         # 3) Token da instância, exceto nas rotas isentas.
-        if path not in TOKEN_EXEMPT_PATHS:
+        if path not in TOKEN_EXEMPT_PATHS and not is_oauth_callback_path(path):
             presented = _presented_tokens(scope)
             if not presented:
                 return problem_json(path, 401, "Token ausente", "security.missing_token")
@@ -163,7 +164,7 @@ class LocalSecurityMiddleware:
 
 def _is_oauth_return(scope: Scope) -> bool:
     """Retorno do OAuth do YouTube: GET de navegação, sem Origin (ver oauth/youtube.py)."""
-    if scope["path"] != OAUTH_CALLBACK_PATH or scope["method"] != "GET":
+    if not is_oauth_callback_path(scope["path"]) or scope["method"] != "GET":
         return False
     headers = Headers(scope=scope)
     return headers.get("sec-fetch-mode") == "navigate" and headers.get("origin") is None

@@ -10,6 +10,7 @@ from fastapi import Request
 from sqlalchemy import select
 
 from autochannel.api.auth.service import is_authenticated
+from autochannel.api.oauth.paths import is_oauth_callback_path
 from autochannel.db.base import utcnow
 from autochannel.db.models.user import User
 from autochannel.domain.errors import DomainError
@@ -28,7 +29,7 @@ EXEMPT_PATHS: Final = frozenset(
 
 
 async def require_session(request: Request) -> None:
-    if request.url.path in EXEMPT_PATHS:
+    if request.url.path in EXEMPT_PATHS or is_oauth_callback_path(request.url.path):
         return
     factory = request.app.state.session_factory
     async with factory() as session:

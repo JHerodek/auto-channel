@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 import uvicorn
 
 from autochannel.api.main import create_app
-from autochannel.api.security import OAUTH_CALLBACK_PATH, build_security_settings
+from autochannel.api.security import build_security_settings
 from autochannel.config import data_paths, get_settings
 from autochannel.db.migrate import upgrade_to_head
 from autochannel.repair.locks import remove_pid_file, write_pid_file
@@ -65,7 +65,8 @@ class RedactOAuthQuery(logging.Filter):
             isinstance(args, tuple)
             and len(args) >= 3
             and isinstance(args[2], str)
-            and args[2].startswith(OAUTH_CALLBACK_PATH)
+            and args[2].split("?", 1)[0].startswith("/api/v1/oauth/")
+            and args[2].split("?", 1)[0].endswith("/callback")
         ):
-            record.args = (args[0], args[1], OAUTH_CALLBACK_PATH, *args[3:])
+            record.args = (args[0], args[1], args[2].split("?", 1)[0], *args[3:])
         return True

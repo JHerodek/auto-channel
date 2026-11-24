@@ -48,6 +48,11 @@ informar o que cada console aceitou:
 | Meta (Instagram e Facebook) | Incerto | a definir (tipo de login e app review) | pendente |
 | X | Incerto (decisão do F5-T08) | X fica desativado | pendente |
 
+## Implementação atual
+
+- Callback genérico (passo 3): `GET /api/v1/oauth/{plataforma}/callback` em `backend/src/autochannel/api/oauth/generic.py`. Porta do `state` conferida, uso único, PKCE. Implementado para TikTok; as demais plataformas respondem 409 até a decisão.
+- Isenção do token: `api/oauth/paths.py`, usada pelo guard e pela camada de segurança.
+
 ## Consequências
 
 Se uma plataforma não aceitar o relay, o plano B (dispositivo, código colado manualmente, ou
