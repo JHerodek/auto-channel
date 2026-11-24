@@ -6,33 +6,58 @@ passa pelo despacho por plataforma de `pipeline.publish`.
 """
 
 import uuid
-from datetime import datetime
-from typing import Any
+from datetime import UTC, datetime, timedelta
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from autochannel.api.deps import ProjectContextDep, SessionDep
+from autochannel.api.pagination import (
+    Page,
+    PageParams,
+    decode_time_id_cursor,
+    encode_cursor,
+    get_page_params,
+)
 from autochannel.api.productions.common import get_production_or_404
 from autochannel.audit.service import audit_request
 from autochannel.db.base import utcnow
+from autochannel.db.models.job import Job
 from autochannel.db.models.production import Production
 from autochannel.db.models.project import Project
 from autochannel.db.models.publication import Publication
 from autochannel.db.models.render import Render
 from autochannel.db.models.social_account import SocialAccount
-from autochannel.domain.distribution import AccountRef, PublicationPlan, plan_distribution
+from autochannel.domain.distribution import (
+    PLATFORMS_WITH_RULES,
+    AccountRef,
+    PublicationPlan,
+    plan_distribution,
+)
 from autochannel.domain.errors import DomainError
 from autochannel.jobs.queue import enqueue
+from autochannel.jobs.types import JobStatus
 from autochannel.pipeline.compliance import blocking_error, compliance_report, latest_seo
 from autochannel.pipeline.seo_rules import validate_seo
+from autochannel.publishers.quota import (
+    ACCOUNT_RULES,
+    CALENDAR_DAY,
+    YOUTUBE,
+    account_uses,
+    local_day,
+    next_reset,
+    used_today,
+)
 from autochannel.publishers.registry import default_registry
 
 router = APIRouter(
     prefix="/projects/{project_id}/productions/{production_id}", tags=["distribution"]
 )
+# Rotas da tela Publicações (F5-T11), por projeto e não por produção.
+publications_router = APIRouter(prefix="/projects/{project_id}", tags=["distribution"])
 
 
 class ScheduleItem(BaseModel):
@@ -249,3 +274,308 @@ async def _create_publication(
         idempotency_key=f"publish-upload:{publication.id}",
     )
     return publication
+
+
+# --- Tela Publicações (F5-T11): listagem, contas com cota e ações ---------------------------
+
+UPLOAD_JOB = "publish.upload"
+CANCELLED_MESSAGE = "Cancelada pelo usuário."
+# Consulta de cota por conta: a publicação de referência é a inexistente (nenhuma fica de fora).
+NO_PUBLICATION = uuid.UUID(int=0)
+# Ordem da listagem: o instante de exibição (agendamento, ou criação se não há agendamento).
+SORT_AT = func.coalesce(Publication.scheduled_at, Publication.created_at)
+
+
+class PublicationRowOut(BaseModel):
+    id: uuid.UUID
+    production_id: uuid.UUID
+    social_account_id: uuid.UUID
+    title: str
+    platform: str
+    format: str
+    status: str
+    scheduled_at: datetime | None
+    url: str
+    last_error: str
+    quota_units_used: int
+
+
+class QuotaOut(BaseModel):
+    used: int
+    limit: int
+    resets_at: datetime | None
+
+
+class AccountOut(BaseModel):
+    id: uuid.UUID
+    platform: str
+    label: str
+    status: str
+    capabilities: dict[str, Any]
+    quota: QuotaOut | None
+
+
+class UnavailableOut(BaseModel):
+    platform: str
+    reason: str
+
+
+class PlatformsOut(BaseModel):
+    accounts: list[AccountOut]
+    unavailable: list[UnavailableOut]
+
+
+def _as_utc(value: datetime) -> datetime:
+    return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
+
+
+def _sort_at(publication: Publication) -> datetime:
+    return _as_utc(publication.scheduled_at or publication.created_at)
+
+
+def _row(publication: Publication, title: str) -> PublicationRowOut:
+    return PublicationRowOut(
+        id=publication.id,
+        production_id=publication.production_id,
+        social_account_id=publication.social_account_id,
+        title=title,
+        platform=publication.platform,
+        format=publication.format,
+        status=publication.status,
+        scheduled_at=_as_utc(publication.scheduled_at) if publication.scheduled_at else None,
+        url=publication.url,
+        last_error=publication.last_error,
+        quota_units_used=publication.quota_units_used,
+    )
+
+
+async def _publication(
+    session: AsyncSession, project_id: uuid.UUID, publication_id: uuid.UUID
+) -> Publication:
+    publication = await session.get(Publication, publication_id)
+    if publication is None or publication.project_id != project_id:
+        raise DomainError(
+            code="publication.not_found", title="Publicação não encontrada", status=404
+        )
+    return publication
+
+
+async def _title(session: AsyncSession, publication: Publication) -> str:
+    production = await session.get(Production, publication.production_id)
+    return production.working_title if production is not None else ""
+
+
+async def _quota(session: AsyncSession, account: SocialAccount, now: datetime) -> QuotaOut | None:
+    """Uso de cota da conta. Sem regra para a rede (X, por ora), não há cota a mostrar."""
+    if account.platform == "youtube":
+        # A cota do YouTube é da instalação inteira (ver publishers/quota.py).
+        return QuotaOut(
+            used=await used_today(session, YOUTUBE, now),
+            limit=YOUTUBE.daily_limit,
+            resets_at=next_reset(YOUTUBE, now),
+        )
+    rule = ACCOUNT_RULES.get(account.platform)
+    if rule is None:
+        return None
+    uses = [_as_utc(moment) for moment in await account_uses(session, account.id, NO_PUBLICATION)]
+    if rule.window == CALENDAR_DAY:
+        today = local_day(now, rule)
+        used = sum(1 for moment in uses if local_day(moment, rule) == today)
+        resets_at: datetime | None = next_reset(rule, now)
+    else:  # janela móvel: o uso mais antigo que ainda conta libera a vaga em 24 h
+        live = sorted(moment for moment in uses if moment > now - timedelta(hours=24))
+        used = len(live)
+        resets_at = live[0] + timedelta(hours=24) if live else None
+    return QuotaOut(used=used, limit=rule.daily_limit, resets_at=resets_at)
+
+
+@publications_router.get("/publications", response_model=Page[PublicationRowOut])
+async def list_publications(
+    session: SessionDep,
+    context: ProjectContextDep,
+    page: Annotated[PageParams, Depends(get_page_params)],
+    platform: Annotated[str | None, Query(max_length=16)] = None,
+    status: Annotated[str | None, Query(max_length=24)] = None,
+) -> Page[PublicationRowOut]:
+    statement = (
+        select(Publication, Production.working_title)
+        .join(Production, Production.id == Publication.production_id)
+        .where(Publication.project_id == context.project_id)
+    )
+    if platform is not None:
+        statement = statement.where(Publication.platform == platform)
+    if status is not None:
+        statement = statement.where(Publication.status == status)
+    if page.cursor is not None:
+        last_at, last_id = decode_time_id_cursor(page.cursor)
+        statement = statement.where(
+            # A coluna fica à esquerda: com o datetime à esquerda o Python devolve bool, não SQL.
+            or_(SORT_AT < last_at, and_(SORT_AT == last_at, Publication.id < last_id))  # noqa: SIM300
+        )
+    statement = statement.order_by(SORT_AT.desc(), Publication.id.desc()).limit(page.limit + 1)
+    rows = (await session.execute(statement)).all()
+
+    has_more = len(rows) > page.limit
+    kept = rows[: page.limit]
+    next_cursor = None
+    if has_more and kept:
+        last_publication = kept[-1][0]
+        next_cursor = encode_cursor(
+            [_sort_at(last_publication).isoformat(), str(last_publication.id)]
+        )
+    return Page[PublicationRowOut](
+        items=[_row(publication, title) for publication, title in kept],
+        next_cursor=next_cursor,
+    )
+
+
+@publications_router.get("/platforms", response_model=PlatformsOut)
+async def list_platforms(session: SessionDep, context: ProjectContextDep) -> PlatformsOut:
+    now = utcnow()
+    accounts = (
+        await session.scalars(
+            select(SocialAccount)
+            .where(SocialAccount.project_id == context.project_id)
+            .order_by(SocialAccount.connected_at)
+        )
+    ).all()
+    items = [
+        AccountOut(
+            id=account.id,
+            platform=account.platform,
+            label=account.display_name or account.handle,
+            status=account.status,
+            capabilities=dict(account.capabilities or {}),
+            quota=await _quota(session, account, now),
+        )
+        for account in accounts
+    ]
+    # Rede com regra na matriz mas sem adaptador ativo (X, Instagram): bloqueada, nunca "pronta".
+    active = set(default_registry().platforms())
+    unavailable = [
+        UnavailableOut(platform=platform, reason=f"o adaptador de {platform} não está ativo")
+        for platform in sorted(PLATFORMS_WITH_RULES)
+        if platform not in active
+    ]
+    return PlatformsOut(accounts=items, unavailable=unavailable)
+
+
+async def _pending_upload_job(session: AsyncSession, publication: Publication) -> Job | None:
+    """Job `publish.upload` da publicação (criado pelo agendamento ou pelo `start_publish`)."""
+    jobs = await session.scalars(
+        select(Job).where(
+            Job.type == UPLOAD_JOB,
+            Job.project_id == publication.project_id,
+            Job.status.in_([JobStatus.QUEUED.value, JobStatus.LEASED.value]),
+        )
+    )
+    for job in jobs.all():
+        if job.payload.get("publication_id") == str(publication.id):
+            return job
+    return None
+
+
+@publications_router.post(
+    "/publications/{publication_id}/actions/cancel", response_model=PublicationRowOut
+)
+async def cancel_publication(
+    publication_id: uuid.UUID,
+    request: Request,
+    session: SessionDep,
+    context: ProjectContextDep,
+) -> PublicationRowOut:
+    publication = await _publication(session, context.project_id, publication_id)
+    # Só antes do envio: depois dele o vídeo já está na plataforma (e um agendamento remoto
+    # não se desfaz aqui).
+    if publication.status != "queued":
+        raise DomainError(
+            code="publication.not_cancellable",
+            title="Esta publicação não pode mais ser cancelada",
+            status=409,
+            detail=f"Status atual: {publication.status}.",
+        )
+    now = utcnow()
+    job = await _pending_upload_job(session, publication)
+    if job is not None and job.status == JobStatus.LEASED.value:
+        raise DomainError(
+            code="publication.in_flight",
+            title="O envio já começou",
+            status=409,
+            detail="aguarde o fim do envio",
+        )
+    if job is not None:
+        job.status = JobStatus.CANCELLED.value
+        job.finished_at = now
+    # Sem status "cancelada" no modelo: fica como falha com o motivo, e "tentar de novo" a reabre.
+    publication.status = "failed"
+    publication.last_error = CANCELLED_MESSAGE
+    publication.updated_at = now
+    await audit_request(
+        session,
+        request,
+        action="publication.cancel",
+        entity="publication",
+        entity_id=str(publication.id),
+        project_id=context.project_id,
+        after={"status": "failed"},
+    )
+    await session.commit()
+    request.app.state.event_bus.publish(
+        "publication.updated",
+        {"publication_id": str(publication.id), "status": publication.status},
+        project_id=context.project_id,
+    )
+    return _row(publication, await _title(session, publication))
+
+
+@publications_router.post(
+    "/publications/{publication_id}/actions/retry", response_model=PublicationRowOut
+)
+async def retry_publication(
+    publication_id: uuid.UUID,
+    request: Request,
+    session: SessionDep,
+    context: ProjectContextDep,
+) -> PublicationRowOut:
+    publication = await _publication(session, context.project_id, publication_id)
+    if publication.status != "failed":
+        raise DomainError(
+            code="publication.not_retryable",
+            title="Só dá para tentar de novo uma publicação com falha",
+            status=409,
+            detail=f"Status atual: {publication.status}.",
+        )
+    now = utcnow()
+    publication.status = "queued"
+    publication.last_error = ""
+    publication.updated_at = now
+    # A chave antiga pode já estar concluída; a nova usa o instante, para não reaproveitar o job.
+    scheduled = _as_utc(publication.scheduled_at) if publication.scheduled_at else None
+    run_after = (
+        scheduled if scheduled and not publication.use_native_schedule and scheduled > now else None
+    )
+    await enqueue(
+        session,
+        UPLOAD_JOB,
+        {"publication_id": str(publication.id)},
+        now=now,
+        project_id=context.project_id,
+        run_after=run_after,
+        idempotency_key=f"publish-upload:{publication.id}:retry:{now.isoformat()}",
+    )
+    await audit_request(
+        session,
+        request,
+        action="publication.retry",
+        entity="publication",
+        entity_id=str(publication.id),
+        project_id=context.project_id,
+        after={"status": "queued"},
+    )
+    await session.commit()
+    request.app.state.event_bus.publish(
+        "publication.updated",
+        {"publication_id": str(publication.id), "status": publication.status},
+        project_id=context.project_id,
+    )
+    return _row(publication, await _title(session, publication))

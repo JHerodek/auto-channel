@@ -742,6 +742,74 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/projects/{project_id}/publications': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Publications */
+    get: operations['distribution_list_publications'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/platforms': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Platforms */
+    get: operations['distribution_list_platforms'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/publications/{publication_id}/actions/cancel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Cancel Publication */
+    post: operations['distribution_cancel_publication'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/publications/{publication_id}/actions/retry': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Retry Publication */
+    post: operations['distribution_retry_publication'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/projects/{project_id}/productions/{production_id}/render': {
     parameters: {
       query?: never;
@@ -2072,6 +2140,25 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    /** AccountOut */
+    AccountOut: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Platform */
+      platform: string;
+      /** Label */
+      label: string;
+      /** Status */
+      status: string;
+      /** Capabilities */
+      capabilities: {
+        [key: string]: unknown;
+      };
+      quota: components['schemas']['QuotaOut'] | null;
+    };
     /**
      * ActionIn
      * @description Corpo opcional de uma ação. Só `schedule` usa: a data da publicação, em UTC.
@@ -2883,6 +2970,13 @@ export interface components {
       /** Next Cursor */
       next_cursor: string | null;
     };
+    /** Page[PublicationRowOut] */
+    Page_PublicationRowOut_: {
+      /** Items */
+      items: components['schemas']['PublicationRowOut'][];
+      /** Next Cursor */
+      next_cursor: string | null;
+    };
     /** PasswordIn */
     PasswordIn: {
       /** Password */
@@ -2894,6 +2988,13 @@ export interface components {
       query: string;
       /** External Id */
       external_id: string;
+    };
+    /** PlatformsOut */
+    PlatformsOut: {
+      /** Accounts */
+      accounts: components['schemas']['AccountOut'][];
+      /** Unavailable */
+      unavailable: components['schemas']['UnavailableOut'][];
     };
     /** ProductionOut */
     ProductionOut: {
@@ -3102,6 +3203,40 @@ export interface components {
       /** Window */
       window: string;
     };
+    /** PublicationRowOut */
+    PublicationRowOut: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Production Id
+       * Format: uuid
+       */
+      production_id: string;
+      /**
+       * Social Account Id
+       * Format: uuid
+       */
+      social_account_id: string;
+      /** Title */
+      title: string;
+      /** Platform */
+      platform: string;
+      /** Format */
+      format: string;
+      /** Status */
+      status: string;
+      /** Scheduled At */
+      scheduled_at: string | null;
+      /** Url */
+      url: string;
+      /** Last Error */
+      last_error: string;
+      /** Quota Units Used */
+      quota_units_used: number;
+    };
     /** PublicationsOut */
     PublicationsOut: {
       /** Items */
@@ -3110,6 +3245,15 @@ export interface components {
     /** PublishingStatusOut */
     PublishingStatusOut: {
       youtube: components['schemas']['YouTubePublishingOut'];
+    };
+    /** QuotaOut */
+    QuotaOut: {
+      /** Used */
+      used: number;
+      /** Limit */
+      limit: number;
+      /** Resets At */
+      resets_at: string | null;
     };
     /** RateBucketOut */
     RateBucketOut: {
@@ -3639,6 +3783,13 @@ export interface components {
       asset_id: string | null;
       /** Is Selected */
       is_selected: boolean;
+    };
+    /** UnavailableOut */
+    UnavailableOut: {
+      /** Platform */
+      platform: string;
+      /** Reason */
+      reason: string;
     };
     /** UsageSummaryOut */
     UsageSummaryOut: {
@@ -5255,6 +5406,137 @@ export interface operations {
           'application/json': {
             [key: string]: unknown;
           }[];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  distribution_list_publications: {
+    parameters: {
+      query?: {
+        platform?: string | null;
+        status?: string | null;
+        limit?: number;
+        cursor?: string | null;
+      };
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Page_PublicationRowOut_'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  distribution_list_platforms: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PlatformsOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  distribution_cancel_publication: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        publication_id: string;
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PublicationRowOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  distribution_retry_publication: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        publication_id: string;
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PublicationRowOut'];
         };
       };
       /** @description Validation Error */
