@@ -19,6 +19,10 @@ from autochannel.publishers.youtube.auth import CHANNELS_ENDPOINT
 
 REPORTS_URL = "https://youtubeanalytics.googleapis.com/v2/reports"
 PLATFORM = "youtube_analytics"
+# `rate_key` de toda chamada ao YouTube Analytics (coleta de analytics, receita e a coleta manual
+# do monetização). Uma chave só: a cota diária do cliente é contada uma vez.
+# TODO(F4-T01): chave por cliente OAuth, como em F1-T24b.
+YOUTUBE_ANALYTICS_RATE_KEY = "youtube_analytics:default"
 
 CHANNEL_METRICS = (
     "views,estimatedMinutesWatched,averageViewDuration,averageViewDurationPercentage,"

@@ -2000,6 +2000,29 @@ export interface paths {
     patch: operations['revenue_update_entry'];
     trace?: never;
   };
+  '/api/v1/projects/{project_id}/revenue/actions/enable': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Enable Revenue
+     * @description Ativa o painel de receita: devolve a URL de consentimento com o escopo monetário.
+     *
+     *     Autorização incremental: `include_granted_scopes` faz o Google somar o monetário aos escopos
+     *     já concedidos. A conexão inicial não pede esse escopo.
+     */
+    post: operations['revenue_enable_revenue'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/projects/{project_id}/revenue/summary': {
     parameters: {
       query?: never;
@@ -9257,6 +9280,39 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['EntryOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  revenue_enable_revenue: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            [key: string]: unknown;
+          };
         };
       };
       /** @description Validation Error */

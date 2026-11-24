@@ -33,7 +33,6 @@ from autochannel.publishers.youtube import analytics as yt
 from autochannel.publishers.youtube.tokens import access_token_for
 
 COLLECT = "analytics.collect"
-RATE_KEY = "youtube_analytics:default"  # TODO(F4-T01): chave por cliente OAuth, como em F1-T24b
 LIVE_STATUSES = ("uploaded", "scheduled_remote")
 QUERIES_PER_WINDOW = 3  # métricas, impressões e curva de retenção
 
@@ -170,7 +169,7 @@ async def schedule_analytics(ctx: JobContext, payload: dict[str, Any]) -> dict[s
                     {"publication_id": str(publication.id), "window": window},
                     now=now,
                     project_id=publication.project_id,
-                    rate_key=RATE_KEY,
+                    rate_key=yt.YOUTUBE_ANALYTICS_RATE_KEY,
                     idempotency_key=key,
                 )
                 enqueued += 1

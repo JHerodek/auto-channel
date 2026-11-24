@@ -5,6 +5,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
@@ -136,3 +137,25 @@ def test_collect_action_is_accepted(api_client: TestClient) -> None:
     response = api_client.post(f"/api/v1/projects/{project_id}/monetization/actions/collect")
     assert response.status_code == 202
     assert "job_id" in response.json()
+
+
+def test_collect_action_uses_the_shared_analytics_rate_key(
+    api_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A cota do YouTube Analytics é contada uma vez: a coleta manual usa a mesma chave."""
+    from types import SimpleNamespace
+
+    from autochannel.api.monetization import router as monetization_router
+    from autochannel.publishers.youtube.analytics import YOUTUBE_ANALYTICS_RATE_KEY
+
+    captured: dict[str, Any] = {}
+
+    async def fake_enqueue(*args: Any, **kwargs: Any) -> Any:
+        captured.update(kwargs)
+        return SimpleNamespace(id=uuid.uuid4())
+
+    monkeypatch.setattr(monetization_router, "enqueue", fake_enqueue)
+    project_id = _project(api_client, "Canal Cota Única")
+    response = api_client.post(f"/api/v1/projects/{project_id}/monetization/actions/collect")
+    assert response.status_code == 202
+    assert captured["rate_key"] == YOUTUBE_ANALYTICS_RATE_KEY

@@ -13,7 +13,11 @@ from sqlalchemy.orm import sessionmaker
 
 from autochannel.db.engine import create_engine
 from autochannel.db.models.social_account import SocialAccount
-from autochannel.publishers.youtube.auth import client_secret_payload
+from autochannel.publishers.youtube.auth import (
+    REVENUE_SCOPE,
+    REVENUE_SCOPES,
+    client_secret_payload,
+)
 from autochannel.secrets.kek import StaticKekProvider
 from autochannel.secrets.service import CredentialService, ScopeRef
 
@@ -433,3 +437,73 @@ async def test_google_token_revoker_posts_token_in_form_body() -> None:
     assert str(request.url) == "https://oauth2.googleapis.com/revoke"
     assert request.content == b"token=good-token"
     assert "token" not in request.url.query.decode()
+
+
+def _google_granting(scope: str) -> Any:
+    """Google simulado que devolve `scope` no campo de escopos da troca de código."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "oauth2.googleapis.com":
+            return httpx.Response(
+                200, json={"access_token": "at", "refresh_token": REFRESH_TOKEN, "scope": scope}
+            )
+        return _fake_google(request)
+
+    return handler
+
+
+def test_connection_asks_only_the_base_scopes(full_client: TestClient, tmp_path: Path) -> None:
+    project_id = _project(full_client)
+    _store_client(tmp_path, project_id)
+    _set_fake_google(full_client)
+    body = full_client.post(f"/api/v1/projects/{project_id}/oauth/youtube/start").json()
+    query = parse_qs(urlparse(body["authorize_url"]).query)
+    assert REVENUE_SCOPE not in query["scope"][0]
+    assert "include_granted_scopes" not in query
+    assert REVENUE_SCOPE not in body["scopes"]
+
+
+def test_enable_revenue_asks_the_monetary_scope_incrementally(
+    full_client: TestClient, tmp_path: Path
+) -> None:
+    project_id = _project(full_client)
+    _store_client(tmp_path, project_id)
+    _set_fake_google(full_client)
+    response = full_client.post(f"/api/v1/projects/{project_id}/revenue/actions/enable")
+    assert response.status_code == 200, response.text
+    query = parse_qs(urlparse(response.json()["authorize_url"]).query)
+    assert set(query["scope"][0].split(" ")) == set(REVENUE_SCOPES)
+    assert query["include_granted_scopes"] == ["true"]
+
+
+def test_enable_revenue_callback_records_the_monetary_scope(
+    full_client: TestClient, tmp_path: Path
+) -> None:
+    project_id = _project(full_client)
+    _store_client(tmp_path, project_id)
+    app: Any = full_client.app
+    app.state.oauth_transport = httpx.MockTransport(_google_granting(" ".join(REVENUE_SCOPES)))
+    url = full_client.post(f"/api/v1/projects/{project_id}/revenue/actions/enable").json()[
+        "authorize_url"
+    ]
+    full_client.cookies.clear()
+    callback = full_client.get(
+        "/api/v1/oauth/youtube/callback", params={"code": "c", "state": _state_from(url)}
+    )
+    assert callback.status_code == 200, callback.text
+    (account,) = _account_rows(tmp_path)
+    assert REVENUE_SCOPE in account.scopes
+
+
+def test_disconnect_audits_the_analytics_purge(full_client: TestClient, tmp_path: Path) -> None:
+    from autochannel.db.models.audit_log import AuditLog
+
+    revoker = _FakeRevoker()
+    project_id = _connected(full_client, tmp_path, revoker)
+    response = full_client.post(f"/api/v1/projects/{project_id}/oauth/youtube/actions/disconnect")
+    assert response.status_code == 200, response.text
+    engine = create_sync_engine(f"sqlite:///{tmp_path / 'full.db'}")
+    with sessionmaker(engine)() as session:
+        actions = list(session.scalars(select(AuditLog.action)))
+    engine.dispose()
+    assert "youtube.analytics.purge" in actions

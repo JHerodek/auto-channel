@@ -36,12 +36,10 @@ from autochannel.pipeline.strategy.monetization import (
     thresholds_from,
     ypp_progress,
 )
+from autochannel.publishers.youtube.analytics import YOUTUBE_ANALYTICS_RATE_KEY
 from autochannel.settings.service import SettingsService
 
 router = APIRouter(prefix="/projects/{project_id}/monetization", tags=["monetization"])
-
-# Mesma chave de cota do Analytics (F4-T01), para o rate limiter da coleta.
-COLLECT_RATE_KEY = "youtube_analytics:default"
 
 
 def _link_out(link: MonetizationLink) -> LinkOut:
@@ -154,7 +152,7 @@ async def collect(session: SessionDep, context: ProjectContextDep) -> JSONRespon
         {"project_id": str(context.project_id)},
         now=now,
         project_id=context.project_id,
-        rate_key=COLLECT_RATE_KEY,
+        rate_key=YOUTUBE_ANALYTICS_RATE_KEY,
         idempotency_key=f"{COLLECT}:{context.project_id}:{day}",
     )
     await session.commit()

@@ -30,10 +30,10 @@ from autochannel.db.models.strategy_report import StrategyReport
 from autochannel.jobs.errors import DeferredError, PermanentError
 from autochannel.jobs.queue import enqueue
 from autochannel.jobs.registry import JobContext, job_handler, today_in
-from autochannel.pipeline.analytics import RATE_KEY
 from autochannel.publishers import quota
 from autochannel.publishers.youtube import revenue as yt
-from autochannel.publishers.youtube.analytics import AnalyticsAuth
+from autochannel.publishers.youtube.analytics import YOUTUBE_ANALYTICS_RATE_KEY, AnalyticsAuth
+from autochannel.publishers.youtube.auth import REVENUE_SCOPE
 from autochannel.publishers.youtube.tokens import access_token_for
 
 SCHEDULE = "revenue.schedule"
@@ -234,7 +234,7 @@ async def schedule_revenue(ctx: JobContext, payload: dict[str, Any]) -> dict[str
                 {"project_id": str(project_id)},
                 now=now,
                 project_id=project_id,
-                rate_key=RATE_KEY,
+                rate_key=YOUTUBE_ANALYTICS_RATE_KEY,
                 idempotency_key=key,
             )
             enqueued += 1
@@ -263,6 +263,11 @@ async def collect_revenue(ctx: JobContext, payload: dict[str, Any]) -> dict[str,
         )
         if account is None:
             raise PermanentError("revenue.no_channel", "conecte o canal do YouTube")
+        if REVENUE_SCOPE not in (account.scopes or []):
+            # Sem o monetário o Google responde 403, que seria lido como "fora do YPP".
+            raise PermanentError(
+                "revenue.scope_missing", "ative a receita no painel para autorizar o relatório"
+            )
         if ctx.kek is None:
             raise PermanentError("revenue.no_kek", "cofre de credenciais não configurado")
         last = await session.scalar(

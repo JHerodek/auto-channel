@@ -20,6 +20,7 @@ from autochannel.db.models.social_account import SocialAccount
 from autochannel.jobs.registry import JobContext
 from autochannel.pipeline import analytics
 from autochannel.pipeline import insights as insights_pipeline
+from autochannel.publishers.youtube.analytics import YOUTUBE_ANALYTICS_RATE_KEY
 
 NOW = datetime(2026, 12, 30, 12, 0, tzinfo=UTC)
 
@@ -111,6 +112,9 @@ async def test_schedule_enqueues_each_due_window_once(
             select(func.count()).select_from(Job).where(Job.type == analytics.COLLECT)
         )
     assert total == 3
+    async with factory() as session:
+        keys = set(await session.scalars(select(Job.rate_key).where(Job.type == analytics.COLLECT)))
+    assert keys == {YOUTUBE_ANALYTICS_RATE_KEY}
 
 
 async def test_collect_twice_keeps_one_snapshot_row(

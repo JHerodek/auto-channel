@@ -6607,6 +6607,50 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/revenue/actions/enable": {
+      "post": {
+        "tags": ["revenue"],
+        "summary": "Enable Revenue",
+        "description": "Ativa o painel de receita: devolve a URL de consentimento com o escopo monetário.\n\nAutorização incremental: `include_granted_scopes` faz o Google somar o monetário aos escopos\njá concedidos. A conexão inicial não pede esse escopo.",
+        "operationId": "revenue_enable_revenue",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Revenue Enable Revenue"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project_id}/revenue/summary": {
       "get": {
         "tags": ["revenue"],

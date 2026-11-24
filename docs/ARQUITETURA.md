@@ -367,7 +367,7 @@ O storyboard e o roteiro são portões opcionais em qualquer nível.
 
 | Plataforma | Upload | OAuth | Agendamento nativo | Restrições críticas (verificar na implantação) |
 |---|---|---|---|---|
-| YouTube / Shorts | Resumable (`videos.insert`) | Loopback (cliente "Desktop app"), PKCE | **Sim** (`publishAt`, exige `private`) | Cota de 10.000 unidades/dia por projeto do Google Cloud (`videos.insert` ≈ 1.600). **Projetos sem auditoria: vídeos travados como privados**, então a auditoria é pedida na F0 (§5.6). Escopos pedidos de uma vez: `youtube.upload`, `youtube.force-ssl` (comentários), `yt-analytics.readonly` e `yt-analytics-monetary.readonly` (receita) |
+| YouTube / Shorts | Resumable (`videos.insert`) | Loopback (cliente "Desktop app"), PKCE | **Sim** (`publishAt`, exige `private`) | Cota de 10.000 unidades/dia por projeto do Google Cloud (`videos.insert` ≈ 1.600). **Projetos sem auditoria: vídeos travados como privados**, então a auditoria é pedida na F0 (§5.6). Escopos da conexão inicial: `youtube.upload`, `youtube.force-ssl` (comentários) e `yt-analytics.readonly`. O escopo de receita `yt-analytics-monetary.readonly` é pedido **só na ativação do painel de receita** (`POST …/revenue/actions/enable`, autorização incremental com `include_granted_scopes=true`; a conexão inicial não o pede) |
 | TikTok | **`FILE_UPLOAD`** em partes (`PULL_FROM_URL` exige domínio verificado, então não é usado) | Redirect HTTPS (relay estático, ADR-013) | Não (o agendador publica) | Sem auditoria, só `SELF_ONLY` |
 | Instagram Reels | **Upload resumable** (`upload_type=resumable` + `rupload.facebook.com`) | Relay HTTPS | Não | Conta Business/Creator; a doc da Meta cita Facebook Login for Business para resumable, **validar no spike**. Fallback: URL pública temporária |
 | Facebook (Página) | Upload resumable de vídeo/reel | Relay HTTPS | Sim | Permissões de Página com app review |
@@ -493,11 +493,11 @@ PC do usuário: app desktop em modo agente ──HTTPS de saída──> API púb
 | ADR-010 | Agendamento nativo da plataforma sempre que existir | Aceito |
 | ADR-011 | App desktop Electron como instalação principal; **instalação por usuário**; componentes geridos no app; reparo = reinstalar arquivos + `--repair` | Aceito (revisado) |
 | ADR-012 | Usuário local único, sem papéis; **login opcional, desligado por padrão** (controle de acesso, sem criptografar a KEK), obrigatório na F6; botão Sair (encerrar sessão / sair do app); API local protegida por bind em `127.0.0.1`, token por instância, allowlist de Host e validação de Origin | Aceito (revisado) |
-| ADR-013 | OAuth: callback loopback tratado pela própria API; relay HTTPS estático (GitHub Pages) para plataformas que exigem HTTPS; todos os escopos do YouTube na primeira conexão | Aceito |
+| ADR-013 | OAuth: callback loopback tratado pela própria API; relay HTTPS estático (GitHub Pages) para plataformas que exigem HTTPS; escopos do YouTube na conexão e o escopo de receita só na ativação da receita (incremental, ver ADR-017) | Aceito |
 | ADR-014 | Publicação por upload direto (resumable ou em partes); URL pública temporária só como fallback | Aceito |
 | ADR-015 | FFmpeg: build GPL distribuído como executável separado, com aviso e oferta de fonte, e versão fixada com checksum (`ffmpeg.lock`) em dev, CI e app | Aceito (validar com orientação jurídica, se necessário) |
 | ADR-016 | Legendas: alinhamento forçado com faster-whisper como caminho universal; timings nativos do TTS quando existirem | Aceito |
-| ADR-017 | Receita: `revenue_entries` com três fontes (YouTube Analytics API se confirmada, CSV do Studio, manual); escopo monetário pedido na primeira conexão | Proposto (aguarda spike F4-T09) |
+| ADR-017 | Receita: `revenue_entries` com três fontes (YouTube Analytics API se confirmada, CSV do Studio, manual); escopo monetário pedido só na ativação do painel de receita (autorização incremental) | Proposto (aguarda spike F4-T09) |
 | ADR-018 | Manual do usuário dentro do app: Markdown versionado em `docs/manual/`, empacotado no app, com busca offline e ajuda contextual por tela | Aceito |
 
 Os ADRs completos ficarão em `docs/adr/NNNN-titulo.md` (0001 a 0018).

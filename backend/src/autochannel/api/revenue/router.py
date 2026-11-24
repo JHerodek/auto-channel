@@ -18,6 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from autochannel.api.deps import ProjectContextDep, SessionDep
+from autochannel.api.oauth.youtube import begin_authorization
 from autochannel.audit.service import audit_request
 from autochannel.db.base import utcnow
 from autochannel.db.models.monetization_link import MonetizationLink
@@ -27,6 +28,7 @@ from autochannel.db.models.revenue_entry import RevenueEntry
 from autochannel.domain.errors import DomainError
 from autochannel.jobs.registry import today_in
 from autochannel.pipeline.fx import to_usd
+from autochannel.publishers.youtube.auth import REVENUE_SCOPES
 
 router = APIRouter(prefix="/projects/{project_id}/revenue", tags=["revenue"])
 
@@ -383,3 +385,21 @@ async def delete_entry(
     )
     await session.commit()
     return Response(status_code=204)
+
+
+@router.post("/actions/enable")
+async def enable_revenue(
+    session: SessionDep, context: ProjectContextDep, request: Request
+) -> dict[str, Any]:
+    """Ativa o painel de receita: devolve a URL de consentimento com o escopo monetário.
+
+    Autorização incremental: `include_granted_scopes` faz o Google somar o monetário aos escopos
+    já concedidos. A conexão inicial não pede esse escopo.
+    """
+    return await begin_authorization(
+        session,
+        request,
+        context.project_id,
+        scopes=REVENUE_SCOPES,
+        include_granted_scopes=True,
+    )
