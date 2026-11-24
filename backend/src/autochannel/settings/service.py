@@ -1,6 +1,7 @@
 """Persistência das camadas de configuração e resolução para um projeto ou produção."""
 
 import uuid
+from decimal import Decimal
 from typing import Any
 
 from pydantic import ValidationError
@@ -8,6 +9,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
+from autochannel.db.models.budget import Budget
+from autochannel.db.models.project import Project
 from autochannel.db.models.setting import Setting
 from autochannel.domain.errors import DomainError
 from autochannel.settings.registry import REGISTRY, NamespaceSpec, Scope
@@ -124,7 +127,47 @@ class SettingsService:
             row.version = row.version + 1
             row.updated_by = updated_by
         await self._session.flush()
+        if namespace == "video_gen":
+            await self._mirror_veo_budget(scope, scope_id, value)
         return row
+
+    async def _mirror_veo_budget(
+        self, scope: Scope, scope_id: uuid.UUID | None, value: dict[str, Any]
+    ) -> None:
+        """Espelha `monthly_cap_usd` num orçamento mensal do provedor `veo` (F3-T23, passo 2).
+
+        Projeto: o orçamento desse projeto. Global: o orçamento de todos os projetos.
+        """
+        if "monthly_cap_usd" not in value or scope is Scope.PRODUCTION:
+            return
+        limit = Decimal(str(value["monthly_cap_usd"]))
+        if scope is Scope.PROJECT:
+            project_ids = [scope_id] if scope_id is not None else []
+        else:
+            project_ids = list(await self._session.scalars(select(Project.id)))
+        for project_id in project_ids:
+            budget = await self._session.scalar(
+                select(Budget).where(
+                    Budget.project_id == project_id,
+                    Budget.provider == "veo",
+                    Budget.period == "monthly",
+                )
+            )
+            if budget is None:
+                self._session.add(
+                    Budget(
+                        project_id=project_id,
+                        provider="veo",
+                        period="monthly",
+                        limit_usd=limit,
+                        alert_pct=80,
+                        on_exceed="block_paid",
+                        is_active=True,
+                    )
+                )
+            else:
+                budget.limit_usd = limit
+        await self._session.flush()
 
     async def delete_layer(self, scope: Scope, scope_id: uuid.UUID | None, namespace: str) -> None:
         spec = get_spec(namespace)

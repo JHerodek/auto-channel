@@ -3104,6 +3104,58 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/productions/{production_id}/timeline/media": {
+      "get": {
+        "tags": ["timeline"],
+        "summary": "Get Timeline Media",
+        "description": "Mídia da prévia do editor. Enfileira (uma vez por derivado) o que ainda não existe.",
+        "operationId": "timeline_get_timeline_media",
+        "parameters": [
+          {
+            "name": "production_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Production Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimelineMediaOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project_id}/publishing-status": {
       "get": {
         "tags": ["publishing"],
@@ -7595,6 +7647,54 @@
         "required": ["dry_run", "deleted", "bytes", "reasons"],
         "title": "CleanCacheOut"
       },
+      "ClipMediaOut": {
+        "properties": {
+          "asset_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Asset Id"
+          },
+          "proxy_asset_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxy Asset Id"
+          },
+          "sprite_asset_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sprite Asset Id"
+          },
+          "sprite": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sprite"
+          }
+        },
+        "type": "object",
+        "required": ["asset_id", "proxy_asset_id", "sprite_asset_id", "sprite"],
+        "title": "ClipMediaOut"
+      },
       "CommentOut": {
         "properties": {
           "id": {
@@ -10829,6 +10929,36 @@
         "type": "object",
         "required": ["id", "variant_index", "text", "layout", "asset_id", "is_selected"],
         "title": "ThumbnailOut"
+      },
+      "TimelineMediaOut": {
+        "properties": {
+          "clips": {
+            "items": {
+              "$ref": "#/components/schemas/ClipMediaOut"
+            },
+            "type": "array",
+            "title": "Clips"
+          },
+          "waveform_asset_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waveform Asset Id"
+          },
+          "pending": {
+            "type": "boolean",
+            "title": "Pending"
+          }
+        },
+        "type": "object",
+        "required": ["clips", "waveform_asset_id", "pending"],
+        "title": "TimelineMediaOut"
       },
       "UsageSummaryOut": {
         "properties": {

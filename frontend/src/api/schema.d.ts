@@ -1006,6 +1006,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/projects/{project_id}/productions/{production_id}/timeline/media': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Timeline Media
+     * @description Mídia da prévia do editor. Enfileira (uma vez por derivado) o que ainda não existe.
+     */
+    get: operations['timeline_get_timeline_media'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/projects/{project_id}/publishing-status': {
     parameters: {
       query?: never;
@@ -2383,6 +2403,22 @@ export interface components {
         [key: string]: number;
       };
     };
+    /** ClipMediaOut */
+    ClipMediaOut: {
+      /**
+       * Asset Id
+       * Format: uuid
+       */
+      asset_id: string;
+      /** Proxy Asset Id */
+      proxy_asset_id: string | null;
+      /** Sprite Asset Id */
+      sprite_asset_id: string | null;
+      /** Sprite */
+      sprite: {
+        [key: string]: unknown;
+      } | null;
+    };
     /** CommentOut */
     CommentOut: {
       /**
@@ -3639,6 +3675,15 @@ export interface components {
       asset_id: string | null;
       /** Is Selected */
       is_selected: boolean;
+    };
+    /** TimelineMediaOut */
+    TimelineMediaOut: {
+      /** Clips */
+      clips: components['schemas']['ClipMediaOut'][];
+      /** Waveform Asset Id */
+      waveform_asset_id: string | null;
+      /** Pending */
+      pending: boolean;
     };
     /** UsageSummaryOut */
     UsageSummaryOut: {
@@ -5755,6 +5800,38 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['DraftOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  timeline_get_timeline_media: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        production_id: string;
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TimelineMediaOut'];
         };
       };
       /** @description Validation Error */

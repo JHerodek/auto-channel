@@ -18,7 +18,9 @@ from autochannel.api.deps import ProjectContextDep, SessionDep
 from autochannel.api.productions.common import get_production_or_404
 from autochannel.db.base import utcnow
 from autochannel.db.models.asset import Asset
+from autochannel.db.models.audio_master import AudioMaster
 from autochannel.db.models.render import Render
+from autochannel.db.models.scene import Scene
 from autochannel.db.models.timeline_draft import TimelineDraft
 from autochannel.domain.errors import DomainError
 from autochannel.domain.timeline_doc import Doc, validate_doc
@@ -32,6 +34,8 @@ from autochannel.domain.timeline_history import (
     redo,
     undo,
 )
+from autochannel.jobs.queue import enqueue
+from autochannel.jobs.types import Capability
 
 router = APIRouter(
     prefix="/projects/{project_id}/productions/{production_id}/timeline", tags=["timeline"]
@@ -330,3 +334,125 @@ async def redo_timeline(
     draft.updated_at = utcnow()
     await session.commit()
     return _out(draft)
+
+
+# --------------------------------------------------------------------------------------------
+# Mídia da prévia: proxies 360p, sprites de miniaturas e forma de onda (F3-T14)
+# --------------------------------------------------------------------------------------------
+
+PROXY_JOB = "proxy.build"
+PROXY_PRIORITY = 200  # baixa prioridade: não compete com o render (fila pega menor número antes)
+
+
+class ClipMediaOut(BaseModel):
+    asset_id: uuid.UUID
+    proxy_asset_id: uuid.UUID | None
+    sprite_asset_id: uuid.UUID | None
+    sprite: dict[str, Any] | None  # manifesto: interval_s, w, h, count
+
+
+class TimelineMediaOut(BaseModel):
+    clips: list[ClipMediaOut]
+    waveform_asset_id: uuid.UUID | None
+    # True enquanto algum derivado ainda não existe (o job foi enfileirado ou está rodando).
+    pending: bool
+
+
+async def _current_clip_ids(
+    session: AsyncSession, project_id: uuid.UUID, script_id: uuid.UUID | None
+) -> list[uuid.UUID]:
+    """Clipes de vídeo do roteiro atual, na ordem das cenas, sem repetir."""
+    if script_id is None:
+        return []
+    rows = await session.scalars(
+        select(Scene.resolved_asset_id)
+        .join(Asset, Asset.id == Scene.resolved_asset_id)
+        .where(
+            Scene.project_id == project_id,
+            Scene.script_id == script_id,
+            Asset.kind == "video",
+        )
+        .order_by(Scene.position)
+    )
+    ordered: list[uuid.UUID] = []
+    for asset_id in rows:
+        if asset_id is not None and asset_id not in ordered:
+            ordered.append(asset_id)
+    return ordered
+
+
+@router.get("/media", response_model=TimelineMediaOut)
+async def get_timeline_media(
+    production_id: uuid.UUID,
+    session: SessionDep,
+    context: ProjectContextDep,
+) -> TimelineMediaOut:
+    """Mídia da prévia do editor. Enfileira (uma vez por derivado) o que ainda não existe."""
+    production = await get_production_or_404(session, context.project_id, production_id)
+    project_id = context.project_id
+    now = utcnow()
+    pending = False
+
+    clips: list[ClipMediaOut] = []
+    for asset_id in await _current_clip_ids(session, project_id, production.current_script_id):
+        proxy_id = await session.scalar(
+            select(Asset.id).where(
+                Asset.project_id == project_id,
+                Asset.kind == "video",
+                Asset.source["proxy_of"].as_string() == str(asset_id),
+            )
+        )
+        sprite = await session.scalar(
+            select(Asset).where(
+                Asset.project_id == project_id,
+                Asset.kind == "thumbnail",
+                Asset.source["sprite_of"].as_string() == str(asset_id),
+            )
+        )
+        if proxy_id is None or sprite is None:
+            pending = True
+            await enqueue(
+                session,
+                PROXY_JOB,
+                {"production_id": str(production_id), "asset_id": str(asset_id)},
+                now=now,
+                project_id=project_id,
+                priority=PROXY_PRIORITY,
+                required_capability=Capability.FFMPEG,
+                idempotency_key=f"proxy.build:{asset_id}",
+            )
+        clips.append(
+            ClipMediaOut(
+                asset_id=asset_id,
+                proxy_asset_id=proxy_id,
+                sprite_asset_id=sprite.id if sprite is not None else None,
+                sprite=(sprite.source or {}).get("manifest") if sprite is not None else None,
+            )
+        )
+
+    waveform_id: uuid.UUID | None = None
+    master = await session.scalar(
+        select(AudioMaster).where(AudioMaster.production_id == production_id)
+    )
+    if master is not None and master.asset_id is not None:
+        waveform_id = await session.scalar(
+            select(Asset.id).where(
+                Asset.project_id == project_id,
+                Asset.kind == "waveform",
+                Asset.source["waveform_of"].as_string() == str(master.asset_id),
+            )
+        )
+        if waveform_id is None:
+            pending = True
+            await enqueue(
+                session,
+                PROXY_JOB,
+                {"production_id": str(production_id), "audio_asset_id": str(master.asset_id)},
+                now=now,
+                project_id=project_id,
+                priority=PROXY_PRIORITY,
+                required_capability=Capability.FFMPEG,
+                idempotency_key=f"proxy.waveform:{master.asset_id}",
+            )
+    await session.commit()
+    return TimelineMediaOut(clips=clips, waveform_asset_id=waveform_id, pending=pending)

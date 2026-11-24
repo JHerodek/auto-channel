@@ -31,6 +31,13 @@ MARKER_PREFIX = "{{"
 MARKER_SUFFIX = "}}"
 
 
+def frames_for(duration_s: float, fps: int = 24) -> int:
+    """Quadros para a duração pedida, no formato 4n+1 que o Wan 2.2 aceita (F3-T24, passo 2)."""
+    raw = max(1, round(duration_s * fps))
+    steps = max(1, round((raw - 1) / 4))
+    return 4 * steps + 1
+
+
 def check_url(url: str, *, allow_remote: bool = False) -> str:
     """Aceita só o próprio computador ou rede privada. Sem `allow_remote`, o resto é recusado."""
     parsed = urlparse(url)

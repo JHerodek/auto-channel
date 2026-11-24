@@ -2,7 +2,7 @@
 
 import uuid
 from collections.abc import AsyncIterator
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pytest
@@ -17,6 +17,7 @@ from autochannel.db.models.job import Job
 from autochannel.db.models.production import Production
 from autochannel.db.models.scene import Scene
 from autochannel.db.models.script import Script
+from autochannel.db.models.usage_record import UsageRecord
 from autochannel.db.repositories import projects
 from autochannel.jobs.errors import PermanentError
 from autochannel.jobs.queue import enqueue
@@ -25,6 +26,7 @@ from autochannel.pipeline import video_gen
 from autochannel.providers.registry import ProviderRegistry
 from autochannel.providers.video.fake import FakeVideoGenProvider
 from autochannel.providers.video.port import ContentBlockedError, VideoGenRequest
+from autochannel.usage.service import spent_usd
 
 NOW = datetime(2026, 11, 18, 12, 0, tzinfo=UTC)
 
@@ -207,3 +209,48 @@ async def test_content_blocked_marks_the_failure_permanently(
     async with factory() as session:
         assets = await session.scalar(select(func.count()).select_from(Asset))
     assert assets == 0
+
+
+async def test_two_scenes_record_two_usage_rows_that_add_up(
+    engine: AsyncEngine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Uso por cena (F3-T23, passo 5): cada geração grava um registro e o total fecha."""
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, production_id, scene_id = await _setup(factory)
+    async with factory() as session:
+        first_scene = await session.get(Scene, scene_id)
+        assert first_scene is not None
+        second = Scene(
+            project_id=project_id,
+            script_id=first_scene.script_id,
+            position=1,
+            section="body",
+            narration_text="Outra cena curta.",
+            visual_source="ai_video",
+            visual_query_en="calm river",
+            video_prompt="A calm river at dawn",
+            target_duration_s=3.0,
+            content_hash="y",
+            created_at=NOW,
+            updated_at=NOW,
+        )
+        session.add(second)
+        await session.commit()
+        second_id = second.id
+
+    provider = FakeVideoGenProvider(steps=1)
+    _use(monkeypatch, provider)
+    for target in (scene_id, second_id):
+        ctx, payload = await _job_context(factory, project_id, production_id, target, tmp_path)
+        await video_gen.generate_scene_video(ctx, payload)
+
+    one_cost = provider.estimate_cost_usd(
+        VideoGenRequest(prompt="x", duration_s=3.0, width=1280, height=720)
+    )
+    async with factory() as session:
+        total = await spent_usd(session, project_id, provider.name, date.today())
+        rows = (
+            await session.scalars(select(UsageRecord).where(UsageRecord.project_id == project_id))
+        ).all()
+    assert len(rows) == 2
+    assert float(total) == pytest.approx(2 * one_cost, abs=0.01)

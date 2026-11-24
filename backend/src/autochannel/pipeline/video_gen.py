@@ -147,7 +147,11 @@ async def generate_scene_video(ctx: JobContext, payload: dict[str, Any]) -> dict
             await _store_operation(session, ctx.job_id, handle)
 
     # 4) aguarda com intervalo crescente e teto de tempo
-    timeout_s = 15 * 60
+    async with ctx.session_factory() as session:
+        settings_values = (
+            await SettingsService(session).resolve_for("video_gen", project_id)
+        ).values
+    timeout_s = int(settings_values["timeout_min"]) * 60  # video_gen.timeout_min (padrão 15)
     started = time.monotonic()
     attempt = 0
     while True:
