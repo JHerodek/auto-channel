@@ -20,7 +20,7 @@ Princípios da adaptação:
 2. **Cada passo traz o teste junto** e termina com o resultado real do comando, nunca "deve passar".
 3. **Exemplos concretos** (valores, JSON, tabelas de casos) em vez de descrições abstratas; os blocos de código são esboços que o executor confere no Context7 antes de usar.
 4. **Escopo fechado e pontos de parada** explícitos: o executor não decide arquitetura, não troca dependência, não faz commit/push.
-5. **Tarefas com ação humana** (Etapa final: F0-T22 a F0-T24, F1-T30, F2-T16, F4-T09, F5-T03 e F5-T08; push e PR da F0-T06) estão marcadas na ficha como "Ação do usuário".
+5. **Tarefas com ação humana** (Etapa final: F0-T22 a F0-T24, F1-T30, F2-T16, F4-T09, F5-T03 e F5-T08; push e PR da F0-T06) estão marcadas na ficha como "Ação do usuário". Na Fase 5, a lista completa do que depende de você está em "Ações do usuário na Fase 5", dentro da Etapa final.
 6. O cálculo de tempo das fichas é por passo; some os passos para recalibrar a estimativa da tarefa após a F0.
 
 ## 1. Objetivo e escopo
@@ -325,11 +325,27 @@ Tudo aqui exige conta, console ou serviço real do usuário (Google Cloud, GitHu
 - [ ] **F0-T22** · Google Cloud: projeto, YouTube Data API v3 + YouTube Analytics API, cliente OAuth "Desktop app", tela de consentimento **"Em produção"** (evita a expiração de refresh token em 7 dias do modo Teste) · P0 · 0,5d · — · `docs/guias/conectar-plataformas.md`
 - [ ] **F0-T24** · **Enviar o formulário de auditoria da YouTube API** com descrição de uso, escopos, links do site e capturas de tela/mockups · P0 · 0,5d · F0-T22, F0-T23 · `docs/guias/conectar-plataformas.md`
 - [ ] **F1-T30** · Auditoria YouTube: gravar screencast do fluxo real e responder ao Google · P1 · 0,5d · F1-T24a, F0-T24 · `docs/guias/conectar-plataformas.md`
-- [ ] **F5-T03** · Spike OAuth (ADR-013): relay HTTPS estático (F0-T23) para o loopback, `state` com porta, PKCE; validar as regras de redirect de TikTok, Meta e X · P0 · 1d · F0-T23, F1-T23 · `site/oauth/`, `docs/adr/0013-*.md`
-- [ ] **F5-T08** · **Spike X**: verificar o tier gratuito atual e a permissão de upload de mídia; registrar a decisão · P1 · 0,5d · F5-T03 · `docs/guias/conectar-plataformas.md`
+- [ ] **F5-T03** · Spike OAuth (ADR-013): relay HTTPS estático (F0-T23) para o loopback, `state` com porta, PKCE; validar as regras de redirect de TikTok, Meta e X · P0 · 1d · F0-T23, F1-T23 · `site/oauth/`, `docs/adr/0013-*.md` · código dos passos 1 a 3 pronto; passos 4 e 5 são ações do usuário (ver "Ações do usuário na Fase 5")
+- [ ] **F5-T08** · **Spike X**: verificar o tier gratuito atual e a permissão de upload de mídia; registrar a decisão · P1 · 0,5d · F5-T03 · `docs/guias/conectar-plataformas.md` · o roteiro já está escrito; as respostas e a decisão são ações do usuário (ver "Ações do usuário na Fase 5")
 - [ ] **F4-T09** · **Spike de receita do YouTube**: com um canal do YPP, verificar se `reports.query` com `yt-analytics-monetary.readonly` devolve `estimatedRevenue`, `estimatedAdRevenue`, `estimatedRedPartnerRevenue`, `grossRevenue`, `cpm`, `playbackBasedCpm`, `monetizedPlaybacks` e `adImpressions` em relatório de **canal** (a doc do Google é contraditória); registrar a decisão em ADR. Sem canal no YPP, a tarefa fica bloqueada e o painel usa só CSV/manual · P1 · 0,5d · F0-T22, F1-T23, F4-T01 · `docs/adr/0017-receita-youtube.md` — bloqueada: sem canal no YPP (ação do usuário)
 - [ ] **F2-T17** · Teste de fumaça em VM limpa: instalar, atualizar, reparar (arquivo apagado, banco travado), desinstalar mantendo e removendo, reinstalar sobre dados · P0 · 1d · F2-T10b, F2-T11, F2-T13b, F2-T14, F2-T15 · `docs/guias/instalacao-desktop.md`
 - [ ] **F2-T16** · Assinatura de código: pedir assinatura gratuita para open source (ex.: SignPath Foundation, verificar elegibilidade); publicar SHA-256 de cada instalador · P2 · 0,5d · F2-T09 · `.github/workflows/release.yml`
+
+#### Ações do usuário na Fase 5
+
+O que depende de você para fechar a Fase 5. Cada item diz em qual passo da ficha entra. O código dessas tarefas já está pronto com fakes; o que falta é a confirmação real, que só você pode fazer. Nada disto deve ser feito pelo executor sem o seu pedido.
+
+- **Consoles de TikTok, Meta e X (F5-T03, passo 1):** registrar os apps e informar se cada console aceita o `redirect_uri` HTTPS do relay (`https://<usuário>.github.io/…/oauth/<rede>/`). Depende do site no ar (F0-T23).
+- **Matriz de redirect (F5-T03, passo 4):** preencher a tabela de `docs/adr/0013-oauth-relay.md` com Sim, Não ou Incerto, a data e o link da página oficial de cada resposta. "Incerto" é uma resposta válida e vira pergunta ao executor.
+- **Decisão por plataforma (F5-T03, passo 5):** relay ou plano B (dispositivo, código colado no app, ou adiar a rede). Se alguma rede ficar sem caminho, o executor para e volta a você antes de seguir.
+- **Spike do X (F5-T08, passo 2):** responder as cinco perguntas do roteiro em `docs/guias/conectar-plataformas.md` (seção "X (Twitter): spike"), cada resposta com data e link.
+- **Teste manual do X (F5-T08, passo 3, opcional):** um `initialize` de mídia com a sua conta, sem publicar nada. Registrar o código HTTP e o texto do erro, sem tokens.
+- **Decisão sobre o X (F5-T08, passo 4):** implementar (com a autenticação e o custo aceitos) ou não. Se implementar, a F5-T09 segue nos passos 1 a 4; se não, só o passo 5 (adaptador desativado e documentado).
+- **Tipo de login do Instagram (F5-T05, passo 1):** com uma conta Business ou Creator ligada a uma Página e um app Meta, criar um contêiner `upload_type=resumable` para cada tipo de login e registrar qual funcionou. O resultado define o padrão do `login_type`.
+- **Auditoria do TikTok (F5-T04 e F5-T12):** solicitar a auditoria do app no TikTok for Developers. Até aprovada, todo post sai `SELF_ONLY` e a tela avisa.
+- **Página do Facebook e app Meta (F5-T07, passos 1 e 2):** criar a Página e confirmar, na documentação oficial, os endpoints de Reels e as permissões. Se a Meta exigir revisão do app para publicar com contas que não são de testador, essa revisão é sua.
+- **Túnel para URL pública temporária (F5-T06, passos 1 e 3):** escolher o túnel (por exemplo `cloudflared`) e aceitar instalá-lo. Sem essa escolha, o fallback fica desligado.
+- **Publicação real de teste:** só com um pedido explícito seu, na sua conta. Nenhuma publicação real é feita durante o desenvolvimento.
 
 **Passos reais embutidos em tarefas de código.** Não têm ID próprio: a tarefa continua na fase de origem, fecha só com fakes (`MockTransport`, `FakeTunnelProvider`, `FakeLambdaClient`, `tofu validate`) e o passo real roda aqui, depois do uso local. Cada um está marcado como "Etapa final" na ficha.
 

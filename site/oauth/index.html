@@ -3,13 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'">
+  <meta name="referrer" content="no-referrer">
   <title>Autorização · Auto-Channel</title>
   <link rel="stylesheet" href="../styles.css">
 </head>
 <body>
 <main>
-  <h1>Autorização concluída.</h1>
+  <h1>Autorização</h1>
   <p>Você já pode voltar ao Auto-Channel.</p>
+  <p id="erro" hidden>Não foi possível concluir a autorização. Volte ao Auto-Channel e tente de novo.</p>
 </main>
+<script src="relay.js"></script>
 </body>
 </html>
