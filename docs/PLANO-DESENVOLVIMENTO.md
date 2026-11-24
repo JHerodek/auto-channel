@@ -256,7 +256,7 @@ Fichas passo a passo: [analytics e insights](plano/F4-1-analytics-e-insights.md)
 - [x] `publications`: data real de publicação (`published_at`, migração `2417148b3f1a`) como âncora da coleta; sem data, a publicação não é coletada e o motivo vai em `skipped.no_published_at`.
 - [x] Disparar a geração de insights automaticamente após o snapshot d7 (`insights.generate`, chave `sha256(insights:publicação:d7)`, na mesma transação do snapshot).
 - [x] Trocar o upsert de snapshots por um upsert atômico (há corrida teórica).
-- [ ] Revisar com `platform-compliance` (F4-T01, F4-T10) e `ui-reviewer` (telas).
+- [x] Revisar com `platform-compliance` (F4-T01, F4-T10) e `ui-reviewer` (telas). A revisão foi feita e os achados corrigíveis já estão corrigidos (commits 46231ff, 120a830, 751bb6b, ded89d9). O que depende de conferência online (política de dados, reconexão com conta real) está na Etapa final, em "Ações do usuário na Fase 4".
 - [x] Revisar ou reverter as alterações em `pipeline/engagement.py` e `publishers/youtube/comments.py`, que estão fora do escopo da F4.
 - [x] Achar e corrigir o teste que trava na suíte de integração do backend. Resolvido: não havia travamento; o ambiente não tinha o FFmpeg fixado (`scripts/fetch-ffmpeg`), o que gerava 65 falhas e 3 erros. Com o FFmpeg instalado, a suíte completa roda em cerca de 10 minutos.
 - [x] Escrever o manual (F4-T14) e remover os `TODO(F4-T14)` do código.
@@ -337,6 +337,9 @@ O que depende de você para fechar a Fase 4. O código está pronto com fakes; a
 - **Spike de receita do YouTube (F4-T09):** com um canal no YPP, rodar `backend/scripts/spike_revenue.py` e colar no chat só a tabela de status HTTP e nomes de colunas (sem valores em dinheiro). Com o resultado, registrar a decisão no ADR-017. Sem canal no YPP, a tarefa continua bloqueada e o painel segue com CSV e lançamentos manuais.
 - **Limites do YPP (F4-T07):** conferir na página oficial do Programa de Parcerias do YouTube os limites de inscritos, horas de exibição e Shorts. Registrar a data e o link em `docs/conformidade/politicas-plataformas.md` e ajustar `YppThresholds` se mudarem. A sessão de desenvolvimento não acessa `support.google.com`.
 - **Cota do YouTube Analytics:** confirmar no console do Google Cloud o limite diário da API de Analytics (hoje 10.000/dia, provisório) e registrar a data de verificação em `publishers/quota.py`.
+- **Reconexão com conta real (escopo de receita):** com uma conta do YouTube, conectar, ativar a receita (escopo `yt-analytics-monetary.readonly`) e confirmar que o refresh token anterior não invalida o grant novo. Registrar o resultado no guia de conexão. Depende da autorização incremental da F4 (ded89d9).
+- **Política de dados da API (prazos de retenção):** conferir o texto vigente da política de dados de usuário dos YouTube API Services, sobretudo os prazos de armazenamento de dados de Analytics e de receita, e ajustar a exclusão ao desconectar (ded89d9) e o manual se o prazo exigir. A revisão de compliance feita nesta sessão não teve acesso online.
+- **Moeda do canal e métricas de anúncio (CPM, impressões de anúncio):** depois do spike F4-T09, com canal no YPP, decidir a moeda real do canal (hoje USD fixo) e se `cpm` e `adImpressions` entram no painel de receita (hoje "sem dados").
 
 #### Ações do usuário na Fase 5
 
