@@ -12,6 +12,7 @@ from pathlib import Path
 from autochannel.render.errors import RenderError
 from autochannel.render.ffmpeg.binaries import ffmpeg_path, ffprobe_path
 from autochannel.render.ffmpeg.run import run_checked
+from autochannel.render.timeline import VideoCut
 
 ASSEMBLE_TIMEOUT_S = 1800
 PROBE_TIMEOUT_S = 60
@@ -105,7 +106,7 @@ async def assemble(
     work_dir: Path,
     *,
     fps: int,
-    video_cut: tuple[int, int] | None = None,
+    video_cut: VideoCut | None = None,
 ) -> None:
     """Monta `segments` + `audio` em `output` e confere a duração antes de devolver.
 
@@ -126,7 +127,7 @@ async def assemble(
         timeout_s=ASSEMBLE_TIMEOUT_S,
         binary=ffmpeg_path(),
     )
-    first, count = video_cut
+    first, count = video_cut.offset_frames, video_cut.frames
     await run_checked(
         [
             "-y",
@@ -141,16 +142,11 @@ async def assemble(
             "0:v:0",
             "-map",
             "0:a:0",
-            "-c:v",
-            "libx264",
-            "-preset",
-            "veryfast",
-            "-crf",
-            "18",
-            "-pix_fmt",
-            "yuv420p",
+            *video_cut.encode_args,
             "-c:a",
             "copy",
+            "-movflags",
+            "+faststart",
             str(output),
         ],
         timeout_s=ASSEMBLE_TIMEOUT_S,

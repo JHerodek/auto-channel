@@ -359,10 +359,9 @@ async def test_range_across_a_transition_matches_the_final_frame_by_frame(
         },
     )
     rng = await _render_row(factory, "range")
-    assert rng.timeline["video_cut"] == {
-        "offset_frames": 27,
-        "frames": 40,
-    }  # alargado: 90 - 32 = 58
+    cut = rng.timeline["video_cut"]  # alargado: 90 - 32 = 58
+    assert (cut["offset_frames"], cut["frames"]) == (27, 40)
+    assert "libx264" in cut["encode_args"]  # o encoder do perfil que montou os segmentos
     await _drain_render(factory, project_id, rng.id, tmp_path)
     range_file = await _output_path(factory, rng, tmp_path)
 

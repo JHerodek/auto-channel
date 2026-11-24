@@ -34,3 +34,19 @@ def test_cues_past_the_range_end_are_clipped_to_its_duration() -> None:
     shifted = _shift_captions([_cue(1.5, 3.5, "a")], head_s=1.0, duration_s=1.5)
 
     assert shifted == [_cue(0.5, 1.5, "a")]
+
+
+def test_a_video_without_a_measured_duration_is_refused() -> None:
+    import uuid
+
+    import pytest
+
+    from autochannel.db.models.asset import Asset
+    from autochannel.jobs.errors import PermanentError
+    from autochannel.pipeline.timeline import _require_known_duration
+
+    video = Asset(id=uuid.uuid4(), kind="video", duration_s=None)
+    with pytest.raises(PermanentError) as error:
+        _require_known_duration(video)
+    assert error.value.code == "timeline.clip_duration_unknown"
+    _require_known_duration(Asset(id=uuid.uuid4(), kind="image", duration_s=None))

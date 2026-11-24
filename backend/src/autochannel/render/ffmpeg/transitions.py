@@ -68,16 +68,22 @@ def build_handle_args(
         lead = max(0, math.ceil(-from_s * fps - 1e-6))  # quadros repetidos antes da fonte
         seek = max(0.0, from_s)
         args = [*base]
-        if seek > 0:
-            args += ["-ss", f"{seek:.6f}"]
+        # Em loop, o trim vem depois do laço (com -ss antes, cada volta voltaria ao ponto de
+        # entrada e a cauda sairia de outro quadro que o final; F3-T21).
+        loop_trim: list[str] = []
         if loop:  # clipe mais curto que a cena: repete o vídeo, como o segmento de cena
             args += ["-stream_loop", "-1"]
+            if seek > 0:
+                loop_trim = [f"trim=start_frame={round(seek * fps)}", "setpts=PTS-STARTPTS"]
+        elif seek > 0:
+            args += ["-ss", f"{seek:.6f}"]
         args += ["-i", clip]
         filters = [
             *scale,
             f"fps={fps}",
             "setsar=1",
             "format=yuv420p",
+            *loop_trim,
             f"tpad=start_mode=clone:start={lead}:stop_mode=clone:stop={count}",
         ]
     return [

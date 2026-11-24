@@ -119,6 +119,7 @@ async def _clips_from_scenes(
         asset = await session.get(Asset, scene.resolved_asset_id)
         if asset is None:
             raise PermanentError("timeline.missing_clip", f"cena {scene.position + 1} sem clipe")
+        _require_known_duration(asset)
         motion: Literal["fit", "ken_burns"] = "ken_burns" if asset.kind == "image" else "fit"
         clips.append(Clip(asset_id=asset.id, in_s=0.0, motion=motion))
         clip_sha_by_asset[asset.id] = asset.sha256
@@ -193,19 +194,22 @@ async def _clips_from_draft(
         asset = await session.get(Asset, uuid.UUID(str(doc_clip["asset_id"])))
         if asset is None:
             raise PermanentError("timeline.missing_clip", f"clipe {doc_clip['id']} sem arquivo")
+        _require_known_duration(asset)
         motion: Literal["fit", "ken_burns"] = "ken_burns" if asset.kind == "image" else "fit"
         grid.append((int(doc_clip["start_frame"]), int(doc_clip["frame_count"])))
         in_frame = int(doc_clip["in_frame"])
         # `in_frame` é a posição dentro da cena (também no loop): o laço do render começa no início
         # da cena, e o trecho entra nele nessa posição. Por isso não se reduz módulo a fonte.
-        scene_frames = doc_clip.get("scene_frames")
+        # posição do trecho dentro da cena (só um trecho alargado a preenche); o final de um
+        # rascunho aparado não muda de legenda nem de zoom
+        zoom_frames = doc_clip.get("zoom_frames")
         clips.append(
             Clip(
                 asset_id=asset.id,
                 in_s=in_frame / fps,
                 motion=motion,
-                head_frames=in_frame,
-                zoom_total_frames=int(scene_frames) if scene_frames else None,
+                head_frames=int(doc_clip.get("scene_offset", 0)),
+                zoom_total_frames=int(zoom_frames) if zoom_frames else None,
             )
         )
         clip_sha_by_asset[asset.id] = asset.sha256
@@ -213,8 +217,70 @@ async def _clips_from_draft(
     return grid, clips, clip_sha_by_asset, scene_ids, transitions_out
 
 
+def _require_known_duration(asset: Asset) -> None:
+    """Vídeo sem duração medida não tem como saber se o laço está certo: recusa (F3-T21)."""
+    if asset.kind == "video" and not asset.duration_s:
+        raise PermanentError("timeline.clip_duration_unknown", "um clipe de vídeo não tem duração")
+
+
 @job_handler("timeline.build")
 async def build_timeline(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any]:
+    """Monta a timeline. Um trecho que falha antes de montar deixa um render `failed`, para que o
+    editor veja a falha em vez de ver o trecho anterior como pronto (F3-T21)."""
+    try:
+        return await _build_timeline(ctx, payload)
+    except PermanentError:
+        if payload.get("range") is not None:
+            await _record_failed_range(ctx, payload)
+        raise
+
+
+async def _record_failed_range(ctx: JobContext, payload: dict[str, Any]) -> None:
+    production_id = uuid.UUID(str(payload["production_id"]))
+    rng = payload["range"]
+    async with ctx.session_factory() as session:
+        draft = await session.get(TimelineDraft, uuid.UUID(str(payload["draft_id"])))
+        fps = int(draft.document["fps"]) if draft is not None else 30
+        version = int(
+            await session.scalar(
+                select(func.coalesce(func.max(Render.version), 0) + 1).where(
+                    Render.production_id == production_id, Render.variant == RANGE_VARIANT
+                )
+            )
+            or 1
+        )
+        now = utcnow()
+        session.add(
+            Render(
+                id=uuid.uuid4(),
+                project_id=ctx.project_id,
+                production_id=production_id,
+                variant=RANGE_VARIANT,
+                version=version,
+                # só o necessário para o status do trecho: sem arquivo, sem segmentos
+                timeline={
+                    "version": 1,
+                    "variant": "long_16x9",
+                    "profile": {"width": 0, "height": 0, "fps": fps},
+                    "audio": {
+                        "asset_id": str(uuid.UUID(int=0)),
+                        "duration_s": 0.0,
+                        "cut_start_s": int(rng["start_frame"]) / fps,
+                        "cut_duration_s": (int(rng["end_frame"]) - int(rng["start_frame"])) / fps,
+                    },
+                    "scenes": [],
+                    "total_frames": int(rng["end_frame"]) - int(rng["start_frame"]),
+                },
+                timeline_hash="0" * 64,
+                status="failed",
+                created_at=now,
+                updated_at=now,
+            )
+        )
+        await session.commit()
+
+
+async def _build_timeline(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any]:
     production_id = uuid.UUID(str(payload["production_id"]))
     variant = str(payload.get("variant", VARIANT))
     if variant not in (VARIANT, SHORT_VARIANT):
@@ -295,8 +361,11 @@ async def build_timeline(ctx: JobContext, payload: dict[str, Any]) -> dict[str, 
                 sliced = requested
             else:
                 sliced = cut_span(draft.document, widened_start, widened_end)
-            range_video_cut = VideoCut(
-                offset_frames=start_frame - widened_start, frames=end_frame - start_frame
+            # só há corte de vídeo quando o trecho foi alargado (senão a montagem segue em -c copy)
+            range_video_cut = (
+                VideoCut(offset_frames=start_frame - widened_start, frames=end_frame - start_frame)
+                if (widened_start, widened_end) != (start_frame, end_frame)
+                else None
             )
             range_audio_s = (end_frame - start_frame) / fps_range
             # rascunho transitório: só leitura, nunca entra na sessão nem vira versão
@@ -415,7 +484,14 @@ async def build_timeline(ctx: JobContext, payload: dict[str, Any]) -> dict[str, 
             cut_duration_s=audio_duration if render_variant == RANGE_VARIANT else None,
         ),
         scenes=entries,
-        video_cut=range_video_cut,
+        # o corte leva os argumentos do mesmo perfil que montou os segmentos (F3-T21)
+        video_cut=(
+            range_video_cut.model_copy(
+                update={"encode_args": [a for a in profile.normalization_args() if a != "-an"]}
+            )
+            if range_video_cut is not None
+            else None
+        ),
         total_frames=sum(count for _, count in grid),
         # textos do editor (F3-T12): o render desenha cada um nos segmentos que ele toca
         texts=_texts_from_draft(draft),

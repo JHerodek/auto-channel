@@ -400,6 +400,7 @@ async def test_range_render_keeps_only_the_range_and_cuts_the_audio(
     assert render.timeline["total_frames"] == 120
     # clipes de 90, 111 e 87: o trecho 90-210 pega 111 do meio e 9 do último
     assert [scene["frame_count"] for scene in render.timeline["scenes"]] == [111, 9]
+    assert render.timeline["video_cut"] is None  # sem transição na borda não há corte de vídeo
     assert render.timeline["audio"]["cut_start_s"] == 3.0
     assert render.timeline["audio"]["cut_duration_s"] == 4.0
     assert render.timeline_draft_id is None  # o rascunho transitório não fica ligado ao render
@@ -423,6 +424,12 @@ async def test_range_is_refused_when_the_draft_and_the_audio_differ(
             },
         )
     assert error.value.code == "timeline.audio_mismatch"
+    # a falha fica registrada: o editor vê o trecho como falho, não como o anterior pronto
+    async with factory() as session:
+        failed = await session.scalar(
+            select(Render).where(Render.variant == "range", Render.status == "failed")
+        )
+    assert failed is not None
 
 
 async def test_range_is_refused_when_the_draft_changed_after_the_request(
@@ -444,3 +451,35 @@ async def test_range_is_refused_when_the_draft_changed_after_the_request(
             },
         )
     assert error.value.code == "timeline.draft_changed"
+
+
+async def test_trimming_the_start_of_a_clip_does_not_move_the_scene_timeline(
+    engine: AsyncEngine, tmp_path: Path
+) -> None:
+    """Aparar o início de um clipe no editor muda o ponto na fonte, não a posição na cena: o
+    render final não pode deslocar legendas nem zoom (regressão corrigida em F3-T21)."""
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, production_id = await _setup(factory)
+    draft_id = await _draft_for(factory, project_id, production_id, [90, 111, 87])
+    async with factory() as session:
+        draft = await session.get(TimelineDraft, draft_id)
+        assert draft is not None
+        document = dict(draft.document)
+        first = dict(document["clips"][0])
+        first["in_frame"] = 30  # aparado no início, a duração na timeline fica
+        document["clips"] = [first, *document["clips"][1:]]
+        draft.document = document
+        await session.commit()
+
+    await timeline_job.build_timeline(
+        _ctx(factory, project_id, tmp_path),
+        {"production_id": str(production_id), "draft_id": str(draft_id)},
+    )
+
+    async with factory() as session:
+        render = await session.scalar(select(Render).where(Render.variant == "long_16x9"))
+    assert render is not None
+    clip = render.timeline["scenes"][0]["clip"]
+    assert clip["head_frames"] == 0
+    assert clip["zoom_total_frames"] is None
+    assert clip["in_s"] == 1.0  # o ponto na fonte, 30 quadros a 30 fps

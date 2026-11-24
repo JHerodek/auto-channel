@@ -42,7 +42,8 @@ def widen_for_transitions(doc: Doc, start_frame: int, end_frame: int) -> tuple[i
         boundary = starts.get(str(item["to_clip"]))
         if boundary is None:
             continue
-        margin = 2 * int(item["frame_count"])
+        frames = int(item["frame_count"])
+        margin = 2 * (frames + frames % 2)  # o planejador de junções arredonda para par (F3-T13)
         spans.append((boundary - margin, boundary + margin))
     left, right = start_frame, end_frame
     changed = True
@@ -89,6 +90,10 @@ def cut_span(doc: Doc, start_frame: int, end_frame: int) -> Doc:
         if left >= right:
             continue
         piece = dict(clip)
+        # `in_frame` é o ponto na fonte (também no loop). A posição do trecho dentro da cena é
+        # outra coisa: legendas e zoom usam `scene_offset`, e só o trecho a preenche (F3-T21)
+        piece["scene_offset"] = int(clip.get("scene_offset", 0)) + (left - clip_start)
+        piece["zoom_frames"] = int(clip.get("scene_frames") or clip["frame_count"])
         piece["in_frame"] = int(clip["in_frame"]) + (left - clip_start)
         piece["frame_count"] = right - left
         clips.append(piece)

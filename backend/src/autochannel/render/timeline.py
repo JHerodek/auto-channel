@@ -82,10 +82,12 @@ class SceneEntry(_Strict):
 
 
 class VideoCut(_Strict):
-    """Recorte exato de quadros no vídeo montado (trecho com transição na borda, F3-T21)."""
+    """Recorte exato de quadros no vídeo montado (trecho com transição na borda, F3-T21).
+    `encode_args` é o encoder do perfil que montou os segmentos (o mesmo do render final)."""
 
     offset_frames: int = Field(ge=0)
     frames: int = Field(ge=1)
+    encode_args: list[str] = Field(default_factory=list)
 
 
 class Timeline(_Strict):

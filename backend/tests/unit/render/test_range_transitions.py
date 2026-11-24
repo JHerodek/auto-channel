@@ -72,3 +72,8 @@ def test_the_requested_range_still_has_its_length_limit() -> None:
     with pytest.raises(DomainError) as error:
         slice_timeline(_doc(None), 0, 330)  # type: ignore[arg-type]  # 11 s > 10 s
     assert error.value.code == "range.too_long"
+
+
+def test_an_odd_transition_is_widened_like_its_even_rounding() -> None:
+    # o render arredonda 15 para 16 (F3-T13): o alargamento tem de usar o mesmo número
+    assert widen_for_transitions(_doc(15), 115, 150) == widen_for_transitions(_doc(16), 115, 150)
