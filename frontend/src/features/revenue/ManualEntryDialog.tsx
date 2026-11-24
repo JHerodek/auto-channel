@@ -9,7 +9,6 @@ import type { components } from '@/api/schema';
 import { t } from '@/lib/i18n';
 import { normalizeAmount, previewUsd } from '@/features/revenue/money';
 
-// TODO(F4-T14): documentar lançamentos manuais e taxa de câmbio no manual (docs/manual/receita.md)
 const ENTRIES_PATH = '/api/v1/projects/{project_id}/revenue/entries';
 const LINKS_PATH = '/api/v1/projects/{project_id}/monetization/links';
 const STREAMS = ['affiliate', 'sponsorship', 'digital_product', 'memberships'] as const;

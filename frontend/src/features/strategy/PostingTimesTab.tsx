@@ -1,5 +1,4 @@
 // Aba Melhores horários (F4-T05): heatmap 7x24 com texto em cada célula e sugestões de agendamento.
-// TODO(F4-T14): documentar a aba e a sugestão no manual (docs/manual/, /help).
 import { t } from '@/lib/i18n';
 
 import { usePostingTimes } from './usePostingTimes';

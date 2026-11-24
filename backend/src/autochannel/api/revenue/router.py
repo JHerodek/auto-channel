@@ -28,7 +28,6 @@ from autochannel.domain.errors import DomainError
 from autochannel.jobs.registry import today_in
 from autochannel.pipeline.fx import to_usd
 
-# TODO(F4-T14): documentar lançamentos manuais e taxa de câmbio no manual (docs/manual/receita.md)
 router = APIRouter(prefix="/projects/{project_id}/revenue", tags=["revenue"])
 
 MANUAL_SOURCE = "manual"

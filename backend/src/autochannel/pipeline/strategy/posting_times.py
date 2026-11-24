@@ -8,7 +8,6 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-# TODO(F4-T14): explicar no manual o heatmap, a regra dos 28 dias e o padrão do nicho.
 WEEKDAYS = 7
 HOURS = 24
 # Padrão do nicho até haver dados próprios: início das janelas 12h a 15h e 18h a 21h, dias úteis.

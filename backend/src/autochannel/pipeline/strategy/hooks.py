@@ -3,7 +3,6 @@
 O gancho é a cena `hook` do roteiro e o CTA é a cena `cta`. Cada gancho recebe um tipo por regras
 simples (a primeira que bater vale). Desempenho = média de `avg_view_pct` e de retenção em 15 s
 entre as publicações do tipo, com `n` amostras; abaixo de `MIN_SAMPLES` o tipo fica "poucos dados".
-# TODO(F4-T14): explicar no manual a biblioteca de ganchos, os tipos e a regra dos 3 vídeos.
 """
 
 import re

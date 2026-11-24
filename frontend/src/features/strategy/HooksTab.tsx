@@ -1,6 +1,5 @@
 // Aba Ganchos e CTAs (F4-T06, rota /p/:slug/strategy/hooks): desempenho por tipo de gancho,
 // melhores exemplos reais e "Usar como diretriz" (reaproveita apply_insight, F4-T03).
-// TODO(F4-T14): documentar a aba e a diretriz no manual (docs/manual/, /help).
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 

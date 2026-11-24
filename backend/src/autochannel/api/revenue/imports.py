@@ -21,7 +21,6 @@ from autochannel.pipeline.revenue_import import (
     import_studio_csv,
 )
 
-# TODO(F4-T14): documentar a importação do CSV do Studio no manual (docs/manual/)
 router = APIRouter(prefix="/projects/{project_id}/revenue", tags=["revenue"])
 _READ_CHUNK = 64 * 1024
 
