@@ -44,7 +44,8 @@ FIRST_WINDOW_DAYS = 90  # primeira coleta: até 90 dias para trás
 REVISION_DAYS = 3  # D-3..D-1 são regravados a cada coleta
 # Os dias do relatório do YouTube são do fuso do Pacífico (como a cota).
 REPORT_TZ = "America/Los_Angeles"
-# TODO(F4-T12): ler a moeda do canal das configurações (namespace `revenue`); até lá, USD.
+# TODO(F4-T09): origem da moeda do canal (o spike confirma se a API devolve a moeda do relatório);
+# até lá, USD. A conversão para USD já usa a taxa informada (`pipeline/fx.py`, F4-T12).
 CHANNEL_CURRENCY = "USD"
 
 UpsertResult = Literal["inserted", "updated", "unchanged"]

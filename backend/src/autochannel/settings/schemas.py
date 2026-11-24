@@ -1,5 +1,6 @@
 """Modelos Pydantic por namespace. Campos adicionais chegam nas tarefas das fases seguintes."""
 
+from decimal import Decimal
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -150,3 +151,13 @@ class StrategySettings(BaseModel):
     ypp_subscribers: int = Field(default=1000, ge=1)
     ypp_watch_hours_12m: int = Field(default=4000, ge=1)
     ypp_shorts_views_90d: int = Field(default=10_000_000, ge=1)
+
+
+class RevenueSettings(BaseModel):
+    """Receita (F4-T12). `default_fx_rate`: quantas unidades de `display_currency` valem 1 USD.
+    A taxa é informada pelo usuário (sem consulta a câmbio); pré-preenche o formulário."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    display_currency: Literal["USD", "BRL"] = "USD"
+    default_fx_rate: Decimal | None = Field(default=None, gt=0, max_digits=14, decimal_places=4)

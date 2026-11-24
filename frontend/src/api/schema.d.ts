@@ -1763,6 +1763,42 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/projects/{project_id}/revenue/entries': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Entries */
+    get: operations['revenue_list_entries'];
+    put?: never;
+    /** Create Entry */
+    post: operations['revenue_create_entry'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/revenue/entries/{entry_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Delete Entry */
+    delete: operations['revenue_delete_entry'];
+    options?: never;
+    head?: never;
+    /** Update Entry */
+    patch: operations['revenue_update_entry'];
+    trace?: never;
+  };
   '/api/v1/overview': {
     parameters: {
       query?: never;
@@ -2878,6 +2914,91 @@ export interface components {
       can_undo: boolean;
       /** Can Redo */
       can_redo: boolean;
+    };
+    /** EntryIn */
+    EntryIn: {
+      /** Stream */
+      stream: string;
+      /**
+       * Occurred On
+       * Format: date
+       */
+      occurred_on: string;
+      /** Amount */
+      amount: number | string;
+      /** Currency */
+      currency: string;
+      /** Fx Rate */
+      fx_rate?: number | string | null;
+      /** Monetization Link Id */
+      monetization_link_id?: string | null;
+      /** Publication Id */
+      publication_id?: string | null;
+      /**
+       * Note
+       * @default
+       */
+      note: string;
+    };
+    /** EntryOut */
+    EntryOut: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Source */
+      source: string;
+      /** Stream */
+      stream: string;
+      /**
+       * Occurred On
+       * Format: date
+       */
+      occurred_on: string;
+      /** Amount */
+      amount: string;
+      /** Currency */
+      currency: string;
+      /** Amount Usd */
+      amount_usd: string | null;
+      /** Fx Rate */
+      fx_rate: string | null;
+      /** Is Estimated */
+      is_estimated: boolean;
+      /** Monetization Link Id */
+      monetization_link_id: string | null;
+      /** Publication Id */
+      publication_id: string | null;
+      /** Note */
+      note: string;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+    };
+    /**
+     * EntryPatch
+     * @description Campos enviados substituem os atuais. `fx_rate`, o link e o vídeo aceitam `null`.
+     */
+    EntryPatch: {
+      /** Stream */
+      stream?: string | null;
+      /** Occurred On */
+      occurred_on?: string | null;
+      /** Amount */
+      amount?: number | string | null;
+      /** Currency */
+      currency?: string | null;
+      /** Fx Rate */
+      fx_rate?: number | string | null;
+      /** Monetization Link Id */
+      monetization_link_id?: string | null;
+      /** Publication Id */
+      publication_id?: string | null;
+      /** Note */
+      note?: string | null;
     };
     /**
      * ExportOut
@@ -8020,6 +8141,140 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['RevenueImportOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  revenue_list_entries: {
+    parameters: {
+      query?: {
+        source?: string | null;
+      };
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EntryOut'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  revenue_create_entry: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['EntryIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EntryOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  revenue_delete_entry: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        entry_id: string;
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  revenue_update_entry: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        entry_id: string;
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['EntryPatch'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EntryOut'];
         };
       };
       /** @description Validation Error */
