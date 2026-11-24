@@ -11,7 +11,15 @@ export type TimelineOp =
   | { op: 'delete'; clip: string; ripple: true }
   | { op: 'set_volume'; clip: string; volume: number }
   | { op: 'add_text'; start_frame: number; frame_count: number; text: string; preset: TextPreset }
-  | { op: 'set_transition'; from_clip: string; to_clip: string; kind: string; frame_count: number };
+  | { op: 'set_transition'; from_clip: string; to_clip: string; kind: string; frame_count: number }
+  | {
+      op: 'set_audio';
+      music_volume?: number;
+      duck_threshold?: number;
+      duck_ratio?: number;
+      fade_in_frames?: number;
+      fade_out_frames?: number;
+    };
 
 export const TEXT_DEFAULT_SECONDS = 2;
 

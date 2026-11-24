@@ -21,7 +21,19 @@ describe('parseDoc', () => {
   });
 
   it('returns an empty document for non-object input', () => {
-    expect(parseDoc(null)).toEqual({ fps: 30, clips: [], texts: [], transitions: [] });
+    expect(parseDoc(null)).toEqual({
+      fps: 30,
+      clips: [],
+      texts: [],
+      transitions: [],
+      audio: {
+        music_volume: 0.25,
+        duck_threshold: 0.05,
+        duck_ratio: 8,
+        fade_in_frames: 0,
+        fade_out_frames: 0,
+      },
+    });
   });
 });
 

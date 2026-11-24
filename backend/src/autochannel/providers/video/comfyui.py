@@ -260,7 +260,7 @@ async def check_connection(
         report["hint"] = f"O ComfyUI respondeu {response.status_code}. Confira a URL e a versão."
         return report
     data = response.json()
-    devices = [
+    devices: list[dict[str, Any]] = [
         {
             "name": str(device.get("name", "")),
             "vram_total_mb": int(device.get("vram_total", 0)) // (1024 * 1024),
@@ -272,7 +272,8 @@ async def check_connection(
     report["reachable"] = True
     report["version"] = str((data.get("system") or {}).get("comfyui_version", "")) or None
     report["devices"] = devices
-    if devices and max(device["vram_total_mb"] for device in devices) < RECOMMENDED_VRAM_MB:
+    largest_vram = max((int(device["vram_total_mb"]) for device in devices), default=0)
+    if devices and largest_vram < RECOMMENDED_VRAM_MB:
         report["warnings"].append("low_vram")
     if not workflow_ok:
         report["hint"] = f"O workflow {workflow} não existe nesta instalação."

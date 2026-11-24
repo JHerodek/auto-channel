@@ -32,6 +32,24 @@ def _fmt_seconds(value: float) -> str:
     return f"{value:.6f}".rstrip("0").rstrip(".") or "0"
 
 
+def _faded_label(fade_in_s: float, fade_out_s: float, source: str) -> str:
+    """Rótulo da trilha depois dos fades: `faded` se houve fade, senão a própria origem."""
+    return "faded" if fade_in_s > 0 or fade_out_s > 0 else source
+
+
+def _fades(total_s: float, fade_in_s: float, fade_out_s: float, *, source: str) -> str:
+    """Trecho do grafo com `afade` de entrada e de saída. Vazio se não há fade."""
+    if fade_in_s <= 0 and fade_out_s <= 0:
+        return ""
+    chain: list[str] = []
+    if fade_in_s > 0:
+        chain.append(f"afade=t=in:st=0:d={_fmt(fade_in_s)}")
+    if fade_out_s > 0:
+        start = max(0.0, total_s - fade_out_s)
+        chain.append(f"afade=t=out:st={_fmt(start)}:d={_fmt(fade_out_s)}")
+    return f"[{source}]{','.join(chain)}[faded];"
+
+
 def build_mix_args(
     narrations: list[str],
     output: str,
@@ -40,6 +58,10 @@ def build_mix_args(
     loudness_lufs: float,
     music: str | None = None,
     music_volume: float = 0.25,
+    duck_threshold: float = 0.05,
+    duck_ratio: float = 8.0,
+    fade_in_s: float = 0.0,
+    fade_out_s: float = 0.0,
 ) -> list[str]:
     """Argumentos completos do ffmpeg para o áudio mestre (sem executar nada)."""
     if not narrations:
@@ -48,26 +70,27 @@ def build_mix_args(
     for path in narrations:
         args += ["-i", path]
     count = len(narrations)
+    concat_inputs = "".join(f"[{i}:a]" for i in range(count))
     if music is None:
-        concat_inputs = "".join(f"[{i}:a]" for i in range(count))
-        graph = (
-            f"{concat_inputs}concat=n={count}:v=0:a=1[narr];"
-            f"[narr]loudnorm=I={_fmt(loudness_lufs)}:TP={_fmt(TRUE_PEAK_DBTP)}:"
-            f"LRA={LOUDNESS_RANGE}[out]"
-        )
+        graph = f"{concat_inputs}concat=n={count}:v=0:a=1[narr];"
+        graph += _fades(total_s, fade_in_s, fade_out_s, source="narr")
+        final = _faded_label(fade_in_s, fade_out_s, "narr")
     else:
         args += ["-i", music]
-        concat_inputs = "".join(f"[{i}:a]" for i in range(count))
         graph = (
             f"{concat_inputs}concat=n={count}:v=0:a=1[narr];"
             "[narr]asplit=2[narr_a][narr_b];"
             f"[{count}:a]aloop=loop=-1:size=2e9,volume={_fmt(music_volume)}[music];"
-            "[music][narr_a]sidechaincompress=threshold=0.05:ratio=8:attack=20:release=400"
-            "[ducked];"
+            f"[music][narr_a]sidechaincompress=threshold={_fmt(duck_threshold)}"
+            f":ratio={_fmt(duck_ratio)}:attack=20:release=400[ducked];"
             "[narr_b][ducked]amix=inputs=2:duration=first:normalize=0[mix];"
-            f"[mix]loudnorm=I={_fmt(loudness_lufs)}:TP={_fmt(TRUE_PEAK_DBTP)}:"
-            f"LRA={LOUDNESS_RANGE}[out]"
         )
+        graph += _fades(total_s, fade_in_s, fade_out_s, source="mix")
+        final = _faded_label(fade_in_s, fade_out_s, "mix")
+    graph += (
+        f"[{final}]loudnorm=I={_fmt(loudness_lufs)}:TP={_fmt(TRUE_PEAK_DBTP)}"
+        f":LRA={LOUDNESS_RANGE}[out]"
+    )
     args += [
         "-filter_complex",
         graph,
@@ -135,11 +158,19 @@ async def mix_master(
     loudness_lufs: float,
     music: Path | None = None,
     music_volume: float = 0.25,
+    duck_threshold: float = 0.05,
+    duck_ratio: float = 8.0,
+    fade_in_s: float = 0.0,
+    fade_out_s: float = 0.0,
 ) -> None:
     args = build_mix_args(
         [str(p) for p in narrations],
         str(output),
         total_s=total_s,
+        duck_threshold=duck_threshold,
+        duck_ratio=duck_ratio,
+        fade_in_s=fade_in_s,
+        fade_out_s=fade_out_s,
         loudness_lufs=loudness_lufs,
         music=str(music) if music is not None else None,
         music_volume=music_volume,

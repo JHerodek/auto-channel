@@ -48,7 +48,7 @@ class _Stock:
 async def test_results_from_both_providers_are_joined() -> None:
     pexels = _Stock("pexels", [_candidate("pexels", "p1")])
     pixabay = _Stock("pixabay", [_candidate("pixabay", "x1")])
-    multi = MultiStockProvider([pexels, pixabay])  # type: ignore[list-item]
+    multi = MultiStockProvider([pexels, pixabay])
 
     found = await multi.search("sono", min_width=1280, orientation="landscape")
 
@@ -58,9 +58,9 @@ async def test_results_from_both_providers_are_joined() -> None:
 
 
 async def test_when_one_provider_is_rate_limited_the_other_still_answers() -> None:
-    pexels = _Stock("pexels", RateLimitedError("limite"))
+    pexels = _Stock("pexels", RateLimitedError(None))
     pixabay = _Stock("pixabay", [_candidate("pixabay", "x1")])
-    multi = MultiStockProvider([pexels, pixabay])  # type: ignore[list-item]
+    multi = MultiStockProvider([pexels, pixabay])
 
     found = await multi.search("sono", min_width=1280, orientation="landscape")
 
@@ -69,7 +69,7 @@ async def test_when_one_provider_is_rate_limited_the_other_still_answers() -> No
 
 async def test_error_is_raised_only_when_nobody_answers(tmp_path: Path) -> None:
     multi = MultiStockProvider(
-        [_Stock("pexels", RateLimitedError("a")), _Stock("pixabay", RateLimitedError("b"))]  # type: ignore[list-item]
+        [_Stock("pexels", RateLimitedError(None)), _Stock("pixabay", RateLimitedError(None))]
     )
 
     with pytest.raises(RateLimitedError):
@@ -79,7 +79,7 @@ async def test_error_is_raised_only_when_nobody_answers(tmp_path: Path) -> None:
 async def test_download_goes_to_the_provider_that_returned_the_candidate(tmp_path: Path) -> None:
     pexels = _Stock("pexels", [])
     pixabay = _Stock("pixabay", [])
-    multi = MultiStockProvider([pexels, pixabay])  # type: ignore[list-item]
+    multi = MultiStockProvider([pexels, pixabay])
 
     dest = await multi.download(_candidate("pixabay", "x1"), tmp_path / "clip.mp4")
 

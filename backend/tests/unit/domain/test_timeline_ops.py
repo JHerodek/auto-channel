@@ -178,3 +178,33 @@ def test_delete_text_does_not_close_gaps_between_clips() -> None:
 
     assert updated["texts"] == []
     assert _starts(updated) == _starts(_doc())
+
+
+def test_set_audio_changes_only_the_given_fields() -> None:
+    updated, _ = apply_op(_doc(), {"op": "set_audio", "music_volume": 0.18, "fade_out_frames": 45})
+
+    assert updated["audio"] == {
+        "master_asset_id": "m1",
+        "music_volume": 0.18,
+        "fade_out_frames": 45,
+    }
+
+
+def test_set_audio_out_of_range_is_refused() -> None:
+    with pytest.raises(DomainError) as error:
+        apply_op(_doc(), {"op": "set_audio", "music_volume": 1.5})
+    assert error.value.code == "timeline.audio_out_of_range"
+
+
+def test_set_audio_unknown_field_is_refused() -> None:
+    with pytest.raises(DomainError) as error:
+        apply_op(_doc(), {"op": "set_audio", "reverb": 0.3})
+    assert error.value.code == "timeline.unknown_audio_field"
+
+
+def test_set_audio_is_reversible() -> None:
+    before = _doc()
+    _, inverse = apply_op(before, {"op": "set_audio", "duck_ratio": 4})
+
+    restored, _ = apply_op(_doc(), inverse)
+    assert restored["audio"] == before["audio"]

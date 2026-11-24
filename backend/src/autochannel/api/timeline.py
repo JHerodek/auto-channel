@@ -4,6 +4,8 @@ O servidor é a verdade. Cada operação exige `base_version` igual à versão a
 `timeline.stale` (edição concorrente). O desfazer usa as pilhas guardadas em `manual_edits`.
 """
 
+import hashlib
+import json
 import uuid
 from copy import deepcopy
 from datetime import datetime
@@ -34,6 +36,7 @@ from autochannel.domain.timeline_history import (
     redo,
     undo,
 )
+from autochannel.domain.timeline_ops import AUDIO_FIELDS
 from autochannel.jobs.queue import enqueue
 from autochannel.jobs.types import Capability
 
@@ -209,8 +212,33 @@ async def apply_timeline_op(
     draft.updated_at = now
     if should_freeze(draft.ops_since_version, draft.created_at, now):
         draft = await _open_next_version(session, draft, now)
+    if body.op.get("op") == "set_audio":
+        await _enqueue_audio_remix(session, context.project_id, production_id, document)
     await session.commit()
     return _out(draft)
+
+
+async def _enqueue_audio_remix(
+    session: AsyncSession, project_id: uuid.UUID, production_id: uuid.UUID, document: Doc
+) -> None:
+    """Refaz só o áudio mestre com os ajustes novos (F3-T19, passo 3).
+
+    Os segmentos de vídeo não entram: o hash deles não depende do áudio. A montagem sai do
+    `audio.master`, que enfileira `timeline.build` ao terminar.
+    """
+    mix = {
+        key: value for key, value in (document.get("audio") or {}).items() if key in AUDIO_FIELDS
+    }
+    digest = hashlib.sha256(json.dumps(mix, sort_keys=True).encode("utf-8")).hexdigest()
+    await enqueue(
+        session,
+        "audio.master",
+        {"production_id": str(production_id), "mix": mix},
+        now=utcnow(),
+        project_id=project_id,
+        required_capability=Capability.FFMPEG,
+        idempotency_key=f"audio.master:{production_id}:{digest}",
+    )
 
 
 async def _open_next_version(

@@ -7,6 +7,7 @@ import { t } from '@/lib/i18n';
 
 import { EditorCanvas } from './EditorCanvas';
 import { PreviewPlayer } from './PreviewPlayer';
+import { AudioPanel } from './audio/AudioPanel';
 import { Inspector, type TransitionKind } from './Inspector';
 import { SaveStatus } from './SaveStatus';
 import { Toolbar } from './Toolbar';
@@ -231,6 +232,14 @@ export function EditorTab({ projectId, productionId }: EditorTabProps) {
         onTrim={(id, edge, delta) => {
           const clip = doc.clips.find((item) => item.id === id);
           if (clip) submitOp(trimOp(clip, edge, delta));
+        }}
+      />
+
+      <AudioPanel
+        audio={doc.audio}
+        fps={doc.fps}
+        onChange={(patch) => {
+          timeline.submit({ op: 'set_audio', ...patch });
         }}
       />
 

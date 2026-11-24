@@ -164,7 +164,39 @@ def _set_volume(doc: Doc, op: Op) -> None:
     clip["volume"] = volume
 
 
+AUDIO_FIELDS: dict[str, tuple[float, float]] = {
+    "music_volume": (0.0, 1.0),
+    "duck_threshold": (0.01, 0.5),
+    "duck_ratio": (1.0, 20.0),
+    "fade_in_frames": (0.0, 600.0),
+    "fade_out_frames": (0.0, 600.0),
+}
+
+
+def _set_audio(doc: Doc, op: Op) -> None:
+    """Ajusta o áudio mestre: volume da trilha, ducking e fades (F3-T19, passo 1).
+
+    Só campos conhecidos e dentro do limite; o que não vier no op fica como estava.
+    """
+    audio = doc.setdefault("audio", {})
+    for field, value in op.items():
+        if field == "op":
+            continue
+        if field not in AUDIO_FIELDS:
+            raise _invalid(
+                "timeline.unknown_audio_field", "Campo de áudio desconhecido", "field", field
+            )
+        low, high = AUDIO_FIELDS[field]
+        number = float(value)
+        if not low <= number <= high:
+            raise _invalid(
+                "timeline.audio_out_of_range", "Valor de áudio fora do limite", field, str(value)
+            )
+        audio[field] = int(number) if field.endswith("_frames") else number
+
+
 HANDLERS = {
+    "set_audio": _set_audio,
     "trim": _trim,
     "split": _split,
     "move": _move,

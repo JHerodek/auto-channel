@@ -26,11 +26,29 @@ export interface TimelineTransition {
   frame_count: number;
 }
 
+export interface TimelineAudio {
+  music_volume: number;
+  duck_threshold: number;
+  duck_ratio: number;
+  fade_in_frames: number;
+  fade_out_frames: number;
+}
+
+/** Padrões do áudio mestre (iguais aos do backend: F3-T19). */
+export const DEFAULT_AUDIO: TimelineAudio = {
+  music_volume: 0.25,
+  duck_threshold: 0.05,
+  duck_ratio: 8,
+  fade_in_frames: 0,
+  fade_out_frames: 0,
+};
+
 export interface TimelineDoc {
   fps: number;
   clips: TimelineClip[];
   texts: TimelineText[];
   transitions: TimelineTransition[];
+  audio: TimelineAudio;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -50,7 +68,15 @@ export function parseDoc(raw: unknown): TimelineDoc {
   const record = isRecord(raw) ? raw : {};
   const list = (key: string): Record<string, unknown>[] =>
     Array.isArray(record[key]) ? (record[key] as unknown[]).filter(isRecord) : [];
+  const audio = isRecord(record.audio) ? record.audio : {};
   return {
+    audio: {
+      music_volume: asNumber(audio.music_volume, DEFAULT_AUDIO.music_volume),
+      duck_threshold: asNumber(audio.duck_threshold, DEFAULT_AUDIO.duck_threshold),
+      duck_ratio: asNumber(audio.duck_ratio, DEFAULT_AUDIO.duck_ratio),
+      fade_in_frames: asNumber(audio.fade_in_frames, DEFAULT_AUDIO.fade_in_frames),
+      fade_out_frames: asNumber(audio.fade_out_frames, DEFAULT_AUDIO.fade_out_frames),
+    },
     fps: asNumber(record.fps, 30),
     clips: list('clips').map((clip) => ({
       id: asString(clip.id),

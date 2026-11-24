@@ -828,5 +828,14 @@
   "settings.video.comfy.lowVram": "VRAM abaixo de 8 GB: o vídeo pode falhar ou demorar. Você ainda pode salvar.",
   "editor.preview.label": "Prévia da timeline",
   "editor.preview.pending": "Prévia em preparação. O vídeo aparece quando o proxy ficar pronto.",
-  "editor.text.label": "Texto"
+  "editor.text.label": "Texto",
+  "editor.audio.title": "Áudio do vídeo",
+  "editor.audio.musicVolume": "Volume da trilha",
+  "editor.audio.ducking": "Ducking (a trilha abaixa quando a narração fala)",
+  "editor.audio.default": "Padrão",
+  "editor.audio.duckThreshold": "Limiar do ducking",
+  "editor.audio.duckRatio": "Intensidade do ducking",
+  "editor.audio.duckPreviewNote": "Na prévia o ducking é aproximado. O resultado fiel aparece no render.",
+  "editor.audio.fadeIn": "Fade de entrada",
+  "editor.audio.fadeOut": "Fade de saída"
 }
