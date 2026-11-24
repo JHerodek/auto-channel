@@ -251,7 +251,7 @@ Fichas passo a passo: [analytics e insights](plano/F4-1-analytics-e-insights.md)
 
 **O que falta fazer na F4:**
 
-- [ ] F4-T04 (palavras-chave): concluir o código e rodar os gates.
+- [x] **F4-T04** (palavras-chave): código concluído e gates rodados.
 - [ ] F4-T05 a F4-T08 e F4-T10 a F4-T14.
 - [ ] F4-T09: rodar o spike com canal no YPP e decidir o ADR-017.
 - [ ] `publications`: adicionar data real de publicação e trocar a âncora da coleta (hoje `scheduled_at`/`updated_at`).
@@ -268,7 +268,7 @@ Fichas passo a passo: [analytics e insights](plano/F4-1-analytics-e-insights.md)
 - [x] **F4-T02a** · Tela Analytics: cards, série temporal, tabela · P0 · 1d · F4-T01 · `frontend/src/features/analytics/`
 - [x] **F4-T02b** · Curva de retenção com marcadores de cena · P1 · 1d · F4-T02a · `frontend/src/features/analytics/`
 - [x] **F4-T03** · Insights de retenção + "aplicar ao prompt" · P1 · 1d · F4-T01, F1-T03 · `pipeline/insights.py`
-- [ ] **F4-T04** · Palavras-chave e tendências · P1 · 1d · F1-T01 · `pipeline/strategy/keywords.py`
+- [x] **F4-T04** · Palavras-chave e tendências · P1 · 1d · F1-T01 · `pipeline/strategy/keywords.py`
 - [ ] **F4-T05** · Heatmap de horários + sugestão de agendamento · P1 · 1d · F4-T01 · `pipeline/strategy/posting_times.py`
 - [ ] **F4-T06** · Ganchos e CTAs com desempenho · P2 · 1d · F4-T01 · `pipeline/strategy/hooks.py`
 - [ ] **F4-T07** · Monetização: estágio frente ao YPP (inscritos e horas do analytics), plano, links de afiliado · P1 · 1d · F4-T01, F1-T21 · `pipeline/strategy/monetization.py`
