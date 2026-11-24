@@ -778,7 +778,7 @@
   "distribution.unavailable": "Indisponível",
   "distribution.action.cancel": "Cancelar",
   "distribution.action.retry": "Tentar de novo",
-  "distribution.action.cancelUnavailable": "Só dá para cancelar antes do envio.",
+  "distribution.action.cancelUnavailable": "Só dá para cancelar aqui antes do envio. Se a publicação já está agendada na rede, cancele pelo painel da própria rede.",
   "distribution.action.retryUnavailable": "Só dá para tentar de novo uma publicação com falha.",
   "distribution.action.cancelTitle": "Cancelar esta publicação?",
   "distribution.action.cancelBody": "A publicação não será enviada. Você pode tentar de novo depois.",

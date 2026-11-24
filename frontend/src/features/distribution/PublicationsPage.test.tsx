@@ -177,6 +177,10 @@ describe('PublicationsPage', () => {
     ) as HTMLElement;
     expect(within(line).getByRole('button', { name: 'Cancelar' })).toBeDisabled();
     expect(within(line).getByRole('button', { name: 'Tentar de novo' })).toBeDisabled();
-    expect(within(line).getByText('Só dá para cancelar antes do envio.')).toBeInTheDocument();
+    expect(
+      within(line).getByText(
+        'Só dá para cancelar aqui antes do envio. Se a publicação já está agendada na rede, cancele pelo painel da própria rede.',
+      ),
+    ).toBeInTheDocument();
   });
 });
