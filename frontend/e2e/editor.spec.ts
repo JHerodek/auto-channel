@@ -5,7 +5,7 @@ import path from 'node:path';
 
 import { expect, test } from '@playwright/test';
 
-import { mockApi } from './support/editorMock';
+import { BASE, mockApi } from './support/editorMock';
 
 const require = createRequire(import.meta.url);
 const AXE_SOURCE = path.resolve(require.resolve('axe-core/axe.min.js'));
@@ -38,4 +38,36 @@ test('editor opens, passes axe and splits the clip under the playhead with S', a
 
   await expect.poll(() => ops.length).toBe(1);
   expect(ops[0]).toEqual({ base_version: 1, op: { op: 'split', clip: 'c2', at_frame: 150 } });
+});
+
+test('renders a 5 s preview from the cursor and shows the result', async ({ page }) => {
+  await mockApi(page);
+  const bodies: unknown[] = [];
+  let queued = false;
+  // rotas registradas depois do mock geral: as mais específicas vencem
+  await page.route(`**${BASE}/actions/render-range`, async (route) => {
+    bodies.push(route.request().postDataJSON());
+    queued = true;
+    await route.fulfill({
+      status: 202,
+      contentType: 'application/json',
+      body: JSON.stringify({ job_id: 'j9' }),
+    });
+  });
+  await page.route(`**${BASE}/range-render`, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(
+        queued
+          ? { status: 'done', asset_id: 'r1', start_frame: 0, end_frame: 150 }
+          : { status: null, asset_id: null, start_frame: null, end_frame: null },
+      ),
+    }),
+  );
+  await page.goto('/p/canal/production/prod1?tab=editor');
+  await page.getByRole('button', { name: 'Renderizar 5 s a partir do cursor' }).click();
+  await expect(page.getByText('Trecho enfileirado', { exact: false })).toBeVisible();
+  await expect(page.getByLabel('Trecho renderizado')).toBeVisible();
+  expect(bodies).toEqual([{ start_frame: 0, end_frame: 150 }]);
 });
