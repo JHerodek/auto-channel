@@ -17,6 +17,8 @@ interface CandidatePickerProps {
   productionId: string;
   sceneId: string;
   initialQuery: string;
+  /** Chamado quando o clipe escolhido foi aplicado à cena. */
+  onPicked?: () => void;
 }
 
 /** Preview de 3 s do candidato ao focar; a atribuição de autoria fica sempre visível. */
@@ -30,14 +32,24 @@ function CandidateCard({
   disabled: boolean;
 }) {
   const video = useRef<HTMLVideoElement>(null);
+  const timer = useRef<number | null>(null);
+
+  useEffect(
+    () => () => {
+      if (timer.current !== null) window.clearTimeout(timer.current);
+    },
+    [],
+  );
 
   function preview() {
     const element = video.current;
     if (!element) return;
+    if (timer.current !== null) window.clearTimeout(timer.current);
     element.currentTime = 0;
     void element.play().catch(() => undefined);
-    window.setTimeout(() => {
+    timer.current = window.setTimeout(() => {
       element.pause();
+      timer.current = null;
     }, PREVIEW_MS);
   }
 
@@ -79,6 +91,7 @@ export function CandidatePicker({
   productionId,
   sceneId,
   initialQuery,
+  onPicked,
 }: CandidatePickerProps) {
   const queryClient = useQueryClient();
   const [query, setQuery] = useState(initialQuery);
@@ -96,10 +109,18 @@ export function CandidatePicker({
     searchStatus === 'failed' || searchStatus === 'dead' || searchStatus === 'cancelled';
   const pickStatus = pickJob.data?.status;
   const picking = pickJobId !== null && !isTerminal(pickStatus);
+  const pickFailed = pickStatus === 'failed' || pickStatus === 'dead' || pickStatus === 'cancelled';
+
+  // Ref evita reexecutar o efeito (e reenviar "alterada") a cada render do pai.
+  const onPickedRef = useRef(onPicked);
+  useEffect(() => {
+    onPickedRef.current = onPicked;
+  });
 
   useEffect(() => {
     if (pickStatus === 'succeeded') {
       void queryClient.invalidateQueries({ queryKey: scenesKey(projectId, productionId) });
+      onPickedRef.current?.();
     }
   }, [pickStatus, projectId, productionId, queryClient]);
 
@@ -157,7 +178,7 @@ export function CandidatePicker({
 
       {searching ? <p role="status">{t('scenes.picker.searching')}</p> : null}
       {picking ? <p role="status">{t('scenes.picker.applying')}</p> : null}
-      {searchFailed || error ? (
+      {searchFailed || pickFailed || error ? (
         <p role="alert" className="text-sm text-danger-fg">
           {error ?? t('scenes.picker.failed')}
         </p>

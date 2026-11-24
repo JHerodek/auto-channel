@@ -92,7 +92,10 @@ def test_cache_that_is_a_link_is_refused_and_target_kept(tmp_path: Path) -> None
     outside = tmp_path / "outside"
     outside.mkdir()
     (outside / "keep.txt").write_text("keep", encoding="utf-8")
-    (data / "cache").symlink_to(outside, target_is_directory=True)
+    try:
+        (data / "cache").symlink_to(outside, target_is_directory=True)
+    except OSError:
+        pytest.skip("criar link simbólico exige privilégio no Windows (WinError 1314)")
 
     result = clear_cache(data / "cache", data)
 

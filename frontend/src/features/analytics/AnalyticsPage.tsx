@@ -10,6 +10,7 @@ import { StatCard } from '@/components/StatCard';
 import { useEventStream } from '@/hooks/useEventStream';
 import type { InvalidationRule } from '@/hooks/useEventStream';
 
+import { InsightsPanel } from './InsightsPanel';
 import { RetentionChart } from './RetentionChart';
 import { ViewsChart } from './ViewsChart';
 
@@ -215,6 +216,8 @@ export default function AnalyticsPage() {
           />
         </section>
       ) : null}
+
+      <InsightsPanel projectId={projectId} />
 
       <DataTable
         label="Vídeos no período"
