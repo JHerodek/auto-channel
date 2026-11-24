@@ -3344,6 +3344,23 @@ export interface components {
       asset_override_id: string | null;
       /** Content Hash */
       content_hash: string;
+      /**
+       * Visual Source
+       * @default stock
+       */
+      visual_source: string;
+      /**
+       * Video Prompt
+       * @default
+       */
+      video_prompt: string;
+      /** Video Gen Provider */
+      video_gen_provider?: string | null;
+      /**
+       * Target Duration S
+       * @default 0
+       */
+      target_duration_s: number;
     };
     /** SceneRowOut */
     SceneRowOut: {

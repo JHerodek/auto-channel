@@ -10130,6 +10130,32 @@
           "content_hash": {
             "type": "string",
             "title": "Content Hash"
+          },
+          "visual_source": {
+            "type": "string",
+            "title": "Visual Source",
+            "default": "stock"
+          },
+          "video_prompt": {
+            "type": "string",
+            "title": "Video Prompt",
+            "default": ""
+          },
+          "video_gen_provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Gen Provider"
+          },
+          "target_duration_s": {
+            "type": "number",
+            "title": "Target Duration S",
+            "default": 0.0
           }
         },
         "type": "object",

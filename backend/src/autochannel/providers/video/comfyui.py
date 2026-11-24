@@ -217,3 +217,63 @@ def _output_files(history: dict[str, Any]) -> list[dict[str, Any]]:
                 if isinstance(item, dict) and item.get("filename"):
                     files.append(item)
     return files
+
+
+RECOMMENDED_VRAM_MB = 8 * 1024  # abaixo disso o aviso aparece; não bloqueia (F3-T26, passo 1)
+
+
+async def check_connection(
+    base_url: str,
+    workflow: str,
+    *,
+    allow_remote: bool = False,
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> dict[str, Any]:
+    """Relatório do ComfyUI: alcance, GPU e VRAM (`GET /system_stats`) e o workflow escolhido.
+
+    Não lança erro de rede: devolve `reachable=false` com a dica para o usuário.
+    Aviso de VRAM baixa não impede salvar a configuração.
+    """
+    url = check_url(base_url, allow_remote=allow_remote).rstrip("/")
+    workflow_ok = True
+    try:
+        load_workflow(workflow)
+    except DomainError:
+        workflow_ok = False
+    report: dict[str, Any] = {
+        "reachable": False,
+        "version": None,
+        "devices": [],
+        "workflow_ok": workflow_ok,
+        "warnings": [],
+        "hint": None,
+    }
+    try:
+        async with httpx.AsyncClient(
+            base_url=url, timeout=10.0, transport=transport, follow_redirects=False
+        ) as client:
+            response = await client.get("/system_stats")
+    except httpx.HTTPError:
+        report["hint"] = "Abra o ComfyUI e confira a URL."
+        return report
+    if response.status_code != 200:
+        report["hint"] = f"O ComfyUI respondeu {response.status_code}. Confira a URL e a versão."
+        return report
+    data = response.json()
+    devices = [
+        {
+            "name": str(device.get("name", "")),
+            "vram_total_mb": int(device.get("vram_total", 0)) // (1024 * 1024),
+            "vram_free_mb": int(device.get("vram_free", 0)) // (1024 * 1024),
+        }
+        for device in data.get("devices", [])
+        if isinstance(device, dict)
+    ]
+    report["reachable"] = True
+    report["version"] = str((data.get("system") or {}).get("comfyui_version", "")) or None
+    report["devices"] = devices
+    if devices and max(device["vram_total_mb"] for device in devices) < RECOMMENDED_VRAM_MB:
+        report["warnings"].append("low_vram")
+    if not workflow_ok:
+        report["hint"] = f"O workflow {workflow} não existe nesta instalação."
+    return report
