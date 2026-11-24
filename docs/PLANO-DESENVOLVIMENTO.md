@@ -317,10 +317,11 @@ Fichas passo a passo: [agente, storage e Lambda](plano/F6-1-agente-storage-lambd
 Tudo aqui exige conta, console ou serviço real do usuário (Google Cloud, GitHub Pages, formulários, redes sociais, canal no YPP, assinatura de código). Por isso fica **por último**: o primeiro uso é local e o código de todas as fases anteriores é testado com fakes. Os IDs não mudaram e a ficha de cada tarefa continua na fase de origem.
 
 - As tarefas de código que dependiam destas passam a depender só do código. Elas usam fakes (nunca chamar API real em teste) e a confirmação real acontece nesta etapa.
-- Ordem sugerida: F0-T23, F0-T22, F0-T24, F1-T30, F5-T03, F5-T08, F4-T09, F2-T16.
+- Ordem sugerida: F0-T23, F0-T22, F0-T24, F1-T30, F5-T03, F5-T08, F4-T09, F2-T16, F3-T24.
 - Sem esta etapa o sistema roda inteiro no computador local. No YouTube, a produção fica privada ou é exportada para publicação manual (F1-T25) até a auditoria ser aprovada.
 - Estimativa da etapa: ~5d, mais o tempo de espera de terceiros (aprovação da auditoria, elegibilidade de assinatura).
 
+- [ ] **F3-T24** · Adaptador **ComfyUI** (movida da F3): validar URL, workflows (Wan 2.2 5B, LTX-Video), timeout e cancelamento contra um ComfyUI real na sua máquina com GPU; o código já sai com fakes · P1 · 1d · F3-T22
 - [ ] **F0-T23** · Site estático gratuito (GitHub Pages): descrição do app, **política de privacidade**, termos de uso e página de relay OAuth reservada (ADR-013) · P0 · 1d · F0-T01 · `site/`
 - [ ] **F0-T22** · Google Cloud: projeto, YouTube Data API v3 + YouTube Analytics API, cliente OAuth "Desktop app", tela de consentimento **"Em produção"** (evita a expiração de refresh token em 7 dias do modo Teste) · P0 · 0,5d · — · `docs/guias/conectar-plataformas.md`
 - [ ] **F0-T24** · **Enviar o formulário de auditoria da YouTube API** com descrição de uso, escopos, links do site e capturas de tela/mockups · P0 · 0,5d · F0-T22, F0-T23 · `docs/guias/conectar-plataformas.md`
