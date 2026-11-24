@@ -212,7 +212,7 @@ async def apply_timeline_op(
     draft.updated_at = now
     if should_freeze(draft.ops_since_version, draft.created_at, now):
         draft = await _open_next_version(session, draft, now)
-    if body.op.get("op") == "set_audio":
+    if body.op.get("op") in ("set_audio", "set_volume"):
         await _enqueue_audio_remix(session, context.project_id, production_id, document)
     await session.commit()
     return _out(draft)
@@ -226,8 +226,14 @@ async def _enqueue_audio_remix(
     Os segmentos de vídeo não entram: o hash deles não depende do áudio. A montagem sai do
     `audio.master`, que enfileira `timeline.build` ao terminar.
     """
-    mix = {
+    mix: dict[str, Any] = {
         key: value for key, value in (document.get("audio") or {}).items() if key in AUDIO_FIELDS
+    }
+    # volume por clipe vai por cena: a narração de cada cena é que entra no mestre
+    mix["scene_volumes"] = {
+        str(clip["scene_id"]): float(clip["volume"])
+        for clip in document["clips"]
+        if float(clip.get("volume", 1.0)) != 1.0
     }
     digest = hashlib.sha256(json.dumps(mix, sort_keys=True).encode("utf-8")).hexdigest()
     await enqueue(

@@ -41,6 +41,7 @@ from autochannel.render.timeline import (
     Caption,
     Clip,
     SceneEntry,
+    TextItem,
     Timeline,
     TimelineAudio,
     TimelineProfile,
@@ -126,20 +127,20 @@ async def _requested_draft(
     return draft
 
 
-def _refuse_unsupported_edits(document: dict[str, Any]) -> None:
-    """Textos e volume do editor ainda não chegam ao render: recusa, não descarta.
-
-    Transições já chegam (F3-T13): viram junções na montagem.
-    """
-    if document.get("texts"):
-        raise PermanentError(
-            "timeline.unsupported_edits",
-            "textos do editor ainda não são levados ao render",
+def _texts_from_draft(draft: TimelineDraft | None) -> list[TextItem]:
+    """Textos do rascunho em quadros globais; sem rascunho, nenhum texto."""
+    if draft is None:
+        return []
+    return [
+        TextItem(
+            id=str(item["id"]),
+            start_frame=int(item["start_frame"]),
+            frame_count=int(item["frame_count"]),
+            text=str(item["text"]),
+            preset=item["preset"],
         )
-    if any(float(clip.get("volume", 1.0)) != 1.0 for clip in document["clips"]):
-        raise PermanentError(
-            "timeline.unsupported_edits", "volume por clipe ainda não é levado ao render"
-        )
+        for item in draft.document.get("texts", [])
+    ]
 
 
 async def _clips_from_draft(
@@ -153,7 +154,6 @@ async def _clips_from_draft(
 ]:
     """Clipes do documento editado (não do roteiro): grade, clipes, hashes, cenas e transições."""
     document = draft.document
-    _refuse_unsupported_edits(document)
     try:
         validate_doc(document)
     except DomainError as error:
@@ -322,6 +322,8 @@ async def build_timeline(ctx: JobContext, payload: dict[str, Any]) -> dict[str, 
         audio=TimelineAudio(asset_id=audio_asset_id, duration_s=audio_duration),
         scenes=entries,
         total_frames=sum(count for _, count in grid),
+        # textos do editor (F3-T12): o render desenha cada um nos segmentos que ele toca
+        texts=_texts_from_draft(draft),
     )
     document = timeline.model_dump(mode="json")
     digest = timeline_hash(timeline)

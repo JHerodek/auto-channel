@@ -36,7 +36,11 @@ def test_audio_edit_enqueues_only_the_master_remix(api_client: TestClient, tmp_p
     assert response.status_code == 200, response.text
     remix = _jobs(tmp_path, "audio.master")
     assert len(remix) == 1
-    assert remix[0].payload["mix"] == {"music_volume": 0.18, "fade_out_frames": 45}
+    assert remix[0].payload["mix"] == {
+        "music_volume": 0.18,
+        "fade_out_frames": 45,
+        "scene_volumes": {},
+    }
     assert _jobs(tmp_path, "render.segment") == []  # nenhum segmento de vídeo foi refeito
 
 
@@ -56,3 +60,27 @@ def test_repeating_the_same_audio_edit_does_not_remix_again(
     )
 
     assert len(_jobs(tmp_path, "audio.master")) == 1
+
+
+def test_clip_volume_remixes_the_narration_of_that_scene(
+    api_client: TestClient, tmp_path: Path
+) -> None:
+    project_id = _project(api_client)
+    production_id = _seed_review(tmp_path, project_id)
+    _seed_render(tmp_path, project_id, production_id)
+    base = f"/api/v1/projects/{project_id}/productions/{production_id}/timeline"
+    document = api_client.get(base).json()["document"]
+    first_clip = document["clips"][0]
+
+    response = api_client.post(
+        f"{base}/ops",
+        json={
+            "base_version": 1,
+            "op": {"op": "set_volume", "clip": first_clip["id"], "volume": 0.5},
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    remix = _jobs(tmp_path, "audio.master")
+    assert len(remix) == 1
+    assert remix[0].payload["mix"]["scene_volumes"] == {first_clip["scene_id"]: 0.5}

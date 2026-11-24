@@ -58,6 +58,12 @@ def mix_tuning(payload: dict[str, Any], music_volume: float, fps: int) -> dict[s
     }
 
 
+def scene_narration_volumes(payload: dict[str, Any], scene_ids: list[uuid.UUID]) -> list[float]:
+    """Volume de cada narração, na ordem das cenas (1,0 quando a cena não tem ajuste) (F3-T19)."""
+    overrides = (payload.get("mix") or {}).get("scene_volumes") or {}
+    return [float(overrides.get(str(scene_id), 1.0)) for scene_id in scene_ids]
+
+
 def content_hash_of(narration_shas: list[str], music_sha: str | None, mix: dict[str, Any]) -> str:
     """Hash dos insumos e dos parâmetros: se algo muda, a mixagem é refeita."""
     payload = {"narrations": narration_shas, "music": music_sha, "mix": mix}
@@ -123,7 +129,9 @@ async def build_audio_master(ctx: JobContext, payload: dict[str, Any]) -> dict[s
             if music is None or music.kind != "music":
                 raise PermanentError("music.not_found", "a trilha escolhida não existe mais")
         tuning = mix_tuning(payload, video.music_volume, profile.fps)
+        narration_volumes = scene_narration_volumes(payload, scene_ids)
         mix = {
+            "narration_volumes": narration_volumes,
             "loudness_lufs": loudness,
             **tuning,
             "music_asset_id": str(music.id) if music else None,
@@ -174,6 +182,7 @@ async def build_audio_master(ctx: JobContext, payload: dict[str, Any]) -> dict[s
             loudness_lufs=loudness,
             music=music_path,
             **tuning,
+            narration_volumes=narration_volumes,
         )
         scene_boundaries = [
             {

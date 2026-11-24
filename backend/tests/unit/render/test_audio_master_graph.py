@@ -86,3 +86,25 @@ def test_ducking_uses_the_chosen_threshold_and_ratio() -> None:
     graph = args[args.index("-filter_complex") + 1]
 
     assert "sidechaincompress=threshold=0.1:ratio=4" in graph
+
+
+def test_only_the_narration_with_a_volume_change_gets_a_volume_filter() -> None:
+    args = build_mix_args(
+        NARRATIONS, "out.flac", total_s=3.0, loudness_lufs=-14.0, narration_volumes=[1.0, 0.8, 1.0]
+    )
+    graph = args[args.index("-filter_complex") + 1]
+
+    assert "[1:a]volume=0.8[nv1];" in graph
+    assert "[nv1]" in graph  # o concat usa a narração ajustada
+    assert graph.count("volume=") == 1
+
+
+def test_narration_volumes_must_match_the_narrations() -> None:
+    import pytest
+
+    from autochannel.render.errors import RenderError
+
+    with pytest.raises(RenderError):
+        build_mix_args(
+            NARRATIONS, "out.flac", total_s=3.0, loudness_lufs=-14.0, narration_volumes=[1.0]
+        )

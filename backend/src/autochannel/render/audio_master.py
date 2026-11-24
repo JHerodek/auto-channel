@@ -62,6 +62,7 @@ def build_mix_args(
     duck_ratio: float = 8.0,
     fade_in_s: float = 0.0,
     fade_out_s: float = 0.0,
+    narration_volumes: list[float] | None = None,
 ) -> list[str]:
     """Argumentos completos do ffmpeg para o áudio mestre (sem executar nada)."""
     if not narrations:
@@ -70,15 +71,22 @@ def build_mix_args(
     for path in narrations:
         args += ["-i", path]
     count = len(narrations)
-    concat_inputs = "".join(f"[{i}:a]" for i in range(count))
+    volumes = narration_volumes or [1.0] * count
+    if len(volumes) != count:
+        raise RenderError("há um volume para cada narração")
+    # volume por cena (F3-T19): só as narrações com volume diferente de 1 ganham filtro
+    volume_chain = "".join(
+        f"[{i}:a]volume={_fmt(volumes[i])}[nv{i}];" for i in range(count) if volumes[i] != 1.0
+    )
+    concat_inputs = "".join(f"[nv{i}]" if volumes[i] != 1.0 else f"[{i}:a]" for i in range(count))
     if music is None:
-        graph = f"{concat_inputs}concat=n={count}:v=0:a=1[narr];"
+        graph = f"{volume_chain}{concat_inputs}concat=n={count}:v=0:a=1[narr];"
         graph += _fades(total_s, fade_in_s, fade_out_s, source="narr")
         final = _faded_label(fade_in_s, fade_out_s, "narr")
     else:
         args += ["-i", music]
         graph = (
-            f"{concat_inputs}concat=n={count}:v=0:a=1[narr];"
+            f"{volume_chain}{concat_inputs}concat=n={count}:v=0:a=1[narr];"
             "[narr]asplit=2[narr_a][narr_b];"
             f"[{count}:a]aloop=loop=-1:size=2e9,volume={_fmt(music_volume)}[music];"
             f"[music][narr_a]sidechaincompress=threshold={_fmt(duck_threshold)}"
@@ -162,6 +170,7 @@ async def mix_master(
     duck_ratio: float = 8.0,
     fade_in_s: float = 0.0,
     fade_out_s: float = 0.0,
+    narration_volumes: list[float] | None = None,
 ) -> None:
     args = build_mix_args(
         [str(p) for p in narrations],
@@ -171,6 +180,7 @@ async def mix_master(
         duck_ratio=duck_ratio,
         fade_in_s=fade_in_s,
         fade_out_s=fade_out_s,
+        narration_volumes=narration_volumes,
         loudness_lufs=loudness_lufs,
         music=str(music) if music is not None else None,
         music_volume=music_volume,
