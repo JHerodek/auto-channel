@@ -6,9 +6,9 @@ from autochannel.render.timeline import (
     Caption,
     Clip,
     SceneEntry,
+    TextItem,
     Timeline,
     TimelineAudio,
-    TextItem,
     TimelineProfile,
     Transition,
 )
