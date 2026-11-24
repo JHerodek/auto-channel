@@ -7,9 +7,11 @@ import asyncio
 import json
 import uuid
 from pathlib import Path
+from typing import cast
 from urllib.parse import parse_qs, urlparse
 
 import httpx
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine as create_sync_engine
 from sqlalchemy import select
@@ -68,7 +70,7 @@ def _store_client(tmp_path: Path, project_id: str) -> None:
 def _setup(full_client: TestClient, tmp_path: Path) -> str:
     project_id = _project(full_client)
     _store_client(tmp_path, project_id)
-    app = full_client.app
+    app = cast(FastAPI, full_client.app)
     app.state.oauth_base_url = SERVER_BASE
     app.state.oauth_transport = httpx.MockTransport(_tiktok_token_endpoint)
     return project_id
