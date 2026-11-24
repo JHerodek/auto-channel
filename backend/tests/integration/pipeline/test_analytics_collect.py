@@ -18,6 +18,7 @@ from autochannel.db.models.publication import Publication
 from autochannel.db.models.social_account import SocialAccount
 from autochannel.jobs.registry import JobContext
 from autochannel.pipeline import analytics
+from autochannel.pipeline import insights as insights_pipeline
 
 NOW = datetime(2026, 12, 30, 12, 0, tzinfo=UTC)
 
@@ -195,3 +196,84 @@ async def test_schedule_skips_publication_without_real_date(
             select(func.count()).select_from(Job).where(Job.type == analytics.COLLECT)
         )
     assert total == 0
+
+
+async def _collect_with_curve(
+    factory: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+    project_id: uuid.UUID,
+    publication_id: uuid.UUID,
+    window: str,
+    curve: list[float] | None,
+) -> None:
+    async def token(session: AsyncSession, ctx: JobContext, account: SocialAccount) -> str:
+        return "test-key-0000"
+
+    async def fetch(external_id: str, published_at: datetime, win: str, tok: str) -> dict[str, Any]:
+        return {
+            "views": 100,
+            "watch_time_min": 10.0,
+            "avg_view_duration_s": 5.0,
+            "avg_view_pct": 0.3,
+            "likes": 0,
+            "comments": 0,
+            "shares": 0,
+            "subs_gained": 0,
+            "impressions": 0,
+            "ctr": 0.0,
+            "retention_curve": curve,
+        }
+
+    monkeypatch.setattr(analytics, "_token_for", token)
+    monkeypatch.setattr(analytics, "_fetch", fetch)
+    ctx = JobContext(uuid.uuid4(), analytics.COLLECT, "test", factory, project_id=project_id)
+    await analytics.collect_analytics(
+        ctx, {"publication_id": str(publication_id), "window": window}
+    )
+
+
+async def _count_insight_jobs(factory: async_sessionmaker[AsyncSession]) -> int:
+    async with factory() as session:
+        return int(
+            await session.scalar(
+                select(func.count()).select_from(Job).where(Job.type == insights_pipeline.JOB_TYPE)
+            )
+            or 0
+        )
+
+
+async def test_collect_d7_twice_enqueues_one_insights_job(
+    engine: AsyncEngine,
+    fixed_clock: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, publication_id = await _seed(factory, published_at=NOW - timedelta(days=8))
+
+    await _collect_with_curve(
+        factory, monkeypatch, project_id, publication_id, "d7", [1.0, 0.8, 0.6]
+    )
+    await _collect_with_curve(
+        factory, monkeypatch, project_id, publication_id, "d7", [1.0, 0.8, 0.6]
+    )
+
+    assert await _count_insight_jobs(factory) == 1
+    async with factory() as session:
+        job = await session.scalar(select(Job).where(Job.type == insights_pipeline.JOB_TYPE))
+    assert job is not None
+    assert job.payload == {"publication_id": str(publication_id)}
+    assert job.project_id == project_id
+
+
+async def test_collect_without_curve_or_not_d7_enqueues_no_insights(
+    engine: AsyncEngine,
+    fixed_clock: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, publication_id = await _seed(factory, published_at=NOW - timedelta(days=8))
+
+    await _collect_with_curve(factory, monkeypatch, project_id, publication_id, "d7", None)
+    await _collect_with_curve(factory, monkeypatch, project_id, publication_id, "d1", [1.0])
+
+    assert await _count_insight_jobs(factory) == 0

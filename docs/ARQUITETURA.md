@@ -205,6 +205,7 @@ flowchart TD
   CK -->|aprovação final| I[publish.schedule]
   I --> J[publish.upload<br/>upload direto por plataforma]
   J --> K[analytics.collect]
+  K -->|d7 com curva de retenção| M[insights.generate]
   J --> L[engagement.fetch_comments]
 ```
 

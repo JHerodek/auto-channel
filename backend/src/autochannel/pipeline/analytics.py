@@ -23,6 +23,9 @@ from autochannel.jobs.errors import DeferredError, PermanentError
 from autochannel.jobs.queue import enqueue
 from autochannel.jobs.registry import JobContext, job_handler
 from autochannel.pipeline.analytics_schedule import WINDOWS, as_utc, due_windows
+from autochannel.pipeline.insights import JOB_TYPE as INSIGHTS_JOB
+from autochannel.pipeline.insights import REPORT_PERIOD as INSIGHTS_WINDOW
+from autochannel.providers.registry import llm_rate_key
 from autochannel.publishers import quota
 from autochannel.publishers.youtube import analytics as yt
 from autochannel.publishers.youtube.tokens import access_token_for
@@ -35,6 +38,11 @@ QUERIES_PER_WINDOW = 3  # métricas, impressões e curva de retenção
 
 def snapshot_key(publication_id: uuid.UUID, window: str) -> str:
     return hashlib.sha256(f"{publication_id}:{window}".encode()).hexdigest()
+
+
+def insights_key(publication_id: uuid.UUID, window: str) -> str:
+    """Chave do job de insights: prefixada, para não colidir com a chave do `analytics.collect`."""
+    return hashlib.sha256(f"insights:{publication_id}:{window}".encode()).hexdigest()
 
 
 def _window_dates(published_at: datetime, days: int) -> tuple[str, str]:
@@ -196,6 +204,18 @@ async def collect_analytics(ctx: JobContext, payload: dict[str, Any]) -> dict[st
         for name, value in fields.items():
             setattr(snapshot, name, value)
         snapshot.captured_at = now
+        # D+7 com curva gravada: dispara os insights da publicação, na mesma transação. A chave
+        # é por publicação e janela, então coletar d7 de novo não duplica o job.
+        if window == INSIGHTS_WINDOW and fields["retention_curve"]:
+            await enqueue(
+                session,
+                INSIGHTS_JOB,
+                {"publication_id": str(publication_id)},
+                now=now,
+                project_id=project_id,
+                rate_key=await llm_rate_key(session, project_id),
+                idempotency_key=insights_key(publication_id, window),
+            )
         await session.commit()
 
     if ctx.event_bus is not None:
