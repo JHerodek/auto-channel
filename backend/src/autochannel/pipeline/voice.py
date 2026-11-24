@@ -232,14 +232,14 @@ async def synthesize_voice(ctx: JobContext, payload: dict[str, Any]) -> dict[str
         voiceover.updated_at = now
         await session.flush()
         if short_variant:
-            # o Short não tem alinhamento nem storyboard do roteiro longo: vai ao mestre 9:16
+            # o Short alinha as palavras (legendas 9:16) e só depois vai ao mestre 9:16
             await enqueue(
                 session,
-                "audio.master",
-                {"production_id": str(production_id), "variant": "short_9x16"},
+                "voice.align",
+                {"production_id": str(production_id), "kind": "short"},
                 now=now,
                 project_id=project_id,
-                idempotency_key=f"audio.master:short:{production_id}:{content_hash}",
+                idempotency_key=f"voice.align:short:{production_id}:{content_hash}",
             )
         else:
             await enqueue(
@@ -262,6 +262,20 @@ def _native_timings(source: dict[str, Any] | None) -> list[WordTiming] | None:
     return [WordTiming(str(w["w"]), float(w["start"]), float(w["end"])) for w in raw]
 
 
+async def _align_script_id(
+    session: AsyncSession, production_id: uuid.UUID, is_short: bool
+) -> uuid.UUID | None:
+    if is_short:
+        return await session.scalar(
+            select(Script.id)
+            .where(Script.production_id == production_id, Script.kind == "short")
+            .order_by(Script.version.desc())
+            .limit(1)
+        )
+    production = await session.get(Production, production_id)
+    return production.current_script_id if production is not None else None
+
+
 @job_handler("voice.align")
 async def align_voice(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any]:
     """Tempos por palavra de cada cena, em tempo local à cena (o absoluto vem do áudio mestre).
@@ -270,14 +284,18 @@ async def align_voice(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any
     `AlignmentProvider` (faster-whisper ou fake) sobre o áudio da cena.
     """
     production_id = uuid.UUID(str(payload["production_id"]))
+    is_short = str(payload.get("kind", "long")) == "short"
     if ctx.storage_root is None:
         raise PermanentError("storage.not_configured", "raiz do storage não configurada")
     storage = LocalStorage(ctx.storage_root)
 
-    # 1) leitura
+    # 1) leitura (o longo e o Short têm uma narração cada: escolhe pelo roteiro)
     async with ctx.session_factory() as session:
+        script_id = await _align_script_id(session, production_id, is_short)
         voiceover = await session.scalar(
-            select(Voiceover).where(Voiceover.production_id == production_id)
+            select(Voiceover).where(
+                Voiceover.production_id == production_id, Voiceover.script_id == script_id
+            )
         )
         if voiceover is None:
             raise PermanentError("voiceover.not_found", "gere a narração antes do alinhamento")
@@ -330,12 +348,22 @@ async def align_voice(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any
             return {"stale": True, "words": 0}
         current.word_timings = word_timings
         current.updated_at = utcnow()
-        await enqueue(
-            session,
-            "storyboard.build",
-            {"production_id": str(production_id)},
-            now=utcnow(),
-            project_id=current.project_id,
-        )
+        if is_short:
+            await enqueue(
+                session,
+                "audio.master",
+                {"production_id": str(production_id), "variant": "short_9x16"},
+                now=utcnow(),
+                project_id=current.project_id,
+                idempotency_key=f"audio.master:short:{production_id}:{content_hash}",
+            )
+        else:
+            await enqueue(
+                session,
+                "storyboard.build",
+                {"production_id": str(production_id)},
+                now=utcnow(),
+                project_id=current.project_id,
+            )
         await session.commit()
     return {"stale": False, "words": len(word_timings), "aligned_by_model": aligned_by_model}

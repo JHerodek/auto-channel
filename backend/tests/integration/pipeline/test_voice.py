@@ -387,7 +387,6 @@ async def test_short_narration_uses_the_short_script_and_goes_to_the_9x16_master
         master_jobs = (await session.scalars(select(Job).where(Job.type == "audio.master"))).all()
     assert voiceover is not None
     assert tts.calls == ["Um gancho curto para o Short."]
-    assert align_jobs == 0
-    assert [job.payload for job in master_jobs] == [
-        {"production_id": str(production_id), "variant": "short_9x16"}
-    ]
+    # o Short é alinhado (legendas 9:16) e só o alinhamento enfileira o áudio mestre
+    assert align_jobs == 1
+    assert master_jobs == []

@@ -1,9 +1,13 @@
 """Modelos Pydantic por namespace. Campos adicionais chegam nas tarefas das fases seguintes."""
 
 from decimal import Decimal
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, model_validator
+
+# Tempo máximo de um job de vídeo por IA (minutos); `timeout_min` fica abaixo disso.
+JOB_TIMEOUT_MIN = 60  # = job_timeout_seconds (3600) do worker
+_READ_ONLY_ALIASES = frozenset({"price_per_second_usd", "monthly_cap_usd"})
 
 
 class AiSettings(BaseModel):
@@ -83,7 +87,9 @@ class VeoSettings(BaseModel):
     aspect: Literal["16:9", "9:16"] = "16:9"
     clip_seconds: int = Field(default=5, ge=1, le=8)
     audio: bool = False
-    price_per_second_usd: float = Field(default=0.05, ge=0)
+    # Preço por segundo: fonte única do custo do Veo (estimativa, UI e gasto). Zero esconderia o
+    # custo, então precisa ser positivo.
+    price_per_second_usd: float = Field(default=0.05, gt=0)
     max_seconds_per_production: int = Field(default=10, ge=1)
     monthly_cap_usd: float = Field(default=5.0, ge=0)
 
@@ -105,12 +111,35 @@ class VideoGenSettings(BaseModel):
     # Vídeo por IA vem desligado. Veo é pago: custo estimado e teto mensal são obrigatórios.
     enabled: bool = False
     preferred: list[str] = Field(default_factory=list)  # ordem de escolha: "comfyui", "veo"
-    # Preço e modelo são estimativas editáveis; confirmar na Etapa final (conta paga).
-    price_per_second_usd: float = Field(default=0.05, ge=0)
-    monthly_cap_usd: float = Field(default=10.0, ge=0)
-    timeout_min: int = Field(default=15, ge=1, le=120)
+    # Seções (`hook`, `summary`, `cta`...) que a regra automática pode trocar por vídeo de IA
+    # (F3-T27). O Veo só entra sozinho com `auto_paid` ligado (gasta dinheiro).
+    auto_scenes: list[str] = Field(default_factory=lambda: ["hook"])
+    auto_paid: bool = False
+    # Precisa ser menor que o tempo do job (`JOB_TIMEOUT_MIN`), senão o job é derrubado antes do
+    # cancelamento no provedor.
+    timeout_min: int = Field(default=15, ge=1, le=JOB_TIMEOUT_MIN - 1)
     veo: VeoSettings = Field(default_factory=VeoSettings)
     comfyui: ComfyUISettings = Field(default_factory=ComfyUISettings)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_read_only_aliases(cls, data: Any) -> Any:
+        """Os aliases de leitura (`price_per_second_usd`, `monthly_cap_usd`) vêm de `veo`."""
+        if isinstance(data, dict):
+            return {k: v for k, v in data.items() if k not in _READ_ONLY_ALIASES}
+        return data
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def price_per_second_usd(self) -> float:
+        """Só leitura (compatibilidade com a UI): o valor editável é `veo.price_per_second_usd`."""
+        return self.veo.price_per_second_usd
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def monthly_cap_usd(self) -> float:
+        """Só leitura: o teto editável é `veo.monthly_cap_usd`."""
+        return self.veo.monthly_cap_usd
 
     @model_validator(mode="after")
     def _veo_needs_a_model(self) -> "VideoGenSettings":

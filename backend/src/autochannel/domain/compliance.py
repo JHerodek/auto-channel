@@ -5,6 +5,7 @@ uma mensagem em pt-BR que diz a causa e a ação. `blocking` é verdadeiro se al
 """
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from enum import StrEnum
@@ -38,8 +39,35 @@ def has_affiliate_link(description: str) -> bool:
     )
 
 
-def disclosed_first(description: str) -> bool:
-    return AFFILIATE_DISCLOSURE in description[:DISCLOSURE_WINDOW_CHARS]
+def normalize_text(text: str) -> str:
+    """Minúsculas e espaços colapsados: o aviso não deixa de valer por caixa ou quebra de linha."""
+    return " ".join(text.lower().split())
+
+
+def disclosed_first(description: str, disclosures: Sequence[str] = ()) -> bool:
+    """Todos os avisos de afiliado começam na primeira parte da descrição (antes da dobra).
+
+    `disclosures` são os `disclosure_text` dos links ativos; sem eles vale o aviso padrão.
+    A comparação ignora caixa e espaços repetidos.
+    """
+    required = [normalize_text(item) for item in disclosures if item.strip()]
+    required = required or [normalize_text(AFFILIATE_DISCLOSURE)]
+    text = normalize_text(description)
+    return all(0 <= text.find(item) < DISCLOSURE_WINDOW_CHARS for item in required)
+
+
+_NC_TOKENS = frozenset({"nc"})
+
+
+def is_non_commercial(license_text: str, flag: bool = False) -> bool:
+    """Licença que proíbe uso comercial: flag explícita da fonte (`non_commercial`) ou texto da
+    licença com `NC`, `non-commercial`, `non commercial` ou `noncommercial`."""
+    if flag:
+        return True
+    lowered = license_text.lower()
+    tokens = set(re.split(r"[^a-z0-9]+", lowered))
+    squashed = re.sub(r"[^a-z]", "", lowered)
+    return bool(tokens & _NC_TOKENS) or "noncommercial" in squashed
 
 
 class CheckStatus(StrEnum):

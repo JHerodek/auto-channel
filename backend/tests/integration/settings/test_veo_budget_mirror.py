@@ -54,7 +54,7 @@ async def test_saving_the_monthly_cap_creates_then_updates_the_veo_budget(
 
     async with factory() as session:
         await SettingsService(session).put_layer(
-            Scope.PROJECT, project_id, "video_gen", {"monthly_cap_usd": 5.0}
+            Scope.PROJECT, project_id, "video_gen", {"veo": {"monthly_cap_usd": 5.0}}
         )
         await session.commit()
     created = await _veo_budget(factory, project_id)
@@ -66,7 +66,7 @@ async def test_saving_the_monthly_cap_creates_then_updates_the_veo_budget(
 
     async with factory() as session:
         await SettingsService(session).put_layer(
-            Scope.PROJECT, project_id, "video_gen", {"monthly_cap_usd": 7.5}
+            Scope.PROJECT, project_id, "video_gen", {"veo": {"monthly_cap_usd": 7.5}}
         )
         await session.commit()
     updated = await _veo_budget(factory, project_id)
