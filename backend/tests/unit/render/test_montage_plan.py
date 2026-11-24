@@ -6,9 +6,9 @@ from autochannel.render.timeline import (
     Caption,
     Clip,
     SceneEntry,
+    TextItem,
     Timeline,
     TimelineAudio,
-    TextItem,
     TimelineProfile,
     Transition,
 )
@@ -108,7 +108,7 @@ def test_split_halves_with_the_same_scene_id_stay_separate_pieces() -> None:
 
 
 def test_adding_an_overlay_text_changes_only_the_scene_it_covers() -> None:
-    """Regressão (F3-T02/T12): o plano ignorava `timeline.texts` e reaproveitava segmento sem texto."""
+    """Regressão (F3-T02/T12): o plano ignorava `timeline.texts` e reusava segmento sem texto."""
     timeline, sha = _timeline([Caption(start_s=0.5, end_s=1.0, text="Primeiro")])
     before = _plans(timeline, sha)
 
