@@ -249,21 +249,20 @@ Fichas passo a passo: [render incremental](plano/F3-1-render-incremental.md) (T0
 
 Fichas passo a passo: [analytics e insights](plano/F4-1-analytics-e-insights.md) (T01–T08), [receita](plano/F4-2-receita.md) (T09–T14).
 
-**Estado da F4 (snapshot de entrega, branch `feat/f4-inteligencia`, ainda sem revisão):**
+**O que falta fazer na F4:**
 
-- **Concluídas no código:** F4-T01 (coleta de analytics, com job e agendador; a cota e a data de anchor são provisórias, ver abaixo), F4-T02a e F4-T02b (tela Analytics e curva de retenção), F4-T03 (insights e aplicar ao prompt).
-- **Em andamento no momento da entrega:** F4-T04 (palavras-chave). O agente que a implementava ainda estava rodando; o código pode estar incompleto e os gates dela não foram conferidos.
-- **Pendentes:** F4-T05 a F4-T08, F4-T10 a F4-T14. F4-T09 é ação do usuário (spike com canal no YPP; ADR-017 está como "Proposto", bloqueado).
-- **Lacunas conhecidas que precisam de decisão ou revisão:**
-  - `publications` não tem data real de publicação (só `scheduled_at`); a coleta usa `scheduled_at` ou `updated_at` como âncora. Precisa de campo próprio.
-  - Cota do YouTube Analytics (`YOUTUBE_ANALYTICS`) é provisória (10.000/dia), não confirmada na doc oficial.
-  - Limites do YPP em F4-T07 ainda não conferidos na página oficial.
-  - A geração de insights (F4-T03) não é disparada automaticamente depois do snapshot d7; falta o gatilho no `analytics.collect`.
-  - O upsert de snapshots usa select-then-insert; há corrida teórica se duas coletas do mesmo vídeo rodarem ao mesmo tempo.
-  - Revisões do `platform-compliance` (F4-T01, F4-T10) e do `ui-reviewer` (telas) não foram feitas.
-  - Alterações em `pipeline/engagement.py` e `publishers/youtube/comments.py` (tratamento de texto de comentário de terceiros) foram feitas fora do escopo da F4 e precisam ser revisadas ou revertidas.
-  - Suíte de integração do backend travou em um teste durante a execução (causa não identificada); os gates foram rodados por subconjuntos.
-  - Manual (F4-T14) e o capítulo de Analytics ainda não foram escritos; há `TODO(F4-T14)` no código.
+- [ ] F4-T04 (palavras-chave): concluir o código e rodar os gates.
+- [ ] F4-T05 a F4-T08 e F4-T10 a F4-T14.
+- [ ] F4-T09: rodar o spike com canal no YPP e decidir o ADR-017.
+- [ ] `publications`: adicionar data real de publicação e trocar a âncora da coleta (hoje `scheduled_at`/`updated_at`).
+- [ ] Confirmar o limite da cota `YOUTUBE_ANALYTICS` (hoje 10.000/dia, provisório).
+- [ ] F4-T07: conferir os limites do YPP na página oficial.
+- [ ] Disparar a geração de insights automaticamente após o snapshot d7.
+- [ ] Trocar o upsert de snapshots por um upsert atômico (há corrida teórica).
+- [ ] Revisar com `platform-compliance` (F4-T01, F4-T10) e `ui-reviewer` (telas).
+- [ ] Revisar ou reverter as alterações em `pipeline/engagement.py` e `publishers/youtube/comments.py`, que estão fora do escopo da F4.
+- [ ] Achar e corrigir o teste que trava na suíte de integração do backend.
+- [ ] Escrever o manual (F4-T14) e remover os `TODO(F4-T14)` do código.
 
 - [x] **F4-T01** · Coleta do YouTube Analytics (D+1/D+7/D+28) · P0 · 1d · F1-T24a, F1-T23 · `publishers/youtube/analytics.py`
 - [x] **F4-T02a** · Tela Analytics: cards, série temporal, tabela · P0 · 1d · F4-T01 · `frontend/src/features/analytics/`
