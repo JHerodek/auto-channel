@@ -27,6 +27,7 @@ export interface TimelineTransition {
 }
 
 export interface TimelineAudio {
+  master_asset_id: string;
   music_volume: number;
   duck_threshold: number;
   duck_ratio: number;
@@ -36,6 +37,7 @@ export interface TimelineAudio {
 
 /** Padrões do áudio mestre (iguais aos do backend: F3-T19). */
 export const DEFAULT_AUDIO: TimelineAudio = {
+  master_asset_id: '',
   music_volume: 0.25,
   duck_threshold: 0.05,
   duck_ratio: 8,
@@ -84,6 +86,7 @@ export function parseDoc(raw: unknown): TimelineDoc {
   return {
     conflicts,
     audio: {
+      master_asset_id: asString(audio.master_asset_id),
       music_volume: asNumber(audio.music_volume, DEFAULT_AUDIO.music_volume),
       duck_threshold: asNumber(audio.duck_threshold, DEFAULT_AUDIO.duck_threshold),
       duck_ratio: asNumber(audio.duck_ratio, DEFAULT_AUDIO.duck_ratio),

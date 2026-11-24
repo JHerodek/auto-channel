@@ -28,6 +28,7 @@ describe('parseDoc', () => {
       transitions: [],
       conflicts: [],
       audio: {
+        master_asset_id: '',
         music_volume: 0.25,
         duck_threshold: 0.05,
         duck_ratio: 8,
