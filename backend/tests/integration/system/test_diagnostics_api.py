@@ -1,6 +1,7 @@
 """Diagnóstico somente leitura (F2-T12, passo 1)."""
 
 import hashlib
+import os
 import shutil
 from pathlib import Path
 from types import SimpleNamespace
@@ -35,6 +36,7 @@ def _healthy_install(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return data
 
 
+@pytest.mark.skipif(os.name == "nt", reason="_healthy_install usa fake de FFmpeg em shell (POSIX)")
 def test_healthy_install_is_all_ok(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     data = _healthy_install(tmp_path, monkeypatch)
 

@@ -3,12 +3,11 @@ from pathlib import Path
 
 from alembic import command
 from alembic.config import Config
+from alembic.script import ScriptDirectory
 
 from autochannel.db.migrate import resource_path, upgrade_to_head
 from autochannel.repair.database import migrate_database
 from autochannel.repair.report import Status
-
-OLD_REVISION = "0024"  # um passo antes de `head` (0025)
 
 
 def _alembic_config(database_url: str) -> Config:
@@ -18,10 +17,21 @@ def _alembic_config(database_url: str) -> Config:
     return cfg
 
 
+def _head_and_previous() -> tuple[str, str]:
+    """Lê a revisão atual e a anterior a ela das migrações, sem fixar números no teste."""
+    script = ScriptDirectory(str(resource_path("migrations")))
+    head = script.get_current_head()
+    assert head is not None
+    previous = script.get_revision(head).down_revision
+    assert isinstance(previous, str)
+    return head, previous
+
+
 def test_migrate_moves_old_database_to_head_and_keeps_rows(tmp_path: Path) -> None:
     db = tmp_path / "autochannel.db"
     url = f"sqlite+aiosqlite:///{db.as_posix()}"
-    command.upgrade(_alembic_config(url), OLD_REVISION)
+    head, previous = _head_and_previous()
+    command.upgrade(_alembic_config(url), previous)
     with sqlite3.connect(db) as conn:
         conn.execute("update users set name = 'Canal de teste' where singleton = 1")
     conn.close()
@@ -33,7 +43,7 @@ def test_migrate_moves_old_database_to_head_and_keeps_rows(tmp_path: Path) -> No
         version = conn.execute("select version_num from alembic_version").fetchone()[0]
         name = conn.execute("select name from users where singleton = 1").fetchone()[0]
     conn.close()
-    assert version == "0025"
+    assert version == head
     assert name == "Canal de teste"
 
 
