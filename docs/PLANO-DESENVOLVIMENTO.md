@@ -270,7 +270,7 @@ Fichas passo a passo: [analytics e insights](plano/F4-1-analytics-e-insights.md)
 - [x] **F4-T03** · Insights de retenção + "aplicar ao prompt" · P1 · 1d · F4-T01, F1-T03 · `pipeline/insights.py`
 - [x] **F4-T04** · Palavras-chave e tendências · P1 · 1d · F1-T01 · `pipeline/strategy/keywords.py`
 - [x] **F4-T05** · Heatmap de horários + sugestão de agendamento · P1 · 1d · F4-T01 · `pipeline/strategy/posting_times.py`
-- [ ] **F4-T06** · Ganchos e CTAs com desempenho · P2 · 1d · F4-T01 · `pipeline/strategy/hooks.py`
+- [x] **F4-T06** · Ganchos e CTAs com desempenho · P2 · 1d · F4-T01 · `pipeline/strategy/hooks.py`
 - [ ] **F4-T07** · Monetização: estágio frente ao YPP (inscritos e horas do analytics), plano, links de afiliado · P1 · 1d · F4-T01, F1-T21 · `pipeline/strategy/monetization.py`
 - [ ] **F4-T08** · Visão Geral global (projetos, custos, cotas, disco, alertas) · P1 · 1d · F0-T20, F4-T01, F1-T28 · `frontend/src/features/overview/`
 

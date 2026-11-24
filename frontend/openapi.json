@@ -5338,6 +5338,100 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/strategy/hooks": {
+      "get": {
+        "tags": ["strategy"],
+        "summary": "Read Hooks",
+        "description": "Ganchos por tipo (com desempenho medido em D+7) e os melhores exemplos reais (F4-T06).",
+        "operationId": "strategy_read_hooks",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HooksOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/strategy/hooks/actions/apply-directive": {
+      "post": {
+        "tags": ["strategy"],
+        "summary": "Apply Hook Directive",
+        "description": "Botão \"Usar como diretriz\": nova versão do template de roteiro, via `apply_insight`.",
+        "operationId": "strategy_apply_hook_directive",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyHookDirectiveIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HookDirectiveOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project_id}/productions/{production_id}/thumbnails": {
       "get": {
         "tags": ["thumbnails"],
@@ -7317,6 +7411,18 @@
         "title": "ActionIn",
         "description": "Corpo opcional de uma ação. Só `schedule` usa: a data da publicação, em UTC."
       },
+      "ApplyHookDirectiveIn": {
+        "properties": {
+          "hook_type": {
+            "type": "string",
+            "enum": ["question", "statistic", "story", "claim"],
+            "title": "Hook Type"
+          }
+        },
+        "type": "object",
+        "required": ["hook_type"],
+        "title": "ApplyHookDirectiveIn"
+      },
       "ApproveIn": {
         "properties": {
           "text": {
@@ -8461,6 +8567,119 @@
         "type": "object",
         "required": ["at", "kind", "label", "ref_id", "actor"],
         "title": "HistoryItemOut"
+      },
+      "HookDirectiveOut": {
+        "properties": {
+          "template_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Template Id"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          }
+        },
+        "type": "object",
+        "required": ["template_id", "version"],
+        "title": "HookDirectiveOut"
+      },
+      "HookExampleOut": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "hook_type": {
+            "type": "string",
+            "enum": ["question", "statistic", "story", "claim"],
+            "title": "Hook Type"
+          },
+          "avg_view_pct": {
+            "type": "number",
+            "title": "Avg View Pct"
+          }
+        },
+        "type": "object",
+        "required": ["text", "hook_type", "avg_view_pct"],
+        "title": "HookExampleOut"
+      },
+      "HookTypeOut": {
+        "properties": {
+          "hook_type": {
+            "type": "string",
+            "enum": ["question", "statistic", "story", "claim"],
+            "title": "Hook Type"
+          },
+          "sample_size": {
+            "type": "integer",
+            "title": "Sample Size"
+          },
+          "enough_data": {
+            "type": "boolean",
+            "title": "Enough Data"
+          },
+          "mean_avg_view_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Avg View Pct"
+          },
+          "mean_retention_15s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Retention 15S"
+          }
+        },
+        "type": "object",
+        "required": [
+          "hook_type",
+          "sample_size",
+          "enough_data",
+          "mean_avg_view_pct",
+          "mean_retention_15s"
+        ],
+        "title": "HookTypeOut"
+      },
+      "HooksOut": {
+        "properties": {
+          "min_samples": {
+            "type": "integer",
+            "title": "Min Samples"
+          },
+          "sample_size": {
+            "type": "integer",
+            "title": "Sample Size"
+          },
+          "types": {
+            "items": {
+              "$ref": "#/components/schemas/HookTypeOut"
+            },
+            "type": "array",
+            "title": "Types"
+          },
+          "examples": {
+            "items": {
+              "$ref": "#/components/schemas/HookExampleOut"
+            },
+            "type": "array",
+            "title": "Examples"
+          }
+        },
+        "type": "object",
+        "required": ["min_samples", "sample_size", "types", "examples"],
+        "title": "HooksOut"
       },
       "IdeaOut": {
         "properties": {

@@ -1636,6 +1636,46 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/projects/{project_id}/strategy/hooks': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read Hooks
+     * @description Ganchos por tipo (com desempenho medido em D+7) e os melhores exemplos reais (F4-T06).
+     */
+    get: operations['strategy_read_hooks'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/strategy/hooks/actions/apply-directive': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Apply Hook Directive
+     * @description Botão "Usar como diretriz": nova versão do template de roteiro, via `apply_insight`.
+     */
+    post: operations['strategy_apply_hook_directive'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/projects/{project_id}/productions/{production_id}/thumbnails': {
     parameters: {
       query?: never;
@@ -2222,6 +2262,14 @@ export interface components {
       /** Scheduled At */
       scheduled_at?: string | null;
     };
+    /** ApplyHookDirectiveIn */
+    ApplyHookDirectiveIn: {
+      /**
+       * Hook Type
+       * @enum {string}
+       */
+      hook_type: 'question' | 'statistic' | 'story' | 'claim';
+    };
     /** ApproveIn */
     ApproveIn: {
       /** Text */
@@ -2746,6 +2794,55 @@ export interface components {
       ref_id: string;
       /** Actor */
       actor: string;
+    };
+    /** HookDirectiveOut */
+    HookDirectiveOut: {
+      /**
+       * Template Id
+       * Format: uuid
+       */
+      template_id: string;
+      /** Version */
+      version: number;
+    };
+    /** HookExampleOut */
+    HookExampleOut: {
+      /** Text */
+      text: string;
+      /**
+       * Hook Type
+       * @enum {string}
+       */
+      hook_type: 'question' | 'statistic' | 'story' | 'claim';
+      /** Avg View Pct */
+      avg_view_pct: number;
+    };
+    /** HookTypeOut */
+    HookTypeOut: {
+      /**
+       * Hook Type
+       * @enum {string}
+       */
+      hook_type: 'question' | 'statistic' | 'story' | 'claim';
+      /** Sample Size */
+      sample_size: number;
+      /** Enough Data */
+      enough_data: boolean;
+      /** Mean Avg View Pct */
+      mean_avg_view_pct: number | null;
+      /** Mean Retention 15S */
+      mean_retention_15s: number | null;
+    };
+    /** HooksOut */
+    HooksOut: {
+      /** Min Samples */
+      min_samples: number;
+      /** Sample Size */
+      sample_size: number;
+      /** Types */
+      types: components['schemas']['HookTypeOut'][];
+      /** Examples */
+      examples: components['schemas']['HookExampleOut'][];
     };
     /** IdeaOut */
     IdeaOut: {
@@ -7312,6 +7409,72 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['PostingTimesOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  strategy_read_hooks: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HooksOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  strategy_apply_hook_directive: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ApplyHookDirectiveIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HookDirectiveOut'];
         };
       };
       /** @description Validation Error */

@@ -15,20 +15,34 @@ from sqlalchemy import and_, select
 from autochannel.api.deps import ProjectContextDep, SessionDep
 from autochannel.api.ideas.schemas import IdeaOut, JobAccepted
 from autochannel.api.strategy.schemas import (
+    ApplyHookDirectiveIn,
     CreateKeywordIdeaIn,
+    HookDirectiveOut,
+    HookExampleOut,
+    HooksOut,
+    HookTypeOut,
     KeywordItemOut,
     KeywordReportOut,
     KeywordSearchIn,
     PostingSlotOut,
     PostingTimesOut,
 )
-from autochannel.audit.service import audit_request
+from autochannel.audit.service import audit_request, client_ip
 from autochannel.db.base import utcnow
 from autochannel.db.models.analytics_snapshot import AnalyticsSnapshot
 from autochannel.db.models.project import Project
 from autochannel.db.models.publication import Publication
 from autochannel.jobs.queue import enqueue
 from autochannel.pipeline.analytics_schedule import as_utc
+from autochannel.pipeline.insights import apply_insight
+from autochannel.pipeline.strategy.hooks import (
+    MIN_SAMPLES,
+    classify_hook,
+    directive_report,
+    load_samples,
+    top_examples,
+    type_stats,
+)
 from autochannel.pipeline.strategy.keywords import SEARCH_JOB, latest_report, trend_idea
 from autochannel.pipeline.strategy.posting_times import (
     PostPerf,
@@ -167,3 +181,54 @@ async def read_posting_times(session: SessionDep, context: ProjectContextDep) ->
         sample_size=len(posts),
         source=slots[0].source if slots else "niche_default",
     )
+
+
+@router.get("/hooks", response_model=HooksOut)
+async def read_hooks(session: SessionDep, context: ProjectContextDep) -> HooksOut:
+    """Ganchos por tipo (com desempenho medido em D+7) e os melhores exemplos reais (F4-T06)."""
+    samples = await load_samples(session, context.project_id)
+    return HooksOut(
+        min_samples=MIN_SAMPLES,
+        sample_size=len(samples),
+        types=[
+            HookTypeOut(
+                hook_type=stat.hook_type,
+                sample_size=stat.sample_size,
+                enough_data=stat.enough_data,
+                mean_avg_view_pct=stat.mean_avg_view_pct,
+                mean_retention_15s=stat.mean_retention_15s,
+            )
+            for stat in type_stats(samples)
+        ],
+        examples=[
+            HookExampleOut(
+                text=sample.text,
+                hook_type=classify_hook(sample.text),
+                avg_view_pct=sample.avg_view_pct,
+            )
+            for sample in top_examples(samples)
+        ],
+    )
+
+
+@router.post("/hooks/actions/apply-directive", response_model=HookDirectiveOut)
+async def apply_hook_directive(
+    body: ApplyHookDirectiveIn, session: SessionDep, context: ProjectContextDep, request: Request
+) -> HookDirectiveOut:
+    """Botão "Usar como diretriz": nova versão do template de roteiro, via `apply_insight`."""
+    now = utcnow()
+    samples = await load_samples(session, context.project_id)
+    stats = {stat.hook_type: stat for stat in type_stats(samples)}
+    report = directive_report(
+        context.project_id, body.hook_type, stats[body.hook_type].sample_size, now
+    )
+    session.add(report)
+    template = await apply_insight(
+        session,
+        project_id=context.project_id,
+        report_id=report.id,
+        insight_index=0,
+        now=now,
+        ip=client_ip(request),
+    )
+    return HookDirectiveOut(template_id=template.id, version=template.version)
