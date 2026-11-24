@@ -106,7 +106,9 @@ def _ctx(factory: async_sessionmaker[Any], project_id: uuid.UUID) -> JobContext:
 
 async def _report(factory: async_sessionmaker[Any]) -> StrategyReport:
     async with factory() as session:
-        row = await session.scalar(select(StrategyReport).where(StrategyReport.kind == "keywords"))
+        row: StrategyReport | None = await session.scalar(
+            select(StrategyReport).where(StrategyReport.kind == "keywords")
+        )
     assert row is not None
     return row
 

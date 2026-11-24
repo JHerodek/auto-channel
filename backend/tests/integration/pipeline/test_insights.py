@@ -36,19 +36,19 @@ from autochannel.providers.registry import ProviderRegistry
 
 NOW = datetime(2026, 11, 24, 12, 0, tzinfo=UTC)
 NARRATION = "Uma narração clara e curta que explica o assunto do vídeo."
-GROUNDED = {
+GROUNDED: dict[str, Any] = {
     "finding": "Queda de 27% na cena 2 da retenção",
     "evidence": ["cena 2: 0,82 → 0,55"],
     "recommendation": "Reforce o gancho da cena 2.",
     "prompt_instruction": "Comece cada gancho com uma pergunta direta.",
 }
-INVENTED = {
+INVENTED: dict[str, Any] = {
     "finding": "Queda de 90% logo no início do vídeo",
     "evidence": ["cena 1: 1,00 → 0,82"],
     "recommendation": "Troque a abertura inteira.",
     "prompt_instruction": "Abra o vídeo com um susto.",
 }
-SECOND_GROUNDED = {
+SECOND_GROUNDED: dict[str, Any] = {
     "finding": "Queda de 15% no fim da cena 3",
     "evidence": ["cena 3: 0,55 → 0,40"],
     "recommendation": "Feche cada vídeo com um resumo.",
@@ -243,7 +243,7 @@ async def _generate(
 
 async def _report(factory: async_sessionmaker[AsyncSession]) -> StrategyReport:
     async with factory() as session:
-        report = await session.scalar(select(StrategyReport))
+        report: StrategyReport | None = await session.scalar(select(StrategyReport))
         assert report is not None
         return report
 
