@@ -212,7 +212,10 @@ export default function PublicationsPage() {
           <EmptyState
             title="Nenhuma publicação ainda"
             description="Publique a partir da Esteira, quando uma produção estiver aprovada."
-            action={{ label: 'Ir para a Esteira', onClick: () => navigate(`/p/${slug}/pipeline`) }}
+            action={{
+              label: 'Ir para a Esteira',
+              onClick: () => void navigate(`/p/${slug}/pipeline`),
+            }}
           />
         }
       />

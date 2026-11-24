@@ -69,7 +69,7 @@ function QuotaBar({ quota }: { quota: NonNullable<AccountRow['quota']> }) {
         <div className="h-full bg-accent" style={{ width: `${String(percent)}%` }} />
       </div>
       <p className="text-xs text-muted">
-        {`${quota.used} de ${quota.limit} publicações; ${reset}`}
+        {`${String(quota.used)} de ${String(quota.limit)} publicações; ${reset}`}
       </p>
     </div>
   );
