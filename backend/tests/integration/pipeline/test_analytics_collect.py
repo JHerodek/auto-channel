@@ -3,6 +3,7 @@
 
 import uuid
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import pytest
 from sqlalchemy import func, select
@@ -122,7 +123,9 @@ async def test_collect_twice_keeps_one_snapshot_row(
     async def token(session: AsyncSession, ctx: JobContext, account: SocialAccount) -> str:
         return "test-key-0000"
 
-    async def fetch(external_id: str, published_at: datetime, window: str, tok: str) -> dict:
+    async def fetch(
+        external_id: str, published_at: datetime, window: str, tok: str
+    ) -> dict[str, Any]:
         calls.append(window)
         return {
             "views": 1240,
