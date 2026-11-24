@@ -243,7 +243,7 @@ Fichas passo a passo: [render incremental](plano/F3-1-render-incremental.md) (T0
 - [x] **F3-T25** · Origem do visual por cena + botão "Gerar com IA" (custo e confirmação) + marcação de conteúdo sintético · P1 · 1d · F3-T23, F3-T03, F1-T22 · `frontend/src/features/production/scenes/`
 - [x] **F3-T26** · Teste de conexão do ComfyUI com GPU/VRAM detectada no desktop · P2 · 0,5d · F3-T24, F2-T07 · `frontend/src/features/settings/`
 - [x] **F3-T27** · Regra automática por tipo de cena (ComfyUI → Veo → stock) respeitando o orçamento · P2 · 0,5d · F3-T25, F3-T24 · `pipeline/assets.py`
-- [ ] **F3-T28** · Manual: cenas, editor de timeline (atalhos), vídeo por IA (ComfyUI e Veo, custos), comentários · P1 · 0,5d · F3-T21, F3-T25, F0-T27 · `docs/manual/`
+- [x] **F3-T28** · Manual: cenas, editor de timeline (atalhos), vídeo por IA (ComfyUI e Veo, custos), comentários · P1 · 0,5d · F3-T21, F3-T25, F0-T27 · `docs/manual/`
 
 ### F4: Inteligência
 
