@@ -957,5 +957,13 @@
   "insights.confirm.title": "Aplicar ao prompt do roteiro?",
   "insights.confirm.description": "Este texto entra nas diretrizes aprendidas do roteiro longo. Uma nova versão do prompt é criada; a versão anterior não muda e pode ser restaurada com Desfazer.",
   "insights.confirm.action": "Aplicar",
-  "insights.action.failed": "Não foi possível alterar o prompt. Tente de novo."
+  "insights.action.failed": "Não foi possível alterar o prompt. Tente de novo.",
+  "editor.conflict.one": "edição precisa de revisão",
+  "editor.conflict.many": "edições precisam de revisão",
+  "editor.conflict.scene_removed": "Uma edição era de uma cena que saiu do roteiro e foi descartada.",
+  "editor.conflict.transition_orphan": "Uma transição ligava clipes que não existem mais e foi descartada.",
+  "editor.conflict.trim_clamped": "Um aparo passava do tamanho do clipe novo e não foi aplicado.",
+  "editor.conflict.clip_missing": "Um clipe da edição não existe mais no render novo.",
+  "editor.conflict.generic": "Uma edição não coube no render novo.",
+  "editor.conflict.dismiss": "Descartar avisos"
 }

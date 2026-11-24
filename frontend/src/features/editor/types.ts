@@ -43,8 +43,14 @@ export const DEFAULT_AUDIO: TimelineAudio = {
   fade_out_frames: 0,
 };
 
+export interface TimelineConflict {
+  code: string; // ex.: scene_removed, transition_orphan, trim_clamped (F3-T20)
+  op: string;
+}
+
 export interface TimelineDoc {
   fps: number;
+  conflicts: TimelineConflict[];
   clips: TimelineClip[];
   texts: TimelineText[];
   transitions: TimelineTransition[];
@@ -69,7 +75,14 @@ export function parseDoc(raw: unknown): TimelineDoc {
   const list = (key: string): Record<string, unknown>[] =>
     Array.isArray(record[key]) ? (record[key] as unknown[]).filter(isRecord) : [];
   const audio = isRecord(record.audio) ? record.audio : {};
+  const conflicts = Array.isArray(record.conflicts)
+    ? (record.conflicts as unknown[]).filter(isRecord).map((item) => ({
+        code: asString(item.code),
+        op: asString(item.op),
+      }))
+    : [];
   return {
+    conflicts,
     audio: {
       music_volume: asNumber(audio.music_volume, DEFAULT_AUDIO.music_volume),
       duck_threshold: asNumber(audio.duck_threshold, DEFAULT_AUDIO.duck_threshold),

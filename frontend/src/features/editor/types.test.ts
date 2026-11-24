@@ -26,6 +26,7 @@ describe('parseDoc', () => {
       clips: [],
       texts: [],
       transitions: [],
+      conflicts: [],
       audio: {
         music_volume: 0.25,
         duck_threshold: 0.05,

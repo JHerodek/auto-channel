@@ -38,6 +38,7 @@ from autochannel.domain.timeline_history import (
     undo,
 )
 from autochannel.domain.timeline_ops import AUDIO_FIELDS
+from autochannel.domain.timeline_rebase import match_scenes, rebase
 from autochannel.jobs.queue import enqueue
 from autochannel.jobs.types import Capability
 from autochannel.render.range import slice_timeline
@@ -115,18 +116,33 @@ async def _current(
     return draft
 
 
+async def _render_document(session: AsyncSession, render: Render) -> Doc:
+    """Documento editável do render (com a marca da origem), validado."""
+    asset_ids = [uuid.UUID(str(s["clip"]["asset_id"])) for s in render.timeline["scenes"]]
+    rows = (await session.execute(select(Asset).where(Asset.id.in_(asset_ids)))).scalars().all()
+    durations = {asset.id: float(asset.duration_s or 0) for asset in rows}
+    document = _doc_from_render(render, durations)
+    document["source_render_id"] = str(render.id)
+    validate_doc(document)
+    return document
+
+
 async def _ensure_draft(
     session: AsyncSession, project_id: uuid.UUID, production_id: uuid.UUID, variant: str
 ) -> TimelineDraft:
-    draft = await _current(session, production_id, variant)
-    if draft is not None:
-        return draft
+    """Rascunho atual. Se há render novo, as edições são reaplicadas nele (rebase, F3-T20)."""
     render = await session.scalar(
         select(Render)
         .where(Render.production_id == production_id, Render.variant == variant)
         .order_by(Render.version.desc())
         .limit(1)
     )
+    draft = await _current(session, production_id, variant)
+    if draft is not None:
+        source = draft.document.get("source_render_id")
+        if render is None or source in (None, str(render.id)):
+            return draft
+        return await _rebase_draft(session, draft, render)
     if render is None:
         raise DomainError(
             code="timeline.no_render",
@@ -134,11 +150,7 @@ async def _ensure_draft(
             status=409,
             detail="Gere o render uma vez para abrir o editor.",
         )
-    asset_ids = [uuid.UUID(str(s["clip"]["asset_id"])) for s in render.timeline["scenes"]]
-    rows = (await session.execute(select(Asset).where(Asset.id.in_(asset_ids)))).scalars().all()
-    durations = {asset.id: float(asset.duration_s or 0) for asset in rows}
-    document = _doc_from_render(render, durations)
-    validate_doc(document)
+    document = await _render_document(session, render)
     now = utcnow()
     draft = TimelineDraft(
         project_id=project_id,
@@ -147,7 +159,7 @@ async def _ensure_draft(
         version=1,
         is_current=True,
         document=document,
-        manual_edits=empty_history(),
+        manual_edits={**empty_history(), "base_log": []},
         created_at=now,
         updated_at=now,
     )
@@ -156,10 +168,56 @@ async def _ensure_draft(
     return draft
 
 
+async def _scene_infos(session: AsyncSession, doc: Doc) -> list[dict[str, Any]]:
+    ids = {uuid.UUID(str(clip["scene_id"])) for clip in doc["clips"]}
+    rows = (await session.scalars(select(Scene).where(Scene.id.in_(ids)))).all() if ids else []
+    return [
+        {
+            "id": str(scene.id),
+            "position": scene.position,
+            "narration_text": scene.narration_text,
+            "content_hash": scene.content_hash,
+        }
+        for scene in rows
+    ]
+
+
+async def _rebase_draft(
+    session: AsyncSession, draft: TimelineDraft, render: Render
+) -> TimelineDraft:
+    """Render novo: cenas são casadas, as edições reaplicadas e os conflitos ficam no documento."""
+    new_doc = await _render_document(session, render)
+    mapping = match_scenes(
+        await _scene_infos(session, draft.document), await _scene_infos(session, new_doc)
+    )
+    rebased, conflicts, applied = rebase(draft.document, _base_log(draft), new_doc, mapping)
+    rebased["conflicts"] = conflicts
+    successor = await _open_next_version(session, draft, utcnow())
+    successor.document = rebased
+    successor.manual_edits = {**empty_history(), "base_log": applied}
+    successor.ops_since_version = 0
+    await session.flush()
+    return successor
+
+
 def _history(draft: TimelineDraft) -> History:
     if not draft.manual_edits:
         return empty_history()
-    return cast(History, draft.manual_edits)
+    return cast(
+        History,
+        {"undo": draft.manual_edits.get("undo", []), "redo": draft.manual_edits.get("redo", [])},
+    )
+
+
+def _base_log(draft: TimelineDraft) -> list[dict[str, Any]]:
+    """Operações aplicadas sobre a base atual (o render), em ordem. O rebase as reaplica."""
+    if not draft.manual_edits:
+        return []
+    return list(draft.manual_edits.get("base_log", []))
+
+
+def _store(draft: TimelineDraft, history: History, base_log: list[dict[str, Any]]) -> None:
+    draft.manual_edits = {"undo": history["undo"], "redo": history["redo"], "base_log": base_log}
 
 
 def _out(draft: TimelineDraft) -> DraftOut:
@@ -206,9 +264,15 @@ async def apply_timeline_op(
     await get_production_or_404(session, context.project_id, production_id)
     draft = await _ensure_draft(session, context.project_id, production_id, "long_16x9")
     _check_base(draft, body.base_version)
-    document, history = apply_and_record(draft.document, _history(draft), body.op)
+    # a cena do clipe vai carimbada na operação: se o clipe for apagado depois, o rebase acha a cena
+    op = dict(body.op)
+    scene_of = {str(clip["id"]): str(clip["scene_id"]) for clip in draft.document["clips"]}
+    if "clip" in op and str(op["clip"]) in scene_of:
+        op["_scene"] = scene_of[str(op["clip"])]
+    document, history = apply_and_record(draft.document, _history(draft), op)
     draft.document = document
-    draft.manual_edits = dict(history)
+    base = _base_log(draft)
+    _store(draft, history, [*base, op])
     draft.ops_since_version += 1
     now = utcnow()
     draft.updated_at = now
@@ -330,7 +394,7 @@ async def restore_version(
         version=current.version + 1,
         is_current=True,
         document=deepcopy(source.document),
-        manual_edits=empty_history(),
+        manual_edits={**empty_history(), "base_log": []},
         based_on_script_id=current.based_on_script_id,
         based_on_voiceover_id=current.based_on_voiceover_id,
         ops_since_version=0,
@@ -351,7 +415,8 @@ async def undo_timeline(
     _check_base(draft, body.base_version)
     document, history = undo(draft.document, _history(draft))
     draft.document = document
-    draft.manual_edits = dict(history)
+    base = _base_log(draft)
+    _store(draft, history, base[:-1])
     draft.updated_at = utcnow()
     await session.commit()
     return _out(draft)
@@ -366,7 +431,8 @@ async def redo_timeline(
     _check_base(draft, body.base_version)
     document, history = redo(draft.document, _history(draft))
     draft.document = document
-    draft.manual_edits = dict(history)
+    redone = history["undo"][-1]["op"]
+    _store(draft, history, [*_base_log(draft), redone])
     draft.updated_at = utcnow()
     await session.commit()
     return _out(draft)
@@ -566,3 +632,17 @@ async def get_range_render(
         start_frame=start,
         end_frame=start + total,
     )
+
+
+@router.post("/actions/dismiss-conflicts", response_model=DraftOut)
+async def dismiss_conflicts(
+    production_id: uuid.UUID, body: BaseIn, session: SessionDep, context: ProjectContextDep
+) -> DraftOut:
+    """Descarta a lista de conflitos do último rebase (o usuário já viu)."""
+    await get_production_or_404(session, context.project_id, production_id)
+    draft = await _ensure_draft(session, context.project_id, production_id, "long_16x9")
+    _check_base(draft, body.base_version)
+    draft.document = {**draft.document, "conflicts": []}
+    draft.updated_at = utcnow()
+    await session.commit()
+    return _out(draft)

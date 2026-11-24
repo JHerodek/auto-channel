@@ -8,6 +8,7 @@ import { t } from '@/lib/i18n';
 import { EditorCanvas } from './EditorCanvas';
 import { PreviewPlayer } from './PreviewPlayer';
 import { AudioPanel } from './audio/AudioPanel';
+import { ConflictsBanner } from './ConflictsBanner';
 import { RenderRangeButton } from './RenderRangeButton';
 import { Inspector, type TransitionKind } from './Inspector';
 import { SaveStatus } from './SaveStatus';
@@ -235,6 +236,8 @@ export function EditorTab({ projectId, productionId }: EditorTabProps) {
           if (clip) submitOp(trimOp(clip, edge, delta));
         }}
       />
+
+      <ConflictsBanner conflicts={doc.conflicts} onDismiss={timeline.dismissConflicts} />
 
       <RenderRangeButton
         projectId={projectId}

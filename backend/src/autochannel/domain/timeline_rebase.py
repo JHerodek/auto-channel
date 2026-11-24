@@ -80,8 +80,11 @@ def rebase(
     log: list[dict[str, Any]],
     new_doc: Doc,
     mapping: dict[str, str | None],
-) -> tuple[Doc, list[dict[str, str]]]:
-    """Reaplica `log` (operações em ordem) sobre `new_doc`. Devolve (documento, conflitos).
+) -> tuple[Doc, list[dict[str, str]], list[dict[str, Any]]]:
+    """Reaplica `log` (operações em ordem) sobre `new_doc`.
+
+    Devolve (documento, conflitos, operações aplicadas já com os ids do documento novo). A lista
+    de aplicadas é o que o próximo rebase vai reaplicar: ela não guarda ids do documento antigo.
 
     Operação sobre clipe cuja cena saiu: conflito `scene_removed`. Transição presa a clipe que
     não existe mais: `transition_orphan`. Aparo além do que o clipe novo comporta: `trim_clamped`
@@ -92,6 +95,7 @@ def rebase(
     new_clip_by_scene = {str(clip["scene_id"]): str(clip["id"]) for clip in new_doc["clips"]}
     current = clone(new_doc)
     conflicts: list[dict[str, str]] = []
+    applied: list[dict[str, Any]] = []
 
     def new_clip_for(old_clip_id: str) -> str | None:
         old_scene = scene_of_old_clip.get(old_clip_id)
@@ -112,18 +116,29 @@ def rebase(
                 conflicts.append({"code": "transition_orphan", "op": name})
                 continue
             rewritten["from_clip"], rewritten["to_clip"] = from_new, to_new
-        elif "clip" in op and str(op["clip"]) in scene_of_old_clip:
-            target = new_clip_for(str(op["clip"]))
+        elif "clip" in op and (
+            str(op["clip"]) in scene_of_old_clip or op.get("_scene") is not None
+        ):
+            # a cena da operação: a do clipe no documento antigo, ou a marcada quando o clipe já
+            # foi apagado (ex.: um "excluir" anterior)
+            old_scene = scene_of_old_clip.get(str(op["clip"]), op.get("_scene"))
+            new_scene = mapping.get(str(old_scene)) if old_scene is not None else None
+            target = new_clip_by_scene.get(new_scene) if new_scene is not None else None
             if target is None:
-                removed = mapping.get(scene_of_old_clip[str(op["clip"])]) is None
+                if new_scene is None and name == "delete":
+                    continue  # cena já saiu do roteiro: não há o que apagar
+                removed = new_scene is None
                 conflicts.append(
                     {"code": "scene_removed" if removed else "clip_missing", "op": name}
                 )
                 continue
             rewritten["clip"] = target
+            rewritten["_scene"] = new_scene
         try:
             current, _ = apply_op(current, rewritten)
         except DomainError as error:
             code = "trim_clamped" if name == "trim" else error.code
             conflicts.append({"code": code, "op": name})
-    return current, conflicts
+            continue
+        applied.append(rewritten)
+    return current, conflicts, applied
