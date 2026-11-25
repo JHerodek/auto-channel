@@ -138,3 +138,46 @@ def test_client_cannot_send_restore_or_malformed_ops(
         assert bad.status_code == 422, (op, bad.text)
 
     assert len(api_client.get(base).json()["document"]["clips"]) == 2  # nada foi gravado
+
+
+def test_edit_text_through_the_api_and_internal_ops_stay_internal(
+    api_client: TestClient, tmp_path: Path
+) -> None:
+    """`edit_text` troca o texto no lugar; vazio é 422; `patch` (desfazer) não vem do cliente."""
+    project_id = _project(api_client)
+    production_id = _seed_review(tmp_path, project_id)
+    _seed_render(tmp_path, project_id, production_id)
+    base = f"/api/v1/projects/{project_id}/productions/{production_id}/timeline"
+    api_client.get(base)
+    added = api_client.post(
+        f"{base}/ops",
+        json={
+            "base_version": 1,
+            "op": {
+                "op": "add_text",
+                "start_frame": 0,
+                "frame_count": 30,
+                "text": "Dica",
+                "preset": "title",
+            },
+        },
+    ).json()
+    text_id = added["document"]["texts"][0]["id"]
+
+    edited = api_client.post(
+        f"{base}/ops",
+        json={"base_version": 1, "op": {"op": "edit_text", "id": text_id, "text": "Dica 2"}},
+    )
+    empty = api_client.post(
+        f"{base}/ops",
+        json={"base_version": 1, "op": {"op": "edit_text", "id": text_id, "text": ""}},
+    )
+    forged = api_client.post(
+        f"{base}/ops", json={"base_version": 1, "op": {"op": "patch", "patch": ["=", {}]}}
+    )
+
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["document"]["texts"][0]["text"] == "Dica 2"
+    assert empty.status_code == 422
+    assert forged.status_code == 422
+    assert forged.json()["code"] == "timeline.unknown_op"

@@ -153,6 +153,27 @@ def _add_text(doc: Doc, op: Op) -> None:
     )
 
 
+def _edit_text(doc: Doc, op: Op) -> None:
+    """Troca o conteúdo e/ou o preset de um texto, no lugar (mesmo id, posição e duração).
+
+    Diferente de excluir + `add_text`, é uma operação só: um desfazer, e o *rebase* reaplica
+    sobre o mesmo texto. Texto vazio, maior que 80 caracteres ou preset desconhecido: 422.
+    """
+    item_id = str(op["id"])
+    index = _text_index(doc, item_id)
+    if index is None:
+        raise _invalid("timeline.unknown_text", "Texto não encontrado", "id", item_id)
+    if "text" not in op and "preset" not in op:
+        raise _invalid("timeline.invalid_op", "Operação inválida", "op", "edit_text sem mudança")
+    text = doc["texts"][index]
+    if "text" in op:
+        if not isinstance(op["text"], str):
+            raise TypeError("text precisa ser string")
+        text["text"] = op["text"]
+    if "preset" in op:
+        text["preset"] = str(op["preset"])
+
+
 def _set_transition(doc: Doc, op: Op) -> None:
     doc["transitions"] = [
         t
@@ -212,7 +233,17 @@ def _set_audio(doc: Doc, op: Op) -> None:
 
 
 CLIENT_OPS = frozenset(
-    {"set_audio", "trim", "split", "move", "delete", "add_text", "set_transition", "set_volume"}
+    {
+        "set_audio",
+        "trim",
+        "split",
+        "move",
+        "delete",
+        "add_text",
+        "edit_text",
+        "set_transition",
+        "set_volume",
+    }
 )
 
 HANDLERS = {
@@ -222,6 +253,7 @@ HANDLERS = {
     "move": _move,
     "delete": _delete,
     "add_text": _add_text,
+    "edit_text": _edit_text,
     "set_transition": _set_transition,
     "set_volume": _set_volume,
 }
