@@ -15,10 +15,12 @@ afterEach(() => {
 
 function setup(status: number, body: unknown) {
   const calls: string[] = [];
+  const bodies: unknown[] = [];
   vi.stubGlobal(
     'fetch',
-    vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const request = input instanceof Request ? input : null;
+      if (request?.method === 'POST') bodies.push(JSON.parse(await request.text()) as unknown);
       const path = new URL(request?.url ?? urlOf(input), 'http://localhost').pathname;
       calls.push(`${request?.method ?? init?.method ?? 'GET'} ${path}`);
       return new Response(JSON.stringify(body), {
@@ -32,15 +34,15 @@ function setup(status: number, body: unknown) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <RenderEditedButton projectId="p1" productionId="pr1" />
+      <RenderEditedButton projectId="p1" productionId="pr1" baseVersion={4} />
     </QueryClientProvider>,
   );
-  return calls;
+  return { calls, bodies };
 }
 
 describe('RenderEditedButton', () => {
   it('queues the final render of the edited version', async () => {
-    const calls = setup(202, { job_id: 'j1' });
+    const { calls, bodies } = setup(202, { job_id: 'j1' });
 
     await userEvent
       .setup()
@@ -49,6 +51,7 @@ describe('RenderEditedButton', () => {
     await waitFor(() => {
       expect(calls).toContain(`POST ${PATH}`);
     });
+    expect(bodies).toEqual([{ base_version: 4 }]);
     expect(await screen.findByRole('status')).toHaveTextContent(
       'Render da versão editada enfileirado',
     );

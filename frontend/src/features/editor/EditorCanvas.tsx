@@ -41,6 +41,9 @@ interface EditorCanvasProps {
   openJunction: number | null;
   onSeek: (frame: number) => void;
   onSeekExact: (frame: number) => void;
+  /** Trecho escolhido na régua para o "Renderizar trecho". */
+  range: { start: number; end: number } | null;
+  onRangeChange: (range: { start: number; end: number }) => void;
   onSelect: (id: string | null) => void;
   onSelectText: (id: string) => void;
   onMove: (id: string, toIndex: number) => void;
@@ -172,14 +175,23 @@ export function EditorCanvas(props: EditorCanvasProps) {
   return (
     <div
       ref={scrollRef}
-      className="overflow-x-auto rounded-md border border-border bg-bg"
+      id="editor-canvas"
+      tabIndex={-1}
+      className="overflow-x-auto focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-md border border-border bg-bg"
       data-testid="editor-canvas"
     >
       <div role="status" aria-live="polite" className="sr-only" data-testid="dnd-live">
         {live}
       </div>
       <div ref={originRef} className="relative" style={{ width }}>
-        <Ruler total={total} zoom={zoom} fps={doc.fps} onSeek={onSeek} />
+        <Ruler
+          total={total}
+          zoom={zoom}
+          fps={doc.fps}
+          onSeek={onSeek}
+          range={props.range}
+          onRangeChange={props.onRangeChange}
+        />
         <div style={{ height: MARKER_ROW_HEIGHT }} aria-hidden="true" />
         <SceneMarkers doc={doc} zoom={zoom} onSeek={onSeek} />
 

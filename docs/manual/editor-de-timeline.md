@@ -9,7 +9,7 @@ order: 30
 
 ![Aba Editor com dois clipes na timeline, tema claro](img/editor-timeline-claro.png)
 ![Aba Editor com dois clipes na timeline, tema escuro](img/editor-timeline-escuro.png)
-O **Editor** (aba do Estúdio) deixa você ajustar o vídeo depois da primeira renderização: aparar e dividir clipes, mover, excluir, adicionar e editar textos, escolher transições e ajustar o volume. A prévia do editor é uma **aproximação** feita com cópias leves; para ver o resultado fiel de um trecho, use **Renderizar 5 s a partir do cursor**.
+O **Editor** (aba do Estúdio) deixa você ajustar o vídeo depois da primeira renderização: aparar e dividir clipes, mover, excluir, adicionar e editar textos, escolher transições e ajustar o volume. A prévia do editor é uma **aproximação** feita com cópias leves; para ver o resultado fiel de um trecho, use **Renderizar trecho…**.
 
 ## O que é
 
@@ -19,7 +19,8 @@ O **Editor** (aba do Estúdio) deixa você ajustar o vídeo depois da primeira r
 - **Trilhas**: vídeo (os clipes, com miniaturas quando a prévia está pronta), texto e narração e música (a forma de onda).
 - **Junções**: entre dois clipes vizinhos aparece um botão **＋** (sem transição) ou um losango **◆** (com transição). É por ele que você escolhe a transição.
 - **Inspetor**: mostra o clipe selecionado, com a duração e o volume (0 a 2).
-- **Versões**: ao lado de "Salvo · versão N", o detalhe **Versões** lista as versões salvas do rascunho, com a data e a marca "atual".
+- **Versões**: ao lado de "Salvo · versão N", o detalhe **Versões** lista as versões salvas do rascunho, com a data e a marca "atual". O editor congela uma versão sozinho a cada 10 edições ou 30 s (autosave), e o indicador mostra quando foi a última. Se uma ação for recusada, o motivo aparece em vermelho, num aviso separado.
+- **Faixa de conflitos**: depois de um novo render, edições que não couberam aparecem numa faixa com texto e ações. Ao **Descartar avisos**, o foco volta para a timeline.
 
 Cada ação é salva na hora. Se você fizer várias ações em sequência, elas entram numa fila e são enviadas uma a uma, sem perder nenhuma. Se outra aba mexer na timeline ao mesmo tempo, a tela avisa ("A timeline mudou em outro lugar"), recarrega a versão mais recente e você refaz a alteração.
 
@@ -39,7 +40,7 @@ Cada ação é salva na hora. Se você fizer várias ações em sequência, elas
 12. Para **tocar a prévia**, use **Tocar** ou a tecla **Espaço**. O áudio da narração marca o tempo, e o cursor acompanha. Textos aparecem sobre o vídeo com a nota "prévia aproximada".
 13. Ao **aparar, excluir, mover ou dividir**, a narração acompanha o clipe: o áudio do vídeo é refeito em segundo plano, com a voz e as legendas no lugar certo. O que passar do fim da fala de uma cena fica em silêncio.
 14. Para gerar o vídeo final com as edições, use **Renderizar versão editada**. Enquanto houver edição sem render, **Agendar** e **Exportar** ficam recusados, para nunca publicar o vídeo sem as suas mudanças.
-15. Para **conferir um trecho** em qualidade final, clique em **Renderizar 5 s a partir do cursor**. O vídeo do trecho aparece quando o render terminar.
+15. Para **conferir um trecho** em qualidade final, **arraste na régua** para marcar o trecho (até 10 s; ele fica destacado) e clique em **Renderizar trecho…**. No diálogo, ajuste **Início** e **Fim** em segundos se precisar (também é o jeito de escolher o trecho pelo teclado); sem seleção, o padrão é 5 s a partir do cursor. Lembre que é uma **prévia fiel**: usa o mesmo compilador do render final. O diálogo mostra o progresso e, quando o render terminar, o vídeo do trecho.
 
 ## Atalhos
 
@@ -72,6 +73,6 @@ Os atalhos ficam desligados enquanto você digita em um campo de texto e enquant
 - **"A timeline mudou em outro lugar"**: outra aba ou pessoa salvou antes. A tela já recarregou a versão mais recente; refaça a alteração.
 - **"Essa alteração não é possível agora"** ou uma mensagem de limite (por exemplo, dividir na borda, aparar mais do que o clipe tem): a operação iria contra as regras da timeline.
 - **Texto fora do lugar depois de excluir um clipe**: os textos têm posição própria e não acompanham o fechamento do buraco. Arraste o texto de volta.
-- **A prévia não corresponde ao vídeo final**: a prévia usa cópias leves de 360p e uma aproximação dos textos e do áudio. Para conferir um trecho com a qualidade final, use **Renderizar 5 s a partir do cursor**.
+- **A prévia não corresponde ao vídeo final**: a prévia usa cópias leves de 360p e uma aproximação dos textos e do áudio. Para conferir um trecho com a qualidade final, use **Renderizar trecho…**.
 - **"A versão editada ainda não foi renderizada"** ao agendar ou exportar: use **Renderizar versão editada** e espere o vídeo ficar pronto.
 - **"O áudio mestre não acompanha esta edição"**: o clipe ficou fora da fala da cena dele (por exemplo, depois de uma narração refeita). Recarregue o editor para reaplicar as edições.

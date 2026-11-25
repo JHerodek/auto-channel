@@ -23,25 +23,31 @@ function formatWhen(iso: string): string {
 
 export function SaveStatus({ version, saving, error, versions }: SaveStatusProps) {
   let text = t('editor.save.loading');
-  if (error !== null) text = error;
-  else if (saving) text = t('editor.save.saving');
+  if (saving) text = t('editor.save.saving');
   else if (version !== null)
     text = `${t('editor.save.saved')} · ${t('editor.save.version')} ${String(version)}`;
   const list = versions ?? [];
+  // Autosave: o servidor congela uma versão a cada 10 operações ou 30 s; a mais nova é a última congelada.
+  const frozen = [...list].sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
   return (
     <div className="flex flex-wrap items-center gap-3">
-      <p
-        aria-live="polite"
-        role="status"
-        className={`text-xs ${error !== null ? 'text-danger-fg' : 'text-muted'}`}
-      >
+      <p aria-live="polite" role="status" className="text-xs text-muted">
         {text}
+        {frozen
+          ? ` · ${t('editor.save.frozen').replace('{when}', formatWhen(frozen.created_at))}`
+          : ''}
       </p>
+      {error !== null ? (
+        <p role="alert" className="text-xs text-danger-fg">
+          {error}
+        </p>
+      ) : null}
       {list.length > 0 ? (
         <details className="text-xs text-muted">
           <summary className="cursor-pointer focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none">
             {t('editor.save.versions')} ({list.length})
           </summary>
+          <p className="mt-1">{t('editor.save.autosave')}</p>
           <ol className="mt-1 flex flex-col gap-0.5" data-testid="version-list">
             {list.map((item) => (
               <li key={item.version}>

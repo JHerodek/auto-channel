@@ -14,6 +14,8 @@ const SCRIPTS_PATH = '/api/v1/projects/{project_id}/productions/{production_id}/
 const RESTORE_PATH =
   '/api/v1/projects/{project_id}/productions/{production_id}/scripts/{version}/actions/restore';
 const PRODUCTION_PATH = '/api/v1/projects/{project_id}/productions/{production_id}';
+const TIMELINE_VERSIONS_PATH =
+  '/api/v1/projects/{project_id}/productions/{production_id}/timeline/versions';
 const COMPARE_PATH = '/api/v1/projects/{project_id}/productions/{production_id}/scripts/compare';
 const RENDER_LOGS_PATH =
   '/api/v1/projects/{project_id}/productions/{production_id}/renders/{render_id}/logs';
@@ -240,6 +242,8 @@ export function HistoryTab({ projectId, productionId }: HistoryTabProps) {
         failed={diff.isError}
       />
 
+      <EditorVersions projectId={projectId} productionId={productionId} />
+
       <ConfirmDialog
         open={restoreTarget !== null}
         title={t('history.restore.title')}
@@ -418,11 +422,7 @@ function RenderLogs({ projectId, productionId, renderId, label }: RenderLogsProp
       </button>
       {open ? (
         <div id={panelId} className="flex flex-col gap-1 rounded-md border border-border p-2">
-          {logs.isPending ? (
-            <p role="status" className="text-sm text-muted">
-              {t('history.logs.loading')}
-            </p>
-          ) : null}
+          {logs.isPending ? <Skeleton rows={2} label={t('history.logs.loading')} /> : null}
           {logs.isError ? (
             <QueryError message={t('history.logs.failed')} onRetry={() => void logs.refetch()} />
           ) : null}
@@ -452,5 +452,50 @@ function RenderLogs({ projectId, productionId, renderId, label }: RenderLogsProp
         </div>
       ) : null}
     </div>
+  );
+}
+
+/** Versões do editor de timeline (congeladas pelo autosave); só leitura, a restauração é no editor. */
+function EditorVersions({ projectId, productionId }: { projectId: string; productionId: string }) {
+  const versions = api.useQuery(
+    'get',
+    TIMELINE_VERSIONS_PATH,
+    { params: { path: { project_id: projectId, production_id: productionId } } },
+    { enabled: projectId !== '' && productionId !== '' },
+  );
+  if (versions.isPending) return <Skeleton rows={1} label={t('history.editor.loading')} />;
+  if (versions.isError || versions.data.length === 0) return null;
+  return (
+    <section aria-labelledby="editor-versions-title" className="flex flex-col gap-2">
+      <h3 id="editor-versions-title" className="font-medium">
+        {t('history.editor.title')}
+      </h3>
+      <p className="text-xs text-muted">{t('history.editor.hint')}</p>
+      <ol className="flex flex-col gap-2">
+        {[...versions.data]
+          .sort((x, y) => y.version - x.version)
+          .map((item) => (
+            <li
+              key={item.version}
+              className="flex flex-wrap items-center gap-3 rounded-md border border-border bg-surface p-3"
+            >
+              <span aria-hidden="true" className="w-5 text-center">
+                ✂
+              </span>
+              <span className="flex-1">
+                {t('history.editor.version').replace('{version}', String(item.version))}
+              </span>
+              {item.is_current ? (
+                <span className="rounded-md border border-accent px-2 py-0.5 text-xs text-text">
+                  {t('history.editor.current')}
+                </span>
+              ) : null}
+              <time dateTime={item.created_at} className="text-sm text-muted">
+                {new Date(item.created_at).toLocaleString('pt-BR')}
+              </time>
+            </li>
+          ))}
+      </ol>
+    </section>
   );
 }

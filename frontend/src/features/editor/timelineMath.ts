@@ -58,3 +58,21 @@ export function timecode(frame: number, fps: number): string {
 export function secondsLabel(frames: number, fps: number): string {
   return `${(frames / fps).toFixed(1).replace('.', ',')} s`;
 }
+
+/** Maior trecho que o render fiel aceita (UI-UX §4.4). */
+export const MAX_RANGE_SECONDS = 10;
+
+/** Intervalo `[start, end]` (em quadros) arrastado na régua: ordenado, dentro da timeline e de até 10 s. */
+export function selectRange(
+  anchor: number,
+  current: number,
+  total: number,
+  fps: number,
+): { start: number; end: number } {
+  const maxFrames = MAX_RANGE_SECONDS * fps;
+  const clamp = (frame: number) => Math.min(total, Math.max(0, Math.round(frame)));
+  const a = clamp(anchor);
+  let b = clamp(current);
+  if (Math.abs(b - a) > maxFrames) b = b > a ? a + maxFrames : a - maxFrames;
+  return { start: Math.min(a, b), end: Math.max(a, b) };
+}

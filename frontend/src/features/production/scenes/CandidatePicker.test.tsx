@@ -40,11 +40,11 @@ describe('CandidatePicker', () => {
     vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => undefined);
     vi.stubGlobal(
       'fetch',
-      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
-        const method = (init?.method ?? 'GET').toUpperCase();
-        const key = `${method} ${new URL(urlOf(input), 'http://localhost').pathname}`;
-        if (method !== 'GET')
-          bodies[key] = JSON.parse(typeof init?.body === 'string' ? init.body : '{}');
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request = input instanceof Request ? input : null;
+        const method = (request?.method ?? init?.method ?? 'GET').toUpperCase();
+        const key = `${method} ${new URL(request?.url ?? urlOf(input), 'http://localhost').pathname}`;
+        if (method !== 'GET') bodies[key] = JSON.parse(request ? await request.text() : '{}');
         if (key === `POST ${BASE}/search`) return json({ job_id: 'j1' }, 202);
         if (key === 'GET /api/v1/jobs/j1') {
           return json({ id: 'j1', status: 'succeeded', result: { candidates: [CANDIDATE] } });

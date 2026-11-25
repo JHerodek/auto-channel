@@ -1,24 +1,21 @@
 // "Renderizar versão editada" (ADR-019): gera o vídeo final a partir do rascunho do editor.
 // Agendar e exportar ficam recusados enquanto houver edição sem render.
-import { useMutation } from '@tanstack/react-query';
-
-import { apiRequest } from '@/api/pending';
+import { api } from '@/api/client';
 import { t } from '@/lib/i18n';
 import { problemMessage } from '@/lib/problem';
 
 interface Props {
   projectId: string;
   productionId: string;
+  /** Versão do rascunho que está na tela; o servidor recusa (409) se já mudou. */
+  baseVersion: number | null;
 }
 
-export function RenderEditedButton({ projectId, productionId }: Props) {
-  const render = useMutation({
-    mutationFn: () =>
-      apiRequest<{ job_id: string }>(
-        'POST',
-        `/api/v1/projects/${projectId}/productions/${productionId}/timeline/actions/render`,
-      ),
-  });
+export function RenderEditedButton({ projectId, productionId, baseVersion }: Props) {
+  const render = api.useMutation(
+    'post',
+    '/api/v1/projects/{project_id}/productions/{production_id}/timeline/actions/render',
+  );
   const errorText = render.isError
     ? (problemMessage(render.error) ?? t('editor.renderEdited.failed'))
     : null;
@@ -26,11 +23,15 @@ export function RenderEditedButton({ projectId, productionId }: Props) {
     <div className="flex flex-col gap-1">
       <button
         type="button"
-        disabled={render.isPending}
+        disabled={render.isPending || baseVersion === null}
         aria-busy={render.isPending}
         className="rounded-[var(--radius-control)] border border-border px-3 py-1.5 text-sm text-text disabled:opacity-50"
         onClick={() => {
-          render.mutate();
+          if (baseVersion === null) return;
+          render.mutate({
+            params: { path: { project_id: projectId, production_id: productionId } },
+            body: { base_version: baseVersion },
+          });
         }}
       >
         {t('editor.renderEdited.render')}
