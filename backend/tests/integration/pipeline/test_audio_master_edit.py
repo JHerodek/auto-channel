@@ -192,8 +192,10 @@ async def _master_samples(factory: async_sessionmaker[AsyncSession], root: Path)
     flac = LocalStorage(root / "storage").local_path(asset.storage_key)
     raw = root / "master.raw"
     await run_checked(
-        ["-hide_banner", "-loglevel", "error", "-y", "-i", str(flac), "-ac", "1"]
-        + ["-ar", "48000", "-f", "s16le", "-c:a", "pcm_s16le", str(raw)],
+        [
+            *("-hide_banner", "-loglevel", "error", "-y", "-i", str(flac), "-ac", "1"),
+            *("-ar", "48000", "-f", "s16le", "-c:a", "pcm_s16le", str(raw)),
+        ],
         timeout_s=60,
     )
     samples = array("h")
