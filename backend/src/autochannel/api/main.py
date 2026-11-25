@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from autochannel import __version__
 from autochannel.api.errors import register_error_handlers
 from autochannel.api.events import EventBus
+from autochannel.api.oauth.start import build_flows
 from autochannel.api.security import (
     LocalSecurityMiddleware,
     SecuritySettings,
@@ -162,8 +163,10 @@ def create_app(
     # A porta efetiva é a da configuração de segurança (a de `serve --port`), não `settings.port`.
     app.state.oauth_base_url = f"http://127.0.0.1:{cfg.port}"
     app.state.oauth_port = cfg.port  # o `state` do relay traz a porta: precisa bater
-    app.state.oauth_flows = {}  # plataforma -> OAuthFlow; cada rede registra o seu (F5-T04..T09)
+    app.state.oauth_relay_url = settings.oauth_relay_url  # raiz HTTPS do relay (ADR-013)
     app.state.oauth_transport = None  # testes injetam um Google simulado
+    # plataforma -> OAuthFlow (TikTok, Instagram, Facebook; o X fica de fora, F5-T08)
+    app.state.oauth_flows = build_flows(app)
     app.state.token_revoker = None  # None = revogador real do Google; testes injetam um fake
     app.state.shutdown = ShutdownController()
 

@@ -15,7 +15,8 @@ import {
   FOCUS_RING,
   PLATFORM_OPTIONS,
   STATUS_OPTIONS,
-  platformName,
+  parsePlatform,
+  parseStatus,
   publicationRules,
 } from './shared';
 import { usePublications } from './usePublications';
@@ -48,8 +49,8 @@ function PublicationsView({
   useEventStream(undefined, rules);
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const platform = params.get('platform') ?? '';
-  const status = params.get('status') ?? '';
+  const platform = parsePlatform(params.get('platform'));
+  const status = parseStatus(params.get('status'));
 
   // Filtros na URL: a tela volta ao mesmo recorte ao recarregar ou compartilhar o link.
   const publications = usePublications(projectId, platform, status);
@@ -110,9 +111,9 @@ function PublicationsView({
             className={selectClass}
           >
             <option value="">{t('distribution.filter.all')}</option>
-            {PLATFORM_OPTIONS.map((value) => (
+            {PLATFORM_OPTIONS.map(({ value, label }) => (
               <option key={value} value={value}>
-                {platformName(value)}
+                {label}
               </option>
             ))}
           </select>
@@ -127,9 +128,9 @@ function PublicationsView({
             className={selectClass}
           >
             <option value="">{t('distribution.filter.all')}</option>
-            {STATUS_OPTIONS.map((value) => (
+            {STATUS_OPTIONS.map(({ value, label }) => (
               <option key={value} value={value}>
-                {t(`distribution.pubStatus.${value}`)}
+                {label}
               </option>
             ))}
           </select>

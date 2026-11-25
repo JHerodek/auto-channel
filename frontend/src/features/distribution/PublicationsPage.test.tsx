@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { axe } from 'jest-axe';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -138,6 +139,50 @@ afterEach(() => {
 });
 
 describe('PublicationsPage', () => {
+  it('deriva as opções de rede e de status do schema, com rótulos em português', async () => {
+    stubServer(ROWS);
+    renderAt('/p/canal/distribution');
+    await tableEl();
+
+    const platform = screen.getByRole('combobox', { name: 'Plataforma' });
+    expect(
+      within(platform)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['Todas', 'YouTube', 'TikTok', 'Instagram', 'Facebook', 'X']);
+    const status = screen.getByRole('combobox', { name: 'Status' });
+    expect(
+      within(status)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual([
+      'Todas',
+      'Na fila',
+      'Enviando',
+      'Agendada na plataforma',
+      'Privada até a auditoria',
+      'Publicada',
+      'Falhou',
+    ]);
+  });
+
+  it('ignora um filtro da URL que não é valor do schema', async () => {
+    stubServer(ROWS);
+    renderAt('/p/canal/distribution?platform=myspace');
+
+    const inTable = within(await tableEl());
+    expect(await inTable.findByText('Vídeo publicado')).toBeInTheDocument();
+    expect(inTable.getByText('Vídeo na fila')).toBeInTheDocument();
+  });
+
+  it('não tem violações de acessibilidade', async () => {
+    stubServer(ROWS);
+    const { container } = renderAt('/p/canal/distribution');
+    await within(await tableEl()).findByText('Vídeo publicado');
+
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
   it('filtra por plataforma: com platform=tiktok só aparecem publicações do TikTok', async () => {
     stubServer(ROWS);
     renderAt('/p/canal/distribution?platform=tiktok');

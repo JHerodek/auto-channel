@@ -4,12 +4,23 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import { fetchClient } from '@/api/client';
 import { ProblemError, throwIfProblem } from '@/lib/problem';
 
-import { PUBLICATIONS_PATH, publicationsKey } from './shared';
+import {
+  PUBLICATIONS_PATH,
+  publicationsKey,
+  type Platform,
+  type PublicationStatus,
+} from './shared';
 
 export const PAGE_SIZE = 50;
 
-export function usePublications(projectId: string, platform: string, status: string) {
-  const query: { limit: number; platform?: string; status?: string } = { limit: PAGE_SIZE };
+export function usePublications(
+  projectId: string,
+  platform: Platform | '',
+  status: PublicationStatus | '',
+) {
+  const query: { limit: number; platform?: Platform; status?: PublicationStatus } = {
+    limit: PAGE_SIZE,
+  };
   if (platform) query.platform = platform;
   if (status) query.status = status;
   // Mesmo formato de chave do cliente gerado: a invalidação por projeto continua casando.

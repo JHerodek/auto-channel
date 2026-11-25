@@ -28,7 +28,7 @@ from autochannel.db.models.project import Project
 from autochannel.db.models.revenue_entry import RevenueEntry
 from autochannel.db.models.usage_record import UsageRecord
 from autochannel.pipeline import compliance as compliance_pipeline
-from autochannel.pipeline import revenue
+from autochannel.pipeline import revenue, revenue_metrics
 from autochannel.pipeline import revenue_read as read
 from autochannel.pipeline.revenue import upsert_entry
 from autochannel.publishers.youtube import revenue as yt
@@ -131,7 +131,7 @@ async def test_many_small_daily_costs_are_not_lost_in_the_margin(engine: AsyncEn
         costs = await read.period_costs(session, project_id, date(2026, 11, 1), date(2026, 11, 30))
     assert costs[date(2026, 11, 1)] == Decimal("0.0030")
     assert sum(costs.values()) == Decimal("0.0900")
-    assert read.metrics.money(sum(costs.values(), Decimal(0))) == Decimal("0.09")
+    assert revenue_metrics.money(sum(costs.values(), Decimal(0))) == Decimal("0.09")
 
 
 async def test_views_and_labels_are_filtered_by_project(engine: AsyncEngine) -> None:

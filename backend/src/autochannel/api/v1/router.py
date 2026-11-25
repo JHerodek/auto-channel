@@ -14,6 +14,7 @@ from autochannel.api.ideas import router as ideas
 from autochannel.api.insights import router as insights
 from autochannel.api.monetization import router as monetization
 from autochannel.api.oauth import relay as oauth_relay
+from autochannel.api.oauth import start as oauth_start
 from autochannel.api.oauth import youtube as oauth_youtube
 from autochannel.api.overview import router as overview
 from autochannel.api.productions import bulk, history, media, storyboard
@@ -88,6 +89,7 @@ api_v1.include_router(overview.router)
 api_v1.include_router(thumbnails.router)
 api_v1.include_router(oauth_youtube.start_router)
 api_v1.include_router(oauth_youtube.callback_router)
+api_v1.include_router(oauth_start.router)  # depois do YouTube: `/{platform}` não o sombreia
 api_v1.include_router(oauth_relay.router)
 api_v1.include_router(credentials.global_router)
 api_v1.include_router(credentials.project_router)
