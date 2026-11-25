@@ -26,7 +26,7 @@ export function VideoGenSettingsPage() {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (url.trim() !== '') {
-      check.mutate({ body: { url: url.trim(), workflow, allow_remote: false } });
+      check.mutate({ body: { url: url.trim(), workflow } });
     }
   }
 

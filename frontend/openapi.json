@@ -8314,7 +8314,7 @@
       "post": {
         "tags": ["settings"],
         "summary": "Test Comfyui Connection",
-        "description": "Testa o ComfyUI: alcance, GPU/VRAM e o workflow (F3-T26). Só leitura; não salva nada.",
+        "description": "Testa o ComfyUI: alcance, GPU/VRAM e o workflow (F3-T26). Só leitura; não salva nada.\n\n`allow_remote` vem só das Configurações salvas: o corpo da requisição não o libera.",
         "operationId": "settings_test_comfyui_connection",
         "requestBody": {
           "content": {
@@ -10317,11 +10317,6 @@
             "maxLength": 64,
             "title": "Workflow",
             "default": "wan22_5b_t2v@v1"
-          },
-          "allow_remote": {
-            "type": "boolean",
-            "title": "Allow Remote",
-            "default": false
           }
         },
         "type": "object",

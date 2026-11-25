@@ -2461,6 +2461,8 @@ export interface paths {
     /**
      * Test Comfyui Connection
      * @description Testa o ComfyUI: alcance, GPU/VRAM e o workflow (F3-T26). Só leitura; não salva nada.
+     *
+     *     `allow_remote` vem só das Configurações salvas: o corpo da requisição não o libera.
      */
     post: operations['settings_test_comfyui_connection'];
     delete?: never;
@@ -3203,11 +3205,6 @@ export interface components {
        * @default wan22_5b_t2v@v1
        */
       workflow: string;
-      /**
-       * Allow Remote
-       * @default false
-       */
-      allow_remote: boolean;
     };
     /** CommentOut */
     CommentOut: {
