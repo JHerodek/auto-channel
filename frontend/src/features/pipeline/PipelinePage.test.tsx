@@ -249,4 +249,12 @@ describe('PipelinePage', () => {
     expect(await screen.findByText('Nenhuma produção ainda')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Ir para as ideias' })).toBeInTheDocument();
   });
+
+  it('keeps the page heading while loading (a page always has an h1)', () => {
+    stubEventSource();
+    stubApi({ rows: [row({})] });
+    renderPipeline();
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Esteira' })).toBeInTheDocument();
+  });
 });

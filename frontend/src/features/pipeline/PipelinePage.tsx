@@ -142,6 +142,7 @@ export default function PipelinePage() {
   if (projects.isPending || (projectId !== '' && productions.isPending)) {
     return (
       <section className="space-y-4 p-4">
+        <h1 className="text-2xl font-semibold">{t('pipeline.title')}</h1>
         <Skeleton rows={5} label={t('pipeline.loading')} />
       </section>
     );

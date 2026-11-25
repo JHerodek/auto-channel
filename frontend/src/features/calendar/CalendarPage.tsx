@@ -207,7 +207,14 @@ export default function CalendarPage() {
     );
   }
   // Sem o fuso do projeto, os horários sairiam em UTC: espera a lista de projetos.
-  if (projects.isPending) return <Skeleton rows={6} label={t('calendar.loading')} />;
+  if (projects.isPending) {
+    return (
+      <section className="space-y-4 p-4">
+        <h1 className="text-2xl font-semibold">{t('calendar.title')}</h1>
+        <Skeleton rows={6} label={t('calendar.loading')} />
+      </section>
+    );
+  }
 
   const days = monthGrid(year, month);
   const weeks = Array.from({ length: 6 }, (_, index) => days.slice(index * 7, index * 7 + 7));
