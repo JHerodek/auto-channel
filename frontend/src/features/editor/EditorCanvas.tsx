@@ -175,7 +175,9 @@ export function EditorCanvas(props: EditorCanvasProps) {
   return (
     <div
       ref={scrollRef}
-      className="overflow-x-auto rounded-md border border-border bg-bg"
+      id="editor-canvas"
+      tabIndex={-1}
+      className="overflow-x-auto focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-md border border-border bg-bg"
       data-testid="editor-canvas"
     >
       <div role="status" aria-live="polite" className="sr-only" data-testid="dnd-live">

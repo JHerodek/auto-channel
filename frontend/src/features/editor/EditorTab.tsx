@@ -410,6 +410,9 @@ export function EditorTab({ projectId, productionId }: EditorTabProps) {
       <ConflictsBanner
         conflicts={doc.conflicts}
         onDismiss={timeline.dismissConflicts}
+        onDismissFocus={() => {
+          document.getElementById('editor-canvas')?.focus();
+        }}
         onApply={timeline.applyConflict}
         onGoTo={(clipId) => {
           const clip = doc.clips.find((item) => item.id === clipId);

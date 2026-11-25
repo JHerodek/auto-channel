@@ -1246,6 +1246,8 @@
   "editor.action.pause": "Pausar",
   "editor.zoom.label": "{zoom} px/quadro",
   "editor.save.versions": "Versões",
+  "editor.save.frozen": "versão congelada em {when}",
+  "editor.save.autosave": "Autosave: o editor congela uma versão a cada 10 edições ou 30 s.",
   "editor.save.current": "atual",
   "editor.markers.group": "Marcadores de cena",
   "editor.markers.goTo": "Ir para a cena",
