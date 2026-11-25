@@ -10,6 +10,7 @@ import uuid
 from dataclasses import replace
 from typing import Any, Literal
 
+from pydantic import ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -255,6 +256,14 @@ async def build_timeline(ctx: JobContext, payload: dict[str, Any]) -> dict[str, 
         if payload.get("range") is not None:
             await _record_failed_range(ctx, payload)
         raise
+    except ValidationError as error:
+        # documento que o render não aceita (ex.: texto vazio gravado antes da validação): repetir
+        # não muda nada, então a falha é permanente e fica registrada como as outras
+        if payload.get("range") is not None:
+            await _record_failed_range(ctx, payload)
+        raise PermanentError(
+            "timeline.invalid_document", "a timeline tem itens que o render não aceita"
+        ) from error
 
 
 async def _record_failed_range(ctx: JobContext, payload: dict[str, Any]) -> None:

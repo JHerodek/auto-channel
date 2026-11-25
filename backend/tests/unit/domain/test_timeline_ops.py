@@ -208,3 +208,28 @@ def test_set_audio_is_reversible() -> None:
 
     restored, _ = apply_op(_doc(), inverse)
     assert restored["audio"] == before["audio"]
+
+
+@pytest.mark.parametrize("text", ["", "   ", "\n\t"])
+def test_add_text_refuses_empty_text(text: str) -> None:
+    """O render recusa texto vazio (`TextItem.text`): o editor recusa antes, com 422."""
+    with pytest.raises(DomainError) as error:
+        apply_op(
+            _doc(),
+            {
+                "op": "add_text",
+                "start_frame": 0,
+                "frame_count": 30,
+                "text": text,
+                "preset": "title",
+            },
+        )
+    assert error.value.status == 422
+    assert any(item["field"].endswith(".text") for item in error.value.errors)
+
+
+def test_validate_doc_refuses_a_stored_empty_text() -> None:
+    doc = _doc()
+    doc["texts"][0]["text"] = ""
+    with pytest.raises(DomainError):
+        validate_doc(doc)
