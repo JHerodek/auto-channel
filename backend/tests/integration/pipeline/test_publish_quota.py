@@ -64,6 +64,9 @@ async def test_platform_without_quota_is_deferred_and_the_other_publishes(
     monkeypatch.setitem(quota.ACCOUNT_RULES, "instagram", rule)
     picker = _PerPlatform(failing="none")
     monkeypatch.setattr(publish, "publisher_for", picker)
+    monkeypatch.setattr(
+        publish, "publisher_for_account", lambda account, _pick=picker: _pick(account.platform)
+    )
     ctx = _ctx(factory, project_id, tmp_path)
 
     with pytest.raises(DeferredError) as info:

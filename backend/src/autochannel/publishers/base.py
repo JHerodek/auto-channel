@@ -21,6 +21,8 @@ class Capabilities:
     max_duration_s: int
     formats: frozenset[str]  # {"long", "short", "reel", "post"}
     needs_public_url_fallback: bool = False
+    # O envio termina antes de a rede processar o vídeo: o job `publish.poll` acompanha (F5-T15).
+    polls_status: bool = False
 
 
 @dataclass(frozen=True)
@@ -79,6 +81,7 @@ class RemoteStatus:
 
     state: str
     detail: str = ""
+    url: str = ""  # link público, quando a rede o devolve ao concluir
 
 
 class Publisher(Protocol):
