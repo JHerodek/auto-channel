@@ -146,7 +146,7 @@ Golden: `junction_fade_16.json`, `junction_wipeleft_16.json`.
 **Verifique:** `uv run pytest tests/unit/render/test_transition_command.py -q` → verde.
 
 **Passo 3 — `segment_hash` da junção (arquivo: `render/hashing.py`; ~50 min)**
-Para `kind="junction"`: `H(hash do trecho final de A, hash do trecho inicial de B, kind, d, perfil)`. O `scene_id` do plano guarda `from_scene_id`/`to_scene_id`. Testes: mudar o texto de A → muda o hash de A, de J(A−1,A) e de J(A,B), **não** o de B nem o de J(B,C) (conte os hashes alterados: exatamente 3).
+Para `kind="junction"`: `H(clipe de A + ponto da fonte da cauda, clipe de B + ponto da fonte da cabeça, kind, d, perfil)` — só o que entra nos quadros de J. Legendas, textos sobrepostos e movimento não são queimados em J e ficam de fora. Plano (`render/diff.py`) e job (`render.junction`) usam a mesma função (`junction_digest`). O `scene_id` do plano guarda `from_scene_id`/`to_scene_id`. Testes: trocar o clipe ou o ponto de entrada de A → muda o hash de A, de J(A−1,A) e de J(A,B), **não** o de B nem o de J(B,C) (exatamente 3); mudar só a legenda de A → muda só A; paridade plano × job (o 2º build acha J no cache).
 **Verifique:** `uv run pytest tests/unit/render/test_hashing.py -q -k junction` → verde.
 
 **Passo 4 — Planejamento e job (arquivos: `render/diff.py`, `pipeline/render_segments.py`; ~80 min)**
