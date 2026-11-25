@@ -165,4 +165,68 @@ describe('EngagementPage', () => {
     const drafted = screen.getByRole('button', { name: 'Rascunhados' });
     expect(drafted).toHaveAttribute('aria-pressed', 'true');
   });
+
+  it('replaces the editable draft when the AI generates another one', async () => {
+    let items = [comment({})];
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const path = new URL(
+          input instanceof Request ? input.url : urlOf(input),
+          'http://localhost',
+        ).pathname;
+        if (path === '/api/v1/projects') {
+          return json({ items: [{ id: 'p1', slug: 'canal' }], next_cursor: null });
+        }
+        return json(items);
+      }),
+    );
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={['/p/canal/engagement']}>
+          <Routes>
+            <Route path="/p/:slug/engagement" element={<EngagementPage />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByRole('textbox')).toHaveValue('Pode sim!');
+
+    items = [
+      comment({
+        reply: { id: 'r2', status: 'draft', draft_text: 'Claro, maçã funciona!', final_text: null },
+      }),
+    ];
+    await client.invalidateQueries({ queryKey: ['get', '/api/v1/projects/{project_id}/comments'] });
+
+    await waitFor(() => {
+      expect(screen.getByRole('textbox')).toHaveValue('Claro, maçã funciona!');
+    });
+  });
+
+  it('retry refetches the projects and the comments', async () => {
+    let projectCalls = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        const path = new URL(
+          input instanceof Request ? input.url : urlOf(input),
+          'http://localhost',
+        ).pathname;
+        if (path === '/api/v1/projects') {
+          projectCalls += 1;
+          return json({ code: 'boom', title: 'Falhou', status: 500 }, 500);
+        }
+        return json([]);
+      }),
+    );
+    renderPage();
+    const retry = await screen.findByRole('button', { name: /tentar de novo/i });
+    await userEvent.click(retry);
+
+    await waitFor(() => {
+      expect(projectCalls).toBe(2);
+    });
+  });
 });

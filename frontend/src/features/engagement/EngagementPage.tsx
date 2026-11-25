@@ -5,6 +5,7 @@ import { useParams } from 'react-router-dom';
 
 import { api } from '@/api/client';
 import type { components } from '@/api/schema';
+import { Button } from '@/components/Button';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { EmptyState } from '@/components/EmptyState';
 import { QueryError } from '@/components/QueryError';
@@ -45,7 +46,14 @@ export default function EngagementPage() {
 
   if (projects.isError || comments.isError) {
     return (
-      <QueryError message={t('engagement.loadFailed')} onRetry={() => void comments.refetch()} />
+      <QueryError
+        message={t('engagement.loadFailed')}
+        onRetry={() => {
+          // Refaz as duas consultas: a lista de projetos também pode ser a que falhou.
+          void projects.refetch();
+          void comments.refetch();
+        }}
+      />
     );
   }
 
@@ -96,7 +104,12 @@ export default function EngagementPage() {
         <ul className="flex flex-col gap-3">
           {comments.data.map((comment) => (
             <li key={comment.id}>
-              <CommentCard projectId={projectId} comment={comment} />
+              <CommentCard
+                // O rascunho editável recomeça do servidor quando a IA gera outro (novo id ou texto).
+                key={`${comment.id}:${comment.reply?.id ?? ''}:${comment.reply?.draft_text ?? ''}`}
+                projectId={projectId}
+                comment={comment}
+              />
             </li>
           ))}
         </ul>
@@ -209,11 +222,10 @@ function CommentCard({ projectId, comment }: { projectId: string; comment: Comme
 
       {open ? (
         <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={submitApprove} disabled={!canApprove}>
+          <Button variant="primary" onClick={submitApprove} disabled={!canApprove}>
             {t('engagement.action.approve')}
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
             onClick={() => {
               ignore.mutate({
                 params: { path: { project_id: projectId, comment_id: comment.id } },
@@ -222,7 +234,7 @@ function CommentCard({ projectId, comment }: { projectId: string; comment: Comme
             disabled={ignore.isPending}
           >
             {t('engagement.action.ignore')}
-          </button>
+          </Button>
         </div>
       ) : null}
 
