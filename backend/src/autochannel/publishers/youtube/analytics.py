@@ -17,6 +17,10 @@ import httpx
 from autochannel.jobs.errors import PermanentError, RetryableError
 from autochannel.publishers.youtube.auth import CHANNELS_ENDPOINT
 
+# Motivos de 403 que são cota ou limite de taxa (repetíveis), não permissão.
+QUOTA_REASONS = frozenset(
+    {"quotaExceeded", "rateLimitExceeded", "userRateLimitExceeded", "dailyLimitExceeded"}
+)
 REPORTS_URL = "https://youtubeanalytics.googleapis.com/v2/reports"
 PLATFORM = "youtube_analytics"
 # `rate_key` de toda chamada ao YouTube Analytics (coleta de analytics, receita e a coleta manual
@@ -60,6 +64,26 @@ class AnalyticsAuth:
     renew: Callable[[], Awaitable[str]] | None
 
 
+def forbidden_reason(response: httpx.Response) -> str | None:
+    """Motivo do 403 no corpo do erro do Google: `error.errors[].reason` ou `error.reason`.
+    Corpo ausente, que não é JSON ou sem motivo devolve `None`."""
+    try:
+        body = response.json()
+    except ValueError:
+        return None
+    error = body.get("error") if isinstance(body, dict) else None
+    if isinstance(error, str):
+        return error
+    if not isinstance(error, dict):
+        return None
+    if isinstance(error.get("reason"), str):
+        return str(error["reason"])
+    for item in error.get("errors") or []:
+        if isinstance(item, dict) and isinstance(item.get("reason"), str):
+            return str(item["reason"])
+    return None
+
+
 async def query_report(
     auth: AnalyticsAuth,
     params: dict[str, str],
@@ -74,6 +98,9 @@ async def query_report(
             response = await _send(client, auth, params)
     code = response.status_code
     if code == 403:
+        reason = forbidden_reason(response)
+        if reason in QUOTA_REASONS:
+            raise RetryableError("youtube.analytics_quota", f"Analytics limitado ({reason})")
         raise PermanentError(
             "youtube.analytics_scope_missing", "reconecte o canal para liberar o Analytics"
         )

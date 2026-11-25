@@ -12,6 +12,8 @@ import RevenuePage from '@/features/revenue/RevenuePage';
 import HooksTab from '@/features/strategy/HooksTab';
 import MonetizationTab from '@/features/strategy/MonetizationTab';
 import KeywordsTab from '@/features/strategy/KeywordsTab';
+import PostingTimesRoute from '@/features/strategy/PostingTimesRoute';
+import StrategyLayout from '@/features/strategy/StrategyLayout';
 import HelpPage from '@/features/help/HelpPage';
 import IdeasPage from '@/features/ideas/IdeasPage';
 import OverviewPage from '@/features/overview/OverviewPage';
@@ -77,9 +79,16 @@ export const routes: RouteObject[] = [
           { path: '/p/:slug/ideas', element: <IdeasPage /> },
           { path: '/p/:slug/analytics', element: <AnalyticsPage /> },
           { path: '/p/:slug/revenue', element: <RevenuePage /> },
-          { path: '/p/:slug/strategy', element: <KeywordsTab /> },
-          { path: '/p/:slug/strategy/hooks', element: <HooksTab /> },
-          { path: '/p/:slug/strategy/monetization', element: <MonetizationTab /> },
+          {
+            path: '/p/:slug/strategy',
+            element: <StrategyLayout />,
+            children: [
+              { index: true, element: <KeywordsTab /> },
+              { path: 'posting-times', element: <PostingTimesRoute /> },
+              { path: 'hooks', element: <HooksTab /> },
+              { path: 'monetization', element: <MonetizationTab /> },
+            ],
+          },
           { path: '/p/:slug/calendar', element: <CalendarPage /> },
           { path: '/p/:slug/series', element: <SeriesPage /> },
           { path: '/p/:slug/engagement', element: <EngagementPage /> },

@@ -34,6 +34,9 @@ from autochannel.publishers.youtube.tokens import access_token_for
 
 COLLECT = "analytics.collect"
 LIVE_STATUSES = ("uploaded", "scheduled_remote")
+# O YouTube Analytics atrasa ~48 h: a coleta só roda 2 dias depois do fim da janela, senão o
+# snapshot sai parcial e nunca é recoletado (a janela entra em `collected`).
+COLLECTION_LAG_DAYS = 2
 QUERIES_PER_WINDOW = 3  # métricas, impressões e curva de retenção
 
 
@@ -158,7 +161,9 @@ async def schedule_analytics(ctx: JobContext, payload: dict[str, Any]) -> dict[s
                     )
                 )
             )
-            for window in due_windows(publication.published_at, collected, now):
+            for window in due_windows(
+                publication.published_at, collected, now, lag_days=COLLECTION_LAG_DAYS
+            ):
                 key = snapshot_key(publication.id, window)
                 existed = await session.scalar(select(Job.id).where(Job.idempotency_key == key))
                 if existed is not None:

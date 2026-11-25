@@ -14,6 +14,9 @@ import type { InvalidationRule } from '@/hooks/useEventStream';
 import { t } from '@/lib/i18n';
 
 import { ByVideoTable } from './ByVideoTable';
+import { OVERVIEW_QUERY_KEY } from '@/features/overview/overviewRules';
+
+import { ImportCsvDialog } from './ImportCsvDialog';
 import { ManualEntryDialog } from './ManualEntryDialog';
 import { MarginChart } from './MarginChart';
 import { RevenueChart } from './RevenueChart';
@@ -46,6 +49,7 @@ export default function RevenuePage() {
   const [params, setParams] = useSearchParams();
   const period = readPeriod(params.get('periodo'));
   const [entryOpen, setEntryOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const queryClient = useQueryClient();
 
   useEventStream(undefined, REVENUE_RULES);
@@ -103,6 +107,8 @@ export default function RevenuePage() {
     for (const prefix of REFRESH_PREFIXES) {
       void queryClient.invalidateQueries({ queryKey: ['get', `${BASE}/${prefix}`] });
     }
+    // A Visão Geral mostra a receita do mês de todos os projetos.
+    void queryClient.invalidateQueries({ queryKey: OVERVIEW_QUERY_KEY });
   };
 
   const s = summary.data;
@@ -137,6 +143,16 @@ export default function RevenuePage() {
           <button
             type="button"
             onClick={() => {
+              setImportOpen(true);
+            }}
+            disabled={!enabled}
+            className="rounded-[var(--radius-control)] border border-border bg-surface px-3 py-1 text-sm text-text disabled:opacity-50"
+          >
+            {t('revenue.page.import')}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
               setEntryOpen(true);
             }}
             disabled={!enabled}
@@ -153,7 +169,16 @@ export default function RevenuePage() {
           role="status"
           className="rounded-[var(--radius-card)] border border-border bg-surface p-3 text-sm text-text"
         >
-          {t('revenue.page.notMonetized')}
+          {t('revenue.page.notMonetized')}{' '}
+          <button
+            type="button"
+            onClick={() => {
+              setImportOpen(true);
+            }}
+            className="text-accent underline"
+          >
+            {t('revenue.page.import')}
+          </button>
         </p>
       ) : null}
       {s?.unconverted_count ? (
@@ -244,6 +269,18 @@ export default function RevenuePage() {
         />
       )}
 
+      {importOpen ? (
+        <ImportCsvDialog
+          projectId={projectId}
+          onImported={() => {
+            setImportOpen(false);
+            refresh();
+          }}
+          onCancel={() => {
+            setImportOpen(false);
+          }}
+        />
+      ) : null}
       {entryOpen ? (
         <ManualEntryDialog
           projectId={projectId}

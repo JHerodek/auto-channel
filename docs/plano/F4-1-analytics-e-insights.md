@@ -21,7 +21,7 @@ WINDOWS = {"d1": 1, "d7": 7, "d28": 28}
 def due_windows(published_at: datetime, collected: set[str], now: datetime) -> list[str]:
     """Janelas cuja data (published_at + N dias, às 00:00 UTC do dia seguinte) já passou e ainda não foram coletadas."""
 ```
-Exemplo: `published_at = 2026-12-01T15:00Z`, `collected = {"d1"}`, `now = 2026-12-09T10:00Z` → `["d7"]`; `now = 2026-12-30T10:00Z` → `["d7", "d28"]`. O YouTube Analytics tem atraso de ~48 h para alguns dados: a coleta só roda **2 dias após** o fim da janela (parâmetro `lag_days=2`; exemplo acima já considera).
+Exemplo: `published_at = 2026-12-01T15:00Z`, `collected = {"d1"}`, `now = 2026-12-09T10:00Z` → `["d7"]`; `now = 2026-12-30T10:00Z` → `["d7", "d28"]`. O YouTube Analytics tem atraso de ~48 h para alguns dados: a coleta só roda **2 dias após** o fim da janela (`lag_days=2`, passado pelo agendador; `due_windows` puro usa `lag_days=0`, e o exemplo acima vale com 0).
 Testes em tabela com esses casos + publicação ainda não publicada (`published_at=None`) → `[]`.
 **Verifique:** `uv run pytest tests/unit/pipeline/test_analytics_schedule.py -q` → verde.
 
