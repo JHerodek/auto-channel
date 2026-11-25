@@ -21,13 +21,22 @@ from autochannel.jobs.errors import PermanentError
 from autochannel.jobs.registry import JobContext
 from autochannel.pipeline import revenue
 from autochannel.publishers.youtube import revenue as yt
-from autochannel.publishers.youtube.analytics import YOUTUBE_ANALYTICS_RATE_KEY
+from autochannel.publishers.youtube.analytics import (
+    YOUTUBE_ANALYTICS_RATE_KEY,
+    youtube_analytics_rate_key,
+)
 from autochannel.publishers.youtube.auth import REVENUE_SCOPE
 
 NOW = datetime(2026, 12, 10, 12, 0, tzinfo=UTC)
 
 
 async def _seed(factory: async_sessionmaker[AsyncSession]) -> uuid.UUID:
+    return (await _seed_with_account(factory))[0]
+
+
+async def _seed_with_account(
+    factory: async_sessionmaker[AsyncSession],
+) -> tuple[uuid.UUID, uuid.UUID]:
     async with factory() as session:
         project = Project(
             id=uuid.uuid4(),
@@ -40,9 +49,10 @@ async def _seed(factory: async_sessionmaker[AsyncSession]) -> uuid.UUID:
         )
         session.add(project)
         await session.flush()
+        account_id = uuid.uuid4()
         session.add(
             SocialAccount(
-                id=uuid.uuid4(),
+                id=account_id,
                 project_id=project.id,
                 platform="youtube",
                 external_account_id="UC-canal",
@@ -55,7 +65,7 @@ async def _seed(factory: async_sessionmaker[AsyncSession]) -> uuid.UUID:
             )
         )
         await session.commit()
-        return project.id
+        return project.id, account_id
 
 
 def _days(ads_on_second: str = "0.90") -> list[yt.DailyRevenue]:
@@ -203,7 +213,7 @@ async def test_schedule_enqueues_one_collect_per_project_per_day(
     fixed_clock: None,
 ) -> None:
     factory = async_sessionmaker(engine, expire_on_commit=False)
-    project_id = await _seed(factory)
+    project_id, account_id = await _seed_with_account(factory)
     ctx = JobContext(uuid.uuid4(), revenue.SCHEDULE, "test", factory)
 
     first = await revenue.schedule_revenue(ctx, {})
@@ -214,7 +224,35 @@ async def test_schedule_enqueues_one_collect_per_project_per_day(
         jobs = (await session.scalars(select(Job).where(Job.type == revenue.COLLECT))).all()
     assert len(jobs) == 1
     assert jobs[0].project_id == project_id
-    assert jobs[0].rate_key == YOUTUBE_ANALYTICS_RATE_KEY
+    assert jobs[0].rate_key == youtube_analytics_rate_key(account_id)
+    assert jobs[0].rate_key != YOUTUBE_ANALYTICS_RATE_KEY
+
+
+def test_rate_key_falls_back_to_the_default_without_an_account() -> None:
+    assert youtube_analytics_rate_key(None) == YOUTUBE_ANALYTICS_RATE_KEY
+
+
+async def test_collect_day_follows_the_project_timezone(
+    engine: AsyncEngine,
+    monkeypatch: pytest.MonkeyPatch,
+    fake_google: dict[str, Any],
+) -> None:
+    """01:00 UTC de 29/12 ainda é dia 28 em America/Sao_Paulo."""
+    monkeypatch.setattr(revenue, "utcnow", lambda: datetime(2026, 12, 29, 1, 0, tzinfo=UTC))
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id = await _seed(factory)
+    fake_google["result"] = yt.NotMonetized()
+
+    await revenue.collect_revenue(_ctx(factory, project_id), {"project_id": str(project_id)})
+
+    async with factory() as session:
+        report = await session.scalar(
+            select(StrategyReport).where(
+                StrategyReport.project_id == project_id, StrategyReport.kind == "monetization"
+            )
+        )
+    assert report is not None
+    assert report.period == "2026-12-28"
 
 
 async def test_collect_without_the_monetary_scope_fails_with_a_clear_reason(

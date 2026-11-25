@@ -113,44 +113,95 @@ function StageSection({ data }: { data: MonetizationReport }) {
   );
 }
 
-function LinkForm({ projectId, onSaved }: { projectId: string; onSaved: () => void }) {
+const HTTPS_PREFIX = /^https:\/\//i;
+
+function parseTags(raw: string): string[] {
+  return raw
+    .split(',')
+    .map((tag) => tag.trim())
+    .filter((tag) => tag !== '');
+}
+
+/** Formulário de link: cria (sem `link`) ou edita (com `link`, via PATCH). */
+function LinkForm({
+  projectId,
+  link,
+  onSaved,
+  onCancel,
+}: {
+  projectId: string;
+  link?: LinkOut;
+  onSaved: () => void;
+  onCancel?: () => void;
+}) {
   const toast = useToast();
-  const [name, setName] = useState('');
-  const [url, setUrl] = useState('');
-  const [network, setNetwork] = useState('');
-  const [disclosure, setDisclosure] = useState('');
+  const editing = link !== undefined;
+  const [name, setName] = useState(link?.name ?? '');
+  const [url, setUrl] = useState(link?.url ?? '');
+  const [network, setNetwork] = useState(link?.network ?? '');
+  const [tags, setTags] = useState(link ? link.tags.join(', ') : '');
+  const [disclosure, setDisclosure] = useState(link?.disclosure_text ?? '');
+  const [urlError, setUrlError] = useState(false);
   const [failure, setFailure] = useState<{ cause: string | null } | null>(null);
   const create = api.useMutation('post', LINKS_PATH);
+  const update = api.useMutation('patch', LINK_PATH);
+  const pending = create.isPending || update.isPending;
+  const describedBy = [REQUIRED_HINT_ID, urlError || failure ? SAVE_ERROR_ID : null]
+    .filter(Boolean)
+    .join(' ');
+
+  function saved() {
+    toast.show(t('strategy.monetization.links.saved'), 'success');
+    onSaved();
+  }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setFailure(null);
+    if (!HTTPS_PREFIX.test(url.trim())) {
+      setUrlError(true);
+      return;
+    }
+    setUrlError(false);
+    const fields = {
+      name,
+      url: url.trim(),
+      network,
+      tags: parseTags(tags),
+      disclosure_text: disclosure,
+    };
+    const onError = (error: unknown) => {
+      setFailure({ cause: problemMessage(error) });
+    };
+    if (link) {
+      update.mutate(
+        { params: { path: { project_id: projectId, link_id: link.id } }, body: fields },
+        { onSuccess: saved, onError },
+      );
+      return;
+    }
     create.mutate(
-      {
-        params: { path: { project_id: projectId } },
-        body: { name, url, network, tags: [], disclosure_text: disclosure, is_active: true },
-      },
+      { params: { path: { project_id: projectId } }, body: { ...fields, is_active: true } },
       {
         onSuccess: () => {
           setName('');
           setUrl('');
           setNetwork('');
+          setTags('');
           setDisclosure('');
-          toast.show(t('strategy.monetization.links.saved'), 'success');
-          onSaved();
+          saved();
         },
-        onError: (error) => {
-          setFailure({ cause: problemMessage(error) });
-        },
+        onError,
       },
     );
   }
 
+  const inputClass = 'rounded-[var(--radius-control)] border border-border bg-surface px-3 py-2';
   return (
     <form
       onSubmit={submit}
       className="flex flex-col gap-3"
-      aria-label={t('monetization.links.add')}
+      aria-label={editing ? t('strategy.monetization.links.editForm') : t('monetization.links.add')}
     >
       <p id={REQUIRED_HINT_ID} className="text-xs text-muted">
         {t('monetization.links.hint')}
@@ -161,26 +212,27 @@ function LinkForm({ projectId, onSaved }: { projectId: string; onSaved: () => vo
           <input
             required
             aria-required="true"
-            aria-describedby={failure ? `${REQUIRED_HINT_ID} ${SAVE_ERROR_ID}` : REQUIRED_HINT_ID}
+            aria-describedby={describedBy}
             value={name}
             onChange={(event) => {
               setName(event.target.value);
             }}
-            className="rounded-[var(--radius-control)] border border-border bg-surface px-3 py-2"
+            className={inputClass}
           />
         </label>
         <label className="flex flex-col gap-1 text-sm text-text">
-          {t('monetization.links.url')}
+          {t('strategy.monetization.links.urlHttps')}
           <input
             required
             aria-required="true"
-            aria-describedby={failure ? `${REQUIRED_HINT_ID} ${SAVE_ERROR_ID}` : REQUIRED_HINT_ID}
+            aria-invalid={urlError}
+            aria-describedby={describedBy}
             type="url"
             value={url}
             onChange={(event) => {
               setUrl(event.target.value);
             }}
-            className="rounded-[var(--radius-control)] border border-border bg-surface px-3 py-2"
+            className={inputClass}
           />
         </label>
         <label className="flex flex-col gap-1 text-sm text-text">
@@ -190,36 +242,57 @@ function LinkForm({ projectId, onSaved }: { projectId: string; onSaved: () => vo
             onChange={(event) => {
               setNetwork(event.target.value);
             }}
-            className="rounded-[var(--radius-control)] border border-border bg-surface px-3 py-2"
+            className={inputClass}
           />
         </label>
         <label className="flex flex-col gap-1 text-sm text-text">
+          {t('strategy.monetization.links.tags')}
+          <input
+            value={tags}
+            onChange={(event) => {
+              setTags(event.target.value);
+            }}
+            className={inputClass}
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-sm text-text sm:col-span-2">
           {t('monetization.links.disclosure')}
           <input
             required
             aria-required="true"
-            aria-describedby={failure ? `${REQUIRED_HINT_ID} ${SAVE_ERROR_ID}` : REQUIRED_HINT_ID}
+            aria-describedby={describedBy}
             value={disclosure}
             onChange={(event) => {
               setDisclosure(event.target.value);
             }}
-            className="rounded-[var(--radius-control)] border border-border bg-surface px-3 py-2"
+            className={inputClass}
           />
         </label>
       </div>
-      <div>
+      <div className="flex gap-2">
         <button
           type="submit"
-          disabled={create.isPending}
+          disabled={pending}
           className="rounded-[var(--radius-control)] border border-border px-3 py-1 text-text hover:bg-surface-2 disabled:opacity-50"
         >
-          {t('monetization.links.save')}
+          {editing ? t('strategy.monetization.links.saveEdit') : t('monetization.links.save')}
         </button>
+        {onCancel ? (
+          <button
+            type="button"
+            onClick={onCancel}
+            className="rounded-[var(--radius-control)] border border-border px-3 py-1 text-text hover:bg-surface-2"
+          >
+            {t('strategy.monetization.links.cancelEdit')}
+          </button>
+        ) : null}
       </div>
-      {failure ? (
+      {urlError || failure ? (
         <p id={SAVE_ERROR_ID} role="alert" className="text-sm text-danger-fg">
-          {t('monetization.links.saveError')}
-          {failure.cause ? ` ${failure.cause}` : ''}
+          {urlError
+            ? t('strategy.monetization.links.urlHttpsError')
+            : t('monetization.links.saveError')}
+          {failure?.cause ? ` ${failure.cause}` : ''}
         </p>
       ) : null}
     </form>
@@ -245,6 +318,7 @@ function LinksTable({
   const update = api.useMutation('patch', LINK_PATH);
   const remove = api.useMutation('delete', LINK_PATH);
   const [toDelete, setToDelete] = useState<LinkOut | null>(null);
+  const [editing, setEditing] = useState<LinkOut | null>(null);
   const [failure, setFailure] = useState<{ name: string; cause: string | null } | null>(null);
   const busy = update.isPending || remove.isPending;
 
@@ -351,6 +425,17 @@ function LinksTable({
                 <button
                   type="button"
                   disabled={busy}
+                  aria-label={`${t('strategy.monetization.links.edit')}: ${link.name}`}
+                  onClick={() => {
+                    setEditing(link);
+                  }}
+                  className="rounded-[var(--radius-control)] border border-border px-2 py-1 text-text hover:bg-surface-2 disabled:opacity-50"
+                >
+                  {t('strategy.monetization.links.edit')}
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
                   aria-label={`${t('strategy.monetization.links.delete')}: ${link.name}`}
                   onClick={() => {
                     setToDelete(link);
@@ -364,6 +449,25 @@ function LinksTable({
           ))}
         </tbody>
       </table>
+      {editing ? (
+        <div className="mt-4 rounded-[var(--radius-card)] border border-border p-3">
+          <h4 className="pb-2 text-sm font-medium text-text">
+            {fill(t('strategy.monetization.links.editTitle'), { name: editing.name })}
+          </h4>
+          <LinkForm
+            key={editing.id}
+            projectId={projectId}
+            link={editing}
+            onSaved={() => {
+              setEditing(null);
+              onChanged();
+            }}
+            onCancel={() => {
+              setEditing(null);
+            }}
+          />
+        </div>
+      ) : null}
       <ConfirmDialog
         open={toDelete !== null}
         title={t('strategy.monetization.links.deleteTitle')}

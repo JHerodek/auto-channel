@@ -45,7 +45,11 @@ export function RetentionChart({ curve, markers, drops }: RetentionChartProps) {
         {/* O gráfico é só visual: a leitura para leitor de tela vem da tabela sr-only abaixo. */}
         <div aria-hidden="true" className="h-full w-full">
           <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={data} margin={{ top: 16, right: 16, bottom: 0, left: 0 }}>
+            <AreaChart
+              data={data}
+              accessibilityLayer={false}
+              margin={{ top: 16, right: 16, bottom: 0, left: 0 }}
+            >
               <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" />
               <XAxis
                 dataKey="x"

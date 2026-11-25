@@ -13,6 +13,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -265,3 +266,19 @@ def test_range_longer_than_a_year_is_422(api_client: TestClient, tmp_path: Path)
     )
     assert response.status_code == 422
     assert response.json()["code"] == "revenue.range_too_long"
+
+
+def test_default_period_follows_the_project_timezone(
+    api_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """01:00 UTC de 29/12: em America/Sao_Paulo (padrão do projeto) ainda é dia 28."""
+    monkeypatch.setattr(
+        "autochannel.api.revenue.dashboard.utcnow",
+        lambda: datetime(2026, 12, 29, 1, 0, tzinfo=UTC),
+    )
+    project_id = api_client.post("/api/v1/projects", json={"name": "Canal Fuso"}).json()["id"]
+
+    body = api_client.get(SUMMARY.format(project_id=project_id)).json()
+
+    assert body["end"] == "2026-12-28"
+    assert body["start"] == "2026-12-01"

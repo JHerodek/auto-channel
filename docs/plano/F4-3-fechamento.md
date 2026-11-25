@@ -1,6 +1,6 @@
 # F4, Inteligência (parte 3): fechamento da validação
 
-> Leia primeiro [README.md](README.md), [F4-1](F4-1-analytics-e-insights.md) e [F4-2](F4-2-receita.md). Tarefas: F4-T15 a F4-T20.
+> Leia primeiro [README.md](README.md), [F4-1](F4-1-analytics-e-insights.md) e [F4-2](F4-2-receita.md). Tarefas: F4-T15 a F4-T21.
 > **Origem:** 8 revisões independentes da F4 (código, segurança, conformidade e UI) geraram uma lista de correções. Os itens P0, P1 e P2 corrigíveis já entraram nos PRs #96, #98 e #100. Estas tarefas fecham o que sobrou: a verificação que nunca rodou (faltava o FFmpeg fixado), o diagnóstico do CI e as pendências de código.
 > **Regras:** nenhum teste chama API real ou paga. Dinheiro em `Decimal` no backend e string ou BigInt no frontend, nunca `float`. Texto de UI em pt-BR, com chaves novas **anexadas no fim** de `frontend/src/locales/pt-BR.json` (evita conflito entre PRs paralelos). Mudou a API? Regenere o contrato com `cd frontend && pnpm gen:api` no mesmo PR.
 > **Não é desta fase:** limites do YPP, política de dados da API, escopos OAuth, divulgação de afiliado e moeda real do canal. Tudo isso depende de conferência online ou de decisão do usuário e fica em "Ações do usuário na Fase 4" no plano. Não altere `YppThresholds` nem invente campo da API do YouTube.
@@ -142,3 +142,28 @@ Confira que os capítulos `analytics`, `estrategia` e `receita` não têm mais "
 
 **Passo 4 — Relatório final (~20 min)**
 Entregue no chat: o que passou, o que falhou, o que foi corrigido, o CI (verde ou causa e ação do usuário) e a lista do que continua do usuário. Commit: `docs(plano): fechamento da Fase 4`. Marque `- [x] **F4-T20**`.
+
+---
+
+### F4-T21 · Acabamentos de navegação e configuração (opcional, P2)
+**Branch:** `feat/f4-t21-acabamentos` · **Tempo:** ~1,5 d (4 passos) · **Depende de:** F4-T19
+**Origem:** são limitações que os capítulos do manual (`analytics`, `estrategia` e `receita`) já listam em "Limitações atuais". Não bloqueiam o fechamento da F4 (a T20 não depende desta).
+**Leia antes:** `docs/UI-UX.md` §3 (menu lateral), `frontend/src/app/` (layout e menu), `frontend/src/features/settings/` e `frontend/src/features/revenue/ManualEntryDialog.tsx`.
+
+**Passo 1 — Menu lateral (arquivos: `frontend/src/app/`, `frontend/src/locales/pt-BR.json`; ~90 min)**
+Hoje Analytics, Estratégia e Receita só abrem pelo endereço (`/p/:slug/analytics`, `/p/:slug/strategy`, `/p/:slug/revenue`) ou por links da Visão Geral. Acrescente os três itens ao menu do projeto, na ordem do `docs/UI-UX.md`, com `aria-current` na rota ativa e ícone decorativo (`aria-hidden`).
+Testes: os três links aparecem com o projeto selecionado e levam à rota certa; o item ativo é marcado.
+**Verifique:** `pnpm test src/app` → verde.
+
+**Passo 2 — Configurações da receita (arquivo: `frontend/src/features/settings/`; ~120 min)**
+O namespace `revenue` (`display_currency` e `default_fx_rate`) existe no backend e o painel já o lê (F4-T19), mas não há onde editá-lo na interface. Crie a seção "Receita" nas configurações do projeto: moeda (USD ou BRL) e taxa (quantas unidades da moeda valem 1 USD, informada pelo usuário, sem consulta a câmbio), com `PUT /api/v1/projects/{project_id}/settings/revenue`, validação de taxa positiva com até 4 casas e erro por campo.
+Testes: salvar envia os campos; taxa inválida mostra o erro e não chama o servidor; o painel de Receita reflete a moeda depois de salvar (invalidação).
+**Verifique:** `pnpm test src/features/settings src/features/revenue` → verde.
+
+**Passo 3 — Editar e apagar lançamento manual (arquivos: `frontend/src/features/revenue/`; backend em `api/revenue/` se faltar rota; ~150 min)**
+A interface só cria lançamentos. Confira em `schema.d.ts` as rotas de edição e exclusão (`/revenue/entries/{entry_id}`); lançamentos importados (API e CSV do Studio) continuam não editáveis (409 do backend). Liste os lançamentos manuais do período (rota paginada por cursor) com **Editar** e **Excluir** (com confirmação), e reutilize o formulário de criação para editar.
+Testes: editar envia `PATCH` com os campos; excluir pede confirmação e envia `DELETE`; importados não mostram as ações.
+**Verifique:** `pnpm test src/features/revenue` → verde.
+
+**Passo 4 — Manual e fechamento (~40 min)**
+Remova de `docs/manual/{analytics,estrategia,receita}.md` as limitações resolvidas ("fora do menu lateral", "moeda e taxa sem tela própria" e "lançamento não se edita"). `pnpm typecheck && pnpm lint && python scripts/check_docs.py`. Commit: `feat(f4): menu lateral, configurações da receita e edição de lançamentos`. Marque `- [x] **F4-T21**`.

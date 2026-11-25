@@ -27,12 +27,13 @@ from autochannel.db.models.project import Project
 from autochannel.db.models.revenue_entry import RevenueEntry
 from autochannel.db.models.social_account import SocialAccount
 from autochannel.db.models.strategy_report import StrategyReport
+from autochannel.domain.timezones import local_date
 from autochannel.jobs.errors import DeferredError, PermanentError
 from autochannel.jobs.queue import enqueue
-from autochannel.jobs.registry import JobContext, job_handler, today_in
+from autochannel.jobs.registry import JobContext, job_handler
 from autochannel.publishers import quota
 from autochannel.publishers.youtube import revenue as yt
-from autochannel.publishers.youtube.analytics import YOUTUBE_ANALYTICS_RATE_KEY, AnalyticsAuth
+from autochannel.publishers.youtube.analytics import AnalyticsAuth, youtube_analytics_rate_key
 from autochannel.publishers.youtube.auth import REVENUE_SCOPE
 from autochannel.publishers.youtube.tokens import access_token_for
 
@@ -237,14 +238,18 @@ async def schedule_revenue(ctx: JobContext, payload: dict[str, Any]) -> dict[str
     now = utcnow()
     enqueued = 0
     async with ctx.session_factory() as session:
-        project_ids = (
+        accounts = (
             await session.scalars(
-                select(SocialAccount.project_id)
+                select(SocialAccount)
                 .where(SocialAccount.platform == "youtube", SocialAccount.status != "disconnected")
-                .distinct()
+                .order_by(SocialAccount.created_at, SocialAccount.id)
             )
         ).all()
-        for project_id in project_ids:
+        # A coleta usa a primeira conta do projeto: o job sai com a chave dessa mesma conta.
+        first_account: dict[uuid.UUID, SocialAccount] = {}
+        for account in accounts:
+            first_account.setdefault(account.project_id, account)
+        for project_id, account in first_account.items():
             key = revenue_snapshot_key(project_id, now.date())
             existed = await session.scalar(select(Job.id).where(Job.idempotency_key == key))
             if existed is not None:
@@ -255,7 +260,7 @@ async def schedule_revenue(ctx: JobContext, payload: dict[str, Any]) -> dict[str
                 {"project_id": str(project_id)},
                 now=now,
                 project_id=project_id,
-                rate_key=YOUTUBE_ANALYTICS_RATE_KEY,
+                rate_key=youtube_analytics_rate_key(account.id),
                 idempotency_key=key,
             )
             enqueued += 1
@@ -280,6 +285,7 @@ async def collect_revenue(ctx: JobContext, payload: dict[str, Any]) -> dict[str,
                 SocialAccount.platform == "youtube",
                 SocialAccount.status != "disconnected",
             )
+            .order_by(SocialAccount.created_at, SocialAccount.id)
             .limit(1)
         )
         if account is None:
@@ -325,7 +331,7 @@ async def collect_revenue(ctx: JobContext, payload: dict[str, Any]) -> dict[str,
                 "cota diária do Analytics esgotada",
             )
         await session.commit()
-        period = today_in(project.timezone, now)
+        period = local_date(now, project.timezone)
 
     # 2) rede, fora de qualquer sessão de banco
     start, end = window

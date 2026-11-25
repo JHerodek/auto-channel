@@ -4490,7 +4490,7 @@ export interface components {
       /** Pending Approvals */
       pending_approvals: number;
       /** Spent Month Usd */
-      spent_month_usd: number;
+      spent_month_usd: string;
       /** Budget Pct */
       budget_pct: number | null;
       /** Views 28D */
@@ -4659,6 +4659,8 @@ export interface components {
       production_id: string;
       /** External Id */
       external_id: string;
+      /** Title */
+      title: string;
       /**
        * Published On
        * Format: date

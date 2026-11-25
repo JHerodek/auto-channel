@@ -13809,7 +13809,7 @@
             "title": "Pending Approvals"
           },
           "spent_month_usd": {
-            "type": "number",
+            "type": "string",
             "title": "Spent Month Usd"
           },
           "budget_pct": {
@@ -14325,6 +14325,10 @@
             "type": "string",
             "title": "External Id"
           },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
           "published_on": {
             "type": "string",
             "format": "date",
@@ -14352,6 +14356,7 @@
           "publication_id",
           "production_id",
           "external_id",
+          "title",
           "published_on",
           "views",
           "avg_view_pct",
