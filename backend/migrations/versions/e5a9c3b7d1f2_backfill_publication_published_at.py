@@ -11,7 +11,7 @@ vídeo no ar para medir, e `published_at` só deve ser gravado quando a publica�
 da coleta e o `analytics.schedule` as conta em `skipped.no_published_at`.
 
 Revision ID: e5a9c3b7d1f2
-Revises: d41e8a5c7b92
+Revises: e5a1f7c3b9d2
 Create Date: 2026-11-25 10:00:00.000000
 
 """
@@ -22,7 +22,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "e5a9c3b7d1f2"
-down_revision: str | Sequence[str] | None = "d41e8a5c7b92"
+down_revision: str | Sequence[str] | None = "e5a1f7c3b9d2"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
