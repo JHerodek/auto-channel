@@ -10,6 +10,7 @@ publicação fica `private_unaudited` com aviso, e a exportação manual (F1-T25
 import asyncio
 import contextlib
 import uuid
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, NoReturn
@@ -41,13 +42,14 @@ from autochannel.jobs.queue import enqueue
 from autochannel.jobs.registry import JobContext, job_handler
 from autochannel.pipeline import productions as production_service
 from autochannel.pipeline.compliance import compliance_report, latest_seo
-from autochannel.publishers import quota
+from autochannel.publishers import meta_tokens, quota
 from autochannel.publishers.base import PublicationInput, Publisher, UploadContext, VideoInfo
 from autochannel.publishers.registry import default_registry
 from autochannel.publishers.tiktok import tokens as tiktok_tokens
 from autochannel.publishers.youtube.playlists import add_video, ensure_playlist
 from autochannel.publishers.youtube.tokens import access_token_for
 from autochannel.publishers.youtube.upload import UploadAuth
+from autochannel.secrets.kek import KekProvider
 from autochannel.storage.assets import probe_media
 from autochannel.storage.local import LocalStorage
 
@@ -58,7 +60,6 @@ PLAYLIST_JOB = "publish.playlist"  # F3-T08: vídeo na playlist da série (auto_
 # TODO(F1-T30): a auditoria aprovada vira configuração real; por ora vem da conta (padrão: não).
 AUDIT_FLAG = "api_audit_approved"
 ACCOUNT_DISCONNECTED = "disconnected"
-TOKEN_PLATFORMS = frozenset({"youtube", "tiktok"})  # redes com OAuth neste código
 NETWORK_LABELS = {"tiktok": "TikTok", "instagram": "Instagram", "facebook": "Facebook", "x": "X"}
 DISCONNECTED_MESSAGE = "a conta do YouTube foi desconectada; reconecte o canal para publicar"
 
@@ -71,6 +72,23 @@ def publisher_for(platform: str) -> Publisher:
         raise PermanentError(
             "publish.platform", f"plataforma sem publicador: {platform}"
         ) from error
+
+
+def publisher_for_account(account: SocialAccount) -> Publisher:
+    """Publicador da conta (F5-T14). Quem não depende de dados da conta usa `publisher_for`."""
+    registry = default_registry()
+    if account.platform in registry.account_bound_platforms():
+        try:
+            return registry.get_for_account(
+                account.platform,
+                external_account_id=account.external_account_id,
+                extra=account.extra,
+            )
+        except DomainError as error:
+            raise PermanentError(
+                "publish.platform", f"plataforma sem publicador: {account.platform}"
+            ) from error
+    return publisher_for(account.platform)
 
 
 def variants_for(platform: str, format_: str) -> tuple[str, ...]:
@@ -105,8 +123,9 @@ async def _access_token(session: AsyncSession, ctx: JobContext, account: SocialA
     """Token de acesso da conta. Testes trocam esta função para não tocar no cofre."""
     if account.status == ACCOUNT_DISCONNECTED:
         raise PermanentError("publish.account_disconnected", DISCONNECTED_MESSAGE)
-    if account.platform not in TOKEN_PLATFORMS:
-        # Redes ainda sem OAuth neste código (F5-T05, T07): falha clara, nada é enviado.
+    provider = _token_providers().get(account.platform)
+    if provider is None:
+        # Rede sem provedor de token (o X segue desativado): falha clara, nada é enviado.
         raise PermanentError(
             "publish.no_token_provider",
             f"a conexão com {account.platform} ainda não está disponível",
@@ -114,15 +133,26 @@ async def _access_token(session: AsyncSession, ctx: JobContext, account: SocialA
     if ctx.kek is None:
         raise PermanentError("publish.no_kek", "cofre de credenciais não configurado")
     try:
-        if account.platform == "tiktok":
-            return await tiktok_tokens.access_token_for(session, ctx.kek, account)
-        return await access_token_for(session, ctx.kek, account)
+        return await provider(session, ctx.kek, account)
     except PermanentError as error:
         if error.code.endswith("token_revoked"):
             # A conta foi marcada como revogada: grava antes de o erro desfazer a sessão,
             # para a UI pedir a reconexão.
             await session.commit()
         raise
+
+
+TokenProvider = Callable[[AsyncSession, KekProvider, SocialAccount], Awaitable[str]]
+
+
+def _token_providers() -> dict[str, TokenProvider]:
+    """Provedor de token por plataforma (F5-T14). Uma entrada por rede, sem `if` espalhado."""
+    return {
+        "youtube": access_token_for,
+        "tiktok": tiktok_tokens.access_token_for,
+        "instagram": meta_tokens.instagram_access_token,
+        "facebook": meta_tokens.facebook_access_token,
+    }
 
 
 def _audited(account: SocialAccount) -> bool:
@@ -248,7 +278,7 @@ async def upload_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[s
             await _mark(ctx, publication_id, status="failed", error=DISCONNECTED_MESSAGE)
             raise PermanentError("publish.account_disconnected", DISCONNECTED_MESSAGE)
         platform = publication.platform
-        publisher = publisher_for(platform)
+        publisher = publisher_for_account(account)
         render = await _render_for(
             session, production.id, variants_for(platform, publication.format)
         )
@@ -427,6 +457,12 @@ async def upload_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[s
             applied = None
         # Mesma transação do resultado: ou o vídeo fica gravado com o job da playlist, ou nenhum.
         await _enqueue_playlist(session, row)
+        if publisher.capabilities.polls_status:
+            # Import tardio: `publish_poll` importa este módulo. O acompanhamento nasce na mesma
+            # transação do resultado, então nunca há envio concluído sem quem o acompanhe.
+            from autochannel.pipeline.publish_poll import enqueue_poll
+
+            await enqueue_poll(session, row, now=now)
         await session.commit()
         if applied is not None and ctx.event_bus is not None:
             production_service.publish_updated(ctx.event_bus, project_id, applied)

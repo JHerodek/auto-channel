@@ -51,7 +51,7 @@ from autochannel.publishers.quota import (
     next_reset,
     used_today,
 )
-from autochannel.publishers.registry import default_registry
+from autochannel.publishers.registry import default_registry, upload_rate_key
 
 router = APIRouter(
     prefix="/projects/{project_id}/productions/{production_id}", tags=["distribution"]
@@ -247,7 +247,7 @@ async def _create_publication(
         raise DomainError(
             code="publication.schedule_in_past", title="O horário já passou", status=422
         )
-    native = default_registry().get(plan.platform).capabilities.native_schedule
+    native = default_registry().capabilities(plan.platform).native_schedule
     publication = Publication(
         project_id=project_id,
         production_id=production.id,
@@ -271,6 +271,7 @@ async def _create_publication(
         now=now,
         project_id=project_id,
         run_after=run_after,
+        rate_key=upload_rate_key(publication.platform, publication.social_account_id),
         idempotency_key=f"publish-upload:{publication.id}",
     )
     return publication
@@ -450,7 +451,7 @@ async def list_platforms(session: SessionDep, context: ProjectContextDep) -> Pla
         )
         for account in accounts
     ]
-    # Rede com regra na matriz mas sem adaptador ativo (X, Instagram): bloqueada, nunca "pronta".
+    # Rede com regra na matriz mas sem adaptador ativo (hoje só o X): bloqueada, nunca "pronta".
     active = set(default_registry().platforms())
     unavailable = [
         UnavailableOut(platform=platform, reason=f"o adaptador de {platform} não está ativo")
@@ -561,6 +562,7 @@ async def retry_publication(
         now=now,
         project_id=context.project_id,
         run_after=run_after,
+        rate_key=upload_rate_key(publication.platform, publication.social_account_id),
         idempotency_key=f"publish-upload:{publication.id}:retry:{now.isoformat()}",
     )
     await audit_request(

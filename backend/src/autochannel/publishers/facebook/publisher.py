@@ -48,6 +48,7 @@ class FacebookPublisher:
         max_video_bytes=MAX_VIDEO_BYTES,
         max_duration_s=MAX_DURATION_S,
         formats=frozenset({"reel"}),
+        polls_status=True,  # o Reel fica em processamento depois do `finish`
     )
 
     def __init__(

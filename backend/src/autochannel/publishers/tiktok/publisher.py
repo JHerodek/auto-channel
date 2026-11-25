@@ -50,6 +50,7 @@ class TikTokPublisher:
         max_video_bytes=MAX_VIDEO_BYTES,
         max_duration_s=MAX_DURATION_S,
         formats=frozenset({"short"}),
+        polls_status=True,  # o TikTok processa depois do envio dos bytes
     )
 
     async def validate(self, pub: PublicationInput) -> list[str]:

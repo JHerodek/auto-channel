@@ -42,7 +42,9 @@ async def test_success_announces_uploading_then_uploaded(
     project_id, _production_id, youtube_pub = await _seed(
         factory, tmp_path, status="PUBLISHING", audited=True
     )
-    monkeypatch.setattr(publish, "publisher_for", _PerPlatform(failing="none"))
+    picker = _PerPlatform(failing="none")
+    monkeypatch.setattr(publish, "publisher_for", picker)
+    monkeypatch.setattr(publish, "publisher_for_account", lambda account: picker(account.platform))
     bus = _RecordingBus()
     ctx = _ctx(factory, project_id, tmp_path)
     ctx.event_bus = bus  # type: ignore[assignment]
@@ -64,7 +66,9 @@ async def test_failure_announces_failed(
         factory, tmp_path, status="PUBLISHING", audited=True
     )
     instagram_pub = await _add_instagram(factory, project_id, production_id)
-    monkeypatch.setattr(publish, "publisher_for", _PerPlatform(failing="instagram"))
+    picker = _PerPlatform(failing="instagram")
+    monkeypatch.setattr(publish, "publisher_for", picker)
+    monkeypatch.setattr(publish, "publisher_for_account", lambda account: picker(account.platform))
     bus = _RecordingBus()
     ctx = _ctx(factory, project_id, tmp_path)
     ctx.event_bus = bus  # type: ignore[assignment]
@@ -85,7 +89,9 @@ async def test_no_bus_means_no_announcement_and_no_error(
     project_id, _production_id, youtube_pub = await _seed(
         factory, tmp_path, status="PUBLISHING", audited=True
     )
-    monkeypatch.setattr(publish, "publisher_for", _PerPlatform(failing="none"))
+    picker = _PerPlatform(failing="none")
+    monkeypatch.setattr(publish, "publisher_for", picker)
+    monkeypatch.setattr(publish, "publisher_for_account", lambda account: picker(account.platform))
     ctx = _ctx(factory, project_id, tmp_path)
     assert ctx.event_bus is None
 

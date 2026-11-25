@@ -1,0 +1,348 @@
+# F5, Omnichannel (parte 3): correções da revisão de 25/11/2026
+
+> Leia primeiro [README.md](README.md) e as regras de [F5-1](F5-1-publishers.md) (nunca publicar de verdade; só `MockTransport`/cassetes sem segredo). Tarefas: F5-T14 a F5-T26.
+
+## Origem
+
+Cinco revisões independentes (publishers, cota e pipeline, segurança, UI e manual, conformidade) examinaram a F5 em 25/11/2026. Os adaptadores e a UI passam em `ruff`, `mypy` e nos testes, mas **a publicação em Instagram e Facebook não é alcançável pelo pipeline** e há falhas de idempotência, de rastreio de estado e de conformidade.
+
+**Como ler os achados:**
+- **Verificado:** o revisor líder conferiu o código (itens de P0: Instagram/Facebook fora do pipeline, `status()` sem chamador, `publish.upload` sem `rate_key`, porta do OAuth, ausência de rótulo de IA).
+- **Relatado:** apontado por um agente, não reproduzido. **Cada tarefa começa por um teste que falha**; se o teste passar, o achado é falso: registre e pule (regra "bug corrigido = teste que falhava antes").
+- **Não verificado:** limites, escopos e políticas das plataformas. Nenhuma fonte oficial foi aberta (domínios bloqueados na sessão). Só a F5-T26 resolve, e é ação do usuário.
+
+**Ordem sugerida:** T14 → T15 → T17 → T16 → T18 → T19 → T20 → T21 → T22 → T23 → T24 → T25 → T26 (T26 é da Etapa final).
+
+---
+
+### F5-T14 · Ligar Instagram e Facebook ao pipeline de publicação
+**Branch:** `fix/f5-t14-wire-meta-publishers` · **Tempo:** ~5 h (5 passos) · **Depende de:** F5-T05, F5-T07
+**Leia antes:** `pipeline/publish.py` (`FORMAT`, `TOKEN_PLATFORMS`, `_access_token`), `publishers/registry.py`, `publishers/instagram/auth.py`, `publishers/facebook/auth.py`, `api/distribution/router.py`.
+**Resultado observável:** com a Meta simulada, agendar um Reel no Instagram e no Facebook pela matriz chega a `published`, sem `publish.no_token_provider`.
+
+**Passo 1 — Teste que falha (arquivo: `tests/integration/pipeline/test_publish_meta.py`; ~40 min)**
+Conta `instagram` e conta `facebook` com credenciais fake; `schedule` pela matriz; rode o job `publish.upload` com a Meta simulada (`MockTransport`). Hoje deve falhar com `publish.no_token_provider` (Verificado em `publish.py:108-111`).
+**Verifique:** `uv run pytest tests/integration/pipeline/test_publish_meta.py -q` → falha com `no_token_provider`.
+
+**Passo 2 — Registrar o Instagram (arquivo: `publishers/registry.py`; ~25 min)**
+Adicione `_instagram()` preguiçoso como `_tiktok()`. O construtor exige `login_type` e `ig_user_id`: a fábrica recebe esses dados da conta (passo 3), não de constantes.
+**Verifique:** `uv run pytest tests/unit/publishers/test_registry.py -q` → verde, com teste de que `instagram` e `facebook` resolvem.
+
+**Passo 3 — Fábrica de contexto por conta (arquivo: `pipeline/publish_accounts.py`; ~90 min)**
+Função que, dado `SocialAccount`, devolve `(publisher, token_provider)`: lê `login_type` e `ig_user_id` (Instagram) ou `page_id` (Facebook) de `account.extra`; renova token com `needs_renewal`/`renew_long_lived` (`instagram/auth.py`) e o `PageToken` (`facebook/auth.py`). Substitui `TOKEN_PLATFORMS` por esta fábrica (sem `if platform ==` espalhado). Segredo vem do cofre; nunca em log.
+**Verifique:** teste unitário: conta sem `login_type` → `PermanentError("instagram.login_type_missing")`.
+
+**Passo 4 — `FORMAT` por plataforma (arquivo: `pipeline/publish.py`; ~60 min)**
+Remova o `FORMAT = "long"` fixo: o formato vem da publicação (Short para TikTok, Reels, Facebook Reels). Confira que o render e o SEO certos são escolhidos.
+**Verifique:** teste: TikTok usa o render vertical e o SEO do TikTok.
+
+**Passo 5 — Fallback de URL pública (arquivo: `pipeline/publish_accounts.py`; ~45 min)**
+Ligue `publish.temp_url.enabled` e o `TunnelProvider` ao Instagram. Com a configuração desligada, o resumable é o único caminho. Sem túnel real (Etapa final), use o `FakeTunnelProvider`.
+**Verifique:** `uv run pytest tests/integration/pipeline/test_publish_meta.py -q` → verde.
+**Resultado da execução (25/11/2026):**
+- Feito: registro do Instagram com fábrica por conta (`registry.get_for_account`, `capabilities(platform)`); `publishers/meta_tokens.py` (token do Instagram com renovação e do Facebook, do cofre); `pipeline/publish.py` despacha token por plataforma (`_token_providers`) e escolhe o publicador pela conta (`publisher_for_account`). Testes: `test_meta_tokens.py`, `test_registry_meta.py`, `test_publish_token_providers.py`.
+- Passo 4 (`FORMAT` por plataforma): **sem mudança**. O `FORMAT = "long"` só vale para o fluxo legado `publish.schedule`, que é do YouTube por desenho. A matriz já usa o formato da própria publicação.
+- Passo 5 (túnel): **adiado para a Etapa final**. Não existe `TunnelProvider` real (escolha do `cloudflared` é ação do usuário); o Instagram segue só com o upload resumable.
+- **Limite conhecido:** o formato do cofre da Meta (`{"access_token", "expires_at"}`) e a credencial `meta_app` só passam a ser gravados pelo fluxo de conexão (OAuth de Meta), que não existe ainda (ver F5-T21 passo 5 e F5-T03). Sem ele, o Instagram e o Facebook só funcionam em teste.
+**Fechamento:** gate de backend · commit: `fix(publish): liga Instagram e Facebook ao pipeline de publicação`.
+
+---
+
+### F5-T15 · `rate_key` nos uploads e acompanhamento por `status()`
+**Branch:** `fix/f5-t15-rate-key-and-poll` · **Tempo:** ~5 h (4 passos) · **Depende de:** F5-T10, F5-T14
+**Leia antes:** `jobs/ratelimit.py` (`limits_for`), `api/distribution/router.py:269,559`, `domain/production.py:83`, `publishers/base.py` (`status`).
+**Resultado observável:** todo envio passa pelo token bucket, e o TikTok sai de `private_unaudited` com URL preenchida ou vai a `failed`.
+
+**Passo 1 — `rate_key` (arquivos: `api/distribution/router.py`, `domain/production.py`, `jobs/ratelimit.py`; ~90 min)**
+`publish.upload` hoje é enfileirado sem `rate_key` (**Verificado**). Derive `rate_key = f"{platform}:{account_id}"` em **todos** os pontos que enfileiram (agendar, tentar de novo, `start_publish`). Registre os limites em `limits_for` (valores de T26; até lá, conservadores).
+**Verifique:** teste: duas publicações da mesma conta em paralelo respeitam o bucket (relógio congelado).
+
+**Passo 2 — Job `publish.poll` (arquivo: `pipeline/publish_poll.py`; ~120 min)**
+`status()` dos três publishers não tem chamador (**Verificado**). Crie `publish.poll` com `rate_key` e `run_after`: chama `publisher.status(...)`, preenche `url` e `status` da `Publication`, reenfileira enquanto processa e marca `failed` com mensagem em pt-BR. Enfileirado ao fim do `publish.upload` das redes que processam em segundo plano (TikTok, Meta).
+**Verifique:** teste com TikTok simulado: `PROCESSING` → `PROCESSING` → `PUBLISH_COMPLETE` preenche a URL; `FAILED` marca `failed`.
+
+**Passo 3 — Limite de tentativas (mesmo arquivo; ~40 min)**
+Teto de tempo do acompanhamento (ex.: 30 min): estoura → `failed` com "o processamento demorou demais", sem loop infinito.
+**Verifique:** teste com relógio injetado.
+
+**Passo 4 — `status()` do Instagram (arquivo: `publishers/instagram/publisher.py`; ~50 min)**
+Hoje consulta `status_code` sobre o media id, campo que só existe no contêiner (Relatado). Aceite os dois ids ou grave o `container_id` no estado. Veja também T20.
+**Verifique:** `uv run pytest tests/unit/publishers/instagram -q` → verde.
+**Resultado da execução (25/11/2026):**
+- Feito: `upload_rate_key` e `poll_rate_key` em `publishers/registry.py`, com limites por rede (`LIMITS`, valores conservadores, `# TODO(F5-T26)`); `rate_key` no agendamento e no "tentar de novo" do router; `Capabilities.polls_status`, `RemoteStatus.url`; job `publish.poll` em `pipeline/publish_poll.py`, enfileirado na mesma transação do resultado do envio (TikTok e Facebook). Teste: `test_publish_poll.py` (6 casos, com mutação conferida).
+- Passo 4 (`status()` do Instagram): **movido para a F5-T20**, que já corrige o `external_id` (as duas coisas dependem de gravar o `media_id`). O Instagram espera `FINISHED` dentro do próprio envio, então não usa `polls_status`.
+- Fora do escopo: o envio legado do YouTube (`start_publish` pela máquina de estados) segue sem `rate_key`; a cota dele é do QuotaMeter.
+- O TikTok ainda devolve a URL vazia: o campo do link na resposta de status **não foi verificado** (F5-T26). O job aceita `RemoteStatus.url` quando a rede devolver.
+**Fechamento:** gate de backend · commit: `fix(publish): rate_key nos envios e job de acompanhamento por status()`.
+
+---
+
+### F5-T16 · Rótulo de IA e legendas completas nas redes sem YouTube
+**Branch:** `fix/f5-t16-ai-label-captions` · **Tempo:** ~5 h (5 passos) · **Depende de:** F5-T02, F5-T14
+**Leia antes:** `pipeline/seo.py:182-184,250-259,317-331`, `pipeline/publish.py:290-292`, `pipeline/seo_rules.py`, `providers/llm/prompts/seeds/seo_*.json`. **Ação do usuário/T26:** os campos oficiais de divulgação de IA (TikTok e Meta) **não foram verificados**; o código nasce com a divulgação configurável e testada com fakes.
+**Resultado observável:** conteúdo sintético leva o rótulo na rede (ou é recusado no `validate()`), e a legenda leva aviso, atribuição e hashtags.
+
+**Passo 1 — Testes que falham (arquivos: `tests/unit/pipeline/test_seo_caption.py`, `tests/unit/publishers/test_ai_label.py`; ~50 min)**
+(a) Legenda do TikTok contém hashtags, aviso do nicho e atribuição do banco de mídia. (b) `synthetic_content=True` sem rótulo aplicável → `validate()` devolve `ai_label_required`. (c) Sem SEO do YouTube, `synthetic_content` **não** vira `False` em silêncio.
+**Verifique:** os três falham hoje.
+
+**Passo 2 — Resposta explícita de conteúdo sintético (arquivo: `pipeline/seo.py`; ~45 min)**
+Sem resposta de revisão, a publicação fica bloqueada com `publish.synthetic_undeclared` (sem padrão `False`). A decisão fica registrada na revisão humana.
+**Verifique:** teste (c) verde.
+
+**Passo 3 — Legenda montada (arquivo: `pipeline/seo.py`; ~70 min)**
+Use `assemble_description` (variante curta) também para TikTok, Instagram e Facebook: aviso do nicho, atribuição, aviso de afiliado, depois hashtags, tudo dentro do limite da rede (por UTF-16 no TikTok). Corta primeiro as hashtags, nunca o aviso obrigatório.
+**Verifique:** teste (a) verde; teste do corte por limite.
+
+**Passo 4 — Rótulo por rede (arquivos: `publishers/{tiktok,instagram,facebook}/publisher.py`; ~80 min)**
+Propriedade `ai_label_field` em `Capabilities`; o publisher envia o campo quando `synthetic_content` for verdadeiro. Se a rede não tiver parâmetro de API, acrescente aviso textual obrigatório à legenda. **Não invente nomes de campo:** deixe `# TODO(F5-T26)` no nome até a verificação oficial.
+**Verifique:** teste (b) verde.
+
+**Passo 5 — Guardrails dos prompts (arquivos: `seo_tiktok.json`, `seo_instagram.json`, `seo_facebook.json`; ~35 min)**
+Acrescente o guardrail de saúde ("sem promessas de cura") hoje só presente no YouTube, e reveja o pedido de "pergunta para comentários" do Instagram. Confirme que `pipeline/guardrails.py` roda sobre estas legendas.
+**Verifique:** `uv run pytest tests/unit/pipeline -q` → verde.
+**Fechamento:** gate de backend · revisão do `platform-compliance` · commit: `fix(seo): rótulo de IA e legendas completas nas redes`.
+
+---
+
+### F5-T17 · Porta efetiva do OAuth no desktop
+**Branch:** `fix/f5-t17-oauth-port` · **Tempo:** ~2 h (3 passos) · **Depende de:** F5-T03
+**Leia antes:** `api/main.py:155-165`, `server.py:19-50`, `desktop/src/main/sidecar/supervisor.ts`, `docs/adr/0013-oauth-relay.md`.
+**Resultado observável:** o `redirect_uri` e a porta do `state` usam a porta em que o servidor escuta de fato.
+
+**Passo 1 — Teste que falha (arquivo: `tests/integration/api/test_oauth_port.py`; ~35 min)**
+Suba `create_app` com a porta efetiva diferente de 8000 e leia `app.state.oauth_base_url` e `oauth_port`. Hoje saem com 8000 (**Verificado** que o código usa a porta padrão 8000; o fluxo no desktop não foi executado).
+**Verifique:** falha com `8000`.
+
+**Passo 2 — Corrigir (arquivos: `server.py`, `api/main.py`; ~45 min)**
+Passe a porta efetiva do `serve(port=…)` a `create_app` (ou exporte `AUTOCHANNEL_PORT` também fora do `--reload`). Corrija o comentário "na porta efetiva".
+**Verifique:** o teste do passo 1 passa.
+
+**Passo 3 — Desktop (arquivo: `desktop/src/main/sidecar/env.ts`; ~30 min)**
+Confira que o supervisor e o backend concordam na porta; teste de fumaça com porta aleatória.
+**Verifique:** `pnpm test` em `desktop/` → verde.
+**Fechamento:** gates de backend e desktop · commit: `fix(oauth): redirect e relay usam a porta efetiva do servidor`.
+
+---
+
+### F5-T18 · Falhas permanentes sem estado preso e reserva de cota sem duplicar
+**Branch:** `fix/f5-t18-permanent-failure-state` · **Tempo:** ~4 h (4 passos) · **Depende de:** F5-T10
+**Leia antes:** `pipeline/publish.py:223-380`, `api/distribution/router.py` (`retry_publication`, `cancel_publication`).
+**Resultado observável:** nenhum `PermanentError` deixa a publicação em `queued`; retries não gastam cota em dobro.
+
+**Passo 1 — Testes que falham (arquivo: `tests/integration/pipeline/test_publish_failures.py`; ~50 min)**
+`publish.no_render`, `publish.no_seo`, `publish.schedule_in_past`, `publish.no_kek`, `quota.invalid_decision`: a publicação deve acabar `failed` com mensagem em pt-BR. O trecho do envio já marca `failed` (`:378`, Verificado); os **pré-checks** só estão como Relatado.
+**Verifique:** quais falham hoje (registre os que passam como falso achado).
+
+**Passo 2 — Wrapper do handler (arquivo: `pipeline/publish.py`; ~70 min)**
+Capture `PermanentError` no handler `publish.upload` e chame `_mark(failed)` mais `_announce`, em todos os caminhos.
+**Verifique:** passo 1 verde; "tentar de novo" funciona sobre `failed`.
+
+**Passo 3 — Reserva idempotente (mesmo arquivo; ~70 min)**
+Marque `upload_state={"quota_reserved": true}` na mesma transação da reserva; retry não reserva de novo (inclui a cota de `thumbnails.set`). Hoje três retries gastam 4800 unidades fantasma (Relatado).
+**Verifique:** teste: três falhas transitórias antes do `upload_state` → uma só reserva em `usage_records`.
+
+**Passo 4 — Agendamento atrasado (arquivo: `publishers/facebook/publisher.py:89-91`; ~40 min)**
+Janela de agendamento revalidada no job: em vez de `PermanentError`, reagende ou publique agora, conforme a regra de T10.
+**Verifique:** teste com job atrasado.
+**Fechamento:** gate de backend · commit: `fix(publish): falha permanente marca failed e reserva de cota idempotente`.
+
+---
+
+### F5-T19 · Estado da Produção no fluxo multi-rede
+**Branch:** `fix/f5-t19-multi-network-state` · **Tempo:** ~4 h (4 passos) · **Depende de:** F5-T14
+**Leia antes:** `domain/production.py`, `pipeline/publish.py:193-203,416-427`, `api/distribution/router.py` (`_create_publication`), `docs/ARQUITETURA.md` (máquina de estados).
+**Resultado observável:** a Produção só vira `PUBLISHED` quando todas as publicações da matriz terminam, e todas as transições passam pela `ProductionStateMachine`.
+
+**Passo 1 — Decida a regra (arquivo: `docs/ARQUITETURA.md`; ~40 min)**
+Pare e pergunte ao usuário se a regra proposta serve: **publicada = todas as publicações da matriz em estado final (published ou failed definitivo)**; parcialmente publicada fica em `PUBLISHING`. Se for decisão, registre ADR.
+**Verifique:** `python scripts/check_docs.py` → consistente.
+
+**Passo 2 — Testes que falham (arquivo: `tests/integration/pipeline/test_multi_network_state.py`; ~60 min)**
+Cenário A: produção em REVIEW agendada pela matriz deve ir a SCHEDULED/PUBLISHING. Cenário B: YouTube + TikTok, o TikTok concluir primeiro **não** marca PUBLISHED. Hoje o `DomainError` é suprimido (`:426`, Relatado).
+**Verifique:** os dois falham.
+
+**Passo 3 — Evento via máquina (arquivos: `domain/production.py`, `api/distribution/router.py`, `pipeline/publish.py`; ~110 min)**
+`start_publish` no primeiro agendamento e `published` só ao fechar a matriz, ambos pela máquina, na mesma transação que enfileira os jobs. Remova a supressão silenciosa do `DomainError`.
+**Verifique:** passo 2 verde; testes de transição válida e inválida.
+
+**Passo 4 — Fechamento (~20 min)**
+Atualize `docs/MODELO-DADOS.md` e o manual se algo visível mudar.
+**Verifique:** `python scripts/check_docs.py` → consistente · commit: `fix(domain): estado da produção só fecha com toda a matriz de distribuição`.
+
+---
+
+### F5-T20 · Idempotência e retomada dos publishers
+**Branch:** `fix/f5-t20-publisher-resume` · **Tempo:** ~7 h (6 passos) · **Depende de:** F5-T14, F5-T15
+**Leia antes:** `publishers/instagram/publisher.py`, `publishers/facebook/publisher.py`, `publishers/tiktok/publisher.py`, `publishers/tiktok/chunks.py`. Todos os achados abaixo são **Relatados** (exceto onde indicado): comece sempre pelo teste.
+
+**Passo 1 — Instagram: não reenviar bytes (~70 min)**
+Teste: `_wait_finished` esgota as tentativas, o retry não pode reenviar o upload (`bytes_sent == tamanho` → pula `_upload_bytes`). Teste do cenário `media_publish` com 429/5xx depois de `publishing=True`.
+**Verifique:** `uv run pytest tests/unit/publishers/instagram -q` → verde.
+
+**Passo 2 — Instagram: URL pública com estado e `external_id` único (~70 min)**
+Grave `container_id` e `publishing` também no caminho da URL pública (sem isso, um retry duplica o Reel). Grave `media_id` e devolva-o sempre (hoje ora o contêiner, ora o media id). Valide IDs com `^\d+$` antes de montar URLs (o Facebook já faz). Use `open_public_url` (confinada ao storage), não `OneFileServer(path)` direto.
+**Verifique:** testes de duplicata e de ID inválido.
+
+**Passo 3 — Facebook: marcador de `finish` (~60 min)**
+Grave `finishing=True` antes do `finish`; no retry, consulte `status()` do `video_id` antes de reenviar e pule o upload se `bytes_sent == tamanho`.
+**Verifique:** teste de retry após falha de rede no `finish`.
+
+**Passo 4 — TikTok: última parte e erros (~60 min)**
+Última parte com 200/206 conta como completa. Códigos `spam_risk_too_many_posts` e `rate_limit_exceeded` viram `RetryableError`. Traduza as mensagens para pt-BR; mensagens cruas do TikTok e da Meta vão só ao log.
+**Verifique:** `uv run pytest tests/unit/publishers/tiktok -q` → verde.
+
+**Passo 5 — Respostas inesperadas (~45 min)**
+Substitua `data["publish_id"]`, `body["id"]`, `body["uri"]`, `body["video_id"]`, `body["upload_url"]` por validação que levanta `PermanentError("<plataforma>.response")`.
+**Verifique:** teste com corpo 200 sem os campos.
+
+**Passo 6 — Envio por stream (~80 min)**
+Instagram e Facebook carregam até 1 GB em memória (`read_bytes`). Envie por gerador assíncrono em blocos (com `to_thread`) e `Content-Length` explícito.
+**Verifique:** teste que mede que o envio não materializa o arquivo inteiro.
+**Fechamento:** gate de backend · testes que faltam (Instagram `processing_timeout`, 4/17/613, 190; TikTok dois 403 e 1000+ partes) · commit: `fix(publishers): retomada idempotente e envio por stream`.
+
+---
+
+### F5-T21 · Endurecimento de segurança do OAuth e da URL temporária
+**Branch:** `fix/f5-t21-oauth-hardening` · **Tempo:** ~5 h (5 passos) · **Depende de:** F5-T17
+**Leia antes:** relatório de segurança da revisão (sem achados Críticos ou Altos), `publishers/temp_url.py`, `api/oauth/youtube.py`, `api/oauth/relay.py`.
+
+**Passo 1 — `temp_url` (arquivo: `publishers/temp_url.py`; ~80 min)**
+`Range` com número gigante: regex `\d{1,19}` e `ValueError` → 416 (teste com 5000 dígitos). Encerrar o token pela soma de bytes entregues, não por um GET isolado; `completed` só depois de entrega confirmada.
+**Verifique:** `uv run pytest tests/unit/publishers/test_temp_url.py -q` → verde.
+
+**Passo 2 — Callback do YouTube (arquivo: `api/oauth/youtube.py`; ~50 min)**
+Repita `platform` e `expires_at >= now` no `WHERE` do `UPDATE` atômico (como o relay) e envie `Cache-Control: no-store` nas páginas de retorno.
+**Verifique:** teste com `state` expirado entre a checagem e o `UPDATE`.
+
+**Passo 3 — `repr` de segredos (arquivos: `publishers/youtube/auth.py`, `publishers/tiktok/auth.py`, `publishers/instagram/auth.py`; ~30 min)**
+`field(repr=False)` em access token, refresh token, `client_secret`, `app_secret`. Teste: `repr()` não contém o segredo.
+**Verifique:** `uv run pytest tests/unit/publishers -q` → verde.
+
+**Passo 4 — PKCE da Meta e ADR-013 (arquivos: `instagram/auth.py`, `facebook/auth.py`, `docs/adr/0013-oauth-relay.md`; ~60 min)**
+Contradição confirmada por dois revisores: o ADR §4 afirma PKCE, o código não usa (`oauth.py:15`). **Se a Meta aceitar PKCE, use; senão corrija o ADR** e documente que a proteção é `state` mais `app_secret`. Corrija também a frase "o relay não registra log" (§3). A aceitação de PKCE pela Meta **não foi verificada**: marque "Incerto" na matriz do ADR até a T26.
+**Verifique:** `python scripts/check_docs.py` → consistente.
+
+**Passo 5 — Fluxos que faltam (arquivo: `api/oauth/`; ~60 min)**
+As rotas de início de TikTok, Meta e X não existem e `oauth_flows = {}` deixa o relay sempre em 409. Se a conexão dessas redes fica para a Etapa final, **registre isso no plano** (não deixe implícito) e adicione teste que garante a resposta 409 clara.
+**Verifique:** gate de backend.
+**Fechamento:** commit: `fix(security): endurece relay, URL temporária e segredos em repr`.
+
+---
+
+### F5-T22 · Cota e banco: instante de uso, lock e unificação
+**Branch:** `refactor/f5-t22-quota-and-lock` · **Tempo:** ~6 h (4 passos) · **Depende de:** F5-T18
+**Leia antes:** `publishers/quota.py:133-141,221-236`, `pipeline/publish.py:231-347`, `db/engine.py`, `api/distribution/router.py` (`_quota`, `_create_publication`), `db/models/publication.py`.
+
+**Passo 1 — Instante de uso (arquivos: modelo `Publication`, migração; ~90 min)**
+`account_uses` usa `updated_at`, reescrito em `save_state` e em outros fluxos: a janela móvel de 24 h do Instagram conta a menos (Relatado por dois revisores). Crie a coluna `quota_consumed_at`, gravada uma vez. Use a skill `/migration`.
+**Verifique:** teste de janela móvel com relógio injetado; `uv run alembic upgrade head`.
+
+**Passo 2 — Lock fora da rede (arquivo: `pipeline/publish.py`; ~110 min)**
+O `BEGIN IMMEDIATE` fica aberto durante refresh de token e `ffprobe`. Leia os insumos e feche a sessão, faça token e `ffprobe` fora de transação, abra uma sessão curta só para checar a cota e marcar `uploading`.
+**Verifique:** teste com refresh lento simulado: outra escrita não recebe `database is locked`.
+
+**Passo 3 — Uma só regra de janela (arquivos: `publishers/quota.py`, `api/distribution/router.py`; ~70 min)**
+Extraia `quota.usage_snapshot(rule, uses, now)` e use no `_quota` do router, removendo a duplicação de `check_instants` (generalização da F1-T24b sem duplicar).
+**Verifique:** os testes de cota existentes continuam verdes.
+
+**Passo 4 — Escopo por projeto e corrida (~60 min)**
+Acrescente `project_id` nas consultas que hoje confiam na validação anterior (`session.get` em `publish.py:155,232,242` e o `Publication` por `production_id` no router). Trate o `IntegrityError` de `_create_publication` como 409 `publication.exists`. Decida se a cota do YouTube exibida a um projeto inclui outros projetos (cliente OAuth global): documente no ADR ou mostre só o total.
+**Verifique:** gate de backend · commit: `refactor(quota): instante de uso próprio, lock curto e regra de janela única`.
+
+---
+
+### F5-T23 · TikTok: `creator_info`, privacidade e estado de auditoria na API
+**Branch:** `feat/f5-t23-tiktok-creator-info` · **Tempo:** ~4 h (4 passos) · **Depende de:** F5-T15
+**Leia antes:** `publishers/tiktok/publisher.py:31,117`, `pipeline/publish.py:59,128,393-404`, `api/distribution/router.py` (`AccountOut`), `docs/plano/F5-1-publishers.md` T04 passo 3. **O endpoint e os campos oficiais não foram verificados** (T26): implemente atrás do fake e deixe `# TODO(F5-T26)`.
+
+**Passo 1 — Consulta ao criador (~80 min)**
+Antes do `init`, consulte `creator_info` e use `privacy_level_options` para escolher o nível. Sem auditoria, mantenha `SELF_ONLY`. Envie `disable_comment`, `disable_duet` e `disable_stitch` conforme a configuração.
+**Verifique:** teste com o TikTok simulado: opções sem `PUBLIC_TO_EVERYONE` → `SELF_ONLY`.
+
+**Passo 2 — Escolha na UI (arquivos: `AccountsPanel.tsx`, `PublicationActions.tsx`, `pt-BR.json`; ~80 min)**
+Depois da auditoria, o usuário escolhe a privacidade por publicação (hoje é uma decisão pendente do plano, "Privacidade dos posts no TikTok").
+**Verifique:** `pnpm test` → verde.
+
+**Passo 3 — Aviso só quando faltar auditoria (arquivos: `api/distribution/router.py`, `frontend/src/api/schema.d.ts`, `AccountsPanel.tsx`; ~50 min)**
+Exponha `audited` em `AccountOut`, regenere o schema OpenAPI e condicione o aviso `SELF_ONLY` a isso (hoje aparece para toda conta TikTok). Use `role="status"` e repita o aviso na hora de agendar.
+**Verifique:** `pnpm typecheck && pnpm test` → verde.
+
+**Passo 4 — Alternativa antes da auditoria (~30 min)**
+Avalie o envio para a caixa de entrada do TikTok (`video.upload`, revisão manual), mais coerente com a revisão humana do projeto. Registre a decisão no guia; não implemente sem aprovação.
+**Verifique:** `python scripts/check_docs.py` → consistente.
+**Fechamento:** gates de backend e frontend · commit: `feat(tiktok): creator_info, privacidade e estado de auditoria`.
+
+---
+
+### F5-T24 · Ajustes da tela Publicações
+**Branch:** `fix/f5-t24-publications-ui` · **Tempo:** ~5 h (5 passos) · **Depende de:** F5-T11
+**Leia antes:** `frontend/src/features/distribution/`, `docs/UI-UX.md`, `docs/FRONTEND.md`, `components/Skeleton`.
+
+**Passo 1 — Paginação (arquivo: `PublicationsPage.tsx`; ~70 min)**
+A lista pede `limit: 50` e ignora `next_cursor`: itens antigos ficam inacessíveis. Use "Carregar mais" ou `useInfiniteQuery`, com o filtro na chave.
+**Verifique:** teste com 120 itens: o último é alcançável.
+
+**Passo 2 — Estados (arquivos: `PublicationsPage.tsx`, `AccountsPanel.tsx`; ~60 min)**
+`Skeleton` no carregamento; estado vazio com filtro com texto próprio ("Nenhuma publicação com esses filtros") e botão "Limpar filtros"; `UnavailableCard` mostra o `reason` quando seguro.
+**Verifique:** testes dos três estados.
+
+**Passo 3 — Feedback e foco (arquivo: `PublicationActions.tsx`; ~60 min)**
+Toast de sucesso ao cancelar e ao tentar de novo (chave em `locales`). Motivo do botão desabilitado em `title` ou na célula de status, sem repetir parágrafo por linha; foco visível com cor e offset por token.
+**Verifique:** teste de acessibilidade (`jest-axe` se já usado no projeto) e dos toasts.
+
+**Passo 4 — Chaves e filtros (arquivos: `shared.ts`, `PublicationsPage.tsx`; ~50 min)**
+Invalidação com `project_id` na chave. Derive as opções de status e rede do schema gerado em vez de listas fixas.
+**Verifique:** `pnpm typecheck && pnpm lint && pnpm test` → verde.
+
+**Passo 5 — Fechamento (~20 min)**
+Playwright nos temas claro e escuro da tela · atualize o manual se algo visível mudou · commit: `fix(distribution): paginação, estados e feedback da tela Publicações`.
+
+---
+
+### F5-T25 · Documentação e manual: contradições e passo a passo por rede
+**Branch:** `docs/f5-t25-docs-fixes` · **Tempo:** ~3 h (4 passos) · **Depende de:** F5-T13
+**Leia antes:** `docs/manual/publicacoes.md`, `docs/manual/conectar-redes.md`, `docs/guias/conectar-plataformas.md`, `docs/adr/0013-oauth-relay.md`.
+
+**Passo 1 — Cancelamento (arquivo: `docs/manual/publicacoes.md`; ~25 min)**
+O manual diz que dá para cancelar publicações "agendadas na rede", mas o backend só cancela as "na fila" (409 nos demais). Corrija e remeta "Agendada na rede" ao painel da própria rede.
+**Verifique:** `python scripts/check_docs.py` → consistente.
+
+**Passo 2 — Passo a passo de publicar por rede (arquivo: `docs/manual/publicacoes.md`; ~70 min)**
+A F5-T13 pede "conectar e publicar em cada plataforma", mas o manual traz requisitos, não o passo a passo de publicar. Atualize `conectar-redes.md`: o TikTok já tem adaptador (o texto diz "em desenvolvimento"). Confira a string "cota esgotada; reagendado para …" do manual contra a mensagem real do backend.
+**Verifique:** `grep -rn "reagendado" backend/src docs/manual` → texto e mensagem coincidem.
+
+**Passo 3 — Guia e ADR (arquivos: `docs/guias/conectar-plataformas.md`, `docs/adr/0013-oauth-relay.md`; ~40 min)**
+Remova "Verificado em: [PREENCHER]" e as frases "conferido em 24/11/2026" que não puderem ser reproduzidas; deixe cada número como **Não verificado** com data. Alinhe o ADR-013 à T21.
+**Verifique:** `python scripts/check_docs.py` → consistente.
+
+**Passo 4 — Atualizar o plano (arquivo: `docs/PLANO-DESENVOLVIMENTO.md`; ~25 min)**
+Marque `- [x]` só nas tarefas T14 a T24 que de fato fecharam, e diga no relatório o que ficou pendente.
+**Verifique:** `python scripts/check_docs.py` → consistente · commit: `docs(manual): correções de publicações e conexão com as redes`.
+
+---
+
+### F5-T26 · Verificação oficial de limites, escopos e regras (Etapa final, ação do usuário)
+**Branch:** `docs/f5-t26-official-verification` · **Tempo:** ~3 h · **Depende de:** F5-T16, F5-T23
+**Leia antes:** "Ações do usuário na Fase 5" no plano. **Pré-requisito:** liberar na rede da sessão os domínios `developers.tiktok.com`, `developers.facebook.com` e `docs.x.com`; sem isso o agente não abre as páginas (as três falharam com `ENOTFOUND` na revisão).
+**Resultado observável:** cada número e regra abaixo tem **data e link oficial**, ou fica registrado como "Incerto". Nunca complete com palpite.
+
+**Passo 1 — Tabela de verificação (arquivo: `docs/guias/conectar-plataformas.md`; ~90 min)**
+Confira e registre, um por linha:
+- cotas: TikTok 15/dia, Instagram 25 em 24 h, Facebook 10/dia, 6 req/min no `init` do TikTok;
+- limites de duração, tamanho e legenda de cada rede, e as partes do upload do TikTok (5 a 64 MB, 1 a 1000);
+- versão vigente da Graph API (hoje `v21.0`) e o código de erro 200 da Meta;
+- escopos mínimos (TikTok `video.publish`, Instagram e Facebook, incluindo `pages_read_engagement`);
+- campos de divulgação de conteúdo gerado por IA (TikTok e Meta);
+- `creator_info` e `privacy_level_options` do TikTok;
+- formato do `code_challenge` do TikTok (S256);
+- aceitação de PKCE pela Meta;
+- proporção vertical obrigatória no TikTok.
+**Verifique:** nenhuma linha sem data e link, ou sem "Incerto".
+
+**Passo 2 — Aplicar no código (~70 min)**
+Para cada divergência, corrija a constante (`quota.py`, `chunks.py`, `*/publisher.py`, `GRAPH_VERSION`) e os `# TODO(F5-T26)` deixados por T16, T23 e T15. Centralize `GRAPH_VERSION` numa só constante.
+**Verifique:** `grep -rn "TODO(F5-T26)" backend/src` → nenhum resultado; gate de backend.
+
+**Passo 3 — Revisão (~20 min)**
+Peça nova revisão ao `platform-compliance` com acesso às fontes · marque `- [x] **F5-T26**` · commit: `docs(guias): verificação oficial de limites e escopos das redes`.

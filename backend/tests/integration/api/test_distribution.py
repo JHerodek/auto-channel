@@ -125,6 +125,8 @@ def test_schedule_creates_one_publication_and_repeating_is_409(
     assert len(publications) == 1
     assert publications[0].platform == "youtube"
     assert len(jobs) == 1
+    # F5-T15: todo envio passa pelo limitador, isolado por conta.
+    assert jobs[0].rate_key == f"youtube:{account_id}"
 
 
 def test_blocked_slot_cannot_be_scheduled(api_client: TestClient, tmp_path: Path) -> None:
