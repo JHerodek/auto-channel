@@ -4753,6 +4753,11 @@ export interface components {
     };
     /** SceneRowOut */
     SceneRowOut: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
       /** Position */
       position: number;
       /**

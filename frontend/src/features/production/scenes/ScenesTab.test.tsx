@@ -50,6 +50,7 @@ function installFetch(toRender: number) {
         disclaimer: '',
         scenes: [
           {
+            id: 's1',
             position: 0,
             section: 'hook',
             narration_text: 'Durma bem todas as noites',
@@ -121,9 +122,10 @@ describe('ScenesTab', () => {
     expect(await axe(container)).toHaveNoViolations();
   });
 
-  it('liga a narração pela posição da cena, não pelo índice da lista', async () => {
+  it('liga a narração pelo id da cena, mesmo com cena removida ou reordenada', async () => {
     const scene = (id: string, position: number) => ({ ...SCENES[0], id, position });
-    const sceneScript = (position: number, narration: string) => ({
+    const sceneScript = (id: string, position: number, narration: string) => ({
+      id,
       position,
       section: 'body',
       narration_text: narration,
@@ -137,7 +139,7 @@ describe('ScenesTab', () => {
       vi.fn((input: RequestInfo | URL) => {
         const url = new URL(urlOf(input instanceof Request ? input.url : input), 'http://localhost')
           .pathname;
-        if (url.endsWith('/scenes')) return json([scene('sB', 1), scene('sA', 0)]);
+        if (url.endsWith('/scenes')) return json([scene('sB', 0), scene('sA', 1)]);
         if (url.endsWith('/render-plan')) return json({ total: 2, to_render: 0, cached: 2 });
         if (url.endsWith('/script')) {
           return json({
@@ -146,8 +148,9 @@ describe('ScenesTab', () => {
             cta: '',
             disclaimer: '',
             scenes: [
-              sceneScript(0, 'Narração da posição zero'),
-              sceneScript(1, 'Narração da posição um'),
+              sceneScript('sX', 0, 'Narração da cena removida'),
+              sceneScript('sA', 1, 'Narração da cena A'),
+              sceneScript('sB', 2, 'Narração da cena B'),
             ],
           });
         }
@@ -157,7 +160,8 @@ describe('ScenesTab', () => {
     renderTab();
 
     const articles = await screen.findAllByRole('article');
-    expect(await within(articles[0] as HTMLElement).findByText(/posição um/)).toBeInTheDocument();
-    expect(within(articles[1] as HTMLElement).getByText(/posição zero/)).toBeInTheDocument();
+    expect(await within(articles[0] as HTMLElement).findByText(/cena B/)).toBeInTheDocument();
+    expect(within(articles[1] as HTMLElement).getByText(/cena A/)).toBeInTheDocument();
+    expect(screen.queryByText(/cena removida/)).not.toBeInTheDocument();
   });
 });

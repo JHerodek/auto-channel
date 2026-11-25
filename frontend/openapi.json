@@ -14508,6 +14508,11 @@
       },
       "SceneRowOut": {
         "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
           "position": {
             "type": "integer",
             "title": "Position"
@@ -14540,6 +14545,7 @@
         },
         "type": "object",
         "required": [
+          "id",
           "position",
           "section",
           "narration_text",
