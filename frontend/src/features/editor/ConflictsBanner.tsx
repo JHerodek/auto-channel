@@ -6,7 +6,13 @@ import { t } from '@/lib/i18n';
 
 import type { TimelineConflict } from './types';
 
-const KNOWN = new Set(['scene_removed', 'transition_orphan', 'trim_clamped', 'clip_missing']);
+const KNOWN = new Set([
+  'scene_removed',
+  'transition_orphan',
+  'trim_clamped',
+  'clip_missing',
+  'scene_locked_changed',
+]);
 
 /** Texto do conflito; código desconhecido cai numa frase genérica. */
 export function conflictText(conflict: TimelineConflict): string {

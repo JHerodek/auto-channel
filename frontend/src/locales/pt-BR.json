@@ -1171,6 +1171,7 @@
   "editor.conflict.transition_orphan": "Uma transição ligava clipes que não existem mais e foi descartada.",
   "editor.conflict.trim_clamped": "Um aparo passava do tamanho do clipe novo e não foi aplicado.",
   "editor.conflict.clip_missing": "Um clipe da edição não existe mais no render novo.",
+  "editor.conflict.scene_locked_changed": "Uma cena travada voltou reescrita no roteiro novo: as edições dela não foram aplicadas em outra cena.",
   "editor.conflict.generic": "Uma edição não coube no render novo.",
   "editor.conflict.dismiss": "Descartar avisos",
   "editor.conflict.goTo": "Ir para o clipe",
