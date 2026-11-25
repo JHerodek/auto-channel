@@ -339,7 +339,7 @@ describe('NetworkConnectionCard (instagram)', () => {
     const world = makeWorld('instagram');
     renderCard('instagram');
     const group = await screen.findByRole('group', { name: 'Tipo de login' });
-    expect(within(group).getByText(/sem passar pelo Facebook/)).toBeTruthy();
+    expect(within(group).getByText(/depende do seu app na Meta/)).toBeTruthy();
     expect(within(group).getByText(/ligada a uma Página/)).toBeTruthy();
     await userEvent.click(within(group).getByRole('radio', { name: new RegExp(LOGIN_FACEBOOK) }));
     await userEvent.click(screen.getByRole('button', { name: 'Conectar o Instagram' }));

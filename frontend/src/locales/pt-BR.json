@@ -506,7 +506,7 @@
   "accounts.instagram.appMissing": "As credenciais do app da Meta para o {platform} ainda não foram cadastradas. Cadastre-as e volte aqui.",
   "accounts.instagram.loginType": "Tipo de login",
   "accounts.instagram.loginType.business_login_for_instagram": "Entrar com o Instagram",
-  "accounts.instagram.loginType.business_login_for_instagram.hint": "Você autoriza com o login do Instagram da conta profissional, sem passar pelo Facebook.",
+  "accounts.instagram.loginType.business_login_for_instagram.hint": "Você autoriza com o login do Instagram da conta profissional. Qual dos dois tipos funciona depende do seu app na Meta.",
   "accounts.instagram.loginType.facebook_login_for_business": "Entrar com o Facebook",
   "accounts.instagram.loginType.facebook_login_for_business.hint": "Você autoriza com o login do Facebook; a conta do Instagram precisa estar ligada a uma Página que você administra.",
   "accounts.instagram.loginTypeRequired": "Escolha o tipo de login do Instagram antes de conectar.",
