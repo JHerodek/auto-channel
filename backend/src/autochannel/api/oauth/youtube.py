@@ -199,6 +199,7 @@ async def disconnect(
             after={
                 "snapshots": purged.snapshots,
                 "revenue_entries": purged.revenue_entries,
+                "strategy_reports": purged.strategy_reports,
                 "channel_revenue_purged": purged.channel_revenue_purged,
             },
         )

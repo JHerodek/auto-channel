@@ -211,8 +211,8 @@ async def revenue_by_video(
     start_day, end_day = await _period(session, context.project_id, start, end)
     lines, _ = await read.load_lines(session, context.project_id, start_day, end_day)
     video_ids = {line.publication_id for line in lines if line.publication_id is not None}
-    views = await read.views_by_publication(session, video_ids)
-    labels = await read.publication_labels(session, video_ids)
+    views = await read.views_by_publication(session, context.project_id, video_ids)
+    labels = await read.publication_labels(session, context.project_id, video_ids)
     items = [
         RevenueVideoRowOut(
             publication_id=row.publication_id,

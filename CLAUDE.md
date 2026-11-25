@@ -32,7 +32,7 @@ docker compose --profile local up -d
 uv sync
 uv run autochannel serve --reload   # 127.0.0.1; com DEPLOY_PROFILE=dev no .env, o token aparece no log
 uv run pytest --cov=autochannel --cov-fail-under=80
-uv run ruff check . && uv run ruff format --check . && uv run mypy src
+uv run ruff check . && uv run ruff format --check . && uv run mypy   # sem caminho: o CI checa src e tests (pyproject: files)
 uv run alembic upgrade head
 
 # Frontend (em frontend/)

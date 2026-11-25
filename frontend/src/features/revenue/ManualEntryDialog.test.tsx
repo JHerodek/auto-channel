@@ -1,10 +1,12 @@
 import { urlOf } from '@/lib/text';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { axe } from 'jest-axe';
 import { useState } from 'react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ToastProvider } from '@/components/Toaster';
 import { ManualEntryDialog } from '@/features/revenue/ManualEntryDialog';
 
 const PROJECT_ID = 'p1';
@@ -24,7 +26,12 @@ interface Call {
 }
 
 /** fetch falso: registra cada chamada e responde sem rede. `entryStatus` força erro ao salvar. */
-function stubApi(entryStatus = 201, entryProblem: Record<string, string> = {}) {
+interface Extra {
+  linksStatus?: number;
+  publicationsStatus?: number;
+}
+
+function stubApi(entryStatus = 201, entryProblem: Record<string, unknown> = {}, extra: Extra = {}) {
   const calls: Call[] = [];
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const raw =
@@ -39,7 +46,19 @@ function stubApi(entryStatus = 201, entryProblem: Record<string, string> = {}) {
     ).toUpperCase();
     const body: unknown = raw === '' ? undefined : (JSON.parse(raw) as unknown);
     calls.push({ method, path, body });
-    if (path === '/api/v1/projects/p1/monetization/links' && method === 'GET') return json([]);
+    if (path === '/api/v1/projects/p1/monetization/links' && method === 'GET') {
+      return extra.linksStatus && extra.linksStatus >= 400
+        ? json({ title: 'falhou' }, extra.linksStatus)
+        : json([{ id: 'l1', name: 'Link A', url: 'https://x', network: 'n', tags: [] }]);
+    }
+    if (path === '/api/v1/projects/p1/publications' && method === 'GET') {
+      return extra.publicationsStatus && extra.publicationsStatus >= 400
+        ? json({ title: 'falhou' }, extra.publicationsStatus)
+        : json({
+            items: [{ id: 'pub1', title: 'Meu vídeo', platform: 'youtube' }],
+            next_cursor: null,
+          });
+    }
     if (path === ENTRIES && method === 'POST') {
       return entryStatus === 201
         ? json({ id: 'e1' }, 201)
@@ -50,14 +69,21 @@ function stubApi(entryStatus = 201, entryProblem: Record<string, string> = {}) {
   return calls;
 }
 
-function renderDialog(onSaved = vi.fn(), onCancel = vi.fn()) {
+function renderDialog(onSaved = vi.fn(), onCancel = vi.fn(), timezone = 'America/Sao_Paulo') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
+  const view = render(
     <QueryClientProvider client={client}>
-      <ManualEntryDialog projectId={PROJECT_ID} onSaved={onSaved} onCancel={onCancel} />
+      <ToastProvider>
+        <ManualEntryDialog
+          projectId={PROJECT_ID}
+          timezone={timezone}
+          onSaved={onSaved}
+          onCancel={onCancel}
+        />
+      </ToastProvider>
     </QueryClientProvider>,
   );
-  return { onSaved, onCancel };
+  return { onSaved, onCancel, view };
 }
 
 /** Tela como em RevenuePage: o botão de abrir monta o diálogo e o pai o desmonta ao fechar. */
@@ -142,14 +168,173 @@ describe('ManualEntryDialog', () => {
     expect(await screen.findByText(/≈\s*US\$\s?10,00/)).toBeInTheDocument();
   });
 
-  it('sem taxa para moeda estrangeira: mostra erro e desabilita o botão', async () => {
+  it('sem taxa para moeda estrangeira: o botão nasce habilitado e o submit mostra o alerta', async () => {
+    const calls = stubApi();
+    renderDialog();
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText('Valor'), '50');
+    const save = screen.getByRole('button', { name: 'Salvar lançamento' });
+    expect(save).toBeEnabled();
+    await user.click(save);
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Informe a taxa: quantas unidades da moeda valem US$ 1.');
+    expect(screen.getByLabelText(/Taxa/)).toHaveAttribute('aria-invalid', 'true');
+    expect(calls.some((call) => call.method === 'POST')).toBe(false);
+  });
+
+  it('taxa com mais de 4 casas mostra mensagem específica', async () => {
     stubApi();
     renderDialog();
     const user = userEvent.setup();
     await user.type(screen.getByLabelText('Valor'), '50');
+    await user.type(screen.getByLabelText(/Taxa/), '5,12345');
     await user.click(screen.getByRole('button', { name: 'Salvar lançamento' }));
-    expect(await screen.findByText(/Informe a taxa/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Salvar lançamento' })).toBeDisabled();
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Use no máximo 4 casas decimais na taxa.',
+    );
+  });
+
+  it('mostra como o valor foi lido (1.234 vira 1.234,00)', async () => {
+    stubApi();
+    renderDialog();
+    await userEvent.type(screen.getByLabelText('Valor'), '1.234');
+    expect(await screen.findByText(/Será lido como 1\.234,00/)).toBeInTheDocument();
+  });
+
+  it('recusa data futura no fuso do projeto', async () => {
+    const calls = stubApi();
+    renderDialog();
+    const user = userEvent.setup();
+    await user.selectOptions(screen.getByLabelText('Moeda'), 'USD');
+    await user.type(screen.getByLabelText('Valor'), '10');
+    const date = screen.getByLabelText('Data');
+    fireEvent.change(date, { target: { value: '2999-01-01' } });
+    await user.click(screen.getByRole('button', { name: 'Salvar lançamento' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('A data não pode ser no futuro.');
+    expect(calls.some((call) => call.method === 'POST')).toBe(false);
+  });
+
+  it('oferece o tipo "Outros" e o rótulo "Tipo de receita"', () => {
+    stubApi();
+    renderDialog();
+    expect(screen.getByLabelText('Tipo de receita')).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Outros' })).toBeInTheDocument();
+  });
+
+  it('envia o vídeo escolhido como publication_id', async () => {
+    const calls = stubApi();
+    const { onSaved } = renderDialog();
+    const user = userEvent.setup();
+    await user.selectOptions(screen.getByLabelText('Moeda'), 'USD');
+    await user.type(screen.getByLabelText('Valor'), '10');
+    await user.selectOptions(
+      await screen.findByLabelText('Vídeo (opcional)'),
+      await screen.findByRole('option', { name: 'Meu vídeo (youtube)' }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Salvar lançamento' }));
+    await waitFor(() => {
+      expect(onSaved).toHaveBeenCalled();
+    });
+    const post = calls.find((call) => call.method === 'POST' && call.path === ENTRIES);
+    expect(post?.body).toMatchObject({ publication_id: 'pub1' });
+  });
+
+  it('link de afiliado só aparece para o tipo Afiliado e é limpo ao trocar', async () => {
+    stubApi();
+    renderDialog();
+    const user = userEvent.setup();
+    expect(await screen.findByLabelText(/Link de afiliado/)).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Tipo de receita'), 'sponsorship');
+    expect(screen.queryByLabelText(/Link de afiliado/)).not.toBeInTheDocument();
+    expect(screen.getByText(/só se aplicam ao tipo Afiliado/)).toBeInTheDocument();
+  });
+
+  it('falha ao carregar os links mostra erro com retry', async () => {
+    stubApi(201, {}, { linksStatus: 500 });
+    renderDialog();
+    expect(
+      await screen.findByText('Não foi possível carregar os links de afiliado.'),
+    ).toBeVisible();
+    expect(screen.getAllByRole('button', { name: 'Tentar de novo' }).length).toBeGreaterThan(0);
+  });
+
+  it('falha ao carregar os vídeos mostra erro com retry', async () => {
+    stubApi(201, {}, { publicationsStatus: 500 });
+    renderDialog();
+    expect(
+      await screen.findByText('Não foi possível carregar os vídeos do projeto.'),
+    ).toBeVisible();
+  });
+
+  it('mapeia erros do servidor por campo (problem+json errors[])', async () => {
+    stubApi(422, {
+      code: 'validation.failed',
+      errors: [{ field: 'body.amount', message: 'valor fora do limite' }],
+    });
+    renderDialog();
+    const user = userEvent.setup();
+    await user.selectOptions(screen.getByLabelText('Moeda'), 'USD');
+    await user.type(screen.getByLabelText('Valor'), '10');
+    await user.click(screen.getByRole('button', { name: 'Salvar lançamento' }));
+    const error = await screen.findByText('valor fora do limite');
+    expect(error).toHaveAttribute('role', 'alert');
+    expect(screen.getByLabelText('Valor')).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('mapeia o código revenue.date_in_future para o campo de data', async () => {
+    stubApi(422, { code: 'revenue.date_in_future', title: 'Data no futuro' });
+    renderDialog();
+    const user = userEvent.setup();
+    await user.selectOptions(screen.getByLabelText('Moeda'), 'USD');
+    await user.type(screen.getByLabelText('Valor'), '10');
+    await user.click(screen.getByRole('button', { name: 'Salvar lançamento' }));
+    expect(await screen.findByText('Data no futuro')).toBeInTheDocument();
+    expect(screen.getByLabelText('Data')).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('mostra "Salvando…" com aria-busy durante o envio', async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    stubApi();
+    const base = globalThis.fetch;
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const method = (
+        input instanceof Request ? input.method : (init?.method ?? 'GET')
+      ).toUpperCase();
+      if (method === 'POST') await gate;
+      return base(input, init);
+    });
+    renderDialog();
+    const user = userEvent.setup();
+    await user.selectOptions(screen.getByLabelText('Moeda'), 'USD');
+    await user.type(screen.getByLabelText('Valor'), '10');
+    await user.click(screen.getByRole('button', { name: 'Salvar lançamento' }));
+    const busy = await screen.findByRole('button', { name: 'Salvando…' });
+    expect(busy).toHaveAttribute('aria-busy', 'true');
+    expect(busy).toBeDisabled();
+    release();
+  });
+
+  it('ao salvar, mostra o toast de sucesso e chama onSaved', async () => {
+    stubApi();
+    const { onSaved } = renderDialog();
+    const user = userEvent.setup();
+    await user.selectOptions(screen.getByLabelText('Moeda'), 'USD');
+    await user.type(screen.getByLabelText('Valor'), '10');
+    await user.click(screen.getByRole('button', { name: 'Salvar lançamento' }));
+    await waitFor(() => {
+      expect(onSaved).toHaveBeenCalledTimes(1);
+    });
+    expect(await screen.findByText('Lançamento salvo.')).toBeInTheDocument();
+  });
+
+  it('não tem violações de acessibilidade com o diálogo aberto', async () => {
+    stubApi();
+    const { view } = renderDialog();
+    await screen.findByLabelText(/Link de afiliado/);
+    expect(await axe(view.container)).toHaveNoViolations();
   });
 
   it('marca o valor inválido com aria-invalid e aponta para a mensagem de erro', async () => {

@@ -5,6 +5,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine as create_sync_engine
+from sqlalchemy import select
 from sqlalchemy.orm import sessionmaker
 
 from autochannel.db.base import utcnow
@@ -176,3 +177,69 @@ def test_platforms_lists_accounts_and_blocks_unavailable_networks(
     # O X segue sem adaptador (spike F5-T08); o Instagram passou a ser ativo na F5-T14.
     assert "x" in unavailable
     assert {"tiktok", "instagram", "facebook"}.isdisjoint(unavailable)
+
+
+def test_unknown_filter_values_are_rejected_not_silently_empty(
+    api_client: TestClient, tmp_path: Path
+) -> None:
+    project_id = _project(api_client)
+    _seed(tmp_path, project_id)
+
+    bad_status = api_client.get(f"/api/v1/projects/{project_id}/publications?status=bogus")
+    bad_platform = api_client.get(f"/api/v1/projects/{project_id}/publications?platform=myspace")
+
+    assert bad_status.status_code == 422
+    assert bad_platform.status_code == 422
+
+
+def test_openapi_exposes_closed_values_for_status_and_platform(api_client: TestClient) -> None:
+    """A tela deriva as opções do schema gerado (F5-T30): não pode voltar a ser `string` solto."""
+    schemas = api_client.app.openapi()["components"]["schemas"]  # type: ignore[attr-defined]
+
+    status = schemas["PublicationRowOut"]["properties"]["status"]
+    platform = schemas["PublicationRowOut"]["properties"]["platform"]
+    account_status = schemas["AccountOut"]["properties"]["status"]
+
+    assert "private_unaudited" in status["enum"]
+    assert set(platform["enum"]) == {"youtube", "tiktok", "instagram", "facebook", "x"}
+    assert "revoked" in account_status["enum"]
+
+
+def _set_production_status(tmp_path: Path, status: str) -> None:
+    factory = sessionmaker(create_sync_engine(f"sqlite:///{tmp_path / 'api.db'}"))
+    with factory() as session, session.begin():
+        production = session.scalars(select(Production)).one()
+        production.status = status
+
+
+def _production_status(tmp_path: Path) -> str:
+    factory = sessionmaker(create_sync_engine(f"sqlite:///{tmp_path / 'api.db'}"))
+    with factory() as session:
+        return session.scalars(select(Production)).one().status
+
+
+def test_retry_after_the_production_closed_reopens_it(
+    api_client: TestClient, tmp_path: Path
+) -> None:
+    """F5-T31: uma publicação que volta à fila não pode deixar a produção como "publicada"."""
+    project_id = _project(api_client)
+    ids = _seed(tmp_path, project_id)
+    _set_production_status(tmp_path, "PUBLISHED")
+
+    response = api_client.post(
+        f"/api/v1/projects/{project_id}/publications/{ids['failed']}/actions/retry"
+    )
+
+    assert response.status_code == 200
+    assert _production_status(tmp_path) == "PUBLISHING"
+
+
+def test_retry_does_not_touch_a_production_that_is_not_closed(
+    api_client: TestClient, tmp_path: Path
+) -> None:
+    project_id = _project(api_client)
+    ids = _seed(tmp_path, project_id)  # a produção semeada está em SCHEDULED
+
+    api_client.post(f"/api/v1/projects/{project_id}/publications/{ids['failed']}/actions/retry")
+
+    assert _production_status(tmp_path) == "SCHEDULED"

@@ -51,7 +51,8 @@ Pendente. Para cada plataforma será escolhido **relay** (se o console aceitar o
 
 ## Pendências
 
-- Os fluxos de **início** do OAuth de TikTok, Meta e X ainda não existem (`app.state.oauth_flows` fica vazio e o relay responde 409 "Esta rede ainda não está ativa neste app"). A conexão dessas redes fica para a Etapa final (F5-T03, F5-T04, F5-T05, F5-T08).
+- **Início e fluxos de TikTok, Instagram e Facebook:** existem rotas de início (`POST /projects/{id}/oauth/{rede}/start`) e de desconexão, e `app.state.oauth_flows` registra os três fluxos. O `redirect_uri` é `<relay>/oauth/<rede>/`, com a raiz do relay vinda de `AUTOCHANNEL_OAUTH_RELAY_URL` (HTTPS obrigatório), nunca de entrada do usuário. O Instagram guarda o tipo de login no pedido (`oauth_states.extra`). Tudo testado só com redes simuladas; a conexão real depende dos consoles (F5-T03 passos 4 e 5) e do F5-T26.
+- O **X** segue sem fluxo (`oauth_flows` não o tem; início e retorno respondem 409), até o spike F5-T08.
 - Registrar os apps nos consoles e preencher a matriz acima (ação do usuário).
 - Confirmar os fatos marcados como SPIKE nos publishers antes de liberar a conexão real.
 - Revisão do `security-auditor` sobre o relay e o callback genérico.

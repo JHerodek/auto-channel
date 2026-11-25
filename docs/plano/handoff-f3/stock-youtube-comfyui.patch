@@ -1,0 +1,434 @@
+diff --git a/backend/src/autochannel/pipeline/engagement.py b/backend/src/autochannel/pipeline/engagement.py
+index 9cd4a2c..23675df 100644
+--- a/backend/src/autochannel/pipeline/engagement.py
++++ b/backend/src/autochannel/pipeline/engagement.py
+@@ -454,7 +454,14 @@ async def send_reply(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any]
+             # Antes de (re)enviar: se a resposta HTTP anterior se perdeu, ela pode já estar no ar.
+             await _reserve_quota(ctx, project_id, "comments.list")
+             try:
+-                external_id = await find_own_reply(client, auth, parent_id, own_channel_id, text)
++                external_id = await find_own_reply(
++                    client,
++                    auth,
++                    parent_id,
++                    own_channel_id,
++                    text,
++                    before_next_page=lambda: _reserve_quota(ctx, project_id, "comments.list"),
++                )
+             except PermanentError:  # a consulta é só proteção: sem ela, segue o envio normal
+                 external_id = None
+             if external_id is None:
+diff --git a/backend/src/autochannel/providers/stock/download.py b/backend/src/autochannel/providers/stock/download.py
+new file mode 100644
+index 0000000..d4959c6
+--- /dev/null
++++ b/backend/src/autochannel/providers/stock/download.py
+@@ -0,0 +1,62 @@
++"""Download de clipes de stock com o mesmo tratamento de erro da busca.
++
++Status 4xx/5xx viram os erros de provedor tratados (429 → RateLimited, 401/403 → credencial),
++nunca `httpx.HTTPStatusError`. As mensagens não carregam a URL: a do Pixabay pode ter a chave.
++"""
++
++import asyncio
++from pathlib import Path
++
++import httpx
++
++from autochannel.providers.llm.errors import (
++    ProviderAuthError,
++    ProviderRequestError,
++    ProviderUnavailableError,
++    RateLimitedError,
++)
++
++
++def retry_after(response: httpx.Response) -> float | None:
++    try:
++        return float(response.headers.get("Retry-After", ""))
++    except ValueError:
++        return None
++
++
++def raise_for_download_status(response: httpx.Response, provider: str) -> None:
++    status = response.status_code
++    if status == 429:
++        raise RateLimitedError(retry_after(response))
++    if status in (401, 403):
++        raise ProviderAuthError(f"{provider}: download recusado ({status})")
++    if status >= 500:
++        raise ProviderUnavailableError(f"{provider}: download falhou ({status})")
++    if status >= 400:
++        raise ProviderRequestError(f"{provider}: download respondeu {status}")
++
++
++async def download_to_file(
++    url: str, dest: Path, *, provider: str, transport: httpx.AsyncBaseTransport | None
++) -> Path:
++    """Baixa `url` para `dest`; em qualquer falha remove o arquivo parcial."""
++    async with httpx.AsyncClient(timeout=120.0, transport=transport) as client:
++        handle = await asyncio.to_thread(dest.open, "wb")
++        try:
++            async with client.stream("GET", url) as response:
++                raise_for_download_status(response, provider)
++                async for chunk in response.aiter_bytes():
++                    await asyncio.to_thread(handle.write, chunk)
++        except httpx.TransportError as error:
++            await asyncio.to_thread(handle.close)
++            await asyncio.to_thread(dest.unlink, True)
++            # So o nome da classe: a mensagem do httpx pode citar a URL (e a chave do Pixabay).
++            raise ProviderUnavailableError(
++                f"{provider}: falha de rede no download ({type(error).__name__})"
++            ) from None
++        except BaseException:
++            await asyncio.to_thread(handle.close)
++            await asyncio.to_thread(dest.unlink, True)
++            raise
++        await asyncio.to_thread(handle.close)
++    return dest
+diff --git a/backend/src/autochannel/providers/stock/pexels.py b/backend/src/autochannel/providers/stock/pexels.py
+index 59b1432..e176ffb 100644
+--- a/backend/src/autochannel/providers/stock/pexels.py
++++ b/backend/src/autochannel/providers/stock/pexels.py
+@@ -5,7 +5,6 @@ Assim o 4K nunca entra num render 720p. Campos conferidos na documentação do P
+ resposta real só é validada com uma chave de verdade (ainda não criada).
+ """
+ 
+-import asyncio
+ from dataclasses import dataclass
+ from pathlib import Path
+ from typing import Any
+@@ -18,6 +17,7 @@ from autochannel.providers.llm.errors import (
+     ProviderUnavailableError,
+     RateLimitedError,
+ )
++from autochannel.providers.stock.download import download_to_file
+ from autochannel.providers.stock.port import StockCandidate
+ 
+ BASE_URL = "https://api.pexels.com"
+@@ -97,20 +97,9 @@ class PexelsProvider:
+         return candidates
+ 
+     async def download(self, candidate: StockCandidate, dest: Path) -> Path:
+-        async with httpx.AsyncClient(timeout=120.0, transport=self.transport) as client:
+-            handle = await asyncio.to_thread(dest.open, "wb")
+-            try:
+-                async with client.stream("GET", candidate.download_url) as response:
+-                    response.raise_for_status()
+-                    async for chunk in response.aiter_bytes():
+-                        await asyncio.to_thread(handle.write, chunk)
+-            except httpx.TransportError as error:
+-                await asyncio.to_thread(handle.close)
+-                await asyncio.to_thread(dest.unlink, True)
+-                raise ProviderUnavailableError(str(error)) from error
+-            finally:
+-                await asyncio.to_thread(handle.close)
+-        return dest
++        return await download_to_file(
++            candidate.download_url, dest, provider=self.name, transport=self.transport
++        )
+ 
+ 
+ def _retry_after(response: httpx.Response) -> float | None:
+diff --git a/backend/src/autochannel/providers/stock/pixabay.py b/backend/src/autochannel/providers/stock/pixabay.py
+index b03862c..d495241 100644
+--- a/backend/src/autochannel/providers/stock/pixabay.py
++++ b/backend/src/autochannel/providers/stock/pixabay.py
+@@ -4,7 +4,6 @@ Licença "Pixabay Content License": não exige atribuição. Variantes em
+ `hits[].videos.{large,medium,small,tiny}`; escolhe a de menor largura ≥ o perfil, ou a maior.
+ """
+ 
+-import asyncio
+ from pathlib import Path
+ from typing import Any
+ 
+@@ -16,6 +15,7 @@ from autochannel.providers.llm.errors import (
+     ProviderUnavailableError,
+     RateLimitedError,
+ )
++from autochannel.providers.stock.download import download_to_file
+ from autochannel.providers.stock.port import StockCandidate
+ 
+ BASE_URL = "https://pixabay.com"
+@@ -116,17 +116,6 @@ class PixabayProvider:
+         return candidates
+ 
+     async def download(self, candidate: StockCandidate, dest: Path) -> Path:
+-        async with httpx.AsyncClient(timeout=120.0, transport=self.transport) as client:
+-            handle = await asyncio.to_thread(dest.open, "wb")
+-            try:
+-                async with client.stream("GET", candidate.download_url) as response:
+-                    response.raise_for_status()
+-                    async for chunk in response.aiter_bytes():
+-                        await asyncio.to_thread(handle.write, chunk)
+-            except httpx.TransportError as error:
+-                await asyncio.to_thread(handle.close)
+-                await asyncio.to_thread(dest.unlink, True)
+-                raise ProviderUnavailableError("falha de rede no download do Pixabay") from error
+-            finally:
+-                await asyncio.to_thread(handle.close)
+-        return dest
++        return await download_to_file(
++            candidate.download_url, dest, provider=self.name, transport=self.transport
++        )
+diff --git a/backend/src/autochannel/publishers/youtube/comments.py b/backend/src/autochannel/publishers/youtube/comments.py
+index b8d1a2d..4ac5ba7 100644
+--- a/backend/src/autochannel/publishers/youtube/comments.py
++++ b/backend/src/autochannel/publishers/youtube/comments.py
+@@ -22,6 +22,7 @@ COMMENTS_URL = "https://www.googleapis.com/youtube/v3/comments"
+ PAGE_SIZE = 100
+ # Page cap per video and sweep (F3-T07a, 0f1feb1): protects the upload quota, 300 comments max.
+ MAX_PAGES = 3
++MAX_REPLY_PAGES = 5  # anti-duplicate lookup: up to 500 replies under one comment
+ REQUEST_TIMEOUT = httpx.Timeout(60.0, connect=30.0)
+ 
+ BeforePage = Callable[[], Awaitable[None]]
+@@ -173,31 +174,43 @@ def _same_text(left: str, right: str) -> bool:
+ 
+ 
+ async def find_own_reply(
+-    client: httpx.AsyncClient, auth: UploadAuth, parent_id: str, own_channel_id: str, text: str
++    client: httpx.AsyncClient,
++    auth: UploadAuth,
++    parent_id: str,
++    own_channel_id: str,
++    text: str,
++    *,
++    before_next_page: BeforePage | None = None,
+ ) -> str | None:
+     """Id da resposta do PRÓPRIO canal com este texto sob `parent_id`, se já existir.
+ 
+-    Evita resposta duplicada quando o `comments.insert` deu certo mas a resposta HTTP se perdeu
+-    (1 unidade de cota; só a primeira página de até 100 respostas).
++    Evita resposta duplicada quando o `comments.insert` deu certo mas a resposta HTTP se perdeu.
++    Pagina com `pageToken` (até `MAX_REPLY_PAGES` páginas de 100). A cota da 1ª página é do
++    chamador; `before_next_page` é chamado antes de cada página seguinte (1 unidade cada).
+     """
+-    response = await send_authorized(
+-        client,
+-        auth,
+-        "GET",
+-        COMMENTS_URL,
+-        params={
++    page_token: str | None = None
++    for page in range(MAX_REPLY_PAGES):
++        if page > 0 and before_next_page is not None:
++            await before_next_page()
++        params = {
+             "part": "snippet",
+             "parentId": parent_id,
+             "maxResults": str(PAGE_SIZE),
+             "textFormat": "plainText",
+-        },
+-    )
+-    if response.status_code != 200:
+-        raise_for_status(response)
+-    for item in response.json().get("items", []):
+-        snippet = item.get("snippet") or {}
+-        author = (snippet.get("authorChannelId") or {}).get("value", "")
+-        shown = str(snippet.get("textOriginal") or snippet.get("textDisplay") or "")
+-        if own_channel_id and author == own_channel_id and _same_text(shown, text):
+-            return str(item["id"])
++        }
++        if page_token:
++            params["pageToken"] = page_token
++        response = await send_authorized(client, auth, "GET", COMMENTS_URL, params=params)
++        if response.status_code != 200:
++            raise_for_status(response)
++        payload = response.json()
++        for item in payload.get("items", []):
++            snippet = item.get("snippet") or {}
++            author = (snippet.get("authorChannelId") or {}).get("value", "")
++            shown = str(snippet.get("textOriginal") or snippet.get("textDisplay") or "")
++            if own_channel_id and author == own_channel_id and _same_text(shown, text):
++                return str(item["id"])
++        page_token = payload.get("nextPageToken")
++        if not page_token:
++            break
+     return None
+diff --git a/backend/tests/unit/providers/stock/test_stock_download.py b/backend/tests/unit/providers/stock/test_stock_download.py
+new file mode 100644
+index 0000000..b901f6f
+--- /dev/null
++++ b/backend/tests/unit/providers/stock/test_stock_download.py
+@@ -0,0 +1,93 @@
++from pathlib import Path
++
++import httpx
++import pytest
++
++from autochannel.providers.llm.errors import (
++    ProviderAuthError,
++    ProviderRequestError,
++    ProviderUnavailableError,
++    RateLimitedError,
++)
++from autochannel.providers.stock.pexels import PexelsProvider
++from autochannel.providers.stock.pixabay import PixabayProvider
++from autochannel.providers.stock.port import StockCandidate
++
++SECRET = "secret-key-1234"  # noqa: S105 - fake test key
++
++
++def _candidate(url: str) -> StockCandidate:
++    return StockCandidate(
++        external_id="1",
++        preview_url="",
++        download_url=url,
++        width=1280,
++        height=720,
++        duration_s=5,
++        author="a",
++        page_url="",
++        license="x",
++        attribution_required=False,
++    )
++
++
++def _providers(transport: httpx.MockTransport) -> list[PexelsProvider | PixabayProvider]:
++    return [
++        PexelsProvider(SECRET, transport=transport),
++        PixabayProvider(SECRET, transport=transport),
++    ]
++
++
++@pytest.mark.parametrize(
++    ("status", "expected"),
++    [
++        (429, RateLimitedError),
++        (401, ProviderAuthError),
++        (403, ProviderAuthError),
++        (404, ProviderRequestError),
++        (500, ProviderUnavailableError),
++        (503, ProviderUnavailableError),
++    ],
++)
++async def test_download_status_errors_are_provider_errors(
++    status: int, expected: type[Exception], tmp_path: Path
++) -> None:
++    transport = httpx.MockTransport(lambda request: httpx.Response(status))
++    for provider in _providers(transport):
++        dest = tmp_path / f"{provider.name}.mp4"
++        url = f"https://cdn.example/clip.mp4?key={SECRET}"
++        with pytest.raises(expected) as info:
++            await provider.download(_candidate(url), dest)
++        assert SECRET not in str(info.value)
++        assert not dest.exists()
++
++
++async def test_download_rate_limit_carries_retry_after(tmp_path: Path) -> None:
++    transport = httpx.MockTransport(
++        lambda request: httpx.Response(429, headers={"Retry-After": "7"})
++    )
++    with pytest.raises(RateLimitedError) as info:
++        await PexelsProvider(SECRET, transport=transport).download(
++            _candidate("https://cdn.example/c.mp4"), tmp_path / "c.mp4"
++        )
++    assert info.value.retry_after_s == 7.0
++
++
++async def test_download_network_error_does_not_leak_url(tmp_path: Path) -> None:
++    def handler(request: httpx.Request) -> httpx.Response:
++        raise httpx.ConnectError(f"failed {request.url}")
++
++    provider = PixabayProvider(SECRET, transport=httpx.MockTransport(handler))
++    dest = tmp_path / "c.mp4"
++    with pytest.raises(ProviderUnavailableError) as info:
++        await provider.download(_candidate(f"https://cdn.example/c.mp4?key={SECRET}"), dest)
++    assert SECRET not in str(info.value)
++    assert not dest.exists()
++
++
++async def test_download_success_writes_file(tmp_path: Path) -> None:
++    transport = httpx.MockTransport(lambda request: httpx.Response(200, content=b"abc"))
++    for provider in _providers(transport):
++        dest = tmp_path / f"{provider.name}.mp4"
++        assert await provider.download(_candidate("https://cdn.example/c.mp4"), dest) == dest
++        assert dest.read_bytes() == b"abc"
+diff --git a/backend/tests/unit/publishers/youtube/test_find_own_reply.py b/backend/tests/unit/publishers/youtube/test_find_own_reply.py
+new file mode 100644
+index 0000000..edb4c74
+--- /dev/null
++++ b/backend/tests/unit/publishers/youtube/test_find_own_reply.py
+@@ -0,0 +1,81 @@
++"""Anti-duplicata de resposta do YouTube: paginação de `comments.list` (MockTransport)."""
++
++from typing import Any
++
++import httpx
++
++from autochannel.publishers.youtube.comments import MAX_REPLY_PAGES, find_own_reply
++from autochannel.publishers.youtube.upload import UploadAuth
++
++STUB_CREDENTIAL = "test-key-0000"  # valor inventado, só para os testes
++
++
++def _reply(reply_id: str, text: str, channel: str = "UC-own") -> dict[str, Any]:
++    return {
++        "id": reply_id,
++        "snippet": {"authorChannelId": {"value": channel}, "textOriginal": text},
++    }
++
++
++def _client(pages: list[list[dict[str, Any]]], tokens: list[str | None]) -> httpx.AsyncClient:
++    def handler(request: httpx.Request) -> httpx.Response:
++        token = request.url.params.get("pageToken")
++        tokens.append(token)
++        index = 0 if token is None else int(token)
++        body: dict[str, Any] = {"items": pages[index]}
++        if index + 1 < len(pages):
++            body["nextPageToken"] = str(index + 1)
++        return httpx.Response(200, json=body)
++
++    return httpx.AsyncClient(transport=httpx.MockTransport(handler))
++
++
++async def test_follows_pages_until_found_and_reserves_quota_per_extra_page() -> None:
++    pages = [[_reply("a", "outra")], [_reply("b", "Oi", "UC-other")], [_reply("c", "Oi")]]
++    tokens: list[str | None] = []
++    reserved: list[int] = []
++
++    async def reserve() -> None:
++        reserved.append(1)
++
++    found = await find_own_reply(
++        _client(pages, tokens),
++        UploadAuth(token=STUB_CREDENTIAL, renew=None),
++        "top-1",
++        "UC-own",
++        "Oi",
++        before_next_page=reserve,
++    )
++
++    assert found == "c"
++    assert tokens == [None, "1", "2"]
++    assert len(reserved) == 2  # a 1ª página é reservada pelo chamador
++
++
++async def test_stops_at_the_page_cap() -> None:
++    pages = [[_reply(f"r{i}", "outra")] for i in range(MAX_REPLY_PAGES + 3)]
++    tokens: list[str | None] = []
++
++    found = await find_own_reply(
++        _client(pages, tokens),
++        UploadAuth(token=STUB_CREDENTIAL, renew=None),
++        "top-1",
++        "UC-own",
++        "Oi",
++    )
++
++    assert found is None
++    assert len(tokens) == MAX_REPLY_PAGES
++
++
++async def test_returns_none_when_pages_end() -> None:
++    tokens: list[str | None] = []
++    found = await find_own_reply(
++        _client([[_reply("a", "x")], []], tokens),
++        UploadAuth(token=STUB_CREDENTIAL, renew=None),
++        "top-1",
++        "UC-own",
++        "Oi",
++    )
++    assert found is None
++    assert len(tokens) == 2

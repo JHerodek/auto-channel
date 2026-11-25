@@ -6,6 +6,9 @@ uma foi enviada. Assim o TikTok terminar antes do YouTube não fecha a produçã
 longo ainda na fila. Sem nenhum envio bem-sucedido a produção fica em `PUBLISHING`, e o
 "tentar de novo" da publicação reabre o ciclo.
 
+O "tentar de novo" de uma publicação depois do fechamento reabre a produção
+(`reopen_if_closed`); o fim do envio a fecha de novo.
+
 Todas as transições passam pela `ProductionStateMachine` (via `apply_event`), na sessão de quem
 chama, que faz o commit.
 """
@@ -39,6 +42,25 @@ async def start_distribution(
         project_id=project_id,
         production_id=production.id,
         event="start_distribution",
+        now=now,
+        actor_type="user",
+    )
+
+
+async def reopen_if_closed(
+    session: AsyncSession, *, project_id: uuid.UUID, production_id: uuid.UUID, now: datetime
+) -> Production | None:
+    """PUBLISHED → PUBLISHING quando uma publicação volta à fila (o "tentar de novo")."""
+    production = await session.get(Production, production_id)
+    if production is None or production.project_id != project_id:
+        return None
+    if production.status != "PUBLISHED":
+        return None
+    return await production_service.apply_event(
+        session,
+        project_id=project_id,
+        production_id=production_id,
+        event="reopen_distribution",
         now=now,
         actor_type="user",
     )

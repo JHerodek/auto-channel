@@ -126,7 +126,7 @@ def transfer_key(project_id: uuid.UUID, job_id: uuid.UUID, name: str) -> str:
     return f"render/{project_id}/{job_id}/{name}"     # ex.: input0.mp4, input1.ass, output.mp4
 ```
 `transfer_key` valida `name` (só `[a-z0-9_.-]`, sem `/` nem `..`). Teste: `transfer_key(p, j, "../x")` → `DomainError`.
-**Verifique:** `uv run mypy src` → sem erros; o teste passa.
+**Verifique:** `uv run mypy` → sem erros; o teste passa.
 
 **Passo 3 — `S3Storage` (arquivo: `storage/s3.py`; ~120 min)**
 `S3Storage(bucket, client=None)` implementa `TransferStore`; o cliente `boto3` é injetável. `boto3` é **síncrono**: toda chamada vai em `asyncio.to_thread`. Só aceita chaves com prefixo `render/` (ou `backup/`, reservado ao Litestream), sem `..` nem caminho absoluto. `upload` usa `upload_file` com `ExtraArgs={"Metadata": {"sha256": ...}, "Tagging": "retention=ephemeral"}` (tags usadas pelo lifecycle); `download` usa `download_file` para um arquivo temporário e renomeia (nunca deixa destino parcial). `presign_get/put` usam `generate_presigned_url("get_object"/"put_object", Params={"Bucket", "Key"}, ExpiresIn=expires_s)`; **limite máximo de 3600 s** (acima → `DomainError("storage.invalid_expiry")`).

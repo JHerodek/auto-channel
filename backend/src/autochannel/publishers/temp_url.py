@@ -69,7 +69,7 @@ def safe_download_name(name: str) -> str:
 
 def _parse_range(header: str, size: int) -> tuple[int, int] | None:
     # Até 19 dígitos: números gigantes (DoS na conversão) viram 416, nunca erro 500.
-    match = re.fullmatch(r"bytes=(\d{0,19})-(\d{0,19})", header.strip())
+    match = re.fullmatch(r"bytes=([0-9]{0,19})-([0-9]{0,19})", header.strip())
     if not match or (match.group(1) == "" and match.group(2) == ""):
         return None
     try:

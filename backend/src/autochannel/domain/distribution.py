@@ -7,6 +7,14 @@ o formato exige. Quem não pode ser publicado agora vira `blocked` com o motivo 
 import uuid
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
+from typing import Literal
+
+# Valores fechados que a API expõe: o schema gerado deriva deles as opções da tela (F5-T30).
+NetworkPlatform = Literal["youtube", "tiktok", "instagram", "facebook", "x"]
+PublicationStatus = Literal[
+    "queued", "uploading", "scheduled_remote", "private_unaudited", "uploaded", "failed"
+]
+AccountStatus = Literal["connected", "expiring", "error", "revoked", "disconnected"]
 
 LONG_HORIZONTAL = "long_16x9"
 SHORT_VERTICAL = "short_9x16"

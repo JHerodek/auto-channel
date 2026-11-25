@@ -25,6 +25,15 @@ TOKEN_EXEMPT_PATHS: Final = frozenset(
 RELAY_CALLBACK_RE: Final = re.compile(r"^/api/v1/oauth/(?:tiktok|instagram|facebook|x)/callback\Z")
 
 
+# Rotas de máquina dos agentes de render (F6-T01a/T01b): autenticam pelo token do agente, não pelo
+# da instância nem pela sessão. Comparação exata do caminho (sem prefixo solto: `leasex` não entra).
+AGENT_MACHINE_RE: Final = re.compile(r"^/api/v1/agents/(?:lease|jobs/[^/]+/heartbeat)\Z")
+
+
+def is_agent_machine_path(path: str) -> bool:
+    return AGENT_MACHINE_RE.match(path) is not None
+
+
 def is_oauth_callback(path: str) -> bool:
     """Rotas de retorno do OAuth (YouTube e relay), que chegam sem o token da instância."""
     return path == OAUTH_CALLBACK_PATH or RELAY_CALLBACK_RE.match(path) is not None
@@ -161,7 +170,11 @@ class LocalSecurityMiddleware:
             return problem_json(path, 403, "Origem não permitida", "security.invalid_origin")
 
         # 3) Token da instância, exceto nas rotas isentas.
-        if path not in TOKEN_EXEMPT_PATHS and not is_oauth_callback(path):
+        if (
+            path not in TOKEN_EXEMPT_PATHS
+            and not is_oauth_callback(path)
+            and not is_agent_machine_path(path)
+        ):
             presented = _presented_tokens(scope)
             if not presented:
                 return problem_json(path, 401, "Token ausente", "security.missing_token")

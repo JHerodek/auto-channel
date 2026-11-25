@@ -14,6 +14,7 @@ from tests.integration.pipeline.test_render_segments_job import engine  # noqa: 
 from autochannel.db.models.project import Project
 from autochannel.db.models.social_account import SocialAccount
 from autochannel.db.models.strategy_report import StrategyReport
+from autochannel.jobs.errors import PermanentError
 from autochannel.jobs.registry import JobContext
 from autochannel.pipeline.strategy import monetization
 from autochannel.publishers import quota
@@ -151,16 +152,16 @@ async def test_collect_charges_channels_list_to_the_data_api_rule(
 ) -> None:
     """Duas consultas de Analytics e 1 unidade de channels.list na regra da Data API (YOUTUBE),
     nunca na regra do Analytics."""
-    charged: list[tuple[str, str]] = []
-    original_reserve = quota.reserve
+    charged: list[tuple[str, str, int]] = []
+    original_reserve = quota.reserve_once
 
     async def spy(
         session: AsyncSession, rule: quota.QuotaRule, operation: str, **kwargs: Any
     ) -> Any:
-        charged.append((rule.platform, operation))
+        charged.append((rule.platform, operation, kwargs["count"]))
         return await original_reserve(session, rule, operation, **kwargs)
 
-    monkeypatch.setattr(quota, "reserve", spy)
+    monkeypatch.setattr(quota, "reserve_once", spy)
     factory = async_sessionmaker(engine, expire_on_commit=False)
     project_id = await _seed(factory)
 
@@ -169,7 +170,64 @@ async def test_collect_charges_channels_list_to_the_data_api_rule(
     )
 
     assert charged == [
-        ("youtube_analytics", "reports.query"),
-        ("youtube_analytics", "reports.query"),
-        ("youtube", "channels.list"),
+        ("youtube_analytics", "reports.query", 2),
+        ("youtube", "channels.list", 1),
     ]
+
+
+async def test_retry_does_not_reserve_the_quota_again(
+    engine: AsyncEngine,
+    patched: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Falha na 2ª consulta e retentativa do mesmo job: cada unidade é reservada uma vez só."""
+    from sqlalchemy import func, select
+
+    from autochannel.db.models.usage_record import UsageRecord
+    from autochannel.jobs.errors import RetryableError
+
+    state = {"calls": 0}
+
+    async def flaky(auth: yt.AnalyticsAuth, params: dict[str, str]) -> dict[str, Any]:
+        state["calls"] += 1
+        if state["calls"] == 2:
+            raise RetryableError("youtube.analytics_unavailable", "503 simulado")
+        return _fake_report(params)
+
+    monkeypatch.setattr(yt, "query_report", flaky)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id = await _seed(factory)
+    ctx = _ctx(factory, project_id)  # o mesmo job (mesmo job_id) nas duas tentativas
+
+    with pytest.raises(RetryableError):
+        await monetization.collect_monetization(ctx, {"project_id": str(project_id)})
+    await monetization.collect_monetization(ctx, {"project_id": str(project_id)})
+
+    async with factory() as session:
+        rows = (
+            await session.execute(
+                select(UsageRecord.provider, func.sum(UsageRecord.quantity)).group_by(
+                    UsageRecord.provider
+                )
+            )
+        ).all()
+    assert {provider: int(total) for provider, total in rows} == {
+        "youtube_analytics": 2,
+        "youtube": 1,
+    }
+
+
+async def test_account_needing_reconnect_is_not_used(engine: AsyncEngine, patched: None) -> None:
+    from sqlalchemy import update
+
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id = await _seed(factory)
+    async with factory() as session:
+        await session.execute(update(SocialAccount).values(status="needs_reconnect"))
+        await session.commit()
+
+    with pytest.raises(PermanentError) as info:
+        await monetization.collect_monetization(
+            _ctx(factory, project_id), {"project_id": str(project_id)}
+        )
+    assert info.value.code == "monetization.no_channel"

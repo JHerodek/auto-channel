@@ -25,6 +25,7 @@ from autochannel.domain.compliance import (
     evaluate,
     has_affiliate_link,
     is_non_commercial,
+    mentions_link,
     script_similarity,
 )
 from autochannel.domain.errors import DomainError
@@ -173,13 +174,18 @@ async def collect_facts(
     credits = await script_credits(session, script.id) if script else []
     authors = [author for author, _ in credits if author]
     music = await _music_facts(session, project.id, description, authors)
-    description_affiliate = has_affiliate_link(description) or bool(extra.get("affiliate_block"))
-    disclosures = list(
-        await session.scalars(
-            select(MonetizationLink.disclosure_text).where(
+    links = (
+        await session.execute(
+            select(MonetizationLink.url, MonetizationLink.disclosure_text).where(
                 MonetizationLink.project_id == project.id, MonetizationLink.is_active.is_(True)
             )
         )
+    ).all()
+    disclosures = [disclosure for _, disclosure in links]
+    description_affiliate = (
+        has_affiliate_link(description)
+        or bool(extra.get("affiliate_block"))
+        or mentions_link(description, [url for url, _ in links])
     )
     return ComplianceFacts(
         **music,

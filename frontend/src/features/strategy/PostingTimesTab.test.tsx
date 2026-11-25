@@ -1,11 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { axe } from 'jest-axe';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { urlOf } from '@/lib/text';
 
-import PostingTimesTab, { cellLabel, formatSlot } from './PostingTimesTab';
+import { formatSlot } from '@/lib/format';
+
+import PostingTimesTab, { cellLabel } from './PostingTimesTab';
 
 const PATH = '/api/v1/projects/p1/strategy/posting-times';
 
@@ -74,11 +76,35 @@ describe('PostingTimesTab', () => {
     stub(() => json(payload()));
     const { container } = renderTab();
 
-    expect(await screen.findByText('quinta 19h: 240 views em média')).toBeInTheDocument();
+    expect(
+      await screen.findByRole('button', { name: 'quinta 19h: 240 views em média' }),
+    ).toBeInTheDocument();
     expect(screen.getAllByText('sem dados').length).toBe(7 * 24 - 1);
-    expect(container.querySelectorAll('td[title="quinta 19h: 240 views em média"]')).toHaveLength(
-      1,
-    );
+    expect(
+      container.querySelectorAll('button[title="quinta 19h: 240 views em média"]'),
+    ).toHaveLength(1);
+  });
+
+  it('mostra legenda da escala, horas com "h" e o valor da célula focada', async () => {
+    stub(() => json(payload()));
+    renderTab();
+    const cell = await screen.findByRole('button', { name: 'quinta 19h: 240 views em média' });
+
+    expect(screen.getByText(/menos views \(/)).toBeInTheDocument();
+    expect(screen.getByText(/mais views \(/)).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: '19h' })).toBeInTheDocument();
+    act(() => {
+      cell.focus();
+    });
+    expect(
+      screen.getByText('quinta 19h: 240 views em média', { selector: 'p' }),
+    ).toBeInTheDocument();
+  });
+
+  it('erro de carga tem "Tentar de novo"', async () => {
+    stub(() => json({ title: 'Falhou', status: 500, code: 'x' }, 500));
+    renderTab();
+    expect(await screen.findByRole('button', { name: 'Tentar de novo' })).toBeInTheDocument();
   });
 
   it('lista as sugestões no fuso do projeto e diz de onde vêm', async () => {
@@ -101,7 +127,7 @@ describe('PostingTimesTab', () => {
   it('não tem violações de acessibilidade', async () => {
     stub(() => json(payload()));
     const { container } = renderTab();
-    await screen.findByText('quinta 19h: 240 views em média');
+    await screen.findByRole('button', { name: 'quinta 19h: 240 views em média' });
 
     expect(await axe(container)).toHaveNoViolations();
   });
