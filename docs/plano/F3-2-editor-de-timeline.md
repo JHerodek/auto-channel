@@ -373,7 +373,7 @@ Gates · revisão do `media-pipeline-expert` e do `ui-reviewer` · marcar `- [x]
 - `trim` com `delta` que excede a **nova** duração → aplica o máximo possível e registra **conflito** `trim_clamped`;
 - operação sobre cena **removida** → descartada com conflito `scene_removed`;
 - texto/transição presos a cena mapeada → mantidos; presos a removida → conflito;
-- cena `locked` (F3-T03) nunca é substituída.
+- cena `locked` (F3-T03) nunca é substituída: casa só pelo mesmo `content_hash`; reescrita, as edições dela viram conflito `scene_locked_changed` (`scene` = id antigo), nunca reaplicadas noutra cena.
 Testes em tabela com o exemplo do passo 1 (trim em A, texto em B, transição entre B e C novo → `transition_orphan`).
 **Verifique:** `uv run pytest tests/unit/domain/test_timeline_rebase.py -q` → verde.
 

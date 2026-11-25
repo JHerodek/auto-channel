@@ -242,6 +242,7 @@ async def _scene_infos(session: AsyncSession, doc: Doc) -> list[dict[str, Any]]:
             "position": scene.position,
             "narration_text": scene.narration_text,
             "content_hash": scene.content_hash,
+            "locked": scene.locked,
         }
         for scene in rows
     ]
@@ -252,10 +253,12 @@ async def _rebase_draft(
 ) -> TimelineDraft:
     """Render novo: cenas são casadas, as edições reaplicadas e os conflitos ficam no documento."""
     new_doc = await _render_document(session, render)
-    mapping = match_scenes(
-        await _scene_infos(session, draft.document), await _scene_infos(session, new_doc)
+    old_scenes = await _scene_infos(session, draft.document)
+    mapping = match_scenes(old_scenes, await _scene_infos(session, new_doc))
+    locked = frozenset(str(scene["id"]) for scene in old_scenes if scene["locked"])
+    rebased, conflicts, applied = rebase(
+        draft.document, _base_log(draft), new_doc, mapping, locked_scenes=locked
     )
-    rebased, conflicts, applied = rebase(draft.document, _base_log(draft), new_doc, mapping)
     rebased["conflicts"] = conflicts
     successor = await _open_next_version(session, draft, utcnow())
     successor.document = rebased

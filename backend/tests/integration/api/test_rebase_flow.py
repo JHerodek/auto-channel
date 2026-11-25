@@ -155,6 +155,74 @@ def test_edits_survive_a_new_render_and_removed_scenes_drop_out(
     assert body["version"] >= 2
 
 
+def test_edits_on_a_locked_scene_that_was_rewritten_become_an_explicit_conflict(
+    api_client: TestClient, tmp_path: Path
+) -> None:
+    """F3-T20 + F3-T03: cena travada nunca é substituída pela reescrita. Antes, o aparo da cena
+    travada ia parar na cena nova parecida (casada pela narração), sem aviso."""
+    project_id = _project(api_client)
+    production_id = _seed_review(tmp_path, project_id)
+    engine = create_sync_engine(f"sqlite:///{tmp_path / 'api.db'}")
+    project, production = uuid.UUID(project_id), uuid.UUID(production_id)
+    s4 = str(uuid.UUID(int=4))
+    with sessionmaker(engine)() as session, session.begin():
+        prod = session.get(Production, production)
+        assert prod is not None
+        assert prod.current_script_id is not None
+        script = prod.current_script_id
+        now = utcnow()
+        session.add(
+            Asset(
+                id=uuid.UUID(A1),
+                project_id=project,
+                kind="video",
+                storage_backend="local",
+                storage_key="clips/1.mp4",
+                mime="video/mp4",
+                size_bytes=1,
+                sha256="1" * 64,
+                duration_s=10.0,
+                retention="until_published",
+                created_at=now,
+                updated_at=now,
+            )
+        )
+        _add_scene(
+            session, project, script, S1, 0, "O sono profundo vem nas primeiras horas.", "h1"
+        )
+        _render(session, project, production, 1, [(S1, A1, 102)])
+    with sessionmaker(engine)() as session, session.begin():
+        scene = session.get(Scene, uuid.UUID(S1))
+        assert scene is not None
+        scene.locked = True
+    base = f"/api/v1/projects/{project_id}/productions/{production_id}/timeline"
+    api_client.get(base)
+    trim = api_client.post(
+        f"{base}/ops",
+        json={"base_version": 1, "op": {"op": "trim", "clip": "c1", "edge": "end", "delta": -12}},
+    )
+    assert trim.status_code == 200, trim.text
+
+    # render novo com a cena reescrita (narração parecida, outro hash) no mesmo lugar
+    with sessionmaker(engine)() as session, session.begin():
+        _add_scene(
+            session,
+            project,
+            script,
+            s4,
+            0,
+            "O sono profundo vem nas primeiras horas, sempre.",
+            "h4",
+        )
+        _render(session, project, production, 2, [(s4, A1, 102)])
+
+    body = api_client.get(base).json()
+    assert body["document"]["conflicts"] == [
+        {"code": "scene_locked_changed", "op": "trim", "scene": S1}
+    ]
+    assert body["document"]["clips"][0]["frame_count"] == 102  # o aparo não foi para a cena nova
+
+
 def _clamped_trim_conflict(api_client: TestClient, tmp_path: Path) -> tuple[str, dict[str, Any]]:
     """Rascunho com um aparo de 10 quadros que não cabe no render novo (conflito `trim_clamped`)."""
     project_id = _project(api_client)
