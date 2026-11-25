@@ -33,7 +33,7 @@ from autochannel.db.models.project import Project
 from autochannel.db.models.publication import Publication
 from autochannel.db.models.revenue_entry import RevenueEntry
 from autochannel.domain.errors import DomainError
-from autochannel.jobs.registry import today_in
+from autochannel.domain.timezones import local_date
 from autochannel.pipeline.fx import to_usd
 from autochannel.publishers.youtube.auth import REVENUE_SCOPES
 
@@ -210,8 +210,7 @@ def _usd_for(data: EntryIn) -> tuple[Decimal, Decimal | None]:
 
 async def _project_today(session: AsyncSession, project_id: uuid.UUID, now: datetime) -> date:
     project = await session.get(Project, project_id)
-    timezone = project.timezone if project is not None else "UTC"
-    return today_in(timezone, now)
+    return local_date(now, project.timezone if project is not None else None)
 
 
 async def _get_manual_entry(

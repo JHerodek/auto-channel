@@ -19,7 +19,7 @@ from autochannel.api.deps import ProjectContextDep, SessionDep
 from autochannel.db.base import utcnow
 from autochannel.db.models.project import Project
 from autochannel.domain.errors import DomainError
-from autochannel.jobs.registry import today_in
+from autochannel.domain.timezones import local_date
 from autochannel.pipeline import revenue_metrics as metrics
 from autochannel.pipeline import revenue_read as read
 
@@ -88,8 +88,7 @@ class RevenueByVideoOut(BaseModel):
 
 async def _today(session: AsyncSession, project_id: uuid.UUID) -> date:
     project = await session.get(Project, project_id)
-    timezone = project.timezone if project is not None else "UTC"
-    return today_in(timezone, utcnow())
+    return local_date(utcnow(), project.timezone if project is not None else None)
 
 
 def _check_range(start: date, end: date) -> None:
