@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { axe } from 'jest-axe';
@@ -149,6 +149,30 @@ describe('EditorTab operations', () => {
     fireEvent.keyDown(window, { key: '[', code: 'BracketLeft' }); // aparar 1 quadro do início
 
     expect(await screen.findByText('o clipe zeraria', { exact: false })).toBeInTheDocument();
+    expect(calls.filter((call) => call.path === `${BASE}/ops`)).toHaveLength(1);
+  });
+});
+
+describe('EditorTab refused trim', () => {
+  it('returns the clip to its original width when the server answers 422', async () => {
+    const calls = stubServer({ opStatus: 422 });
+    HTMLElement.prototype.setPointerCapture = vi.fn();
+    renderTab();
+    const blocks = await screen.findAllByTestId('clip-block');
+    expect(blocks[1]).toHaveStyle({ width: '222px' });
+
+    const handle = within(blocks[1] as HTMLElement).getByTestId('trim-end');
+    fireEvent.pointerDown(handle, { pointerId: 1, clientX: 100 });
+    fireEvent.pointerMove(handle, { pointerId: 1, clientX: 76 }); // -24 px = -12 quadros
+    expect(blocks[1]).toHaveStyle({ width: '198px' });
+    fireEvent.pointerUp(handle, { pointerId: 1 });
+
+    expect(await screen.findByText('o clipe zeraria', { exact: false })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getAllByTestId('clip-block')[1] as HTMLElement).toHaveStyle({
+        width: '222px',
+      });
+    });
     expect(calls.filter((call) => call.path === `${BASE}/ops`)).toHaveLength(1);
   });
 });

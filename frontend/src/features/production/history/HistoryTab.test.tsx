@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { ToastProvider } from '@/components/Toaster';
 import { urlOf } from '@/lib/text';
 
 import { HistoryTab } from './HistoryTab';
@@ -45,6 +46,12 @@ function installFetch(restored: string[]) {
       return json({ id: 'v3', version: 3 });
     }
     if (url.endsWith('/history')) return json(HISTORY);
+    if (url.endsWith('/timeline/versions')) {
+      return json([
+        { version: 1, is_current: false, created_at: '2026-11-22T10:00:00Z' },
+        { version: 2, is_current: true, created_at: '2026-11-22T11:00:00Z' },
+      ]);
+    }
     if (url.endsWith('/scripts/compare')) {
       return json([
         {
@@ -75,7 +82,9 @@ function renderTab() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <HistoryTab projectId="p1" productionId="pr1" />
+      <ToastProvider>
+        <HistoryTab projectId="p1" productionId="pr1" />
+      </ToastProvider>
     </QueryClientProvider>,
   );
 }
@@ -169,5 +178,32 @@ describe('HistoryTab', () => {
       'aria-expanded',
       'true',
     );
+  });
+
+  it('mostra um esqueleto enquanto o histórico carrega', () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>(() => undefined)),
+    );
+    renderTab();
+    expect(screen.getByRole('status', { name: 'Carregando histórico…' })).toBeInTheDocument();
+  });
+
+  it('avisa com um toast quando a versão é restaurada', async () => {
+    installFetch([]);
+    renderTab();
+    await userEvent.click(await screen.findByRole('button', { name: 'Restaurar' }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Restaurar' }));
+    expect(await screen.findByText('Versão restaurada.')).toBeInTheDocument();
+  });
+
+  it('lista as versões do editor, a atual marcada em texto', async () => {
+    installFetch([]);
+    renderTab();
+    const section = await screen.findByRole('region', { name: 'Versões do editor' });
+    expect(within(section).getAllByRole('listitem')).toHaveLength(2);
+    expect(within(section).getByText('Atual')).toBeInTheDocument();
+    expect(within(section).getByText('Versão 2 da timeline')).toBeInTheDocument();
   });
 });

@@ -101,7 +101,9 @@ class _FakeStock(FakeStockProvider):
 
 
 def _patch_stock(monkeypatch: pytest.MonkeyPatch, stock: _FakeStock) -> None:
-    async def fake_stock(self: ProviderRegistry, _project_id: uuid.UUID) -> _FakeStock:
+    async def fake_stock(
+        self: ProviderRegistry, _project_id: uuid.UUID, _factory: object = None
+    ) -> _FakeStock:
         return stock
 
     monkeypatch.setattr(ProviderRegistry, "stock", fake_stock)

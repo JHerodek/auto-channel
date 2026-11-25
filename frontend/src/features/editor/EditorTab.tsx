@@ -27,7 +27,7 @@ import {
   clipAttachments,
   clipTrimReason,
   deleteOp,
-  editTextOps,
+  editTextOp,
   moveOp,
   moveTextOp,
   splitOp,
@@ -65,6 +65,7 @@ export function EditorTab({ projectId, productionId }: EditorTabProps) {
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
+  const [range, setRange] = useState<{ start: number; end: number } | null>(null);
   const doc = timeline.doc;
 
   const mediaClips = media.data?.clips;
@@ -327,6 +328,8 @@ export function EditorTab({ projectId, productionId }: EditorTabProps) {
         thumbs={thumbs}
         openJunction={openJunction}
         onSeek={seek}
+        range={range}
+        onRangeChange={setRange}
         onSeekExact={(frame) => {
           setPlayhead(Math.min(total, Math.max(0, frame)));
         }}
@@ -388,14 +391,14 @@ export function EditorTab({ projectId, productionId }: EditorTabProps) {
           text={selectedText}
           fps={doc.fps}
           onApply={(changes) => {
-            const ops = editTextOps(selectedText, changes);
-            if (ops === null) {
+            const op = editTextOp(selectedText, changes);
+            if (op === null) {
               setNotice(t('editor.notice.invalid'));
               return;
             }
             setNotice(null);
             setSelectedTextId(null);
-            void timeline.submitAll(ops);
+            submitOp(op);
           }}
           onDelete={() => {
             submitOp(deleteOp(selectedText.id));
@@ -407,6 +410,9 @@ export function EditorTab({ projectId, productionId }: EditorTabProps) {
       <ConflictsBanner
         conflicts={doc.conflicts}
         onDismiss={timeline.dismissConflicts}
+        onDismissFocus={() => {
+          document.getElementById('editor-canvas')?.focus();
+        }}
         onApply={timeline.applyConflict}
         onGoTo={(clipId) => {
           const clip = doc.clips.find((item) => item.id === clipId);
@@ -417,7 +423,11 @@ export function EditorTab({ projectId, productionId }: EditorTabProps) {
         }}
       />
 
-      <RenderEditedButton projectId={projectId} productionId={productionId} />
+      <RenderEditedButton
+        projectId={projectId}
+        productionId={productionId}
+        baseVersion={timeline.version}
+      />
 
       <RenderRangeButton
         projectId={projectId}
@@ -425,6 +435,7 @@ export function EditorTab({ projectId, productionId }: EditorTabProps) {
         playhead={playhead}
         totalFrames={total}
         fps={doc.fps}
+        range={range}
       />
 
       <AudioPanel

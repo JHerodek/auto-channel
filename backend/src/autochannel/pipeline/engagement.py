@@ -10,6 +10,9 @@ Os jobs leem no banco, chamam a rede fora de qualquer transação aberta e só e
 Os testes trocam `_access_token`, `_http_client` e `_llm_provider` por fakes.
 """
 
+import re
+import secrets
+import unicodedata
 import uuid
 from datetime import timedelta
 from typing import Any
@@ -44,6 +47,7 @@ from autochannel.publishers.youtube.comments import (
     REQUEST_TIMEOUT,
     CommentsDisabledError,
     fetch_new_comments,
+    find_own_reply,
     insert_reply,
 )
 from autochannel.publishers.youtube.tokens import access_token_for
@@ -124,12 +128,49 @@ async def _reserve_quota(ctx: JobContext, project_id: uuid.UUID, operation: str)
     raise DeferredError("quota.exhausted", decision.next_available_at, "cota diária esgotada")
 
 
+_ZERO_WIDTH = dict.fromkeys(map(ord, "​‌‍⁠﻿­"))
+_DOT_WORDS = re.compile(r"\s*(?:\[\s*\.\s*\]|\(\s*\.\s*\)|\{\s*\.\s*\}|\b(?:dot|ponto)\b)\s*")
+_SHORTENERS = (
+    "bit.ly",
+    "tinyurl",
+    "t.me",
+    "wa.me",
+    "goo.gl",
+    "ow.ly",
+    "is.gd",
+    "cutt.ly",
+    "rb.gy",
+    "linktr.ee",
+    "shorturl",
+    "t.co",
+)
+_TLDS = (
+    "com|net|org|br|io|co|me|ly|gl|app|link|xyz|info|biz|tv|ai|dev|site|online|shop|store|club|"
+    "top|live|vip|cc|ws|gg|page|click|one|us|uk|pt|ru|tk|ml|ga|cf|gq|ink|icu|cyou|fun|pro|"
+    "digital|world|today|email|win|bet|casino|loan"
+)
+_BARE_DOMAIN = re.compile(rf"\b[a-z0-9][a-z0-9-]*\.(?:{_TLDS})\b")
+_SCHEME_OR_WWW = re.compile(r"(?:https?|ftp)\s*:\s*//|\bwww\s*\.")
+_PHONE = re.compile(r"(?:\+?\d[\s().-]?){8,}")
+
+
+def _contains_link_or_contact(text: str) -> bool:
+    """Link, domínio solto (bit.ly/x, site.com.br) ou telefone, mesmo com ofuscação simples."""
+    folded = unicodedata.normalize("NFKC", text).translate(_ZERO_WIDTH).lower()
+    folded = _DOT_WORDS.sub(".", folded)
+    folded = re.sub(r"\s*\.\s*(?=[a-z0-9])", ".", folded)  # "bit . ly" -> "bit.ly"
+    if _SCHEME_OR_WWW.search(folded) or _BARE_DOMAIN.search(folded):
+        return True
+    if any(short in folded for short in _SHORTENERS):
+        return True
+    return _PHONE.search(folded) is not None
+
+
 def _reply_problems(text: str) -> list[str]:
-    """Regras do rascunho além do esquema: sem links (o canal não envia links por IA)."""
-    lowered = text.lower()
+    """Regras do rascunho além do esquema: sem links nem contatos (o canal não os envia por IA)."""
     problems: list[str] = []
-    if "http://" in lowered or "https://" in lowered or "www." in lowered:
-        problems.append("o rascunho não pode conter links")
+    if _contains_link_or_contact(text):
+        problems.append("o rascunho não pode conter links, domínios ou telefones")
     return problems
 
 
@@ -309,6 +350,8 @@ async def draft_reply(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any
             "project_name": project.name,
             "video_title": seo.title if seo is not None else production.working_title,
             "comment_text": comment.text,
+            # Delimitador imprevisível por chamada: o comentário não consegue "fechar" o bloco.
+            "delimiter": f"COMENTARIO-{secrets.token_hex(8)}",
         }
         system = render(template.system_prompt, variables)
         user = render(template.user_template, variables)
@@ -399,16 +442,24 @@ async def send_reply(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any]
         token = await _access_token(session, ctx, account)
         project_id = reply.project_id
         account_id = account.id
+        own_channel_id = account.external_account_id
         # resposta a uma resposta: o YouTube só aceita o comentário de nível superior como pai
         parent_id = comment.parent_external_id or comment.external_id
         await session.commit()
 
     # 2) cota e envio (50 unidades); falha definitiva marca a resposta como `failed`
-    await _reserve_quota(ctx, project_id, "comments.insert")
     auth = _auth(ctx, account_id, token)
     try:
         async with _http_client() as client:
-            external_id = await insert_reply(client, auth, parent_id, text)
+            # Antes de (re)enviar: se a resposta HTTP anterior se perdeu, ela pode já estar no ar.
+            await _reserve_quota(ctx, project_id, "comments.list")
+            try:
+                external_id = await find_own_reply(client, auth, parent_id, own_channel_id, text)
+            except PermanentError:  # a consulta é só proteção: sem ela, segue o envio normal
+                external_id = None
+            if external_id is None:
+                await _reserve_quota(ctx, project_id, "comments.insert")
+                external_id = await insert_reply(client, auth, parent_id, text)
     except PermanentError as error:
         # Falha definitiva: a resposta vira `failed` com o motivo. Erro de rede fica `approved`
         # (RetryableError sobe sem mexer) e o próximo ciclo tenta de novo.

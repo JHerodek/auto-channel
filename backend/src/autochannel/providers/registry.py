@@ -9,8 +9,9 @@ from pathlib import Path
 from typing import Any
 
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from autochannel.db.base import utcnow
 from autochannel.db.models.project import Project
 from autochannel.domain.errors import DomainError
 from autochannel.jobs.ratelimit import LIMITS, Limits
@@ -28,7 +29,8 @@ from autochannel.providers.stock.fake import FakeStockProvider
 from autochannel.providers.stock.multi import MultiStockProvider
 from autochannel.providers.stock.pexels import PexelsProvider
 from autochannel.providers.stock.pixabay import PixabayProvider
-from autochannel.providers.stock.port import StockMediaProvider
+from autochannel.providers.stock.port import STOCK_PROVIDER_RATE_KEYS, StockMediaProvider
+from autochannel.providers.stock.throttle import ThrottledStockProvider
 from autochannel.providers.tts.edge import EdgeTTSProvider
 from autochannel.providers.tts.fake import FakeTTSProvider
 from autochannel.providers.tts.piper import PiperProvider
@@ -52,6 +54,8 @@ DEFAULT_WHISPER_MODELS_DIR = Path("data/tools/whisper")
 # Pexels: limite padrão da ficha (F1-T13). Vale desde o início do processo, não só após o 1º job.
 LIMITS.setdefault("pexels", Limits(rpm=200))
 LIMITS.setdefault("pixabay", Limits(rpm=100))
+# Gate do JOB de busca de mídia (fila): folgado; a cota de cada banco é aplicada por provedor.
+LIMITS.setdefault("stock", Limits(rpm=200))
 # OVHcloud AI Endpoints anônimo: 2 req/min por IP e por modelo (docs.ovhcloud.com). Conservador
 # também com chave (o limite com chave é maior, mas não é publicado como número fixo).
 LIMITS.setdefault("ovh_ai_endpoints", Limits(rpm=2))
@@ -213,15 +217,34 @@ class ProviderRegistry:
             )
         return None
 
-    async def stock(self, project_id: uuid.UUID) -> StockMediaProvider:
-        """Pexels e Pixabay (os que tiverem chave), juntos; o fake só no perfil dev (F3-T09)."""
+    async def stock(
+        self,
+        project_id: uuid.UUID,
+        session_factory: async_sessionmaker[AsyncSession] | None = None,
+    ) -> StockMediaProvider:
+        """Pexels e Pixabay (os que tiverem chave), juntos, na ordem de `video.stock_order`.
+
+        Com `session_factory`, cada provedor passa pelo limitador da própria cota. O fake só
+        entra no perfil dev (F3-T09).
+        """
+        keys = {
+            "pexels": await self._find_key("pexels", project_id),
+            "pixabay": await self._find_key("pixabay", project_id),
+        }
+        video = (await self._settings.resolve_for("video", project_id)).values
+        order = [str(n) for n in video.get("stock_order") or []]
+        found = {name: key for name, key in keys.items() if key is not None}
         providers: list[StockMediaProvider] = []
-        pexels_key = await self._find_key("pexels", project_id)
-        if pexels_key is not None:
-            providers.append(PexelsProvider(pexels_key))
-        pixabay_key = await self._find_key("pixabay", project_id)
-        if pixabay_key is not None:
-            providers.append(PixabayProvider(pixabay_key))
+        for name in sorted(found, key=_order_index(order)):
+            api_key = found[name]
+            provider: StockMediaProvider = (
+                PexelsProvider(api_key) if name == "pexels" else PixabayProvider(api_key)
+            )
+            if session_factory is not None:
+                provider = ThrottledStockProvider(
+                    provider, STOCK_PROVIDER_RATE_KEYS[name], session_factory, clock=utcnow
+                )
+            providers.append(provider)
         if len(providers) > 1:
             return MultiStockProvider(providers)
         if providers:
@@ -333,3 +356,7 @@ def _not_configured(detail: str) -> DomainError:
         status=409,
         detail=detail,
     )
+
+
+def _order_index(order: list[str]) -> Callable[[str], int]:
+    return lambda name: order.index(name) if name in order else len(order)

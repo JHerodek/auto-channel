@@ -2,9 +2,11 @@
 
 import uuid
 from pathlib import Path
+from typing import Any
 
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine as create_sync_engine
+from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from autochannel.db.base import utcnow
@@ -12,6 +14,8 @@ from autochannel.db.models.asset import Asset
 from autochannel.db.models.production import Production
 from autochannel.db.models.render import Render
 from autochannel.db.models.scene import Scene
+from autochannel.db.models.timeline_draft import TimelineDraft
+from autochannel.domain.timeline_drafts import OPS_PER_VERSION
 from autochannel.render.timeline import Clip, SceneEntry, Timeline, TimelineAudio, TimelineProfile
 from tests.integration.api.test_compliance import _project, _seed_review
 
@@ -151,9 +155,8 @@ def test_edits_survive_a_new_render_and_removed_scenes_drop_out(
     assert body["version"] >= 2
 
 
-def test_a_trim_that_no_longer_fits_can_be_applied_up_to_the_limit(
-    api_client: TestClient, tmp_path: Path
-) -> None:
+def _clamped_trim_conflict(api_client: TestClient, tmp_path: Path) -> tuple[str, dict[str, Any]]:
+    """Rascunho com um aparo de 10 quadros que não cabe no render novo (conflito `trim_clamped`)."""
     project_id = _project(api_client)
     production_id = _seed_review(tmp_path, project_id)
     engine = create_sync_engine(f"sqlite:///{tmp_path / 'api.db'}")
@@ -195,6 +198,13 @@ def test_a_trim_that_no_longer_fits_can_be_applied_up_to_the_limit(
     body = api_client.get(base).json()
     assert [c["code"] for c in body["document"]["conflicts"]] == ["trim_clamped"]
     assert body["document"]["conflicts"][0]["clip"] == "c1"
+    return base, body
+
+
+def test_a_trim_that_no_longer_fits_can_be_applied_up_to_the_limit(
+    api_client: TestClient, tmp_path: Path
+) -> None:
+    base, body = _clamped_trim_conflict(api_client, tmp_path)
 
     applied = api_client.post(
         f"{base}/actions/apply-conflict", json={"base_version": body["version"], "index": 0}
@@ -204,6 +214,54 @@ def test_a_trim_that_no_longer_fits_can_be_applied_up_to_the_limit(
     doc = applied.json()["document"]
     assert doc["clips"][0]["frame_count"] == 1  # o maior aparo que coube: 5 - 4
     assert doc["conflicts"] == []
+
+
+def test_applied_conflict_is_undoable_and_keeps_undo_aligned_with_the_log(
+    api_client: TestClient, tmp_path: Path
+) -> None:
+    """Regressão: aplicar o conflito entrava no `base_log` sem entrada de desfazer; o desfazer
+    seguinte voltava o documento de outra edição e tirava o aparo do registro."""
+    base, body = _clamped_trim_conflict(api_client, tmp_path)
+    before = body["document"]
+    applied = api_client.post(
+        f"{base}/actions/apply-conflict", json={"base_version": body["version"], "index": 0}
+    ).json()
+    assert applied["can_undo"] is True
+
+    undone = api_client.post(f"{base}/actions/undo", json={"base_version": applied["version"]})
+
+    assert undone.status_code == 200, undone.text
+    assert undone.json()["document"] == before  # volta ao conflito ainda pendente
+    redone = api_client.post(
+        f"{base}/actions/redo", json={"base_version": undone.json()["version"]}
+    ).json()
+    assert redone["document"] == applied["document"]  # aparo de volta e conflito resolvido
+    log = _draft_log(tmp_path)
+    assert [op["op"] for op in log][-1] == "trim"
+    assert log[-1]["delta"] == -4
+
+
+def test_applied_conflict_counts_for_autosave(api_client: TestClient, tmp_path: Path) -> None:
+    base, body = _clamped_trim_conflict(api_client, tmp_path)
+    engine = create_sync_engine(f"sqlite:///{tmp_path / 'api.db'}")
+    with sessionmaker(engine)() as session, session.begin():
+        draft = session.scalar(select(TimelineDraft).where(TimelineDraft.is_current.is_(True)))
+        assert draft is not None
+        draft.ops_since_version = OPS_PER_VERSION - 1
+
+    applied = api_client.post(
+        f"{base}/actions/apply-conflict", json={"base_version": body["version"], "index": 0}
+    ).json()
+
+    assert applied["version"] == body["version"] + 1  # a 10ª operação abre versão nova
+
+
+def _draft_log(tmp_path: Path) -> list[dict[str, Any]]:
+    engine = create_sync_engine(f"sqlite:///{tmp_path / 'api.db'}")
+    with sessionmaker(engine)() as session:
+        draft = session.scalar(select(TimelineDraft).where(TimelineDraft.is_current.is_(True)))
+        assert draft is not None
+        return list(draft.manual_edits["base_log"])
 
 
 def test_restored_version_keeps_its_edits_through_a_new_render(

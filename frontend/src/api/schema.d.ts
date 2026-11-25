@@ -349,6 +349,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/render/transitions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Transitions
+     * @description Lê `ffmpeg -h filter=xfade` (uma vez por processo) e devolve só os presets suportados.
+     */
+    get: operations['render_list_transitions'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/projects': {
     parameters: {
       query?: never;
@@ -2461,6 +2481,8 @@ export interface paths {
     /**
      * Test Comfyui Connection
      * @description Testa o ComfyUI: alcance, GPU/VRAM e o workflow (F3-T26). Só leitura; não salva nada.
+     *
+     *     `allow_remote` vem só das Configurações salvas: o corpo da requisição não o libera.
      */
     post: operations['settings_test_comfyui_connection'];
     delete?: never;
@@ -3203,11 +3225,6 @@ export interface components {
        * @default wan22_5b_t2v@v1
        */
       workflow: string;
-      /**
-       * Allow Remote
-       * @default false
-       */
-      allow_remote: boolean;
     };
     /** CommentOut */
     CommentOut: {
@@ -5118,6 +5135,11 @@ export interface components {
       /** Pending */
       pending: boolean;
     };
+    /** TransitionsOut */
+    TransitionsOut: {
+      /** Kinds */
+      kinds: string[];
+    };
     /** UnavailableOut */
     UnavailableOut: {
       /** Platform */
@@ -5789,6 +5811,26 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  render_list_transitions: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TransitionsOut'];
         };
       };
     };

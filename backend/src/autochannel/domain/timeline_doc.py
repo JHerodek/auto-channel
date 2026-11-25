@@ -12,6 +12,7 @@ from autochannel.domain.errors import DomainError
 Doc = dict[str, Any]
 VALID_TRANSITION_KINDS = frozenset({"fade", "fadeblack", "wipeleft", "slideleft", "dissolve"})
 VALID_TEXT_PRESETS = frozenset({"title", "lower_third", "caption_top"})
+MAX_TEXT_CHARS = 80  # o mesmo limite do `TextItem` do render
 
 
 def _problem(errors: list[dict[str, str]], field: str, message: str) -> None:
@@ -58,6 +59,11 @@ def validate_doc(doc: Doc) -> None:
             _problem(errors, f"texts[{text['id']}]", "texto com duração ou início inválido")
         if text["start_frame"] + text["frame_count"] > total:
             _problem(errors, f"texts[{text['id']}]", "texto passa do fim da timeline")
+        content = text.get("text")
+        if not isinstance(content, str) or not content.strip():
+            _problem(errors, f"texts[{text['id']}].text", "texto vazio")
+        elif len(content) > MAX_TEXT_CHARS:
+            _problem(errors, f"texts[{text['id']}].text", "texto com mais de 80 caracteres")
         if text.get("preset") not in VALID_TEXT_PRESETS:
             _problem(errors, f"texts[{text['id']}].preset", "preset de texto desconhecido")
     for transition in transitions:

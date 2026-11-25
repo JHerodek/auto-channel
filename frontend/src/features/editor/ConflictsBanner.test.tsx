@@ -74,3 +74,38 @@ describe('ConflictsBanner actions', () => {
     expect(screen.getAllByRole('button', { name: 'Ir para o clipe' })).toHaveLength(1);
   });
 });
+
+describe('ConflictsBanner accessibility', () => {
+  it('is announced as an alert and hides the decorative icon', () => {
+    render(
+      <ConflictsBanner
+        conflicts={[{ code: 'scene_removed', op: 'trim' }]}
+        onDismiss={vi.fn()}
+        onApply={vi.fn()}
+        onGoTo={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    const icon = screen.getByText('⚠');
+    expect(icon).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getByRole('heading')).toHaveTextContent('1 edição precisa de revisão');
+  });
+
+  it('moves the focus away before the dismissed list disappears', () => {
+    const order: string[] = [];
+    render(
+      <ConflictsBanner
+        conflicts={[{ code: 'scene_removed', op: 'trim' }]}
+        onDismiss={() => order.push('dismiss')}
+        onDismissFocus={() => order.push('focus')}
+        onApply={vi.fn()}
+        onGoTo={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Descartar avisos' }));
+
+    expect(order).toEqual(['focus', 'dismiss']);
+  });
+});

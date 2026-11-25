@@ -21,11 +21,12 @@ from autochannel.api.deps import ProjectContextDep, SessionDep
 from autochannel.api.productions.common import get_production_or_404
 from autochannel.db.base import utcnow
 from autochannel.db.models.asset import Asset
+from autochannel.db.models.job import Job
 from autochannel.db.models.render import Render
 from autochannel.db.models.scene import Scene
 from autochannel.db.models.timeline_draft import TimelineDraft
 from autochannel.domain.errors import DomainError
-from autochannel.domain.timeline_audio import check_audio_plan
+from autochannel.domain.timeline_audio import DEFAULT_MUSIC_VOLUME, check_audio_plan
 from autochannel.domain.timeline_doc import Doc, validate_doc
 from autochannel.domain.timeline_drafts import should_freeze
 from autochannel.domain.timeline_history import (
@@ -34,20 +35,24 @@ from autochannel.domain.timeline_history import (
     can_redo,
     can_undo,
     empty_history,
+    record,
     redo,
     undo,
 )
-from autochannel.domain.timeline_ops import CLIENT_OPS, apply_op
+from autochannel.domain.timeline_ops import CLIENT_OPS, apply_op, inverse_of
 from autochannel.domain.timeline_rebase import match_scenes, rebase
 from autochannel.jobs.queue import enqueue
-from autochannel.jobs.types import Capability
+from autochannel.jobs.types import Capability, JobStatus
 from autochannel.pipeline.timeline_mix import (
     draft_audio_base,
     master_of,
     refresh_clip_assets,
     sync_master_with_draft,
 )
+from autochannel.render.proxies import SPRITE_RECIPE, WAVE_RECIPE, derived_hash, proxy_hash
 from autochannel.render.range import slice_timeline
+from autochannel.settings.schemas import VideoSettings
+from autochannel.settings.service import SettingsService
 
 router = APIRouter(
     prefix="/projects/{project_id}/productions/{production_id}/timeline", tags=["timeline"]
@@ -82,7 +87,9 @@ class VersionOut(BaseModel):
     created_at: datetime
 
 
-def _doc_from_render(render: Render, durations: dict[uuid.UUID, float]) -> Doc:
+def _doc_from_render(
+    render: Render, durations: dict[uuid.UUID, float], music_volume: float = DEFAULT_MUSIC_VOLUME
+) -> Doc:
     """Converte a timeline congelada do render no documento editável (quadros inteiros)."""
     timeline = render.timeline
     fps = int(timeline["profile"]["fps"])
@@ -121,7 +128,7 @@ def _doc_from_render(render: Render, durations: dict[uuid.UUID, float]) -> Doc:
         "clips": clips,
         "texts": [],
         "transitions": [],
-        "audio": {"master_asset_id": str(audio.get("asset_id", "")), "music_volume": 0.25},
+        "audio": {"master_asset_id": str(audio.get("asset_id", "")), "music_volume": music_volume},
         # narração de onde o rascunho nasceu (cena e quadros, na ordem): se o áudio mestre passar
         # a ter outra, o rascunho está velho e espera o rebase (ADR-019)
         "base_scenes": [[str(s["scene_id"]), int(s["frame_count"])] for s in timeline["scenes"]],
@@ -141,6 +148,18 @@ async def _current(
     return draft
 
 
+async def _music_volume(session: AsyncSession, render: Render) -> float:
+    """Volume da trilha que o documento recém-aberto mostra: o que o áudio mestre da variante já
+    aplica (`mix_params`) ou, sem mestre, o do projeto (`video.music_volume`). Assim abrir o editor
+    e editar não muda a trilha sem o usuário pedir."""
+    master = await master_of(session, render.production_id, render.variant)
+    applied = (master.mix_params or {}).get("music_volume") if master is not None else None
+    if applied is not None:
+        return float(applied)
+    values = (await SettingsService(session).resolve_for("video", render.project_id)).values
+    return VideoSettings.model_validate(values).music_volume
+
+
 async def _render_document(session: AsyncSession, render: Render) -> Doc:
     """Documento editável do render (com a marca da origem), validado."""
     asset_ids = [uuid.UUID(str(s["clip"]["asset_id"])) for s in render.timeline["scenes"]]
@@ -154,7 +173,7 @@ async def _render_document(session: AsyncSession, render: Render) -> Doc:
             detail="Um clipe de vídeo não tem duração medida; refaça o render.",
         )
     durations = {asset.id: float(asset.duration_s or 0) for asset in rows}
-    document = _doc_from_render(render, durations)
+    document = _doc_from_render(render, durations, await _music_volume(session, render))
     document["source_render_id"] = str(render.id)
     validate_doc(document)
     return document
@@ -364,17 +383,29 @@ async def apply_timeline_op(
         op["_scene"] = scene_of[str(op["clip"])]
     document, history = apply_and_record(draft.document, _history(draft), op)
     await _check_audio(session, draft, document)
+    draft = await _record_edit(session, draft, document, history, op)
+    await _sync_audio(session, context.project_id, draft)
+    await _commit(session)
+    return _out(draft)
+
+
+async def _record_edit(
+    session: AsyncSession,
+    draft: TimelineDraft,
+    document: Doc,
+    history: History,
+    op: dict[str, Any],
+) -> TimelineDraft:
+    """Grava uma edição: documento, pilhas, registro do rebase (`base_log`) e autosave. Toda
+    edição passa por aqui, então a pilha de desfazer e o `base_log` andam sempre juntos."""
     draft.document = document
-    base = _base_log(draft)
-    _store(draft, history, [*base, op])
+    _store(draft, history, [*_base_log(draft), op])
     draft.ops_since_version += 1
     now = utcnow()
     draft.updated_at = now
     if should_freeze(draft.ops_since_version, draft.created_at, now):
         draft = await _open_next_version(session, draft, now)
-    await _sync_audio(session, context.project_id, draft)
-    await _commit(session)
-    return _out(draft)
+    return draft
 
 
 async def _open_next_version(
@@ -514,8 +545,13 @@ async def redo_timeline(
     draft = await _ensure_draft(session, context.project_id, production_id, variant)
     _check_base(draft, body.base_version)
     document, history = redo(draft.document, _history(draft))
-    draft.document = document
     redone = history["undo"][-1]["op"]
+    if "_conflict" in redone:  # conflito aplicado (F3-T20): sai da lista de novo
+        document = {
+            **document,
+            "conflicts": [c for c in document.get("conflicts", []) if c != redone["_conflict"]],
+        }
+    draft.document = document
     _store(draft, history, [*_base_log(draft), redone])
     draft.updated_at = utcnow()
     await _sync_audio(session, context.project_id, draft)
@@ -597,6 +633,37 @@ async def _current_clip_ids(
     return ordered
 
 
+async def _enqueue_derived(
+    session: AsyncSession,
+    payload: dict[str, Any],
+    *,
+    project_id: uuid.UUID,
+    now: datetime,
+    idempotency_key: str,
+) -> None:
+    """Pede o `proxy.build` uma vez por derivado. Se o job da chave já terminou e o derivado não
+    existe (a limpeza apagou o arquivo efêmero), a chave é liberada e o job volta à fila; senão
+    a prévia ficaria `pending` para sempre."""
+    done = await session.scalar(
+        select(Job).where(
+            Job.idempotency_key == idempotency_key, Job.status == JobStatus.SUCCEEDED.value
+        )
+    )
+    if done is not None:
+        done.idempotency_key = None
+        await session.flush()
+    await enqueue(
+        session,
+        PROXY_JOB,
+        payload,
+        now=now,
+        project_id=project_id,
+        priority=PROXY_PRIORITY,
+        required_capability=Capability.FFMPEG,
+        idempotency_key=idempotency_key,
+    )
+
+
 @router.get("/media", response_model=TimelineMediaOut)
 async def get_timeline_media(
     production_id: uuid.UUID,
@@ -610,33 +677,35 @@ async def get_timeline_media(
     now = utcnow()
     pending = False
 
+    video_values = (await SettingsService(session).resolve_for("video", project_id)).values
+    fps = VideoSettings.model_validate(video_values).fps
     clips: list[ClipMediaOut] = []
     for asset_id in await _current_clip_ids(session, project_id, production.current_script_id):
+        source_sha = await session.scalar(select(Asset.sha256).where(Asset.id == asset_id))
+        # derivados pela receita atual (hash): um proxy de receita antiga é refeito
         proxy_id = await session.scalar(
             select(Asset.id).where(
                 Asset.project_id == project_id,
                 Asset.kind == "video",
-                Asset.source["proxy_of"].as_string() == str(asset_id),
+                Asset.source["proxy_hash"].as_string() == proxy_hash(str(source_sha), fps),
             )
         )
         sprite = await session.scalar(
             select(Asset).where(
                 Asset.project_id == project_id,
                 Asset.kind == "thumbnail",
-                Asset.source["sprite_of"].as_string() == str(asset_id),
+                Asset.source["sprite_hash"].as_string()
+                == derived_hash(str(source_sha), SPRITE_RECIPE),
             )
         )
         if proxy_id is None or sprite is None:
             pending = True
-            await enqueue(
+            await _enqueue_derived(
                 session,
-                PROXY_JOB,
                 {"production_id": str(production_id), "asset_id": str(asset_id)},
-                now=now,
                 project_id=project_id,
-                priority=PROXY_PRIORITY,
-                required_capability=Capability.FFMPEG,
-                idempotency_key=f"proxy.build:{asset_id}",
+                now=now,
+                idempotency_key=f"proxy.build:{asset_id}:{fps}",
             )
         clips.append(
             ClipMediaOut(
@@ -648,25 +717,25 @@ async def get_timeline_media(
         )
 
     waveform_id: uuid.UUID | None = None
+    # o áudio mestre da variante aberta no editor (o Short tem o seu)
     master = await master_of(session, production_id, variant)
     if master is not None and master.asset_id is not None:
+        master_sha = await session.scalar(select(Asset.sha256).where(Asset.id == master.asset_id))
         waveform_id = await session.scalar(
             select(Asset.id).where(
                 Asset.project_id == project_id,
                 Asset.kind == "waveform",
-                Asset.source["waveform_of"].as_string() == str(master.asset_id),
+                Asset.source["waveform_hash"].as_string()
+                == derived_hash(str(master_sha), WAVE_RECIPE),
             )
         )
         if waveform_id is None:
             pending = True
-            await enqueue(
+            await _enqueue_derived(
                 session,
-                PROXY_JOB,
                 {"production_id": str(production_id), "audio_asset_id": str(master.asset_id)},
-                now=now,
                 project_id=project_id,
-                priority=PROXY_PRIORITY,
-                required_capability=Capability.FFMPEG,
+                now=now,
                 idempotency_key=f"proxy.waveform:{master.asset_id}",
             )
     await _commit(session)
@@ -855,10 +924,12 @@ async def apply_conflict(
     }
     del conflicts[body.index]
     applied_doc["conflicts"] = conflicts
-    history = _history(draft)
-    draft.document = applied_doc
-    _store(draft, history, [*_base_log(draft), op])
-    draft.updated_at = utcnow()
+    # entra na pilha de desfazer como qualquer edição: desfazer volta ao conflito pendente, e o
+    # refazer (que reaplica o aparo) sabe qual conflito tirar da lista pelo `_conflict`
+    op["_conflict"] = conflict
+    history = record(_history(draft), op, inverse_of(applied_doc, draft.document))
+    await _check_audio(session, draft, applied_doc)
+    draft = await _record_edit(session, draft, applied_doc, history, op)
     await _sync_audio(session, context.project_id, draft)
     await _commit(session)
     return _out(draft)

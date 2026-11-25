@@ -11,8 +11,11 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
-from autochannel.jobs.errors import PermanentError
+import httpx
+
+from autochannel.jobs.errors import PermanentError, sanitize_error_message
 from autochannel.providers.llm.errors import (
     ProviderAuthError,
     ProviderUnavailableError,
@@ -27,6 +30,8 @@ from autochannel.providers.video.port import (
 
 ClientFactory = Callable[[str], Any]
 NAME = "veo"
+MAX_DOWNLOAD_BYTES = 300 * 1024 * 1024  # clipe de poucos segundos: acima disso algo está errado
+FILES_HOST = "generativelanguage.googleapis.com"
 
 
 @dataclass(frozen=True)
@@ -60,11 +65,18 @@ class VeoProvider:
     name = NAME
 
     def __init__(
-        self, api_key: str, cfg: VeoConfig, *, client_factory: ClientFactory | None = None
+        self,
+        api_key: str,
+        cfg: VeoConfig,
+        *,
+        client_factory: ClientFactory | None = None,
+        transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         from google import genai  # importado aqui: o módulo de testes não precisa da rede
 
         self.cfg = cfg
+        self._api_key = api_key
+        self._transport = transport
         factory = client_factory or (lambda key: genai.Client(api_key=key))
         self._client = factory(api_key)
 
@@ -90,7 +102,8 @@ class VeoProvider:
         operation = await self._fetch(handle)
         error = getattr(operation, "error", None)
         if error:
-            message = str(error.get("message", "") if isinstance(error, dict) else error)
+            raw = str(error.get("message", "") if isinstance(error, dict) else error)
+            message = sanitize_error_message(raw)
             if "safety" in message.lower() or "filter" in message.lower():
                 raise ContentBlockedError(message)
             return VideoGenStatus(state="failed", error=message)
@@ -101,9 +114,55 @@ class VeoProvider:
     async def download(self, handle: VideoGenHandle, dest: Path) -> Path:
         operation = await self._fetch(handle)
         video = operation.response.generated_videos[0].video
-        data = await self._call(self._client.files.download, file=video)
-        await asyncio.to_thread(_write, dest, bytes(data))
+        inline = getattr(video, "video_bytes", None)
+        uri = str(getattr(video, "uri", "") or "")
+        if inline is None and _is_files_uri(uri):
+            await self._stream_to(uri, dest)
+            return dest
+        # Sem URI baixável por streaming (ou bytes já em memória): a SDK entrega tudo de uma vez,
+        # então só dá para recusar o excesso antes de gravar.
+        data = (
+            bytes(inline)
+            if inline is not None
+            else bytes(await self._call(self._client.files.download, file=video))
+        )
+        if len(data) > MAX_DOWNLOAD_BYTES:
+            raise ProviderUnavailableError("vídeo do Veo grande demais")
+        await asyncio.to_thread(_write, dest, data)
         return dest
+
+    async def _stream_to(self, uri: str, dest: Path) -> None:
+        """Baixa em streaming com teto de bytes; a chave vai no cabeçalho, nunca na URL."""
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        written = 0
+        try:
+            async with (
+                httpx.AsyncClient(
+                    timeout=120.0, transport=self._transport, follow_redirects=False
+                ) as client,
+                client.stream("GET", uri, headers={"x-goog-api-key": self._api_key}) as response,
+            ):
+                if response.status_code == 429:
+                    raise RateLimitedError(None)
+                if response.status_code in (401, 403):
+                    raise ProviderAuthError(str(response.status_code))
+                if response.status_code != 200:
+                    raise ProviderUnavailableError(f"download recusado: {response.status_code}")
+                handle_file = await asyncio.to_thread(dest.open, "wb")
+                try:
+                    async for chunk in response.aiter_bytes():
+                        written += len(chunk)
+                        if written > MAX_DOWNLOAD_BYTES:
+                            raise ProviderUnavailableError("vídeo do Veo grande demais")
+                        await asyncio.to_thread(handle_file.write, chunk)
+                finally:
+                    await asyncio.to_thread(handle_file.close)
+        except httpx.TransportError as error:
+            await asyncio.to_thread(dest.unlink, True)
+            raise ProviderUnavailableError("falha de rede no download do Veo") from error
+        except BaseException:
+            await asyncio.to_thread(dest.unlink, True)
+            raise
 
     async def cancel(self, handle: VideoGenHandle) -> None:
         # A API do Veo não oferece cancelamento: o resultado é descartado ao baixar.
@@ -131,6 +190,11 @@ def _map_error(error: Exception) -> Exception:
     if isinstance(code, int) and code >= 500:
         return ProviderUnavailableError(str(code))
     return error
+
+
+def _is_files_uri(uri: str) -> bool:
+    parsed = urlparse(uri)
+    return parsed.scheme == "https" and parsed.hostname == FILES_HOST
 
 
 def _write(path: Path, data: bytes) -> None:

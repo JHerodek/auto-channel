@@ -69,8 +69,9 @@ _FIXED: dict[str, tuple[frozenset[ProductionStatus], ProductionStatus, tuple[Job
         S.PRODUCING,
         (
             JobSpec("voice.synthesize"),
-            # Chamada ao Pexels: precisa de rate_key (igual a STOCK_RATE_KEY em providers/stock).
-            JobSpec("assets.resolve", rate_key="pexels:default"),
+            # Busca de mídia: precisa de rate_key (igual a STOCK_RATE_KEY em providers/stock).
+            # Cada banco passa ainda pelo limitador da própria cota (stock/throttle.py).
+            JobSpec("assets.resolve", rate_key="stock:default"),
         ),
     ),
     "approve_storyboard": (

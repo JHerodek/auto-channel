@@ -98,7 +98,8 @@ def test_write_ass_matches_golden_file() -> None:
 def test_write_ass_escapes_braces_backslashes_and_newlines() -> None:
     text = write_ass([Cue(0.0, 1.0, "a{b}\\c\nd")], RenderProfile())
 
-    assert r"a\{b\}\\c\Nd" in text.splitlines()[-1]
+    # a barra continua visível, mas um word joiner impede que forme comando com o "c"
+    assert "a\\{b\\}\\\u2060c\\Nd" in text.splitlines()[-1]
 
 
 def test_write_ass_uses_profile_resolution_and_scaled_font() -> None:

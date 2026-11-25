@@ -160,7 +160,9 @@ async def _drain(
 async def test_short_renders_from_script_to_timeline_without_manual_assets(
     engine: AsyncEngine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    async def fake_stock(self: ProviderRegistry, _project_id: uuid.UUID) -> FakeStockProvider:
+    async def fake_stock(
+        self: ProviderRegistry, _project_id: uuid.UUID, _factory: object = None
+    ) -> FakeStockProvider:
         return FakeStockProvider()
 
     async def fake_tts(self: ProviderRegistry, _project_id: uuid.UUID) -> FakeTTSProvider:

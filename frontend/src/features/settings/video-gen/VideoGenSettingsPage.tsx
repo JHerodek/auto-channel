@@ -1,9 +1,8 @@
 // Configurações de vídeo por IA (F3-T26, passo 3): testar a conexão com o ComfyUI.
 // O teste só lê (GET /system_stats); aviso de VRAM baixa não impede salvar nada.
-import { useMutation } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 
-import { apiRequest } from '@/api/pending';
+import { api } from '@/api/client';
 import { t } from '@/lib/i18n';
 
 import { AutoRules } from './AutoRules';
@@ -22,19 +21,17 @@ export interface ComfyReport {
 export function VideoGenSettingsPage() {
   const [url, setUrl] = useState('http://127.0.0.1:8188');
   const [workflow, setWorkflow] = useState<(typeof WORKFLOWS)[number]>(WORKFLOWS[0]);
-  const check = useMutation({
-    mutationFn: () =>
-      apiRequest<ComfyReport>('POST', '/api/v1/settings/video_gen/actions/test-comfyui', {
-        body: { url: url.trim(), workflow, allow_remote: false },
-      }),
-  });
+  const check = api.useMutation('post', '/api/v1/settings/video_gen/actions/test-comfyui');
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (url.trim() !== '') check.mutate();
+    if (url.trim() !== '') {
+      check.mutate({ body: { url: url.trim(), workflow } });
+    }
   }
 
-  const report = check.data;
+  // O contrato tipa a resposta como um dicionário solto: valida o mínimo antes de exibir.
+  const report = readReport(check.data);
   return (
     <section aria-labelledby="video-gen-title" className="flex flex-col gap-4">
       <h2 id="video-gen-title" className="text-lg font-medium">
@@ -124,4 +121,16 @@ function ComfyResult({ report }: { report: ComfyReport }) {
       {!report.workflow_ok && report.hint ? <p className="text-danger-fg">{report.hint}</p> : null}
     </div>
   );
+}
+
+function readReport(data: Record<string, unknown> | undefined): ComfyReport | undefined {
+  if (data === undefined || typeof data.reachable !== 'boolean') return undefined;
+  return {
+    reachable: data.reachable,
+    version: typeof data.version === 'string' ? data.version : null,
+    devices: Array.isArray(data.devices) ? (data.devices as ComfyReport['devices']) : [],
+    workflow_ok: data.workflow_ok === true,
+    warnings: Array.isArray(data.warnings) ? (data.warnings as string[]) : [],
+    hint: typeof data.hint === 'string' ? data.hint : null,
+  };
 }

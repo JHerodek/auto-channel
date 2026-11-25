@@ -23,3 +23,7 @@ class ProviderAuthError(LLMError):
 
 class InvalidModelOutputError(LLMError):
     """A saída não validou o schema, mesmo após a nova tentativa."""
+
+
+class ProviderRequestError(LLMError):
+    """4xx que não é auth nem limite (pedido inválido, recurso inexistente). Não adianta repetir."""

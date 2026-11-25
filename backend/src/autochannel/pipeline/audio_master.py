@@ -190,7 +190,12 @@ async def build_audio_master(ctx: JobContext, payload: dict[str, Any]) -> dict[s
         loudness = AudioSettings.model_validate(audio_values).loudness_lufs
         music: Asset | None = None
         if video.music_asset_id:
-            music = await session.get(Asset, uuid.UUID(video.music_asset_id))
+            music = await session.scalar(
+                select(Asset).where(
+                    Asset.id == uuid.UUID(video.music_asset_id),
+                    Asset.project_id == project.id,
+                )
+            )
             if music is None or music.kind != "music":
                 raise PermanentError("music.not_found", "a trilha escolhida não existe mais")
         existing = await session.scalar(

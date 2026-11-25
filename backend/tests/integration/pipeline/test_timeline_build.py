@@ -638,3 +638,36 @@ async def test_range_waits_while_the_master_is_being_remade(
             },
         )
     assert error.value.code == "timeline.audio_pending"
+
+
+async def test_range_with_a_text_the_render_refuses_fails_for_good_and_is_recorded(
+    engine: AsyncEngine, tmp_path: Path
+) -> None:
+    """Texto vazio gravado no rascunho: o trecho falha de vez (sem retry) e fica `failed`, em vez
+    de o editor mostrar o trecho anterior como pronto."""
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, production_id = await _setup(factory)
+    draft_id = await _draft_for(
+        factory,
+        project_id,
+        production_id,
+        [90, 111, 99],
+        texts=[{"id": "t1", "text": "", "start_frame": 100, "frame_count": 30, "preset": "title"}],
+    )
+
+    with pytest.raises(PermanentError) as error:
+        await timeline_job.build_timeline(
+            _ctx(factory, project_id, tmp_path),
+            {
+                "production_id": str(production_id),
+                "draft_id": str(draft_id),
+                "range": {"start_frame": 90, "end_frame": 210},
+            },
+        )
+
+    assert error.value.code == "timeline.invalid_document"
+    async with factory() as session:
+        failed = await session.scalar(
+            select(Render).where(Render.variant == "range", Render.status == "failed")
+        )
+    assert failed is not None

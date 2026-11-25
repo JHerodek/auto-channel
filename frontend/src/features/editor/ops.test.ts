@@ -6,7 +6,7 @@ import {
   clipTrimReason,
   deleteOp,
   dropIndex,
-  editTextOps,
+  editTextOp,
   maxTransitionFrames,
   moveOp,
   moveTextOp,
@@ -130,12 +130,14 @@ describe('text builders', () => {
     expect(moveTextOp('t1', -1)).toBeNull();
   });
 
-  it('edits a text by replacing it in the same place', () => {
-    expect(editTextOps(text, { text: ' Novo ', preset: 'lower_third' })).toEqual([
-      { op: 'delete', clip: 't1', ripple: true },
-      { op: 'add_text', start_frame: 10, frame_count: 60, text: 'Novo', preset: 'lower_third' },
-    ]);
-    expect(editTextOps(text, { text: ' ', preset: 'title' })).toBeNull();
+  it('edits a text with a single edit_text operation', () => {
+    expect(editTextOp(text, { text: ' Novo ', preset: 'lower_third' })).toEqual({
+      op: 'edit_text',
+      id: 't1',
+      text: 'Novo',
+      preset: 'lower_third',
+    });
+    expect(editTextOp(text, { text: ' ', preset: 'title' })).toBeNull();
   });
 });
 

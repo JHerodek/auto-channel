@@ -26,7 +26,7 @@ from autochannel.db.models.production import Production
 from autochannel.db.models.project import Project
 from autochannel.db.models.scene import Scene
 from autochannel.db.models.usage_record import UsageRecord
-from autochannel.jobs.errors import PermanentError, RetryableError
+from autochannel.jobs.errors import PermanentError, RetryableError, sanitize_error_message
 from autochannel.jobs.queue import enqueue
 from autochannel.jobs.registry import JobContext, job_handler, today_in
 from autochannel.jobs.types import Capability, JobStatus
@@ -272,7 +272,9 @@ async def _generate(
         if status.state == "succeeded":
             break
         if status.state in ("failed", "cancelled"):
-            raise PermanentError("video_gen.failed", status.error or "o provedor falhou")
+            raise PermanentError(
+                "video_gen.failed", sanitize_error_message(status.error or "o provedor falhou")
+            )
         if await _job_cancelled(ctx):
             await provider.cancel(handle)
             raise PermanentError("video_gen.cancelled", "geração cancelada")
@@ -350,6 +352,6 @@ async def _fall_back_to_stock(
             {"production_id": str(production_id), "scene_ids": [str(scene_id)]},
             now=utcnow(),
             project_id=ctx.project_id,
-            rate_key="pexels:default",
+            rate_key="stock:default",
         )
         await session.commit()

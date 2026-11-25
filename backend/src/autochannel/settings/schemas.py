@@ -58,6 +58,13 @@ class VoiceSettings(BaseModel):
     storyboard_gate: bool = False
 
 
+StockName = Literal["pexels", "pixabay"]
+
+
+def _default_stock_order() -> list[StockName]:
+    return ["pexels", "pixabay"]
+
+
 class VideoSettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -68,6 +75,8 @@ class VideoSettings(BaseModel):
     music_volume: float = Field(default=0.25, ge=0, le=1)
     # Reenquadramento do Short 9:16 (F3-T01): fundo borrado (padrão) ou corte central.
     vertical_mode: Literal["blur_bg", "crop_center"] = "blur_bg"
+    # Ordem de consulta dos bancos de mídia (F3-T09); o que não estiver na lista vai ao fim.
+    stock_order: list[StockName] = Field(default_factory=_default_stock_order)
 
 
 class AudioSettings(BaseModel):

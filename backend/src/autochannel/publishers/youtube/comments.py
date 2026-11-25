@@ -166,3 +166,38 @@ async def insert_reply(
     if response.status_code not in (200, 201):
         raise_for_status(response)
     return str(response.json()["id"])
+
+
+def _same_text(left: str, right: str) -> bool:
+    return " ".join(left.split()) == " ".join(right.split())
+
+
+async def find_own_reply(
+    client: httpx.AsyncClient, auth: UploadAuth, parent_id: str, own_channel_id: str, text: str
+) -> str | None:
+    """Id da resposta do PRÓPRIO canal com este texto sob `parent_id`, se já existir.
+
+    Evita resposta duplicada quando o `comments.insert` deu certo mas a resposta HTTP se perdeu
+    (1 unidade de cota; só a primeira página de até 100 respostas).
+    """
+    response = await send_authorized(
+        client,
+        auth,
+        "GET",
+        COMMENTS_URL,
+        params={
+            "part": "snippet",
+            "parentId": parent_id,
+            "maxResults": str(PAGE_SIZE),
+            "textFormat": "plainText",
+        },
+    )
+    if response.status_code != 200:
+        raise_for_status(response)
+    for item in response.json().get("items", []):
+        snippet = item.get("snippet") or {}
+        author = (snippet.get("authorChannelId") or {}).get("value", "")
+        shown = str(snippet.get("textOriginal") or snippet.get("textDisplay") or "")
+        if own_channel_id and author == own_channel_id and _same_text(shown, text):
+            return str(item["id"])
+    return None

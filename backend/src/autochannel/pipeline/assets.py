@@ -204,7 +204,7 @@ async def resolve_assets(ctx: JobContext, payload: dict[str, Any]) -> dict[str, 
         provider = (
             await ProviderRegistry(
                 CredentialService(session, kek), SettingsService(session), allow_fake=ctx.allow_fake
-            ).stock(project.id)
+            ).stock(project.id, ctx.session_factory)
             if plans
             else None
         )

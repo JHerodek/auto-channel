@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { dayKey, monthGrid, monthRange, rescheduleTo, timeLabel } from './calendarMath';
+import { dayKey, inWindow, monthGrid, monthRange, rescheduleTo, timeLabel } from './calendarMath';
 
 const SP = 'America/Sao_Paulo';
 
@@ -27,5 +27,24 @@ describe('calendarMath', () => {
 
   it('reagenda mantendo o horário de parede no fuso do projeto', () => {
     expect(rescheduleTo('2026-12-01T15:00:00Z', '2026-12-03', SP)).toBe('2026-12-03T15:00:00.000Z');
+  });
+});
+
+describe('inWindow', () => {
+  const windows = [
+    { start: '12:00', end: '15:00' },
+    { start: '18:00', end: '21:00' },
+  ];
+
+  it('includes the start and excludes the end of each window', () => {
+    expect(inWindow('12:00', windows)).toBe(true);
+    expect(inWindow('14:59', windows)).toBe(true);
+    expect(inWindow('15:00', windows)).toBe(false);
+    expect(inWindow('19:30', windows)).toBe(true);
+    expect(inWindow('09:00', windows)).toBe(false);
+  });
+
+  it('is false without windows', () => {
+    expect(inWindow('12:00', [])).toBe(false);
   });
 });

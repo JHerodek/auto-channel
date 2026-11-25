@@ -106,7 +106,9 @@ async def _setup(
 
 
 def _patch_stock(monkeypatch: pytest.MonkeyPatch, stock: CountingStock) -> None:
-    async def fake_stock(self: ProviderRegistry, _project_id: uuid.UUID) -> CountingStock:
+    async def fake_stock(
+        self: ProviderRegistry, _project_id: uuid.UUID, _factory: object = None
+    ) -> CountingStock:
         return stock
 
     monkeypatch.setattr(ProviderRegistry, "stock", fake_stock)

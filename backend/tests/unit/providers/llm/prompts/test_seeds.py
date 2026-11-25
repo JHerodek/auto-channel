@@ -26,6 +26,7 @@ EXAMPLE_VALUES: dict[str, Any] = {
     "script_hook": "Você dorme mal?",
     "scene_titles": "Hook; Causas",
     "comment_text": "Adorei o vídeo, obrigado!",
+    "delimiter": "COMENTARIO-abc123",
     "duration_s": 300.0,
     "views": 112,
     "hook_text": "Você acorda cansado?",
