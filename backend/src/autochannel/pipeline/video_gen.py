@@ -350,6 +350,6 @@ async def _fall_back_to_stock(
             {"production_id": str(production_id), "scene_ids": [str(scene_id)]},
             now=utcnow(),
             project_id=ctx.project_id,
-            rate_key="pexels:default",
+            rate_key="stock:default",
         )
         await session.commit()

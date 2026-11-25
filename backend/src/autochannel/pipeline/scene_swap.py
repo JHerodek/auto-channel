@@ -78,7 +78,7 @@ async def _load_context(
         kek = ctx.kek or kek_from_env("")
         provider = await ProviderRegistry(
             CredentialService(session, kek), SettingsService(session), allow_fake=ctx.allow_fake
-        ).stock(project.id)
+        ).stock(project.id, ctx.session_factory)
         return _SwapContext(
             project_id=project.id,
             target_s=scene.target_duration_s,

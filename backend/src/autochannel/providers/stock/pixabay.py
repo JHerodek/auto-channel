@@ -12,6 +12,7 @@ import httpx
 
 from autochannel.providers.llm.errors import (
     ProviderAuthError,
+    ProviderRequestError,
     ProviderUnavailableError,
     RateLimitedError,
 )
@@ -20,6 +21,18 @@ from autochannel.providers.stock.port import StockCandidate
 BASE_URL = "https://pixabay.com"
 LICENSE = "Pixabay Content License"
 VARIANT_ORDER = ("large", "medium", "small", "tiny")
+MAX_QUERY_CHARS = 100  # limite da API: acima disso ela responde 400
+
+
+def thumbnail_url(hit: dict[str, Any]) -> str:
+    """Miniatura: o campo `thumbnail` das variantes de `videos`; senão a URL do `picture_id`."""
+    videos = hit.get("videos") or {}
+    for name in VARIANT_ORDER:
+        value = videos.get(name)
+        if isinstance(value, dict) and value.get("thumbnail"):
+            return str(value["thumbnail"])
+    picture_id = str(hit.get("picture_id") or "")
+    return f"https://i.vimeocdn.com/video/{picture_id}_640x360.jpg" if picture_id else ""
 
 
 def pick_variant(videos: dict[str, Any], min_width: int) -> dict[str, Any] | None:
@@ -59,7 +72,11 @@ class PixabayProvider:
             try:
                 response = await client.get(
                     "/api/videos/",
-                    params={"key": self.api_key, "q": query, "per_page": per_page},
+                    params={
+                        "key": self.api_key,
+                        "q": query[:MAX_QUERY_CHARS],
+                        "per_page": per_page,
+                    },
                 )
             except httpx.TransportError as error:
                 raise ProviderUnavailableError("falha de rede no Pixabay") from error
@@ -69,7 +86,8 @@ class PixabayProvider:
             raise ProviderAuthError(str(response.status_code))
         if response.status_code >= 500:
             raise ProviderUnavailableError(str(response.status_code))
-        response.raise_for_status()
+        if response.status_code >= 400:
+            raise ProviderRequestError(f"Pixabay respondeu {response.status_code}")
         candidates: list[StockCandidate] = []
         for hit in response.json().get("hits", []):
             variant = pick_variant(hit.get("videos") or {}, min_width)
@@ -78,7 +96,7 @@ class PixabayProvider:
             candidates.append(
                 StockCandidate(
                     external_id=str(hit["id"]),
-                    preview_url=str(hit.get("picture_id", "")),
+                    preview_url=thumbnail_url(hit),
                     download_url=str(variant["url"]),
                     width=int(variant["width"]),
                     height=int(variant["height"]),
