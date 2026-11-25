@@ -3084,6 +3084,7 @@
       "get": {
         "tags": ["timeline"],
         "summary": "Get Timeline",
+        "description": "Documento do editor. Só lê: o rebase pendente e o rascunho novo são gravados na primeira\nescrita (`POST`), nunca aqui.",
         "operationId": "timeline_get_timeline",
         "parameters": [
           {

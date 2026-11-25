@@ -1020,7 +1020,11 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Get Timeline */
+    /**
+     * Get Timeline
+     * @description Documento do editor. Só lê: o rebase pendente e o rascunho novo são gravados na primeira
+     *     escrita (`POST`), nunca aqui.
+     */
     get: operations['timeline_get_timeline'];
     put?: never;
     post?: never;
