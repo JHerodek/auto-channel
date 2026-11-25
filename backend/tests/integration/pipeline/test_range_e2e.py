@@ -16,7 +16,7 @@ import pytest
 from sqlalchemy import create_engine as create_sync_engine
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
-from tests.integration.pipeline.test_timeline_build import _draft_for
+from tests.integration.pipeline.test_timeline_build import _draft_for, _master_follows
 
 from autochannel.db.base import Base
 from autochannel.db.engine import create_engine
@@ -286,12 +286,8 @@ async def test_range_render_matches_the_final_render_frame_by_frame(
             "-hide_banner",
             "-loglevel",
             "error",
-            "-reinit_filter",
-            "0",
             "-i",
             str(final_file),
-            "-reinit_filter",
-            "0",
             "-i",
             str(range_file),
             "-filter_complex",
@@ -318,7 +314,8 @@ async def _with_transition(
     to_clip: str,
     frames: int,
 ) -> None:
-    """Põe uma transição no rascunho, como o editor faria (F3-T13/T21)."""
+    """Põe uma transição no rascunho, como o editor faria (F3-T13/T21). A transição entra na
+    mixagem (crossfade da narração), então o mestre é dado como remontado depois dela."""
     async with factory() as session:
         draft = await session.get(TimelineDraft, draft_id)
         assert draft is not None
@@ -334,6 +331,7 @@ async def _with_transition(
         ]
         draft.document = document
         await session.commit()
+    await _master_follows(factory, draft_id)
 
 
 async def test_range_across_a_transition_matches_the_final_frame_by_frame(
@@ -377,12 +375,8 @@ async def test_range_across_a_transition_matches_the_final_frame_by_frame(
             "-hide_banner",
             "-loglevel",
             "error",
-            "-reinit_filter",
-            "0",
             "-i",
             str(final_file),
-            "-reinit_filter",
-            "0",
             "-i",
             str(range_file),
             "-filter_complex",

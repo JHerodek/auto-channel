@@ -61,16 +61,14 @@ def build_assemble_command(list_path: str, audio_path: str, output: str) -> list
 def build_video_cut_command(joined: str, output: str, video_cut: VideoCut) -> list[str]:
     """Corte exato de quadros do vídeo montado (trecho alargado por transição, F3-T21).
 
-    `-reinit_filter 0`: segmentos com metadados de cor diferentes (a tag da fonte que sobra no
-    segmento) fariam o FFmpeg reiniciar o filtergraph no meio do vídeo montado, e o `trim`, que
-    conta quadros, recomeçaria do zero a cada segmento: o trecho saía com menos quadros que o
-    áudio (`render.av_drift`). Resolução, fps e `pix_fmt` são os mesmos em todo segmento.
+    Sem `-reinit_filter 0`: todo segmento sai com a mesma cor (BT.709/tv, `yuv420p`), resolução e
+    fps (ADR-004), então o filtergraph não é reiniciado na troca de segmento e o `trim`, que conta
+    quadros, não recomeça do zero (antes, a tag de cor herdada da fonte fazia o trecho sair curto,
+    `render.av_drift`).
     """
     first, count = video_cut.offset_frames, video_cut.frames
     return [
         *_QUIET,
-        "-reinit_filter",
-        "0",
         "-i",
         joined,
         "-vf",

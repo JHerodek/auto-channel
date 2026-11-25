@@ -4,7 +4,9 @@ Narração de 3 cenas (1,0 s, 1,5 s e 0,5 s: 30, 45 e 15 quadros). O editor apar
 exclui; o mestre é remontado por peça e tem exatamente os quadros da timeline editada.
 """
 
+import itertools
 import uuid
+from array import array
 from pathlib import Path
 from typing import Any
 
@@ -25,7 +27,7 @@ from autochannel.domain.timeline_doc import total_frames
 from autochannel.domain.timeline_history import empty_history
 from autochannel.domain.timeline_ops import apply_op
 from autochannel.pipeline import audio_master as audio_job
-from autochannel.render.ffmpeg.run import ffprobe_json
+from autochannel.render.ffmpeg.run import ffprobe_json, run_checked
 from autochannel.storage.local import LocalStorage
 
 FRAMES = [30, 45, 15]
@@ -178,3 +180,106 @@ async def test_stale_draft_does_not_drive_the_master(
     assert result["edited"] is False
     master = await _master(factory)
     assert master.mix_params["edit"] is None
+
+
+async def _master_samples(factory: async_sessionmaker[AsyncSession], root: Path) -> list[int]:
+    """Amostras do mestre (mono, 16 bits, 48 kHz), decodificadas pelo FFmpeg fixado."""
+    master = await _master(factory)
+    assert master.asset_id is not None
+    async with factory() as session:
+        asset = await session.get(Asset, master.asset_id)
+    assert asset is not None
+    flac = LocalStorage(root / "storage").local_path(asset.storage_key)
+    raw = root / "master.raw"
+    await run_checked(
+        [
+            *("-hide_banner", "-loglevel", "error", "-y", "-i", str(flac), "-ac", "1"),
+            *("-ar", "48000", "-f", "s16le", "-c:a", "pcm_s16le", str(raw)),
+        ],
+        timeout_s=60,
+    )
+    samples = array("h")
+    samples.frombytes(raw.read_bytes())
+    return list(samples)
+
+
+def _largest_jump(samples: list[int], center: int, radius: int) -> int:
+    window = samples[center - radius : center + radius]
+    return max(abs(b - a) for a, b in itertools.pairwise(window))
+
+
+async def test_transition_crossfades_the_narration_without_changing_the_duration(
+    engine: AsyncEngine,  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    """Regressão: com transição (xfade) entre dois clipes, a narração cortava seco e o tom
+    saltava na junção. c2 (350 Hz) aparado em 43 quadros termina a 2/3 do ciclo; c3 (400 Hz)
+    começa na fase 0. Com crossfade de 6 quadros a onda segue contínua na junção."""
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, production_id, _ = await _setup(factory, tmp_path)
+    document = await _draft(
+        factory,
+        project_id,
+        production_id,
+        [
+            {"op": "trim", "clip": "c2", "edge": "end", "delta": -2},
+            {
+                "op": "set_transition",
+                "from_clip": "c2",
+                "to_clip": "c3",
+                "kind": "fade",
+                "frame_count": 6,
+            },
+        ],
+    )
+    assert [c["frame_count"] for c in document["clips"]] == [30, 43, 15]
+
+    await audio_job.build_audio_master(
+        _ctx(factory, project_id, tmp_path), {"production_id": str(production_id)}
+    )
+
+    master = await _master(factory)
+    # vídeo = áudio (ADR-004): a sobreposição não come quadros do mestre
+    assert [b["frame_count"] for b in master.scene_boundaries] == [30, 43, 15]
+    assert round(master.duration_s * 30) == total_frames(document) == 88
+    samples = await _master_samples(factory, tmp_path)
+    assert abs(len(samples) - 88 * 1600) <= 1600  # ±1 quadro
+    peak = max(abs(value) for value in samples)
+    junction = 73 * 1600  # fim de c2: quadro 73
+    # um tom de 400 Hz varia no máximo ~5% do pico entre amostras; o corte seco saltava ~85%
+    assert _largest_jump(samples, junction, 4800) < 0.15 * peak
+    assert master.mix_params["edit"]["crossfades"] == [0, 6]
+    assert master.mix_params["crossfade"] == {"curve": "tri", "align": "center"}
+
+
+async def test_changing_the_transition_changes_the_master_hash(
+    engine: AsyncEngine,  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, production_id, _ = await _setup(factory, tmp_path)
+    await _draft(factory, project_id, production_id, [])
+    ctx = _ctx(factory, project_id, tmp_path)
+    await audio_job.build_audio_master(ctx, {"production_id": str(production_id)})
+    plain = (await _master(factory)).content_hash
+
+    async with factory() as session:
+        draft = await session.scalar(select(TimelineDraft))
+        assert draft is not None
+        draft.document, _ = apply_op(
+            draft.document,
+            {
+                "op": "set_transition",
+                "from_clip": "c1",
+                "to_clip": "c2",
+                "kind": "fade",
+                "frame_count": 10,
+            },
+        )
+        await session.commit()
+    result = await audio_job.build_audio_master(ctx, {"production_id": str(production_id)})
+
+    assert result["cached"] is False
+    master = await _master(factory)
+    assert master.content_hash != plain
+    assert [b["frame_count"] for b in master.scene_boundaries] == FRAMES

@@ -27,6 +27,13 @@ async function expectNoViolations(page: Page, step: string) {
 }
 
 /** Simula o render do trecho: aceita o pedido e passa a devolver o resultado pronto. */
+/** Abre o diálogo "Renderizar trecho…" e confirma com o intervalo sugerido (5 s do cursor). */
+async function renderRangeFromDialog(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Renderizar trecho…' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Renderizar', exact: true }).click();
+}
+
 async function mockRangeRender(page: Page): Promise<unknown[]> {
   const bodies: unknown[] = [];
   let queued = false;
@@ -40,6 +47,14 @@ async function mockRangeRender(page: Page): Promise<unknown[]> {
       body: JSON.stringify({ job_id: 'j9' }),
     });
   });
+  // o diálogo acompanha o job até o fim: aqui ele já nasce concluído
+  await page.route('**/api/v1/jobs/j9', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ id: 'j9', status: 'succeeded' }),
+    }),
+  );
   await page.route(`**${BASE}/range-render`, (route) =>
     route.fulfill({
       status: 200,
@@ -80,8 +95,7 @@ test('renders a 5 s preview from the cursor and shows the result', async ({ page
   await mockApi(page);
   const bodies = await mockRangeRender(page);
   await page.goto('/p/canal/production/prod1?tab=editor');
-  await page.getByRole('button', { name: 'Renderizar 5 s a partir do cursor' }).click();
-  await expect(page.getByText('Trecho enfileirado', { exact: false })).toBeVisible();
+  await renderRangeFromDialog(page);
   await expect(page.getByLabel('Trecho renderizado')).toBeVisible();
   expect(bodies).toEqual([{ start_frame: 0, end_frame: 150 }]);
 });
@@ -131,7 +145,7 @@ test('edits end to end: trim, text, transition, undo and range render, with axe 
   await expectNoViolations(page, 'desfazer');
 
   // renderizar trecho
-  await page.getByRole('button', { name: 'Renderizar 5 s a partir do cursor' }).click();
+  await renderRangeFromDialog(page);
   await expect(page.getByLabel('Trecho renderizado')).toBeVisible();
   expect(bodies).toEqual([{ start_frame: 0, end_frame: 150 }]);
   await expectNoViolations(page, 'renderizar trecho');

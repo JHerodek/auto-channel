@@ -58,6 +58,26 @@ clipes. **Decisão do usuário: o áudio segue os clipes; nenhuma dessas operaç
 - Aparar, excluir, mover e dividir funcionam no render final, com voz e legendas no lugar.
 - Cada operação que muda duração ou ordem refaz só o áudio (segundos de FFmpeg); o vídeo continua
   com o cache por segmento (hash independente de posição). O render final é pedido pelo usuário.
-- Transições não fazem *crossfade* de áudio: a narração corta seco na fronteira das peças.
+- Transições fazem *crossfade* de áudio com a duração da transição (ver a atualização abaixo); corte sem transição continua seco.
 - Os mestres antigos (sem `base_scenes`) continuam válidos; o primeiro `audio.master` depois da
   mudança refaz a mixagem uma vez, porque o `content_hash` passou a cobrir os campos novos.
+
+## Atualização (25/11/2026): crossfade de áudio nas transições
+
+A primeira versão cortava a narração seco na fronteira das peças mesmo com transição de vídeo, e a
+voz saltava sob o *xfade*. Agora cada transição do documento (`set_transition`, `d` quadros, par)
+vira *crossfade* de áudio da mesma duração, alinhado com o segmento de junção do vídeo
+(`render/junctions.py`):
+
+- a janela é `[F - d/2, F + d/2)` na grade cumulativa de amostras, com `F` o quadro da fronteira;
+  a peça de saída é cortada com `S(F + d/2) - S(F)` amostras a mais (a narração da cena continua,
+  ou silêncio) e a de entrada com `S(F) - S(F - d/2)` a menos no início (idem);
+- a mixagem junta as duas com `acrossfade=ns=<sobreposição>:c1=tri:c2=tri` (ganho linear); a
+  sobreposição é a soma das duas sobras, então o mestre continua com exatamente os quadros da
+  timeline (vídeo = áudio, ADR-004). As fronteiras são medidas nos arquivos das peças, descontadas
+  as sobras;
+- `edit.crossfades` (quadros por junção) entra no resumo do documento só quando há transição, e
+  com transição o mestre é sempre por peças. `mix_params.crossfade` guarda a receita (curva e
+  alinhamento) e entra no `content_hash`. Mudar, criar ou remover uma transição muda a mixagem
+  derivada e pede o `audio.master`; documento sem transição tem o mesmo resumo de antes e não é
+  remixado.

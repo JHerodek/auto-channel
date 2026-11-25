@@ -44,12 +44,15 @@ def test_blur_background_keeps_the_clip_in_front_over_a_blurred_fill() -> None:
     graph = vertical_graph("blur_bg", VERTICAL)
     assert "boxblur=20:2" in graph
     assert "force_original_aspect_ratio=increase" in graph
-    assert graph.endswith("format=yuv420p[vout]")
+    # cor normalizada no fim do grafo (ADR-004): BT.709/tv, como todo segmento
+    assert graph.endswith(f"{VERTICAL.color_filters()}[vout]")
 
 
 def test_crop_center_uses_a_centred_crop_to_the_profile_size() -> None:
     assert vertical_graph("crop_center", VERTICAL) == (
-        "[0:v]scale=-2:1280,crop=720:1280,fps=30,setsar=1,format=yuv420p[vout]"
+        "[0:v]scale=-2:1280,crop=720:1280,fps=30,setsar=1,"
+        "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,"
+        "setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv[vout]"
     )
 
 

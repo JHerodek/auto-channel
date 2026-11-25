@@ -89,7 +89,7 @@ def build_segment_args(
             f"scale={pre_w}:{pre_h}:force_original_aspect_ratio=increase",
             f"crop={pre_w}:{pre_h}",
             f"zoompan={zoom}",
-            "format=yuv420p",
+            profile.color_filters(),
         ]
     else:
         loop_head: list[str] = []
@@ -108,7 +108,7 @@ def build_segment_args(
             f"crop={width}:{height}",
             f"fps={fps}",
             "setsar=1",
-            "format=yuv420p",
+            profile.color_filters(),
             # o trim fica depois do fps: o trecho pega os mesmos quadros do render final (F3-T21)
             *loop_head,
         ]

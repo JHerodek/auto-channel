@@ -108,3 +108,51 @@ def test_narration_volumes_must_match_the_narrations() -> None:
         build_mix_args(
             NARRATIONS, "out.flac", total_s=3.0, loudness_lufs=-14.0, narration_volumes=[1.0]
         )
+
+
+def test_crossfade_joins_only_the_junctions_with_a_transition() -> None:
+    """Transição entre 0 e 1 (1600 amostras de sobreposição) e corte seco entre 1 e 2."""
+    args = build_mix_args(
+        NARRATIONS,
+        "out.flac",
+        total_s=3.0,
+        loudness_lufs=-14.0,
+        narration_volumes=[1.0, 0.5, 1.0],
+        crossfade_samples=[1600, 0],
+    )
+
+    graph = args[args.index("-filter_complex") + 1]
+    assert graph == (
+        "[1:a]volume=0.5[nv1];"
+        "[0:a][nv1]acrossfade=ns=1600:c1=tri:c2=tri[xf1];"
+        "[xf1][2:a]concat=n=2:v=0:a=1[narr];"
+        "[narr]loudnorm=I=-14:TP=-1.5:LRA=11[out]"
+    )
+
+
+def test_consecutive_crossfades_chain_and_music_keeps_its_input_index() -> None:
+    args = build_mix_args(
+        NARRATIONS,
+        "out.flac",
+        total_s=3.0,
+        loudness_lufs=-14.0,
+        music="m.mp3",
+        crossfade_samples=[800, 1600],
+    )
+
+    graph = args[args.index("-filter_complex") + 1]
+    assert graph.startswith(
+        "[0:a][1:a]acrossfade=ns=800:c1=tri:c2=tri[xf1];"
+        "[xf1][2:a]acrossfade=ns=1600:c1=tri:c2=tri[xf2];"
+        "[xf2]concat=n=1:v=0:a=1[narr];"
+    )
+    assert "[3:a]aloop=loop=-1:size=2e9" in graph
+
+
+def test_zero_crossfades_keep_the_hard_cut_graph() -> None:
+    plain = build_mix_args(NARRATIONS, "out.flac", total_s=3.0, loudness_lufs=-14.0)
+    zeros = build_mix_args(
+        NARRATIONS, "out.flac", total_s=3.0, loudness_lufs=-14.0, crossfade_samples=[0, 0]
+    )
+
+    assert zeros == plain
