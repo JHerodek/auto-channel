@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import tempfile
 import time
+import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from pathlib import Path
@@ -24,7 +25,8 @@ MB = 1024 * 1024
 FFMPEG_PATH = os.environ.get("FFMPEG_PATH", "/opt/ffmpeg/ffmpeg")
 FFPROBE_PATH = os.environ.get("FFPROBE_PATH", "/opt/ffmpeg/ffprobe")
 FONTS_DIR = os.environ.get("FONTS_DIR", "/opt/fonts")
-TMP_DIR = os.environ.get("TMPDIR", "/tmp")  # o /tmp do Lambda é reaproveitado entre invocações
+# /tmp é o diretório gravável do Lambda, reaproveitado entre invocações.
+TMP_DIR = os.environ.get("TMPDIR", "/tmp")  # noqa: S108
 MAX_INPUT_BYTES = 200 * MB
 MAX_OUTPUT_BYTES = 200 * MB  # MAX_OUTPUT_MB=200 (ficha)
 FFMPEG_TIMEOUT_S = 840  # abaixo do teto de 15 min do Lambda
@@ -45,9 +47,19 @@ Runner = Callable[[list[str]], None]
 Probe = Callable[[Path], int]
 
 
+ALLOWED_URL_SCHEMES = frozenset({"http", "https"})
+
+
+def _check_url(url: str) -> None:
+    """Só HTTP(S): `urllib` também abriria `file:` e `ftp:`, lendo o disco do Lambda."""
+    if urllib.parse.urlsplit(url).scheme not in ALLOWED_URL_SCHEMES:
+        raise RenderError("render.invalid_url", "a URL precisa ser http ou https")
+
+
 def http_get(url: str, dest: Path, max_bytes: int) -> None:
+    _check_url(url)
     written = 0
-    with urllib.request.urlopen(url, timeout=HTTP_TIMEOUT_S) as response, dest.open("wb") as out:
+    with urllib.request.urlopen(url, timeout=HTTP_TIMEOUT_S) as response, dest.open("wb") as out:  # noqa: S310
         while chunk := response.read(CHUNK):
             written += len(chunk)
             if written > max_bytes:
@@ -56,13 +68,14 @@ def http_get(url: str, dest: Path, max_bytes: int) -> None:
 
 
 def http_put(src: Path, url: str) -> None:
-    request = urllib.request.Request(
+    _check_url(url)
+    request = urllib.request.Request(  # noqa: S310 (esquema validado por _check_url)
         url,
         data=src.read_bytes(),
         method="PUT",
         headers={"Content-Type": "video/mp4"},
     )
-    with urllib.request.urlopen(request, timeout=HTTP_TIMEOUT_S):
+    with urllib.request.urlopen(request, timeout=HTTP_TIMEOUT_S):  # noqa: S310
         return
 
 
@@ -74,11 +87,15 @@ def count_frames(path: Path) -> int:
     result = subprocess.run(  # noqa: S603
         [
             FFPROBE_PATH,
-            "-v", "error",
-            "-select_streams", "v:0",
+            "-v",
+            "error",
+            "-select_streams",
+            "v:0",
             "-count_frames",
-            "-show_entries", "stream=nb_read_frames",
-            "-of", "csv=p=0",
+            "-show_entries",
+            "stream=nb_read_frames",
+            "-of",
+            "csv=p=0",
             str(path),
         ],
         check=True,

@@ -1,54 +1,27 @@
 """Heartbeat, cancelamento e exclusão do inline com agente online (F6-T01a, passo 5)."""
 
 import uuid
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 import pytest
-from anyio.from_thread import BlockingPortal
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from autochannel.agent.presence import excluded_while_agent_online
-from autochannel.api.main import create_app
 from autochannel.api.security import build_security_settings
-from autochannel.config import Settings
-from autochannel.db.base import utcnow
-from autochannel.db.engine import create_engine
 from autochannel.db.models.job import Job
-from autochannel.jobs.queue import enqueue
-from autochannel.jobs.types import Capability
 from autochannel.secrets.kek import StaticKekProvider
-from tests.conftest import LOCAL_BASE_URL, migrated_db_url
+from tests.integration.agent.support import app_state, call, hybrid_client, seed
 
 TEST_KEK = StaticKekProvider(b"k" * 32)
-
-
-def _portal(client: TestClient) -> BlockingPortal:
-    assert client.portal is not None
-    return client.portal
-
 
 SECURITY = build_security_settings(8000, deploy_profile="hybrid")
 
 
 @pytest.fixture
-def client(tmp_path: Path) -> Any:
-    url = migrated_db_url(tmp_path)
-    settings = Settings(
-        deploy_profile="hybrid", database_url=url, run_worker=False, s3_bucket="autochannel-test"
-    )
-    app = create_app(
-        SECURITY,
-        kek_provider=TEST_KEK,
-        engine=create_engine(url),
-        run_worker=False,
-        settings=settings,
-    )
-    test_client = TestClient(app, base_url=LOCAL_BASE_URL)
-    test_client.cookies.set("ac_token", SECURITY.token)
-    with test_client:
-        cast(FastAPI, test_client.app).state.lease_timeout_s = 0.3
+def client(tmp_path: Path, agent_s3: Any) -> Iterator[TestClient]:
+    with hybrid_client(tmp_path, agent_s3) as test_client:
         yield test_client
 
 
@@ -65,17 +38,10 @@ def _bearer(token: str) -> dict[str, str]:
 
 
 def _enqueue_and_lease(client: TestClient, token: str) -> str:
-    factory = cast(FastAPI, client.app).state.session_factory
-
-    async def go() -> str:
-        async with factory() as session:
-            job = await enqueue(
-                session, "render.segment", {}, now=utcnow(), required_capability=Capability.FFMPEG
-            )
-            await session.commit()
-            return str(job.id)
-
-    job_id: str = _portal(client).call(go)
+    _project_id, job_id_uuid = seed(
+        client, Path(app_state(client).storage_root).parent, caption=None
+    )
+    job_id = str(job_id_uuid)
     lease = client.post(
         "/api/v1/agents/lease",
         json={"capabilities": ["ffmpeg"], "slots_free": 1},
@@ -116,7 +82,7 @@ def test_heartbeat_from_another_agent_is_409(client: TestClient) -> None:
 def test_heartbeat_reports_cancellation(client: TestClient) -> None:
     token = _agent(client, "pc-da-sala")
     job_id = _enqueue_and_lease(client, token)
-    factory = cast(FastAPI, client.app).state.session_factory
+    factory = app_state(client).session_factory
 
     async def cancel() -> None:
         async with factory() as session:
@@ -125,7 +91,7 @@ def test_heartbeat_reports_cancellation(client: TestClient) -> None:
             job.status = "cancelled"
             await session.commit()
 
-    _portal(client).call(cancel)
+    call(client, cancel)
     response = client.post(
         f"/api/v1/agents/jobs/{job_id}/heartbeat",
         json={"progress": 0.5},
@@ -136,10 +102,10 @@ def test_heartbeat_reports_cancellation(client: TestClient) -> None:
 
 
 def test_inline_excludes_segments_only_while_agent_is_online(client: TestClient) -> None:
-    factory = cast(FastAPI, client.app).state.session_factory
+    factory = app_state(client).session_factory
 
     def excluded() -> frozenset[str]:
-        result: frozenset[str] = _portal(client).call(excluded_while_agent_online, factory)
+        result: frozenset[str] = call(client, excluded_while_agent_online, factory)
         return result
 
     assert excluded() == frozenset()

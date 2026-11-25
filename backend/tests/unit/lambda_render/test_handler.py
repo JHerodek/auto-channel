@@ -63,6 +63,7 @@ def test_happy_path_returns_ok_and_uploads(tmp_path: Path, monkeypatch: pytest.M
     assert result["frame_count"] == 90
     assert result["sha256"] == hashlib.sha256(b"x" * 16).hexdigest()
     assert fakes["uploaded"][1] == "https://exemplo.invalid/out"
+    assert list(tmp_path.iterdir()) == []  # o diretório de trabalho some também no caminho feliz
 
 
 def test_frame_mismatch_is_an_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -158,3 +159,14 @@ def test_real_ffmpeg_renders_a_short_clip(tmp_path: Path, monkeypatch: pytest.Mo
     assert result["frame_count"] == 30
     assert [p.name for p in uploads] == ["output.mp4"]
     assert not uploads[0].exists()  # o diretório de trabalho some ao final
+
+
+@pytest.mark.parametrize("url", ["file:///etc/passwd", "ftp://exemplo.invalid/x", "data:,x"])
+def test_only_http_urls_are_fetched_or_put(tmp_path: Path, url: str) -> None:
+    """`urllib` abriria `file:` e `ftp:`; a imagem só aceita HTTP(S)."""
+    with pytest.raises(RenderError) as error:
+        lambda_handler.http_get(url, tmp_path / "x", 10)
+    assert error.value.code == "render.invalid_url"
+    with pytest.raises(RenderError) as error:
+        lambda_handler.http_put(tmp_path / "x", url)
+    assert error.value.code == "render.invalid_url"

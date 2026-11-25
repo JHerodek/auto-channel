@@ -308,6 +308,7 @@ Abas: **Palavras-chave** (clusters, volume relativo, concorrência, botão "vira
 - **Capacidade** mostra o `required_capability` do job (`io`, `ffmpeg`, `gpu`); o filtro ajuda a ver, por exemplo, o que espera GPU (ComfyUI).
 - **Backend** usa os mesmos rótulos do código e dos logs (ADR-004/005): `inline` (render no próprio processo, este PC), `agent` (Render Agent remoto, F6) e `lambda` (AWS Lambda, F6). Jobs `io` mostram `inline`.
 - Jobs sem ficha de rate limit aparecem como **⏸ aguarda** com o horário da próxima ficha (ADR-003); não contam como tentativa.
+- **Aba Agentes** (F6-T01b): aparece ao lado de **Tarefas** só no perfil `hybrid` (`GET /api/v1/system/status` → `deploy_profile`). Tabela de agentes (nome, sistema, GPU, versão, slots, situação `Online`/`Offline`/`Revogado` com texto, visto há). **Novo agente** mostra o token e a chave de assinatura uma única vez, com cópia e a caixa "Já guardei estes dados" obrigatória para fechar; ao fechar, os segredos saem da tela. **Revogar** pede confirmação (`ConfirmDialog`). A aba fica em `?tab=agents`. Atualização por `refetchInterval` de 15 s: o SSE publica só `job.updated`, sem evento de agente (limitação registrada; trocar quando houver `agent.updated`).
 
 ### 4.10 Configurações (global e do projeto)
 

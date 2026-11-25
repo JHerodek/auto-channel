@@ -3084,7 +3084,6 @@
       "get": {
         "tags": ["timeline"],
         "summary": "Get Timeline",
-        "description": "Documento do editor. Só lê: o rebase pendente e o rascunho novo são gravados na primeira\nescrita (`POST`), nunca aqui.",
         "operationId": "timeline_get_timeline",
         "parameters": [
           {
@@ -5581,23 +5580,6 @@
             }
           },
           {
-            "name": "platform",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "pattern": "^[a-z0-9_]{1,16}$"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Platform"
-            }
-          },
-          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -5676,56 +5658,6 @@
             }
           }
         },
-        "responses": {
-          "202": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/projects/{project_id}/comments/{comment_id}/actions/regenerate-draft": {
-      "post": {
-        "tags": ["engagement"],
-        "summary": "Regenerate Draft",
-        "description": "Pede outra sugestão de resposta. Só enfileira o rascunho; nada é enviado aqui.\n\nComentário sinalizado nunca vai ao LLM (o job também confere). A chave de idempotência é\nnova a cada tentativa: o rascunho anterior só é descartado quando o novo chega.",
-        "operationId": "engagement_regenerate_draft",
-        "parameters": [
-          {
-            "name": "comment_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Comment Id"
-            }
-          },
-          {
-            "name": "project_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Project Id"
-            }
-          }
-        ],
         "responses": {
           "202": {
             "description": "Successful Response",
@@ -5974,6 +5906,96 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HeartbeatOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/agents/jobs/{job_id}/complete": {
+      "post": {
+        "tags": ["agents"],
+        "summary": "Complete Segment",
+        "operationId": "agents_complete_segment",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Agents Complete Segment"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/agents/jobs/{job_id}/fail": {
+      "post": {
+        "tags": ["agents"],
+        "summary": "Fail Segment",
+        "operationId": "agents_fail_segment",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Agents Fail Segment"
                 }
               }
             }
@@ -13809,7 +13831,7 @@
             "title": "Pending Approvals"
           },
           "spent_month_usd": {
-            "type": "string",
+            "type": "number",
             "title": "Spent Month Usd"
           },
           "budget_pct": {
@@ -14325,10 +14347,6 @@
             "type": "string",
             "title": "External Id"
           },
-          "title": {
-            "type": "string",
-            "title": "Title"
-          },
           "published_on": {
             "type": "string",
             "format": "date",
@@ -14356,7 +14374,6 @@
           "publication_id",
           "production_id",
           "external_id",
-          "title",
           "published_on",
           "views",
           "avg_view_pct",
@@ -15404,11 +15421,6 @@
       },
       "SceneRowOut": {
         "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Id"
-          },
           "position": {
             "type": "integer",
             "title": "Position"
@@ -15441,7 +15453,6 @@
         },
         "type": "object",
         "required": [
-          "id",
           "position",
           "section",
           "narration_text",
@@ -16056,10 +16067,14 @@
           "credentials_need_reconnect": {
             "type": "boolean",
             "title": "Credentials Need Reconnect"
+          },
+          "deploy_profile": {
+            "type": "string",
+            "title": "Deploy Profile"
           }
         },
         "type": "object",
-        "required": ["credentials_need_reconnect"],
+        "required": ["credentials_need_reconnect", "deploy_profile"],
         "title": "StatusOut"
       },
       "StorageUsageOut": {

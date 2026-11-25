@@ -74,12 +74,17 @@ def _vault_ready(request: Request) -> bool:
 
 class StatusOut(BaseModel):
     credentials_need_reconnect: bool
+    # dev | desktop | hybrid. A UI mostra a aba de agentes só no hybrid (F6-T01b).
+    deploy_profile: str
 
 
 @router.get("/status", response_model=StatusOut)
-async def get_status(session: SessionDep) -> StatusOut:
+async def get_status(request: Request, session: SessionDep) -> StatusOut:
     """Avisos de estado do app (F2-T14): credenciais que precisam ser conectadas de novo."""
-    return StatusOut(credentials_need_reconnect=await needs_reconnect(session))
+    return StatusOut(
+        credentials_need_reconnect=await needs_reconnect(session),
+        deploy_profile=str(request.app.state.deploy_profile),
+    )
 
 
 @router.get("/onboarding", response_model=OnboardingOut)

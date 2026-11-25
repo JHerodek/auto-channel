@@ -70,8 +70,17 @@ quote-style = "double"
 [tool.mypy]
 python_version = "3.12"
 strict = true
-mypy_path = "src"
+# Módulos do Lambda (F6-T03a) são importados pelo nome curto nos testes, como o conftest faz.
+mypy_path = ["src", "../infra/lambda-render"]
 files = ["src", "tests"]
+
+# Módulo `argcheck` de topo: a imagem Lambda copia só esse arquivo para a raiz da tarefa
+# (infra/lambda-render/Dockerfile), então ele não tem um nome de pacote único para o mypy. Na
+# árvore do repo o mesmo arquivo é `autochannel.render.ffmpeg.argcheck`, tipado de verdade.
+# O override só relaxa o import do nome curto; o comportamento é coberto pelos testes do Lambda.
+[[tool.mypy.overrides]]
+module = ["argcheck"]
+ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
 module = ["apscheduler.*", "faster_whisper.*", "boto3", "boto3.*", "botocore.*"]

@@ -58,9 +58,7 @@ def parse_event(raw: dict[str, Any]) -> Event:
     args = _require(raw, "args")
     if not isinstance(args, list) or not all(isinstance(a, str) for a in args):
         raise ContractError("args precisa ser uma lista de textos")
-    inputs = [
-        Input(name=str(i["name"]), url=str(i["url"])) for i in _require(raw, "inputs")
-    ]
+    inputs = [Input(name=str(i["name"]), url=str(i["url"])) for i in _require(raw, "inputs")]
     out = _require(raw, "output")
     output = Output(url=str(_require(out, "url")), key=str(_require(out, "key")))
     expect_raw = raw.get("expect")

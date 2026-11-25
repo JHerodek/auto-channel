@@ -15,11 +15,31 @@ INPUT_NAME_RE: Final = re.compile(r"^input\d+$")
 REMOTE_SCHEME_RE: Final = re.compile(
     r"(?i)(?:^|[^a-z])(?:https?|ftp|tcp|udp|rtmp|file|pipe|concat|subfile|data):"
 )
+# Opções (sem o especificador `:v`, `:t` etc.) que leem ou gravam fora dos insumos. `-f` é
+# recusado por inteiro: o render remoto não escolhe formato (o `-f lavfi` do probe é local).
 FORBIDDEN_OPTIONS: Final = frozenset(
-    {"-filter_script", "-filter_complex_script", "-dump_attachment"}
+    {
+        "-filter_script",
+        "-filter_complex_script",
+        "-dump_attachment",
+        "-attach",
+        "-passlogfile",
+        "-vstats_file",
+        "-sdp_file",
+        "-f",
+        "-safe",
+        "-protocol_whitelist",
+        "-protocol_blacklist",
+    }
 )
 FORBIDDEN_FILTERS: Final = frozenset(
     {"movie", "amovie", "sendcmd", "asendcmd", "zmq", "azmq", "lavfi"}
+)
+# Opções de filtro que leem um arquivo (ex.: `drawtext=textfile=/proc/self/environ`). Só valem
+# com um placeholder de insumo ou de fontes logo depois do `=`.
+FILE_OPTION_RE: Final = re.compile(
+    r"(?:^|[=:,;\[\]])(?:textfile|fontfile|file|filename|dict|lutfile)=(?!\{(?:input\d+|fonts)\})",
+    re.IGNORECASE,
 )
 
 
@@ -51,19 +71,25 @@ def _check_placeholders(args: list[str], input_names: set[str]) -> None:
     fixed = {"output", "fonts"}
     for arg in args:
         for name in PLACEHOLDER_RE.findall(arg):
-            if name in fixed or (name in input_names and INPUT_NAME_RE.match(name)):
+            if name in fixed or (name in input_names and INPUT_NAME_RE.fullmatch(name)):
                 continue
             raise ArgCheckError(f"placeholder não declarado: {{{name}}}")
 
 
 def validate_ffmpeg_args(args: list[str], input_names: list[str]) -> None:
     """Recusa o que faria o FFmpeg ler fora dos insumos ou executar filtro perigoso."""
+    # Todo insumo declarado vira arquivo com esse nome na pasta de trabalho: nome fora de `inputN`
+    # (ex.: `../x`) é recusado mesmo sem placeholder que o use.
+    for name in input_names:
+        if not INPUT_NAME_RE.fullmatch(name):
+            raise ArgCheckError(f"nome de insumo inválido: {name!r}")
     names = set(input_names)
     _check_placeholders(args, names)
     if not args or args[-1] != "{output}" or sum(a.count("{output}") for a in args) != 1:
         raise ArgCheckError("{output} precisa aparecer uma vez, como último argumento")
     for index, arg in enumerate(args):
-        if arg in FORBIDDEN_OPTIONS or arg.startswith("-/"):
+        option = arg.split(":", 1)[0]  # `-filter_script:v` é a mesma opção que `-filter_script`
+        if arg.startswith("-/") or option in FORBIDDEN_OPTIONS:
             raise ArgCheckError(f"opção não permitida: {arg}")
         if REMOTE_SCHEME_RE.search(arg):
             raise ArgCheckError(f"esquema remoto ou especial não permitido: {arg}")
@@ -72,13 +98,15 @@ def validate_ffmpeg_args(args: list[str], input_names: list[str]) -> None:
             match = EXACT_PLACEHOLDER_RE.match(following)
             if not match or match.group(1) not in names:
                 raise ArgCheckError("-i precisa ser seguido de {inputN} declarado")
-        if "=" in arg:
-            _check_graph(arg, names)
+        # Todo argumento, não só os com `=`: `-vf movie` (sem opções) também carrega um filtro.
+        _check_graph(arg, names)
 
 
 def _check_graph(arg: str, names: set[str]) -> None:
     if any(name in FORBIDDEN_FILTERS for name in _filter_names(arg)):
         raise ArgCheckError("filtro não permitido no grafo")
+    if FILE_OPTION_RE.search(arg):
+        raise ArgCheckError("opção de arquivo só com {inputN} ou {fonts}")
     for match in re.finditer(r"(?:^|[,;\[\]:])(ass|subtitles)=", arg, re.IGNORECASE):
         exact_input = re.match(r"\{(input\d+)\}", arg[match.end() :])
         if exact_input is None or exact_input.group(1) not in names:

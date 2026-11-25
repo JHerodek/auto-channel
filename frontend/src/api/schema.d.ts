@@ -1020,11 +1020,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /**
-     * Get Timeline
-     * @description Documento do editor. Só lê: o rebase pendente e o rascunho novo são gravados na primeira
-     *     escrita (`POST`), nunca aqui.
-     */
+    /** Get Timeline */
     get: operations['timeline_get_timeline'];
     put?: never;
     post?: never;
@@ -1743,29 +1739,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/v1/projects/{project_id}/comments/{comment_id}/actions/regenerate-draft': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Regenerate Draft
-     * @description Pede outra sugestão de resposta. Só enfileira o rascunho; nada é enviado aqui.
-     *
-     *     Comentário sinalizado nunca vai ao LLM (o job também confere). A chave de idempotência é
-     *     nova a cada tentativa: o rascunho anterior só é descartado quando o novo chega.
-     */
-    post: operations['engagement_regenerate_draft'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   '/api/v1/projects/{project_id}/comments/{comment_id}/actions/ignore': {
     parameters: {
       query?: never;
@@ -1846,6 +1819,40 @@ export interface paths {
     put?: never;
     /** Heartbeat */
     post: operations['agents_heartbeat'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/agents/jobs/{job_id}/complete': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Complete Segment */
+    post: operations['agents_complete_segment'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/agents/jobs/{job_id}/fail': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Fail Segment */
+    post: operations['agents_fail_segment'];
     delete?: never;
     options?: never;
     head?: never;
@@ -4490,7 +4497,7 @@ export interface components {
       /** Pending Approvals */
       pending_approvals: number;
       /** Spent Month Usd */
-      spent_month_usd: string;
+      spent_month_usd: number;
       /** Budget Pct */
       budget_pct: number | null;
       /** Views 28D */
@@ -4659,8 +4666,6 @@ export interface components {
       production_id: string;
       /** External Id */
       external_id: string;
-      /** Title */
-      title: string;
       /**
        * Published On
        * Format: date
@@ -5074,11 +5079,6 @@ export interface components {
     };
     /** SceneRowOut */
     SceneRowOut: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
       /** Position */
       position: number;
       /**
@@ -5358,6 +5358,8 @@ export interface components {
     StatusOut: {
       /** Credentials Need Reconnect */
       credentials_need_reconnect: boolean;
+      /** Deploy Profile */
+      deploy_profile: string;
     };
     /** StorageUsageOut */
     StorageUsageOut: {
@@ -9120,7 +9122,6 @@ export interface operations {
     parameters: {
       query?: {
         status?: string | null;
-        platform?: string | null;
         limit?: number;
       };
       header?: never;
@@ -9166,38 +9167,6 @@ export interface operations {
         'application/json': components['schemas']['ApproveIn'];
       };
     };
-    responses: {
-      /** @description Successful Response */
-      202: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': unknown;
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPValidationError'];
-        };
-      };
-    };
-  };
-  engagement_regenerate_draft: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        comment_id: string;
-        project_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
     responses: {
       /** @description Successful Response */
       202: {
@@ -9397,6 +9366,72 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['HeartbeatOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  agents_complete_segment: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        job_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            [key: string]: string;
+          };
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  agents_fail_segment: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        job_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            [key: string]: string;
+          };
         };
       };
       /** @description Validation Error */

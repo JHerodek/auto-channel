@@ -3,11 +3,9 @@
 import base64
 import uuid
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 import pytest
-from anyio.from_thread import BlockingPortal
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
@@ -19,14 +17,9 @@ from autochannel.db.engine import create_engine
 from autochannel.db.models.render_agent import RenderAgent
 from autochannel.secrets.kek import StaticKekProvider
 from tests.conftest import LOCAL_BASE_URL, migrated_db_url
+from tests.integration.agent.support import app_state
 
 TEST_KEK = StaticKekProvider(b"k" * 32)
-
-
-def _portal(client: TestClient) -> BlockingPortal:
-    assert client.portal is not None
-    return client.portal
-
 
 SECURITY = build_security_settings(8000, deploy_profile="hybrid")
 
@@ -63,8 +56,8 @@ def test_signing_key_is_returned_once_and_stored_sealed(client: TestClient) -> N
     assert "signing_key" not in listing
     assert body["signing_key"] not in listing
 
-    factory = cast(FastAPI, client.app).state.session_factory
-    kek = cast(FastAPI, client.app).state.kek
+    factory = app_state(client).session_factory
+    kek = app_state(client).kek
     agent_id = uuid.UUID(body["id"])
 
     async def read_row() -> tuple[bytes, bytes]:
@@ -76,7 +69,7 @@ def test_signing_key_is_returned_once_and_stored_sealed(client: TestClient) -> N
             assert row.signing_key_dek is not None
             return row.signing_key_enc, row.signing_key_dek
 
-    enc, dek = _portal(client).call(read_row)
+    enc, dek = client.portal.call(read_row)  # type: ignore[union-attr]
     assert key not in enc
     assert key not in dek
     assert body["signing_key"].encode() not in enc

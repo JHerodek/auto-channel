@@ -9,11 +9,10 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import update
 
-from autochannel.agent.presence import ONLINE_HEARTBEAT_EVERY_S
 from autochannel.api.agents.deps import AgentDep
 from autochannel.api.agents.router import require_hybrid
+from autochannel.api.agents.segments import prepare_for_lease, worker_id_for
 from autochannel.db.base import utcnow
-from autochannel.db.models.job import Job
 from autochannel.db.models.render_agent import RenderAgent
 from autochannel.jobs.queue import reserve
 from autochannel.jobs.types import Capability
@@ -41,16 +40,6 @@ def effective_capabilities(registered: list[Any], offered: list[str]) -> set[Cap
     return {cap for cap in AGENT_CAPABILITIES if cap in allowed and cap.value in offered}
 
 
-def _lease_payload(job: Job) -> dict[str, Any]:
-    return {
-        "job_id": str(job.id),
-        "type": job.type,
-        "payload": job.payload,
-        "lease_expires_at": job.lease_expires_at.isoformat() if job.lease_expires_at else None,
-        "heartbeat_every_s": ONLINE_HEARTBEAT_EVERY_S,
-    }
-
-
 async def _touch(request: Request, agent_id: uuid.UUID, body: LeaseIn) -> None:
     factory = request.app.state.session_factory
     async with factory() as session:
@@ -75,9 +64,14 @@ async def lease(request: Request, body: LeaseIn, agent: AgentDep) -> Response:
     if body.slots_free == 0 or not capabilities:
         return Response(status_code=204)
 
+    # Sem área de troca (perfil sem S3) não há como entregar segmento: o agente não reserva nada.
+    transfer = request.app.state.transfer_store
+    if transfer is None:
+        return Response(status_code=204)
+
     factory = request.app.state.session_factory
     timeout = getattr(request.app.state, "lease_timeout_s", LEASE_TIMEOUT_S)
-    worker_id = f"agent:{agent.name}"
+    worker_id = worker_id_for(agent.name)
     loop = asyncio.get_running_loop()
     deadline = loop.time() + timeout
     while True:
@@ -90,11 +84,14 @@ async def lease(request: Request, body: LeaseIn, agent: AgentDep) -> Response:
                 lease_seconds=LEASE_SECONDS,
                 job_types=SEGMENT_TYPES,
             )
-            if job is not None:
-                payload = _lease_payload(job)
-                await session.commit()
-                return JSONResponse(payload, status_code=200)
             await session.commit()
+        if job is not None:
+            # O preparo roda fora da transação da reserva; `None` = o job já foi resolvido aqui
+            # (cache ou falha), e o laço segue sem esperar.
+            delivered = await prepare_for_lease(request, job, worker_id, transfer)
+            if delivered is not None:
+                return JSONResponse(delivered, status_code=200)
+            continue
         remaining = deadline - loop.time()
         if remaining <= 0:
             return Response(status_code=204)
