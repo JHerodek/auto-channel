@@ -138,10 +138,10 @@ Testes em tabela: (102, 111, 15) → `A'=94, J=16, B'=103`, soma 213 = 102+111; 
 **Passo 2 — Comando do segmento de junção (arquivo: `render/ffmpeg/transitions.py`; ~110 min)**
 ```
 ffmpeg -y -i a_tail.mp4 -i b_head.mp4
-  -filter_complex "[0:v][1:v]xfade=transition=fade:duration=0.533333:offset=0,format=yuv420p"
+  -filter_complex "[0:v][1:v]xfade=transition=fade:duration=0.500000:offset=0,<filtros de cor do perfil>"
   -frames:v 16 <normalization_args do perfil>  junction.mp4
 ```
-`a_tail` = A[fim−d/2 : fim+d/2] e `b_head` = B[início−d/2 : início+d/2], cada um com **exatamente `d` quadros** (extraídos já normalizados: `trim=start_frame=…:end_frame=…,setpts=PTS-STARTPTS`, com `tpad` clone quando faltar fonte). `duration = d / fps` (6 casas) e `offset = 0`; o `xfade` de duas entradas de `d` quadros com duração `d` produz `d` quadros (confira com `-frames:v`). Presets (`kind`): `fade`, `fadeblack`, `wipeleft`, `slideleft`, `dissolve` (**só** os que existem no `ffmpeg.lock`; teste que lê `ffmpeg -h filter=xfade`). A normalização rígida é a **mesma** (ADR-004), inclusive para J.
+`a_tail` = A[fim−d/2 : fim+d/2] e `b_head` = B[início−d/2 : início+d/2], cada um com **exatamente `d` quadros** (extraídos já normalizados: `trim=start_frame=…:end_frame=…,setpts=PTS-STARTPTS`, com `tpad` clone quando faltar fonte). `duration = (d − 1) / fps` (6 casas) e `offset = 0`: com `d` quadros em cada entrada, a mistura vai de 0% B no 1º quadro a **100% B no último** (o quadro `d−1`), e a saída tem `d` quadros (`-frames:v d`). Com `d / fps` o último quadro de J ainda teria um resto de A e o corte para B' daria um pulo visível; medido com o FFmpeg do `ffmpeg.lock` (`render/ffmpeg/transitions.py`). Ex.: `d=16` a 30 fps → `duration=0.500000`. Presets (`kind`): `fade`, `fadeblack`, `wipeleft`, `slideleft`, `dissolve` (**só** os que existem no `ffmpeg.lock`; teste que lê `ffmpeg -h filter=xfade`). A normalização rígida é a **mesma** (ADR-004), inclusive para J.
 Golden: `junction_fade_16.json`, `junction_wipeleft_16.json`.
 **Verifique:** `uv run pytest tests/unit/render/test_transition_command.py -q` → verde.
 
