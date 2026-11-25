@@ -296,6 +296,10 @@ Exponha `audited` em `AccountOut`, regenere o schema OpenAPI e condicione o avis
 **Passo 4 — Alternativa antes da auditoria (~30 min)**
 Avalie o envio para a caixa de entrada do TikTok (`video.upload`, revisão manual), mais coerente com a revisão humana do projeto. Registre a decisão no guia; não implemente sem aprovação.
 **Verifique:** `python scripts/check_docs.py` → consistente.
+**Status em 25/11/2026: NÃO executada, bloqueada pela F5-T26.** Dois motivos:
+- O endpoint e os campos de `creator_info` (e `privacy_level_options`) **não foram verificados** (as páginas oficiais estão bloqueadas na rede da sessão); implementar o passo 1 seria inventar o contrato.
+- O passo 3 sozinho **piora a tela**: expor `audited` e esconder o aviso `SELF_ONLY` sem o passo 1 deixaria a tela dizendo "conta auditada" com os posts ainda saindo privados, porque o publicador envia sempre `SELF_ONLY`. Os três passos precisam sair juntos.
+Depois da T26 (com os campos confirmados), a ordem é: passo 1 (backend), passo 3 (`audited` na API e o aviso condicional), passo 2 (a escolha por publicação, que também pede uma coluna `privacy` em `publications`, o campo no corpo do agendamento e o schema gerado) e passo 4.
 **Fechamento:** gates de backend e frontend · commit: `feat(tiktok): creator_info, privacidade e estado de auditoria`.
 
 ---
@@ -346,6 +350,11 @@ Remova "Verificado em: [PREENCHER]" e as frases "conferido em 24/11/2026" que n�
 
 **Passo 4 — Atualizar o plano (arquivo: `docs/PLANO-DESENVOLVIMENTO.md`; ~25 min)**
 Marque `- [x]` só nas tarefas T14 a T24 que de fato fecharam, e diga no relatório o que ficou pendente.
+**Resultado da execução (25/11/2026):**
+- Passo 1: o manual dizia que dá para cancelar publicações "agendadas na rede"; o backend só cancela as na fila (409 nos demais). Corrigido, com a remissão ao painel da rede.
+- Passo 2: o capítulo `publicacoes.md` ganhou "Publicar em cada rede, passo a passo" (matriz, conformidade, legenda com o aviso de IA, particularidades por rede). A mensagem de cota do manual passou a ser a real do backend ("cota diária esgotada; reagendado para …"; o "agendamento perdido" já batia). `conectar-redes.md` deixou de dizer "em desenvolvimento": o envio está pronto e testado com serviços simulados, mas a conexão com contas reais não foi liberada.
+- Passo 3: a linha 63 do guia, que afirmava conferência em 24/11/2026, agora diz que a revisão de 25/11/2026 não conseguiu reconferir. O "Verificado em: [PREENCHER]" do topo **foi mantido de propósito**: é a seção do Google Cloud, que é ação do usuário (F0-T22).
+- Passo 4: marcadas T14 a T22 e T24 e T25; a T23 e a T26 ficam abertas.
 **Verifique:** `python scripts/check_docs.py` → consistente · commit: `docs(manual): correções de publicações e conexão com as redes`.
 
 ---

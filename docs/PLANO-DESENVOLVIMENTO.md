@@ -304,9 +304,9 @@ Fichas passo a passo: [publishers](plano/F5-1-publishers.md) (T01–T07), [cota,
 - [x] **F5-T20** · Idempotência e retomada dos publishers (Instagram, Facebook, TikTok) e envio por stream · P1 · 1d · F5-T14, F5-T15 · `publishers/`
 - [x] **F5-T21** · Endurecimento de segurança: `temp_url`, callback YouTube, `repr` de segredos, PKCE da Meta e ADR-013 · P1 · 0,5d · F5-T17 · `publishers/temp_url.py`, `api/oauth/`
 - [x] **F5-T22** · Cota e banco: instante de uso próprio, lock curto, regra de janela única, escopo por projeto · P2 · 1d · F5-T18 · `publishers/quota.py`
-- [ ] **F5-T23** · TikTok: `creator_info`, privacidade por publicação e `audited` na API · P2 · 0,5d · F5-T15 · `publishers/tiktok/`
+- [ ] **F5-T23** · TikTok: `creator_info`, privacidade por publicação e `audited` na API · P2 · 0,5d · F5-T15 · `publishers/tiktok/` · bloqueada pela F5-T26 (campos do `creator_info` não verificados)
 - [x] **F5-T24** · Ajustes da tela Publicações (paginação, estados, toasts, foco, chaves) · P2 · 0,5d · F5-T11 · `frontend/src/features/distribution/`
-- [ ] **F5-T25** · Docs e manual: cancelamento, passo a passo por rede, guia e ADR · P1 · 0,5d · F5-T13 · `docs/manual/`
+- [x] **F5-T25** · Docs e manual: cancelamento, passo a passo por rede, guia e ADR · P1 · 0,5d · F5-T13 · `docs/manual/`
 
 ### F6: Nuvem (opcional; exceção ao orçamento zero após o Free Tier)
 
