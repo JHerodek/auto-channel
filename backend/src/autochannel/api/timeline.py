@@ -38,7 +38,7 @@ from autochannel.domain.timeline_history import (
     redo,
     undo,
 )
-from autochannel.domain.timeline_ops import CLIENT_OPS, apply_op
+from autochannel.domain.timeline_ops import CLIENT_OPS, apply_op, inverse_of
 from autochannel.domain.timeline_rebase import match_scenes, rebase
 from autochannel.jobs.queue import enqueue
 from autochannel.jobs.types import Capability
@@ -892,7 +892,7 @@ async def apply_conflict(
     # entra na pilha de desfazer como qualquer edição: desfazer volta ao conflito pendente, e o
     # refazer (que reaplica o aparo) sabe qual conflito tirar da lista pelo `_conflict`
     op["_conflict"] = conflict
-    history = record(_history(draft), op, {"op": "restore", "doc": draft.document})
+    history = record(_history(draft), op, inverse_of(applied_doc, draft.document))
     await _check_audio(session, draft, applied_doc)
     draft = await _record_edit(session, draft, applied_doc, history, op)
     await _sync_audio(session, context.project_id, draft)
