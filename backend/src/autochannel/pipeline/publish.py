@@ -40,6 +40,7 @@ from autochannel.jobs.errors import (
 )
 from autochannel.jobs.queue import enqueue
 from autochannel.jobs.registry import JobContext, job_handler
+from autochannel.pipeline import distribution_state
 from autochannel.pipeline import productions as production_service
 from autochannel.pipeline.compliance import compliance_report, latest_seo
 from autochannel.pipeline.seo import with_ai_notice
@@ -483,18 +484,10 @@ async def _upload_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[
         row.updated_at = utcnow()
         final_status = row.status
         now = utcnow()
-        applied = None
-        try:
-            applied = await production_service.apply_event(
-                session,
-                project_id=project_id,
-                production_id=production_id,
-                event="published",
-                now=now,
-                actor_type="system",
-            )
-        except DomainError:
-            applied = None
+        # F5-T19: a produção só fecha quando toda a matriz de distribuição terminou.
+        applied = await distribution_state.close_if_done(
+            session, project_id=project_id, production_id=production_id, now=now
+        )
         # Mesma transação do resultado: ou o vídeo fica gravado com o job da playlist, ou nenhum.
         await _enqueue_playlist(session, row)
         if publisher.capabilities.polls_status:

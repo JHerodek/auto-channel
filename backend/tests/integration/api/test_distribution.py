@@ -11,6 +11,7 @@ from sqlalchemy.orm import sessionmaker
 from autochannel.db.base import utcnow
 from autochannel.db.models.asset import Asset
 from autochannel.db.models.job import Job
+from autochannel.db.models.production import Production
 from autochannel.db.models.publication import Publication
 from autochannel.db.models.render import Render
 from autochannel.db.models.social_account import SocialAccount
@@ -127,6 +128,13 @@ def test_schedule_creates_one_publication_and_repeating_is_409(
     assert len(jobs) == 1
     # F5-T15: todo envio passa pelo limitador, isolado por conta.
     assert jobs[0].rate_key == f"youtube:{account_id}"
+    # F5-T19: agendar pela matriz coloca a produção em "publicando" (antes ficava em REVIEW).
+    with factory() as session:
+        production = session.scalar(
+            select(Production).where(Production.id == uuid.UUID(production_id))
+        )
+        assert production is not None
+        assert production.status == "PUBLISHING"
 
 
 def test_blocked_slot_cannot_be_scheduled(api_client: TestClient, tmp_path: Path) -> None:

@@ -174,6 +174,10 @@ Cenário A: produção em REVIEW agendada pela matriz deve ir a SCHEDULED/PUBLIS
 
 **Passo 4 — Fechamento (~20 min)**
 Atualize `docs/MODELO-DADOS.md` e o manual se algo visível mudar.
+**Resultado da execução (25/11/2026):**
+- Regra adotada (a proposta do passo 1; sem resposta específica do usuário, que pediu para fazer tudo): `PUBLISHING` ao agendar, `PUBLISHED` só com toda a matriz em estado final e ao menos um envio. Registrada em `docs/ARQUITETURA.md` §4.2; não virou ADR por não ser uma decisão estrutural nova.
+- Feito: evento `start_distribution` na máquina de estados; `pipeline/distribution_state.py` (`start_distribution`, `close_if_done`) chamado pelo router ao agendar e ao cancelar, pelo fim do `publish.upload` e pela falha tardia do `publish.poll`. O `DomainError` deixou de ser engolido: a elegibilidade é checada antes. Testes: `test_distribution_state.py` (cenário B e mutação conferida), transições em `test_production_machine.py`, e o estado após agendar em `test_distribution.py`.
+- Limite: tentar de novo uma publicação depois de a produção já estar `PUBLISHED` não a reabre.
 **Verifique:** `python scripts/check_docs.py` → consistente · commit: `fix(domain): estado da produção só fecha com toda a matriz de distribuição`.
 
 ---

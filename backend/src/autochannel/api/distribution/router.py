@@ -40,6 +40,7 @@ from autochannel.domain.distribution import (
 from autochannel.domain.errors import DomainError
 from autochannel.jobs.queue import enqueue
 from autochannel.jobs.types import JobStatus
+from autochannel.pipeline import distribution_state
 from autochannel.pipeline.compliance import blocking_error, compliance_report, latest_seo
 from autochannel.pipeline.seo_rules import validate_seo
 from autochannel.publishers.quota import (
@@ -180,6 +181,10 @@ async def schedule_distribution(
                 else None,
             }
         )
+    # F5-T19: a produção passa a "publicando" no mesmo commit que enfileira os envios.
+    await distribution_state.start_distribution(
+        session, project_id=context.project_id, production=production, now=now
+    )
     await session.commit()
     return created
 
@@ -519,6 +524,13 @@ async def cancel_publication(
         entity_id=str(publication.id),
         project_id=context.project_id,
         after={"status": "failed"},
+    )
+    # Cancelar a última publicação aberta pode fechar a produção (as outras já terminaram).
+    await distribution_state.close_if_done(
+        session,
+        project_id=context.project_id,
+        production_id=publication.production_id,
+        now=now,
     )
     await session.commit()
     request.app.state.event_bus.publish(

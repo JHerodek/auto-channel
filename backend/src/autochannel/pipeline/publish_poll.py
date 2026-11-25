@@ -16,7 +16,8 @@ from autochannel.db.models.social_account import SocialAccount
 from autochannel.jobs.errors import PermanentError, sanitize_error_message
 from autochannel.jobs.queue import enqueue
 from autochannel.jobs.registry import JobContext, job_handler
-from autochannel.pipeline import publish
+from autochannel.pipeline import distribution_state, publish
+from autochannel.pipeline import productions as production_service
 from autochannel.publishers.base import UploadContext
 from autochannel.publishers.registry import poll_rate_key
 
@@ -106,7 +107,16 @@ async def poll_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[str
             )
         row.updated_at = now
         status = row.status
+        production_id = row.production_id
+        applied = None
+        if status == "failed":
+            # Uma falha tardia pode ser a última pendência da matriz (F5-T19).
+            applied = await distribution_state.close_if_done(
+                session, project_id=project_id, production_id=production_id, now=now
+            )
         await session.commit()
+        if applied is not None and ctx.event_bus is not None:
+            production_service.publish_updated(ctx.event_bus, project_id, applied)
     if status == "failed":
         publish._announce(ctx, publication_id, project_id, "failed")
     return {"state": remote.state, "status": status}
