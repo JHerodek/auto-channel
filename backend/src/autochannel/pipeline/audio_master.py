@@ -9,11 +9,13 @@ Com rascunho do editor em dia com a narração (ADR-019), o mestre segue o docum
 mixagem, volumes e, quando aparar, excluir, mover ou dividir mudaram duração ou ordem, a narração é
 cortada e reordenada por clipe (`domain.timeline_audio`). Cada peça tem exatamente os quadros do
 clipe, e as fronteiras são medidas de novo nas peças, então vídeo = áudio por construção (ADR-004).
-O job lê o rascunho atual quando roda: o payload não leva a mixagem.
+O job lê o rascunho atual quando roda: o payload não leva a mixagem. Transição de vídeo entre
+dois clipes vira crossfade de áudio da mesma duração, centrado na fronteira (sem mudar o total).
 """
 
 import asyncio
 import hashlib
+import itertools
 import json
 import shutil
 import tempfile
@@ -36,7 +38,7 @@ from autochannel.domain.timeline_audio import (
     BaseScenes,
     check_audio_plan,
     editor_mix,
-    piece_sample_ranges,
+    piece_cuts,
 )
 from autochannel.domain.timeline_doc import Doc
 from autochannel.jobs.errors import PermanentError
@@ -95,15 +97,18 @@ def content_hash_of(narration_shas: list[str], music_sha: str | None, mix: dict[
 
 def _cut_piece(source: Path, dest: Path, offset: int, total: int) -> None:
     """Peça do mestre: `total` amostras da narração a partir de `offset`, com silêncio no que
-    faltar. Corte por amostra no WAV normalizado: exato e sem reencode."""
+    faltar (antes do início, quando `offset` é negativo, ou depois do fim). Corte por amostra no
+    WAV normalizado: exato e sem reencode."""
     with wave.open(str(source), "rb") as reader:
         channels, width, rate = reader.getnchannels(), reader.getsampwidth(), reader.getframerate()
         available = reader.getnframes()
-        data = b""
-        if offset < available:
-            reader.setpos(offset)
-            data = reader.readframes(min(total, available - offset))
-    frame_bytes = channels * width
+        frame_bytes = channels * width
+        lead = min(max(-offset, 0), total)
+        start = max(offset, 0)
+        data = b"\x00" * (lead * frame_bytes)
+        if start < available and total > lead:
+            reader.setpos(start)
+            data += reader.readframes(min(total - lead, available - start))
     data += b"\x00" * (total * frame_bytes - len(data))
     with wave.open(str(dest), "wb") as writer:
         writer.setnchannels(channels)
@@ -262,6 +267,7 @@ async def build_audio_master(ctx: JobContext, payload: dict[str, Any]) -> dict[s
             if pieces
             else scene_narration_volumes(edit, scene_ids)
         )
+        crossfades = [int(frames) for frames in (edit or {}).get("crossfades") or []]
         mix = {
             "narration_volumes": narration_volumes,
             "loudness_lufs": loudness,
@@ -272,6 +278,9 @@ async def build_audio_master(ctx: JobContext, payload: dict[str, Any]) -> dict[s
             "base_scenes": base,
             "edit": edit,
         }
+        if any(crossfades):
+            # receita do crossfade: muda a curva ou o alinhamento, muda o hash (refaz a mixagem)
+            mix["crossfade"] = {"curve": render_audio.CROSSFADE_CURVE, "align": "center"}
         digest = content_hash_of(narration_shas, music.sha256 if music else None, mix)
         if existing_hash == digest and existing_has_asset:
             if build:
@@ -280,23 +289,32 @@ async def build_audio_master(ctx: JobContext, payload: dict[str, Any]) -> dict[s
 
         # 3) peças (cortes do editor ou cenas inteiras), fronteiras medidas nelas e mixagem
         sources = await normalized()
+        overlaps: list[int] = []
+        rolls: list[int] = []  # amostras de sobra (crossfade) em cada arquivo de peça
         if pieces:
             inputs: list[Path] = []
             index_of = {str(scene_id): i for i, scene_id in enumerate(scene_ids)}
-            for number, (piece, (offset, total)) in enumerate(
-                zip(pieces, piece_sample_ranges(pieces, fps, render_audio.SAMPLE_RATE), strict=True)
-            ):
+            cuts = piece_cuts(
+                pieces, crossfades or [0] * (len(pieces) - 1), fps, render_audio.SAMPLE_RATE
+            )
+            for number, (piece, cut) in enumerate(zip(pieces, cuts, strict=True)):
                 dest = work_dir / f"piece-{number}.wav"
                 source = sources[index_of[str(piece["scene_id"])]]
-                await asyncio.to_thread(_cut_piece, source, dest, offset, total)
+                await asyncio.to_thread(_cut_piece, source, dest, cut.source_start, cut.samples)
                 inputs.append(dest)
+            rolls = [cut.head + cut.tail for cut in cuts]
+            overlaps = [left.tail + right.head for left, right in itertools.pairwise(cuts)]
             labels = [str(piece["scene_id"]) for piece in pieces]
             clip_ids = [str(clip["id"]) for clip in (doc or {}).get("clips", [])]
         else:
             inputs = sources
             labels = [str(scene_id) for scene_id in scene_ids]
             clip_ids = []
-        boundaries = await render_audio.measure_scene_boundaries(inputs)
+        # fronteiras medidas nos arquivos; as sobras do crossfade não ocupam lugar no mestre
+        counts = await render_audio.measure_sample_counts(inputs)
+        if rolls:
+            counts = [count - roll for count, roll in zip(counts, rolls, strict=True)]
+        boundaries = render_audio.boundaries_from_counts(counts)
         total_s = boundaries[-1]
         grid = build_frame_grid(boundaries, fps)
         if pieces and [count for _, count in grid] != [int(p["frame_count"]) for p in pieces]:
@@ -312,6 +330,7 @@ async def build_audio_master(ctx: JobContext, payload: dict[str, Any]) -> dict[s
             music=music_path,
             **tuning,
             narration_volumes=narration_volumes,
+            crossfade_samples=overlaps if any(overlaps) else None,
         )
         scene_boundaries: list[dict[str, Any]] = []
         for index, (label, (start, count)) in enumerate(zip(labels, grid, strict=True)):
