@@ -1479,5 +1479,18 @@
   "strategy.keywords.empty.action": "Buscar palavras-chave",
   "insights.empty.whenArrive": "Os insights aparecem depois que o vídeo completa 7 dias (D+7) e a curva de retenção é coletada. Enquanto isso, acompanhe a retenção de cada vídeo na curva de retenção.",
   "revenue.page.fxUsed": "Valores convertidos a {rate} por US$ 1 (taxa informada por você em Configurações; o app não consulta câmbio).",
-  "revenue.page.fxMissing": "A moeda de exibição é BRL, mas não há taxa de câmbio. Os valores aparecem em US$; informe a taxa em Configurações (namespace revenue)."
+  "revenue.page.fxMissing": "A moeda de exibição é BRL, mas não há taxa de câmbio. Os valores aparecem em US$; informe a taxa em Configurações (namespace revenue).",
+  "settings.project.revenue": "Receita",
+  "settings.revenue.intro": "Como o painel de Receita mostra o dinheiro. O app guarda tudo em US$ e só converte para exibição.",
+  "settings.revenue.currency": "Moeda de exibição",
+  "settings.revenue.currency.usd": "USD (dólar, US$)",
+  "settings.revenue.currency.brl": "BRL (real, R$)",
+  "settings.revenue.rate": "Taxa de câmbio",
+  "settings.revenue.rate.placeholder": "Ex.: 5,2",
+  "settings.revenue.rate.help": "Quantas unidades da moeda valem US$ 1, até 4 casas decimais. Você informa a taxa; o app não consulta câmbio.",
+  "settings.revenue.rate.invalid": "Informe um número, como 5,2.",
+  "settings.revenue.rate.decimals": "Use no máximo 4 casas decimais.",
+  "settings.revenue.rate.positive": "A taxa precisa ser maior que zero.",
+  "settings.revenue.rate.missingWarning": "Sem taxa, o painel continuará mostrando US$ mesmo com BRL.",
+  "settings.revenue.savedNoRate": "Salvo. Sem taxa de câmbio, o painel mostrará os valores em US$."
 }

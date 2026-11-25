@@ -41,7 +41,15 @@ import {
   VoiceSettingsPage,
 } from '@/features/settings/GlobalSettingsPages';
 
-const PROJECT_SECTIONS = ['general', 'voice', 'ai', 'video', 'schedule', 'accounts'] as const;
+const PROJECT_SECTIONS = [
+  'general',
+  'voice',
+  'ai',
+  'video',
+  'schedule',
+  'accounts',
+  'revenue',
+] as const;
 
 // Rotas do sitemap (UI-UX §2). Telas ainda não construídas seguem como placeholder.
 export const routes: RouteObject[] = [

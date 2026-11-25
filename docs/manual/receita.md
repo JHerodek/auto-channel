@@ -13,14 +13,14 @@ Por padrão, os valores aparecem em **dólares americanos (US$)**, a moeda de re
 
 ### Ver o painel em reais
 
-Nas **Configurações** do canal, no grupo `revenue`, há dois campos:
+Em **Configurações do canal → Receita** (`/p/<canal>/settings/revenue`), há dois campos:
 
-- **`display_currency`:** `USD` (padrão) ou `BRL`.
-- **`default_fx_rate`:** a taxa padrão, ou seja, quantos reais valem US$ 1 (por exemplo, 5,2).
+- **Moeda de exibição:** `USD` (padrão) ou `BRL`.
+- **Taxa de câmbio:** a taxa padrão, ou seja, quantos reais valem US$ 1 (por exemplo, 5,2; a vírgula vale, com até 4 casas decimais). Precisa ser maior que zero.
 
 Com `BRL` e a taxa preenchida, os cartões, os gráficos, a tabela por vídeo e as tabelas para leitor de tela passam a mostrar reais, e o painel informa a taxa usada: "Valores convertidos a R$ 5,2000 por US$ 1". A conversão serve só para **exibição**: os valores guardados continuam em US$.
 
-**A taxa é informada por você.** O app não consulta câmbio, então o painel usa sempre a mesma taxa para todo o período, não a de cada dia. Se escolher `BRL` e deixar a taxa em branco, o painel continua em US$ e mostra um aviso para você informá-la.
+**A taxa é informada por você.** O app não consulta câmbio, então o painel usa sempre a mesma taxa para todo o período, não a de cada dia. Se escolher `BRL` e deixar a taxa em branco, a tela avisa e o painel continua em US$ até você informá-la. Com `USD`, a taxa pode ficar em branco. Ao salvar, o painel de Receita já passa a usar a nova moeda.
 
 ## As três fontes
 
@@ -53,7 +53,6 @@ O YouTube recalcula a receita de cada dia por alguns dias depois de publicá-la.
 **Como importar:** no painel de Receita, clique em **Importar CSV** (também aparece no aviso de canal não monetizado), escolha o arquivo e confira a prévia: linhas lidas, novas, atualizadas, sem mudança, colunas ignoradas e avisos. Só **Confirmar importação** grava.
 
 **Prévia e dedupe:** a importação calcula o que seria gravado antes de confirmar. Reimportar o mesmo arquivo não duplica nada: as linhas iguais voltam como "sem mudança". Um vídeo que não existe no canal gera um aviso e fica de fora.
-
 
 ## Lançamentos manuais
 
@@ -102,7 +101,6 @@ Para entender o estágio do canal no YPP, veja **Estratégia › Monetização**
 
 ## Limitações atuais
 
-- **Moeda e taxa de exibição sem tela própria:** o grupo `revenue` das Configurações ainda não tem uma página dedicada na interface; hoje os dois campos são definidos pelas configurações do app, não por um formulário de Receita.
 - **CPM sem dados:** o app não coleta impressões de anúncio, então o CPM mostra "sem dados".
 - **Sem link na barra lateral:** o painel não aparece no menu. Chegue a ele pela **Visão Geral**, no cartão do canal (**ver painel de receita**), ou pelo endereço `/p/<canal>/revenue`.
 - **Lançamento não se edita nem se apaga pela tela:** a interface desta versão só cria lançamentos. Um lançamento errado não pode ser corrigido pelo app nesta versão.
