@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from autochannel.db.models.social_account import SocialAccount
 from autochannel.domain.errors import DomainError
 from autochannel.jobs.errors import PermanentError
+from autochannel.pipeline.youtube_account_data import purge_account_data
 from autochannel.providers.llm.errors import (
     ProviderAuthError,
     ProviderUnavailableError,
@@ -106,4 +107,12 @@ async def access_token_for(
     except RevokedGrantError as error:
         account.status = "revoked"
         await session.flush()
+        # Sem acesso, os dados da API do Google não podem ficar. O CSV e os lançamentos manuais
+        # do usuário ficam. Quem chama grava a sessão antes do erro desfazê-la (como a conta).
+        await purge_account_data(
+            session,
+            project_id=account.project_id,
+            account_id=account.id,
+            include_user_imports=False,
+        )
         raise PermanentError("youtube.token_revoked", str(error)) from error

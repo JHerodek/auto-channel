@@ -200,3 +200,57 @@ async def test_last_account_also_clears_channel_revenue_but_not_manual(
     assert last == PurgeResult(snapshots=1, revenue_entries=2, channel_revenue_purged=True)
     assert await _remaining_revenue(factory) == {"a-manual", "canal-manual"}
     assert await _snapshot_owners(factory) == []
+
+
+async def test_revocation_purge_keeps_user_imports_and_clears_api_reports(
+    engine: AsyncEngine,
+) -> None:
+    from autochannel.db.models.strategy_report import StrategyReport
+
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    ids = await _seed(factory)
+    async with factory() as session:
+        own = await session.scalar(
+            select(Publication.id).where(Publication.social_account_id == ids["a"])
+        )
+        other = await session.scalar(
+            select(Publication.id).where(Publication.social_account_id == ids["b"])
+        )
+        for pub_id in (own, other):
+            session.add(
+                StrategyReport(
+                    project_id=ids["project"],
+                    kind="retention_insights",
+                    period="d7",
+                    content={"publication_id": str(pub_id)},
+                )
+            )
+        session.add(
+            StrategyReport(
+                project_id=ids["project"], kind="monetization", period="2026-12-20", content={}
+            )
+        )
+        await session.commit()
+
+    async with factory() as session:
+        account = await session.get(SocialAccount, ids["a"])
+        assert account is not None
+        account.status = "revoked"
+        await session.flush()
+        result = await purge_account_data(
+            session,
+            project_id=ids["project"],
+            account_id=ids["a"],
+            include_user_imports=False,
+        )
+        await session.commit()
+
+    # `a-csv` (CSV do usuário) e `a-manual` ficam; só `a-api` sai.
+    assert result.revenue_entries == 1
+    assert {"a-csv", "a-manual"} <= await _remaining_revenue(factory)
+    assert "a-api" not in await _remaining_revenue(factory)
+    # Insight da publicação de A sai; o de B e a monetização (B ainda conectada) ficam.
+    assert result.strategy_reports == 1
+    async with factory() as session:
+        kinds = sorted(await session.scalars(select(StrategyReport.kind)))
+    assert kinds == ["monetization", "retention_insights"]
