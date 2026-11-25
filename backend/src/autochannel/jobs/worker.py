@@ -48,9 +48,12 @@ class Worker:
         kek: KekProvider | None = None,
         allow_fake: bool = False,
         storage_root: Path | None = None,
+        excluded_types: Callable[[], Awaitable[frozenset[str]]] | None = None,
     ) -> None:
         self._event_bus = event_bus
         self._storage_root = storage_root
+        # F6: tipos que o inline deixa para o agente quando ele está online (ver agent/presence.py).
+        self._excluded_types = excluded_types
         self._kek = kek
         self._allow_fake = allow_fake
         self._session_factory = session_factory
@@ -116,6 +119,7 @@ class Worker:
             await asyncio.wait_for(self._stopping.wait(), timeout=seconds)
 
     async def _reserve_one(self) -> Job | None:
+        excluded = await self._excluded_types() if self._excluded_types else frozenset()
         async with self._session_factory() as session:
             job = await reserve(
                 session,
@@ -125,6 +129,7 @@ class Worker:
                 lease_seconds=self._lease_seconds,
                 overflow=self._overflow,
                 overflowed=self._overflowed,
+                exclude_types=excluded,
             )
             await session.commit()
         if job is not None:

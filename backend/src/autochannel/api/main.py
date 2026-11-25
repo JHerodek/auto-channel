@@ -14,6 +14,7 @@ from fastapi.routing import APIRoute
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from autochannel import __version__
+from autochannel.agent.presence import excluded_while_agent_online
 from autochannel.api.errors import register_error_handlers
 from autochannel.api.events import EventBus
 from autochannel.api.oauth.start import build_flows
@@ -125,6 +126,11 @@ def create_app(
                 kek=kek,
                 allow_fake=settings.deploy_profile == "dev",
                 storage_root=Path(settings.storage_root),
+                excluded_types=(
+                    (lambda: excluded_while_agent_online(session_factory))
+                    if settings.deploy_profile == "hybrid"
+                    else None
+                ),
             )
             app_.state.worker = worker
             worker_task = asyncio.create_task(worker.run())

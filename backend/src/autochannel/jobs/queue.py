@@ -175,8 +175,13 @@ async def reserve(
     limiter: RateLimiter | None = None,
     overflow: OverflowHook | None = None,
     overflowed: dict[uuid.UUID, str] | None = None,
+    job_types: frozenset[str] | None = None,
+    exclude_types: frozenset[str] = frozenset(),
 ) -> Job | None:
     """Reserva o próximo job elegível, respeitando o rate limit do `rate_key`.
+
+    `job_types` (quando dado) restringe a esses tipos; `exclude_types` nunca entra na reserva
+    (F6: o agente só pega `render.segment`, e o worker inline deixa esse tipo para ele).
 
     Olha até CANDIDATES_PER_RESERVE candidatos na ordem da fila. Sem `rate_key`, reserva direto.
     Com `rate_key`: respeita `concurrency` (conta leases ativos) e o token bucket; quando nega,
@@ -204,6 +209,10 @@ async def reserve(
             .order_by(Job.priority, Job.created_at)
             .limit(CANDIDATES_PER_RESERVE)
         )
+        if job_types is not None:
+            statement = statement.where(Job.type.in_(sorted(job_types)))
+        if exclude_types:
+            statement = statement.where(Job.type.not_in(sorted(exclude_types)))
         if saturated:
             statement = statement.where(or_(Job.rate_key.is_(None), Job.rate_key.not_in(saturated)))
         candidates = (await session.execute(statement)).all()

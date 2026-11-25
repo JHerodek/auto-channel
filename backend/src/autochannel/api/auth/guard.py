@@ -10,7 +10,7 @@ from fastapi import Request
 from sqlalchemy import select
 
 from autochannel.api.auth.service import is_authenticated
-from autochannel.api.security import is_oauth_callback
+from autochannel.api.security import is_agent_machine_path, is_oauth_callback
 from autochannel.db.base import utcnow
 from autochannel.db.models.user import User
 from autochannel.domain.errors import DomainError
@@ -30,7 +30,8 @@ EXEMPT_PATHS: Final = frozenset(
 
 async def require_session(request: Request) -> None:
     # Os retornos do OAuth chegam do navegador do sistema, sem o cookie da sessão do app.
-    if request.url.path in EXEMPT_PATHS or is_oauth_callback(request.url.path):
+    path = request.url.path
+    if path in EXEMPT_PATHS or is_oauth_callback(path) or is_agent_machine_path(path):
         return
     factory = request.app.state.session_factory
     async with factory() as session:
