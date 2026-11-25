@@ -490,6 +490,12 @@ Peça nova revisão ao `platform-compliance` com acesso às fontes · marque `- 
 **Testes:** o fluxo com a Meta simulada (nenhuma conta criada antes da escolha; escolher cria uma só e apaga o pendente; id fora da lista é recusado; pendência expirada; isolamento por projeto; segredo nunca na resposta nem no log), e o componente (lista, escolha, cancelar, expirada).
 **Limite:** continua sem rede real; o `/me/accounts` e os campos usados são os mesmos já marcados `TODO(F5-T26)`.
 
+**Resultado da execução (25/11/2026, agente independente, commits `7200dcd`, `b0f0ed5`, `3d71953`):**
+- Backend: `publishers/meta/pending_pages.py` (`store_pending`, `load_pending`, `clear_pending`; provedor `facebook_pending_pages` no cofre, escopo do projeto, validade de 10 min conferida ao ler, `repr=False` nos tokens). `FacebookFlow.complete` não cria mais conta: guarda as Páginas e pede a escolha no app; sem Páginas, `oauth.no_facebook_page`. Rotas `GET …/oauth/facebook/pending-pages` (sem token; 409 `oauth.no_pending_selection`), `POST …/select-page` (cria a conta de uma Página, apaga a pendência com os tokens das outras; 422 `oauth.page_not_pending`) e `POST …/cancel-selection` (idempotente). 12 testes em `test_oauth_facebook_selection.py`; o teste antigo "conecta todas as Páginas" foi adaptado. Mutação de segurança conferida (sem o filtro de projeto, o teste de isolamento falha).
+- Frontend: lista de Páginas (`fieldset` com rádio), **Conectar esta Página** e **Cancelar**, estado de escolha expirada, erros; 6 testes novos incluindo axe.
+- Verificado por mim na árvore integrada: backend (api, publishers, db, unit) **1839 testes passando**, frontend **796 testes em 138 arquivos passando**, `ruff`, `mypy`, `check_docs` e o schema OpenAPI sem drift.
+- **Limites:** (a) a pendência é um registro no cofre e aparece em `GET /projects/{id}/credentials` (rótulo "Páginas do Facebook pendentes", sem payload); escondê-la exigiria mexer em `api/credentials`; (b) uma pendência expirada que ninguém consulta fica cifrada no cofre até a próxima leitura ou nova conexão; (c) **não verificado** com a Meta real que `/me/accounts` se restringe às Páginas liberadas no diálogo (`TODO(F5-T26)`); (d) o Instagram continua conectando todos os perfis; (e) a tela não foi vista no navegador.
+
 
 ---
 
