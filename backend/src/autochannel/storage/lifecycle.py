@@ -18,7 +18,12 @@ def lifecycle_rules() -> list[dict[str, Any]]:
         {
             "ID": "ephemeral-1d",
             "Status": "Enabled",
-            "Filter": {"Tag": {"Key": "retention", "Value": "ephemeral"}},
+            "Filter": {
+                "And": {
+                    "Prefix": "render/",
+                    "Tags": [{"Key": "retention", "Value": "ephemeral"}],
+                }
+            },
             "Expiration": {"Days": 1},
         },
         {

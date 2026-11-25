@@ -3,8 +3,9 @@
 import asyncio
 import hashlib
 import os
+import re
 import uuid
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import Any, Final
 from urllib.parse import urlencode
 
@@ -15,19 +16,21 @@ from botocore.exceptions import ClientError
 from autochannel.domain.errors import DomainError
 from autochannel.storage.transfer import ObjectInfo
 
-ALLOWED_PREFIXES: Final = ("render/", "backup/")  # `backup/` é do Litestream
+# Só `render/`: o `backup/` é do Litestream, com credencial IAM própria (revisão F6-T02, M1).
+ALLOWED_PREFIXES: Final = ("render/",)
+# Formato exato de `transfer_key`: render/<project_id>/<job_id>/<name>; impede IDOR entre projetos.
+KEY_RE: Final = re.compile(
+    r"^render/"
+    r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/"
+    r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/"
+    r"(?!\.{1,2}$)[a-z0-9_.-]{1,128}$"
+)
 MAX_EXPIRY_S: Final = 3600
 DEFAULT_TAGS: Final = {"retention": "ephemeral"}  # regra de lifecycle (storage/lifecycle.py)
 
 
 def _check_key(key: str) -> None:
-    path = PurePosixPath(key)
-    if (
-        not key.startswith(ALLOWED_PREFIXES)
-        or path.is_absolute()
-        or ".." in path.parts
-        or "\\" in key
-    ):
+    if not KEY_RE.match(key):
         raise DomainError(code="storage.invalid_key", title="Chave de objeto inválida", status=422)
 
 
@@ -77,10 +80,19 @@ class S3Storage:
         partial = dest.with_name(dest.name + f".{uuid.uuid4().hex}.part")
         try:
             await asyncio.to_thread(self._client.download_file, self._bucket, key, str(partial))
+            expected = await self._expected_sha256(key)
+            if expected is not None and await asyncio.to_thread(_sha256, partial) != expected:
+                raise DomainError(
+                    code="storage.checksum_mismatch", title="Arquivo corrompido", status=502
+                )
             os.replace(partial, dest)  # nunca deixa destino parcial
         finally:
             if partial.exists():
                 partial.unlink()
+
+    async def _expected_sha256(self, key: str) -> str | None:
+        info = await self.head(key)
+        return info.sha256 if info is not None else None
 
     async def presign_get(self, key: str, *, expires_s: int = 900) -> str:
         _check_key(key)
