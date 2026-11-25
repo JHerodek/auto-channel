@@ -124,7 +124,36 @@ def _move(doc: Doc, op: Op) -> None:
         raise _invalid("timeline.invalid_index", "Posição inválida", "to_index", str(target))
     clip = doc["clips"].pop(index)
     doc["clips"].insert(target, clip)
+    _check_transitions_survive_move(doc, clip["id"])
     reflow(doc)
+
+
+def _check_transitions_survive_move(doc: Doc, moved: str) -> None:
+    """Transição só existe entre vizinhos: um `move` que separa o par é recusado com o nome dos
+    clipes, em vez do erro genérico da validação do documento."""
+    order = [str(c["id"]) for c in doc["clips"]]
+    for transition in doc["transitions"]:
+        before, after = str(transition["from_clip"]), str(transition["to_clip"])
+        if before in order and after in order and order.index(after) == order.index(before) + 1:
+            continue
+        if moved in (before, after):
+            detail = (
+                f"O clipe {moved} tem uma transição com o clipe "
+                f"{after if moved == before else before}. Remova a transição antes de mover o "
+                "clipe e crie-a de novo depois, se quiser."
+            )
+        else:
+            detail = (
+                f"Mover o clipe {moved} para essa posição separa a transição entre os clipes "
+                f"{before} e {after}. Remova a transição antes de mover."
+            )
+        raise DomainError(
+            code="timeline.move_breaks_transition",
+            title="Remova a transição antes de mover",
+            status=422,
+            detail=detail,
+            errors=[{"field": "clip", "message": detail}],
+        )
 
 
 def _delete(doc: Doc, op: Op) -> None:
