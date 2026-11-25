@@ -260,7 +260,7 @@ Fichas passo a passo: [analytics e insights](plano/F4-1-analytics-e-insights.md)
 - [x] Revisar ou reverter as alterações em `pipeline/engagement.py` e `publishers/youtube/comments.py`, que estão fora do escopo da F4.
 - [x] Achar e corrigir o teste que trava na suíte de integração do backend. Resolvido: não havia travamento; o ambiente não tinha o FFmpeg fixado (`scripts/fetch-ffmpeg`), o que gerava 65 falhas e 3 erros. Com o FFmpeg instalado, a suíte completa roda em cerca de 10 minutos.
 - [x] Escrever o manual (F4-T14) e remover os `TODO(F4-T14)` do código.
-- [x] Validação independente da F4 (8 revisões: código, segurança, conformidade e UI) e correções P0, P1 e P2 (PRs #96, #98 e #100); fechamento nas tarefas F4-T15 a F4-T20 (ficha F4-3). O que continua do usuário está em "Ações do usuário na Fase 4"; a F4-T21 reúne acabamentos opcionais (P2).
+- [x] Validação independente da F4 (8 revisões: código, segurança, conformidade e UI) e correções P0, P1 e P2 (PRs #96, #98 e #100); fechamento nas tarefas F4-T15 a F4-T20 (ficha F4-3). O que continua do usuário está em "Ações do usuário na Fase 4"; a F4-T21 (menu lateral, Configurações da receita e edição de lançamentos) também foi concluída.
 
 As ações que dependem de você na F4 (spike de receita, limites do YPP e cota do Analytics) estão na Etapa final, em "Ações do usuário na Fase 4".
 
@@ -290,7 +290,7 @@ As ações que dependem de você na F4 (spike de receita, limites do YPP e cota 
 - [x] **F4-T18** · Gasto do mês em decimal na Visão Geral e título do vídeo na curva de retenção · P1 · 0,5d · F4-T14 · `api/overview/router.py`, `frontend/src/features/analytics/`
 - [x] **F4-T19** · Painel de Receita na moeda de exibição (USD ou BRL) e taxa padrão pré-preenchida no lançamento · P1 · 1d · F4-T14 · `frontend/src/features/revenue/`
 - [x] **F4-T20** · Fechamento da Fase 4: conferir "Ações do usuário", atualizar plano e manual e entregar o relatório final · P0 · 0,5d · F4-T15, F4-T16, F4-T17, F4-T18, F4-T19 · `docs/PLANO-DESENVOLVIMENTO.md`
-- [ ] **F4-T21** · Acabamentos de navegação e configuração: itens de menu lateral para Analytics, Estratégia e Receita, página de Configurações da receita (moeda de exibição e taxa) e editar ou apagar lançamento manual · P2 · 1,5d · F4-T19 · `frontend/src/app/`, `frontend/src/features/revenue/`
+- [x] **F4-T21** · Acabamentos de navegação e configuração: itens de menu lateral para Analytics, Estratégia e Receita, página de Configurações da receita (moeda de exibição e taxa) e editar ou apagar lançamento manual · P2 · 1,5d · F4-T19 · `frontend/src/app/`, `frontend/src/features/revenue/`
 
 ### F5: Omnichannel
 
