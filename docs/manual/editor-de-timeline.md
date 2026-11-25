@@ -37,7 +37,9 @@ Cada ação é salva na hora. Se você fizer várias ações em sequência, elas
 10. Para **desfazer** ou **refazer**, use os botões ou **Ctrl+Z** e **Ctrl+Shift+Z**.
 11. Para **áudio**, use o painel **Áudio do vídeo**: o volume da trilha, o ducking (o quanto a trilha abaixa quando a narração fala) e os fades de entrada e saída, em segundos. Os controles mostram o valor em texto enquanto você mexe, e a alteração só é enviada quando você solta o controle (ou sai do campo). O **Padrão** volta o ducking aos valores iniciais. Na prévia o ducking é aproximado; o resultado fiel aparece no render.
 12. Para **tocar a prévia**, use **Tocar** ou a tecla **Espaço**. O áudio da narração marca o tempo, e o cursor acompanha. Textos aparecem sobre o vídeo com a nota "prévia aproximada".
-13. Para **conferir um trecho** em qualidade final, clique em **Renderizar 5 s a partir do cursor**. O vídeo do trecho aparece quando o render terminar.
+13. Ao **aparar, excluir, mover ou dividir**, a narração acompanha o clipe: o áudio do vídeo é refeito em segundo plano, com a voz e as legendas no lugar certo. O que passar do fim da fala de uma cena fica em silêncio.
+14. Para gerar o vídeo final com as edições, use **Renderizar versão editada**. Enquanto houver edição sem render, **Agendar** e **Exportar** ficam recusados, para nunca publicar o vídeo sem as suas mudanças.
+15. Para **conferir um trecho** em qualidade final, clique em **Renderizar 5 s a partir do cursor**. O vídeo do trecho aparece quando o render terminar.
 
 ## Atalhos
 
@@ -71,3 +73,5 @@ Os atalhos ficam desligados enquanto você digita em um campo de texto e enquant
 - **"Essa alteração não é possível agora"** ou uma mensagem de limite (por exemplo, dividir na borda, aparar mais do que o clipe tem): a operação iria contra as regras da timeline.
 - **Texto fora do lugar depois de excluir um clipe**: os textos têm posição própria e não acompanham o fechamento do buraco. Arraste o texto de volta.
 - **A prévia não corresponde ao vídeo final**: a prévia usa cópias leves de 360p e uma aproximação dos textos e do áudio. Para conferir um trecho com a qualidade final, use **Renderizar 5 s a partir do cursor**.
+- **"A versão editada ainda não foi renderizada"** ao agendar ou exportar: use **Renderizar versão editada** e espere o vídeo ficar pronto.
+- **"O áudio mestre não acompanha esta edição"**: o clipe ficou fora da fala da cena dele (por exemplo, depois de uma narração refeita). Recarregue o editor para reaplicar as edições.

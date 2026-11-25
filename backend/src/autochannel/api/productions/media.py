@@ -2,9 +2,9 @@
 
 import uuid
 from dataclasses import replace
-from typing import Any
+from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy import select
@@ -44,12 +44,17 @@ class RenderOut(BaseModel):
 
 @router.get("/render", response_model=RenderOut)
 async def get_latest_render(
-    production_id: uuid.UUID, session: SessionDep, context: ProjectContextDep
+    production_id: uuid.UUID,
+    session: SessionDep,
+    context: ProjectContextDep,
+    variant: Annotated[Literal["long_16x9", "short_9x16"], Query()] = "long_16x9",
 ) -> RenderOut:
+    """Render final mais recente do formato. Prévias de trecho (`range`) não contam: a versão
+    numerada delas é outra, e o "render da produção" nunca pode ser um trecho de 10 s."""
     await get_production_or_404(session, context.project_id, production_id)
     render = await session.scalar(
         select(Render)
-        .where(Render.production_id == production_id)
+        .where(Render.production_id == production_id, Render.variant == variant)
         .order_by(Render.version.desc())
         .limit(1)
     )

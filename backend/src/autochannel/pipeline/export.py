@@ -86,7 +86,12 @@ def build_metadata_text(
 async def _latest_done_render(session: AsyncSession, production_id: uuid.UUID) -> Render | None:
     return await session.scalar(
         select(Render)
-        .where(Render.production_id == production_id, Render.status == "done")
+        .where(
+            Render.production_id == production_id,
+            Render.status == "done",
+            # o vídeo longo; prévia de trecho (`range`) e Short não são o pacote exportado
+            Render.variant == "long_16x9",
+        )
         .order_by(Render.version.desc())
         .limit(1)
     )

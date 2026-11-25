@@ -37,6 +37,8 @@ def validate_doc(doc: Doc) -> None:
             _problem(errors, f"{prefix}.frame_count", "clipe com menos de 1 quadro")
         if clip["in_frame"] < 0:
             _problem(errors, f"{prefix}.in_frame", "ponto de entrada negativo")
+        if clip.get("scene_offset", 0) < 0:
+            _problem(errors, f"{prefix}.scene_offset", "posição na cena negativa")
         source = clip.get("source_frames")
         # Um clipe em loop (o render repete um vídeo mais curto que a cena) pode passar do fim da
         # fonte; o resto não. Quem recusa aparar além da fonte é esta checagem.

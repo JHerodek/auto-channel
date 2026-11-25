@@ -4,12 +4,10 @@ O servidor é a verdade. Cada operação exige `base_version` igual à versão a
 `timeline.stale` (edição concorrente). O desfazer usa as pilhas guardadas em `manual_edits`.
 """
 
-import hashlib
-import json
 import uuid
 from copy import deepcopy
 from datetime import datetime
-from typing import Annotated, Any, cast
+from typing import Annotated, Any, Literal, cast
 
 from fastapi import APIRouter, Query
 from fastapi.responses import JSONResponse
@@ -23,11 +21,11 @@ from autochannel.api.deps import ProjectContextDep, SessionDep
 from autochannel.api.productions.common import get_production_or_404
 from autochannel.db.base import utcnow
 from autochannel.db.models.asset import Asset
-from autochannel.db.models.audio_master import AudioMaster
 from autochannel.db.models.render import Render
 from autochannel.db.models.scene import Scene
 from autochannel.db.models.timeline_draft import TimelineDraft
 from autochannel.domain.errors import DomainError
+from autochannel.domain.timeline_audio import check_audio_plan
 from autochannel.domain.timeline_doc import Doc, validate_doc
 from autochannel.domain.timeline_drafts import should_freeze
 from autochannel.domain.timeline_history import (
@@ -39,15 +37,26 @@ from autochannel.domain.timeline_history import (
     redo,
     undo,
 )
-from autochannel.domain.timeline_ops import AUDIO_FIELDS, CLIENT_OPS, apply_op
+from autochannel.domain.timeline_ops import CLIENT_OPS, apply_op
 from autochannel.domain.timeline_rebase import match_scenes, rebase
 from autochannel.jobs.queue import enqueue
 from autochannel.jobs.types import Capability
+from autochannel.pipeline.timeline_mix import (
+    draft_audio_base,
+    master_of,
+    refresh_clip_assets,
+    sync_master_with_draft,
+)
 from autochannel.render.range import slice_timeline
 
 router = APIRouter(
     prefix="/projects/{project_id}/productions/{production_id}/timeline", tags=["timeline"]
 )
+
+
+# Formato editável: o vídeo longo ou o Short (cada um com rascunho e áudio mestre próprios).
+Variant = Literal["long_16x9", "short_9x16"]
+VariantQuery = Annotated[Variant, Query()]
 
 
 class OpIn(BaseModel):
@@ -100,6 +109,8 @@ def _doc_from_render(render: Render, durations: dict[uuid.UUID, float]) -> Doc:
                 "loop": loop,
                 # quadros totais da cena: base do zoom do Ken Burns quando um trecho é aparado
                 "scene_frames": frame_count,
+                # posição do clipe dentro da cena: legendas e narração seguem daqui (ADR-019)
+                "scene_offset": 0,
             }
         )
     audio = timeline.get("audio", {})
@@ -111,6 +122,9 @@ def _doc_from_render(render: Render, durations: dict[uuid.UUID, float]) -> Doc:
         "texts": [],
         "transitions": [],
         "audio": {"master_asset_id": str(audio.get("asset_id", "")), "music_volume": 0.25},
+        # narração de onde o rascunho nasceu (cena e quadros, na ordem): se o áudio mestre passar
+        # a ter outra, o rascunho está velho e espera o rebase (ADR-019)
+        "base_scenes": [[str(s["scene_id"]), int(s["frame_count"])] for s in timeline["scenes"]],
     }
 
 
@@ -149,19 +163,32 @@ async def _render_document(session: AsyncSession, render: Render) -> Doc:
 async def _ensure_draft(
     session: AsyncSession, project_id: uuid.UUID, production_id: uuid.UUID, variant: str
 ) -> TimelineDraft:
-    """Rascunho atual. Se há render novo, as edições são reaplicadas nele (rebase, F3-T20)."""
+    """Rascunho atual. Se há render novo do roteiro, as edições são reaplicadas nele (rebase,
+    F3-T20). Renders feitos do próprio rascunho (`timeline_draft_id`) não são base nova."""
     render = await session.scalar(
         select(Render)
-        .where(Render.production_id == production_id, Render.variant == variant)
+        .where(
+            Render.production_id == production_id,
+            Render.variant == variant,
+            Render.timeline_draft_id.is_(None),
+        )
         .order_by(Render.version.desc())
         .limit(1)
     )
     draft = await _current(session, production_id, variant)
     if draft is not None:
         source = draft.document.get("source_render_id")
-        if render is None or source in (None, str(render.id)):
-            return draft
-        return await _rebase_draft(session, draft, render)
+        if render is not None and source not in (None, str(render.id)):
+            draft = await _rebase_draft(session, draft, render)
+            await sync_master_with_draft(
+                session, project_id=project_id, production_id=production_id, draft=draft
+            )
+        refreshed, changed = await refresh_clip_assets(session, draft.document)
+        if changed:
+            # clipe trocado na cena (troca de clipe, vídeo por IA): o editor mostra o atual
+            draft.document = refreshed
+            draft.updated_at = utcnow()
+        return draft
     if render is None:
         raise DomainError(
             code="timeline.no_render",
@@ -280,7 +307,7 @@ async def get_timeline(
     production_id: uuid.UUID,
     session: SessionDep,
     context: ProjectContextDep,
-    variant: Annotated[str, Query()] = "long_16x9",
+    variant: VariantQuery = "long_16x9",
 ) -> DraftOut:
     await get_production_or_404(session, context.project_id, production_id)
     draft = await _ensure_draft(session, context.project_id, production_id, variant)
@@ -302,15 +329,33 @@ def _client_op(raw: dict[str, Any]) -> dict[str, Any]:
     return {key: value for key, value in raw.items() if not str(key).startswith("_")}
 
 
+async def _check_audio(session: AsyncSession, draft: TimelineDraft, document: Doc) -> None:
+    """Recusa (422) já no pedido a edição que o áudio mestre não consegue acompanhar, em vez de
+    deixar o render falhar depois. Rascunho velho (narração mudou) espera o rebase."""
+    master = await master_of(session, draft.production_id, draft.variant)
+    base = await draft_audio_base(session, document, master)
+    if base is not None:
+        check_audio_plan(document, base)
+
+
+async def _sync_audio(session: AsyncSession, project_id: uuid.UUID, draft: TimelineDraft) -> None:
+    """Toda mudança do documento passa por aqui: se a mixagem derivada dele mudou (cortes,
+    ordem, volumes, ajustes de áudio), o áudio mestre é remontado (ADR-019, F3-T19)."""
+    await sync_master_with_draft(
+        session, project_id=project_id, production_id=draft.production_id, draft=draft
+    )
+
+
 @router.post("/ops", response_model=DraftOut)
 async def apply_timeline_op(
     production_id: uuid.UUID,
     body: OpIn,
     session: SessionDep,
     context: ProjectContextDep,
+    variant: VariantQuery = "long_16x9",
 ) -> DraftOut:
     await get_production_or_404(session, context.project_id, production_id)
-    draft = await _ensure_draft(session, context.project_id, production_id, "long_16x9")
+    draft = await _ensure_draft(session, context.project_id, production_id, variant)
     _check_base(draft, body.base_version)
     # a cena do clipe vai carimbada na operação: se o clipe for apagado depois, o rebase acha a cena
     op = _client_op(body.op)
@@ -318,6 +363,7 @@ async def apply_timeline_op(
     if "clip" in op and str(op["clip"]) in scene_of:
         op["_scene"] = scene_of[str(op["clip"])]
     document, history = apply_and_record(draft.document, _history(draft), op)
+    await _check_audio(session, draft, document)
     draft.document = document
     base = _base_log(draft)
     _store(draft, history, [*base, op])
@@ -326,39 +372,9 @@ async def apply_timeline_op(
     draft.updated_at = now
     if should_freeze(draft.ops_since_version, draft.created_at, now):
         draft = await _open_next_version(session, draft, now)
-    if op["op"] in ("set_audio", "set_volume"):
-        await _enqueue_audio_remix(session, context.project_id, production_id, document)
+    await _sync_audio(session, context.project_id, draft)
     await _commit(session)
     return _out(draft)
-
-
-async def _enqueue_audio_remix(
-    session: AsyncSession, project_id: uuid.UUID, production_id: uuid.UUID, document: Doc
-) -> None:
-    """Refaz só o áudio mestre com os ajustes novos (F3-T19, passo 3).
-
-    Os segmentos de vídeo não entram: o hash deles não depende do áudio. A montagem sai do
-    `audio.master`, que enfileira `timeline.build` ao terminar.
-    """
-    mix: dict[str, Any] = {
-        key: value for key, value in (document.get("audio") or {}).items() if key in AUDIO_FIELDS
-    }
-    # volume por clipe vai por cena: a narração de cada cena é que entra no mestre
-    mix["scene_volumes"] = {
-        str(clip["scene_id"]): float(clip["volume"])
-        for clip in document["clips"]
-        if float(clip.get("volume", 1.0)) != 1.0
-    }
-    digest = hashlib.sha256(json.dumps(mix, sort_keys=True).encode("utf-8")).hexdigest()
-    await enqueue(
-        session,
-        "audio.master",
-        {"production_id": str(production_id), "mix": mix},
-        now=utcnow(),
-        project_id=project_id,
-        required_capability=Capability.FFMPEG,
-        idempotency_key=f"audio.master:{production_id}:{digest}",
-    )
 
 
 async def _open_next_version(
@@ -390,7 +406,7 @@ async def list_versions(
     production_id: uuid.UUID,
     session: SessionDep,
     context: ProjectContextDep,
-    variant: Annotated[str, Query()] = "long_16x9",
+    variant: VariantQuery = "long_16x9",
 ) -> list[VersionOut]:
     await get_production_or_404(session, context.project_id, production_id)
     rows = (
@@ -413,16 +429,24 @@ async def list_versions(
 async def restore_version(
     production_id: uuid.UUID,
     version: int,
+    body: BaseIn,
     session: SessionDep,
     context: ProjectContextDep,
+    variant: VariantQuery = "long_16x9",
 ) -> DraftOut:
-    """Restaurar cria uma versão nova com o conteúdo da antiga; o histórico nunca é reescrito."""
+    """Restaurar cria uma versão nova com o conteúdo da antiga; o histórico nunca é reescrito.
+
+    Exige `base_version` (restaurar por cima de uma edição que o cliente não viu seria perdê-la)
+    e leva o registro de operações (`base_log`) da versão de origem: é ele que o rebase reaplica
+    num render novo. Se a versão é de um render anterior, o rebase acontece já aqui.
+    """
     await get_production_or_404(session, context.project_id, production_id)
-    current = await _ensure_draft(session, context.project_id, production_id, "long_16x9")
+    current = await _ensure_draft(session, context.project_id, production_id, variant)
+    _check_base(current, body.base_version)
     source = await session.scalar(
         select(TimelineDraft).where(
             TimelineDraft.production_id == production_id,
-            TimelineDraft.variant == "long_16x9",
+            TimelineDraft.variant == variant,
             TimelineDraft.version == version,
         )
     )
@@ -442,7 +466,7 @@ async def restore_version(
         version=current.version + 1,
         is_current=True,
         document=deepcopy(source.document),
-        manual_edits={**empty_history(), "base_log": []},
+        manual_edits={**empty_history(), "base_log": deepcopy(_base_log(source))},
         based_on_script_id=current.based_on_script_id,
         based_on_voiceover_id=current.based_on_voiceover_id,
         ops_since_version=0,
@@ -450,40 +474,82 @@ async def restore_version(
         updated_at=now,
     )
     session.add(restored)
+    await session.flush()
+    restored = await _ensure_draft(session, context.project_id, production_id, variant)
+    await _sync_audio(session, context.project_id, restored)
     await _commit(session)
     return _out(restored)
 
 
 @router.post("/actions/undo", response_model=DraftOut)
 async def undo_timeline(
-    production_id: uuid.UUID, body: BaseIn, session: SessionDep, context: ProjectContextDep
+    production_id: uuid.UUID,
+    body: BaseIn,
+    session: SessionDep,
+    context: ProjectContextDep,
+    variant: VariantQuery = "long_16x9",
 ) -> DraftOut:
     await get_production_or_404(session, context.project_id, production_id)
-    draft = await _ensure_draft(session, context.project_id, production_id, "long_16x9")
+    draft = await _ensure_draft(session, context.project_id, production_id, variant)
     _check_base(draft, body.base_version)
     document, history = undo(draft.document, _history(draft))
     draft.document = document
     base = _base_log(draft)
     _store(draft, history, base[:-1])
     draft.updated_at = utcnow()
+    await _sync_audio(session, context.project_id, draft)
     await _commit(session)
     return _out(draft)
 
 
 @router.post("/actions/redo", response_model=DraftOut)
 async def redo_timeline(
-    production_id: uuid.UUID, body: BaseIn, session: SessionDep, context: ProjectContextDep
+    production_id: uuid.UUID,
+    body: BaseIn,
+    session: SessionDep,
+    context: ProjectContextDep,
+    variant: VariantQuery = "long_16x9",
 ) -> DraftOut:
     await get_production_or_404(session, context.project_id, production_id)
-    draft = await _ensure_draft(session, context.project_id, production_id, "long_16x9")
+    draft = await _ensure_draft(session, context.project_id, production_id, variant)
     _check_base(draft, body.base_version)
     document, history = redo(draft.document, _history(draft))
     draft.document = document
     redone = history["undo"][-1]["op"]
     _store(draft, history, [*_base_log(draft), redone])
     draft.updated_at = utcnow()
+    await _sync_audio(session, context.project_id, draft)
     await _commit(session)
     return _out(draft)
+
+
+@router.post("/actions/render", status_code=202)
+async def render_edited_version(
+    production_id: uuid.UUID,
+    body: BaseIn,
+    session: SessionDep,
+    context: ProjectContextDep,
+    variant: VariantQuery = "long_16x9",
+) -> JSONResponse:
+    """Renderizar versão editada (ADR-019): o render final sai do rascunho atual.
+
+    Se o áudio mestre ainda não segue o documento, o `timeline.build` pede a remontagem e monta
+    quando ela terminar. O MP4 vira o render mais recente, que a aprovação e a publicação usam.
+    """
+    await get_production_or_404(session, context.project_id, production_id)
+    draft = await _ensure_draft(session, context.project_id, production_id, variant)
+    _check_base(draft, body.base_version)
+    job = await enqueue(
+        session,
+        "timeline.build",
+        {"production_id": str(production_id), "variant": variant},
+        now=utcnow(),
+        project_id=context.project_id,
+        required_capability=Capability.FFMPEG,
+        idempotency_key=f"timeline.build:edited:{draft.id}:{draft.version}.{draft.revision}",
+    )
+    await _commit(session)
+    return JSONResponse(status_code=202, content={"job_id": str(job.id)})
 
 
 # --------------------------------------------------------------------------------------------
@@ -536,6 +602,7 @@ async def get_timeline_media(
     production_id: uuid.UUID,
     session: SessionDep,
     context: ProjectContextDep,
+    variant: VariantQuery = "long_16x9",
 ) -> TimelineMediaOut:
     """Mídia da prévia do editor. Enfileira (uma vez por derivado) o que ainda não existe."""
     production = await get_production_or_404(session, context.project_id, production_id)
@@ -581,9 +648,7 @@ async def get_timeline_media(
         )
 
     waveform_id: uuid.UUID | None = None
-    master = await session.scalar(
-        select(AudioMaster).where(AudioMaster.production_id == production_id)
-    )
+    master = await master_of(session, production_id, variant)
     if master is not None and master.asset_id is not None:
         waveform_id = await session.scalar(
             select(Asset.id).where(
@@ -619,20 +684,30 @@ async def render_range(
     body: RangeIn,
     session: SessionDep,
     context: ProjectContextDep,
+    variant: VariantQuery = "long_16x9",
 ) -> JSONResponse:
     """ "Renderizar trecho" (F3-T21): render fiel do intervalo, pelo mesmo caminho do final.
 
     O intervalo é validado aqui (até 10 s, dentro da timeline) antes de enfileirar.
     """
     await get_production_or_404(session, context.project_id, production_id)
-    draft = await _ensure_draft(session, context.project_id, production_id, "long_16x9")
+    draft = await _ensure_draft(session, context.project_id, production_id, variant)
     slice_timeline(draft.document, body.start_frame, body.end_frame)  # valida; erro vira 422
+    # o trecho usa o áudio mestre do rascunho: se ele ainda não acompanha a edição, a remontagem
+    # entra com a mesma prioridade e o trecho espera por ela (ADR-019)
+    await sync_master_with_draft(
+        session,
+        project_id=context.project_id,
+        production_id=production_id,
+        draft=draft,
+        priority=10,
+    )
     job = await enqueue(
         session,
         "timeline.build",
         {
             "production_id": str(production_id),
-            "variant": "long_16x9",
+            "variant": variant,
             "draft_id": str(draft.id),
             # versão do rascunho no pedido: se o editor mudou o documento antes do job rodar,
             # o trecho é recusado como desatualizado (F3-T21)
@@ -663,12 +738,17 @@ async def get_range_render(
     production_id: uuid.UUID,
     session: SessionDep,
     context: ProjectContextDep,
+    variant: VariantQuery = "long_16x9",
 ) -> RangeRenderOut:
     """Último "renderizar trecho" da produção: status e, quando pronto, o vídeo (F3-T21)."""
     await get_production_or_404(session, context.project_id, production_id)
     render = await session.scalar(
         select(Render)
-        .where(Render.production_id == production_id, Render.variant == "range")
+        .where(
+            Render.production_id == production_id,
+            Render.variant == "range",
+            Render.timeline["variant"].as_string() == variant,
+        )
         .order_by(Render.created_at.desc())
         .limit(1)
     )
@@ -695,11 +775,15 @@ async def get_range_render(
 
 @router.post("/actions/dismiss-conflicts", response_model=DraftOut)
 async def dismiss_conflicts(
-    production_id: uuid.UUID, body: BaseIn, session: SessionDep, context: ProjectContextDep
+    production_id: uuid.UUID,
+    body: BaseIn,
+    session: SessionDep,
+    context: ProjectContextDep,
+    variant: VariantQuery = "long_16x9",
 ) -> DraftOut:
     """Descarta a lista de conflitos do último rebase (o usuário já viu)."""
     await get_production_or_404(session, context.project_id, production_id)
-    draft = await _ensure_draft(session, context.project_id, production_id, "long_16x9")
+    draft = await _ensure_draft(session, context.project_id, production_id, variant)
     _check_base(draft, body.base_version)
     draft.document = {**draft.document, "conflicts": []}
     draft.updated_at = utcnow()
@@ -713,11 +797,15 @@ class ConflictIn(BaseIn):
 
 @router.post("/actions/apply-conflict", response_model=DraftOut)
 async def apply_conflict(
-    production_id: uuid.UUID, body: ConflictIn, session: SessionDep, context: ProjectContextDep
+    production_id: uuid.UUID,
+    body: ConflictIn,
+    session: SessionDep,
+    context: ProjectContextDep,
+    variant: VariantQuery = "long_16x9",
 ) -> DraftOut:
     """Aplicar mesmo assim (F3-T20): só para aparo; refaz o aparo até o limite do clipe."""
     await get_production_or_404(session, context.project_id, production_id)
-    draft = await _ensure_draft(session, context.project_id, production_id, "long_16x9")
+    draft = await _ensure_draft(session, context.project_id, production_id, variant)
     _check_base(draft, body.base_version)
     conflicts = list(draft.document.get("conflicts", []))
     if body.index >= len(conflicts):
@@ -771,5 +859,6 @@ async def apply_conflict(
     draft.document = applied_doc
     _store(draft, history, [*_base_log(draft), op])
     draft.updated_at = utcnow()
+    await _sync_audio(session, context.project_id, draft)
     await _commit(session)
     return _out(draft)

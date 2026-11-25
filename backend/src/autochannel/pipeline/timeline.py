@@ -27,11 +27,21 @@ from autochannel.db.models.timeline_draft import TimelineDraft
 from autochannel.db.models.voiceover import Voiceover
 from autochannel.db.repositories.render_segments import known_segment_assets
 from autochannel.domain.errors import DomainError
+from autochannel.domain.timeline_audio import editor_mix
 from autochannel.domain.timeline_doc import validate_doc
-from autochannel.jobs.errors import PermanentError
+from autochannel.jobs.errors import DeferredError, PermanentError
 from autochannel.jobs.queue import enqueue
 from autochannel.jobs.registry import JobContext, job_handler
 from autochannel.jobs.types import Capability
+from autochannel.pipeline.timeline_mix import (
+    RETRY_WHILE_AUDIO_PENDING,
+    audio_job_pending,
+    current_draft,
+    draft_audio_base,
+    enqueue_remix,
+    refresh_clip_assets,
+    wanted_differs,
+)
 from autochannel.render.captions import WordSpan, caption_style_from_brand, chunk_cues
 from autochannel.render.diff import plan_render
 from autochannel.render.framegrid import build_frame_grid
@@ -198,11 +208,11 @@ async def _clips_from_draft(
         motion: Literal["fit", "ken_burns"] = "ken_burns" if asset.kind == "image" else "fit"
         grid.append((int(doc_clip["start_frame"]), int(doc_clip["frame_count"])))
         in_frame = int(doc_clip["in_frame"])
-        # `in_frame` é a posição dentro da cena (também no loop): o laço do render começa no início
+        # `in_frame` é a posição na fonte (também no loop): o laço do render começa no início
         # da cena, e o trecho entra nele nessa posição. Por isso não se reduz módulo a fonte.
-        # posição do trecho dentro da cena (só um trecho alargado a preenche); o final de um
-        # rascunho aparado não muda de legenda nem de zoom
-        zoom_frames = doc_clip.get("zoom_frames")
+        # `scene_offset` é a posição dentro da cena (aparo de início, 2ª metade de uma divisão ou
+        # trecho): legendas e zoom continuam dali, como a narração do mestre (ADR-019)
+        zoom_frames = doc_clip.get("zoom_frames") or doc_clip.get("scene_frames")
         clips.append(
             Clip(
                 asset_id=asset.id,
@@ -215,6 +225,18 @@ async def _clips_from_draft(
         clip_sha_by_asset[asset.id] = asset.sha256
         scene_ids.append(uuid.UUID(str(doc_clip["scene_id"])))
     return grid, clips, clip_sha_by_asset, scene_ids, transitions_out
+
+
+async def _audio_follows(
+    session: AsyncSession, draft: TimelineDraft, master: AudioMaster
+) -> dict[str, Any] | Literal["stale"] | None:
+    """`None` se o áudio mestre já segue o rascunho; `"stale"` se o rascunho é de uma narração
+    anterior; senão, a mixagem que o mestre precisa aplicar (ADR-019)."""
+    base = await draft_audio_base(session, draft.document, master)
+    if base is None:
+        return "stale"
+    wanted = editor_mix(draft.document, base)
+    return wanted if wanted_differs(wanted, master) else None
 
 
 def _require_known_duration(asset: Asset) -> None:
@@ -323,6 +345,44 @@ async def _build_timeline(ctx: JobContext, payload: dict[str, Any]) -> dict[str,
         boundaries = sorted(master.scene_boundaries, key=lambda b: float(b["start_s"]))
         draft = await _requested_draft(session, production_id, payload)
         range_cut = payload.get("range")
+        if range_cut is None:
+            # Render final: sai do rascunho atual do editor, se houver (ADR-019). Um rascunho de
+            # narração anterior espera o rebase do editor; até lá, o final sai do roteiro.
+            explicit = draft is not None
+            if draft is None:
+                draft = await current_draft(session, production_id, variant)
+            if draft is not None:
+                outcome = await _audio_follows(session, draft, master)
+                if outcome == "stale":
+                    if explicit:
+                        raise PermanentError(
+                            "timeline.draft_stale",
+                            "a narração mudou depois da edição; abra o editor para reaplicar",
+                        )
+                    draft = None
+                elif outcome is not None:
+                    # o mestre ainda não segue o documento: refaz o áudio, que monta de novo
+                    await enqueue_remix(
+                        session,
+                        project_id=project.id,
+                        production_id=production_id,
+                        variant=variant,
+                        master=master,
+                        wanted=outcome,
+                        build=True,
+                    )
+                    await session.commit()
+                    return {"deferred": "audio.master"}
+                else:
+                    refreshed, changed = await refresh_clip_assets(session, draft.document)
+                    if changed:
+                        # clipe trocado na cena depois da edição: o final usa o clipe atual
+                        draft = TimelineDraft(id=draft.id, document=refreshed)
+            elif ((master.mix_params or {}).get("edit") or {}).get("pieces"):
+                raise PermanentError(
+                    "timeline.audio_edited_without_draft",
+                    "o áudio mestre segue uma edição que não existe mais; refaça o áudio",
+                )
         render_variant: str = variant
         cut_start_s = 0.0
         range_video_cut: VideoCut | None = None
@@ -336,6 +396,19 @@ async def _build_timeline(ctx: JobContext, payload: dict[str, Any]) -> dict[str,
                 raise PermanentError(
                     "timeline.draft_changed",
                     "o rascunho mudou depois do pedido do trecho; peça o trecho de novo",
+                )
+            outcome = await _audio_follows(session, draft, master)
+            if outcome is not None:
+                # o mestre ainda não segue o rascunho (remontagem na fila ou rascunho velho)
+                if outcome != "stale" and await audio_job_pending(session, production_id):
+                    raise DeferredError(
+                        "timeline.audio_pending",
+                        utcnow() + RETRY_WHILE_AUDIO_PENDING,
+                        "o áudio mestre está sendo refeito para esta edição",
+                    )
+                raise PermanentError(
+                    "timeline.audio_mismatch",
+                    "o áudio mestre não acompanha o rascunho; refaça o render",
                 )
             fps_range = int(draft.document["fps"])
             full_frames = sum(int(clip["frame_count"]) for clip in draft.document["clips"])

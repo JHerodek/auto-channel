@@ -2549,6 +2549,7 @@
       "get": {
         "tags": ["productions"],
         "summary": "Get Latest Render",
+        "description": "Render final mais recente do formato. Prévias de trecho (`range`) não contam: a versão\nnumerada delas é outra, e o \"render da produção\" nunca pode ser um trecho de 10 s.",
         "operationId": "productions_get_latest_render",
         "parameters": [
           {
@@ -2569,6 +2570,17 @@
               "type": "string",
               "format": "uuid",
               "title": "Project Id"
+            }
+          },
+          {
+            "name": "variant",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": ["long_16x9", "short_9x16"],
+              "type": "string",
+              "default": "long_16x9",
+              "title": "Variant"
             }
           }
         ],
@@ -3072,6 +3084,7 @@
             "in": "query",
             "required": false,
             "schema": {
+              "enum": ["long_16x9", "short_9x16"],
               "type": "string",
               "default": "long_16x9",
               "title": "Variant"
@@ -3126,6 +3139,17 @@
               "type": "string",
               "format": "uuid",
               "title": "Project Id"
+            }
+          },
+          {
+            "name": "variant",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": ["long_16x9", "short_9x16"],
+              "type": "string",
+              "default": "long_16x9",
+              "title": "Variant"
             }
           }
         ],
@@ -3194,6 +3218,7 @@
             "in": "query",
             "required": false,
             "schema": {
+              "enum": ["long_16x9", "short_9x16"],
               "type": "string",
               "default": "long_16x9",
               "title": "Variant"
@@ -3232,7 +3257,7 @@
       "post": {
         "tags": ["timeline"],
         "summary": "Restore Version",
-        "description": "Restaurar cria uma versão nova com o conteúdo da antiga; o histórico nunca é reescrito.",
+        "description": "Restaurar cria uma versão nova com o conteúdo da antiga; o histórico nunca é reescrito.\n\nExige `base_version` (restaurar por cima de uma edição que o cliente não viu seria perdê-la)\ne leva o registro de operações (`base_log`) da versão de origem: é ele que o rebase reaplica\nnum render novo. Se a versão é de um render anterior, o rebase acontece já aqui.",
         "operationId": "timeline_restore_version",
         "parameters": [
           {
@@ -3263,8 +3288,29 @@
               "format": "uuid",
               "title": "Project Id"
             }
+          },
+          {
+            "name": "variant",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": ["long_16x9", "short_9x16"],
+              "type": "string",
+              "default": "long_16x9",
+              "title": "Variant"
+            }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BaseIn"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -3313,6 +3359,17 @@
               "type": "string",
               "format": "uuid",
               "title": "Project Id"
+            }
+          },
+          {
+            "name": "variant",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": ["long_16x9", "short_9x16"],
+              "type": "string",
+              "default": "long_16x9",
+              "title": "Variant"
             }
           }
         ],
@@ -3375,6 +3432,17 @@
               "format": "uuid",
               "title": "Project Id"
             }
+          },
+          {
+            "name": "variant",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": ["long_16x9", "short_9x16"],
+              "type": "string",
+              "default": "long_16x9",
+              "title": "Variant"
+            }
           }
         ],
         "requestBody": {
@@ -3395,6 +3463,77 @@
                 "schema": {
                   "$ref": "#/components/schemas/DraftOut"
                 }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/productions/{production_id}/timeline/actions/render": {
+      "post": {
+        "tags": ["timeline"],
+        "summary": "Render Edited Version",
+        "description": "Renderizar versão editada (ADR-019): o render final sai do rascunho atual.\n\nSe o áudio mestre ainda não segue o documento, o `timeline.build` pede a remontagem e monta\nquando ela terminar. O MP4 vira o render mais recente, que a aprovação e a publicação usam.",
+        "operationId": "timeline_render_edited_version",
+        "parameters": [
+          {
+            "name": "production_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Production Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "variant",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": ["long_16x9", "short_9x16"],
+              "type": "string",
+              "default": "long_16x9",
+              "title": "Variant"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BaseIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
               }
             }
           },
@@ -3436,6 +3575,17 @@
               "type": "string",
               "format": "uuid",
               "title": "Project Id"
+            }
+          },
+          {
+            "name": "variant",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": ["long_16x9", "short_9x16"],
+              "type": "string",
+              "default": "long_16x9",
+              "title": "Variant"
             }
           }
         ],
@@ -3488,6 +3638,17 @@
               "type": "string",
               "format": "uuid",
               "title": "Project Id"
+            }
+          },
+          {
+            "name": "variant",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": ["long_16x9", "short_9x16"],
+              "type": "string",
+              "default": "long_16x9",
+              "title": "Variant"
             }
           }
         ],
@@ -3549,6 +3710,17 @@
               "format": "uuid",
               "title": "Project Id"
             }
+          },
+          {
+            "name": "variant",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": ["long_16x9", "short_9x16"],
+              "type": "string",
+              "default": "long_16x9",
+              "title": "Variant"
+            }
           }
         ],
         "responses": {
@@ -3600,6 +3772,17 @@
               "type": "string",
               "format": "uuid",
               "title": "Project Id"
+            }
+          },
+          {
+            "name": "variant",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": ["long_16x9", "short_9x16"],
+              "type": "string",
+              "default": "long_16x9",
+              "title": "Variant"
             }
           }
         ],
@@ -3662,6 +3845,17 @@
               "type": "string",
               "format": "uuid",
               "title": "Project Id"
+            }
+          },
+          {
+            "name": "variant",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": ["long_16x9", "short_9x16"],
+              "type": "string",
+              "default": "long_16x9",
+              "title": "Variant"
             }
           }
         ],

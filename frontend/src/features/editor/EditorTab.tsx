@@ -13,6 +13,7 @@ import { EditorCanvas } from './EditorCanvas';
 import { PreviewPlayer } from './PreviewPlayer';
 import { AudioPanel } from './audio/AudioPanel';
 import { ConflictsBanner } from './ConflictsBanner';
+import { RenderEditedButton } from './RenderEditedButton';
 import { RenderRangeButton } from './RenderRangeButton';
 import { Inspector } from './Inspector';
 import { SaveStatus } from './SaveStatus';
@@ -415,6 +416,8 @@ export function EditorTab({ projectId, productionId }: EditorTabProps) {
           }
         }}
       />
+
+      <RenderEditedButton projectId={projectId} productionId={productionId} />
 
       <RenderRangeButton
         projectId={projectId}
