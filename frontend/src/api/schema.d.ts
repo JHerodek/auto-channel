@@ -2327,6 +2327,46 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/projects/{project_id}/oauth/{platform}/start': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Start Network */
+    post: operations['oauth_start_network'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/oauth/{platform}/actions/disconnect': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Disconnect Network
+     * @description Desconecta a rede do projeto: apaga o segredo do cofre e marca a conta como `disconnected`.
+     *
+     *     A linha da conta fica (as publicações apontam para ela). Não há revogação remota: nenhum
+     *     endpoint de revogação foi verificado. TODO(F5-T26): revogar o token na rede.
+     */
+    post: operations['oauth_disconnect_network'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/oauth/{platform}/callback': {
     parameters: {
       query?: never;
@@ -2844,12 +2884,18 @@ export interface components {
        * Format: uuid
        */
       id: string;
-      /** Platform */
-      platform: string;
+      /**
+       * Platform
+       * @enum {string}
+       */
+      platform: 'youtube' | 'tiktok' | 'instagram' | 'facebook' | 'x';
       /** Label */
       label: string;
-      /** Status */
-      status: string;
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: 'connected' | 'expiring' | 'error' | 'revoked' | 'disconnected';
       /** Capabilities */
       capabilities: {
         [key: string]: unknown;
@@ -3371,18 +3417,6 @@ export interface components {
     DiagnosticsOut: {
       /** Steps */
       steps: components['schemas']['DiagnosticStep'][];
-    };
-    /**
-     * DisconnectOut
-     * @description Resultado da desconexão: nunca devolve segredo, só o estado.
-     */
-    DisconnectOut: {
-      /** Status */
-      status: string;
-      /** Disconnected Accounts */
-      disconnected_accounts: number;
-      /** Remote Revoked */
-      remote_revoked: boolean;
     };
     /** DiskOut */
     DiskOut: {
@@ -4380,12 +4414,19 @@ export interface components {
       social_account_id: string;
       /** Title */
       title: string;
-      /** Platform */
-      platform: string;
+      /**
+       * Platform
+       * @enum {string}
+       */
+      platform: 'youtube' | 'tiktok' | 'instagram' | 'facebook' | 'x';
       /** Format */
       format: string;
-      /** Status */
-      status: string;
+      /**
+       * Status
+       * @enum {string}
+       */
+      status:
+        'queued' | 'uploading' | 'scheduled_remote' | 'private_unaudited' | 'uploaded' | 'failed';
       /** Scheduled At */
       scheduled_at: string | null;
       /** Url */
@@ -5006,6 +5047,14 @@ export interface components {
        */
       vertical_mode: 'blur_bg' | 'crop_center';
     };
+    /**
+     * StartIn
+     * @description Corpo opcional do início. `login_type` só vale (e é obrigatório) para o Instagram.
+     */
+    StartIn: {
+      /** Login Type */
+      login_type?: string | null;
+    };
     /** StatusOut */
     StatusOut: {
       /** Credentials Need Reconnect */
@@ -5142,8 +5191,11 @@ export interface components {
     };
     /** UnavailableOut */
     UnavailableOut: {
-      /** Platform */
-      platform: string;
+      /**
+       * Platform
+       * @enum {string}
+       */
+      platform: 'youtube' | 'tiktok' | 'instagram' | 'facebook' | 'x';
       /** Reason */
       reason: string;
     };
@@ -5289,6 +5341,28 @@ export interface components {
       limit: number;
       /** Resets At */
       resets_at: string | null;
+    };
+    /**
+     * DisconnectOut
+     * @description Resultado da desconexão: nunca devolve segredo, só o estado.
+     */
+    autochannel__api__oauth__start__DisconnectOut: {
+      /** Status */
+      status: string;
+      /** Disconnected Accounts */
+      disconnected_accounts: number;
+    };
+    /**
+     * DisconnectOut
+     * @description Resultado da desconexão: nunca devolve segredo, só o estado.
+     */
+    autochannel__api__oauth__youtube__DisconnectOut: {
+      /** Status */
+      status: string;
+      /** Disconnected Accounts */
+      disconnected_accounts: number;
+      /** Remote Revoked */
+      remote_revoked: boolean;
     };
     /** QuotaOut */
     autochannel__api__overview__router__QuotaOut: {
@@ -6877,8 +6951,17 @@ export interface operations {
   distribution_list_publications: {
     parameters: {
       query?: {
-        platform?: string | null;
-        status?: string | null;
+        platform?: ('youtube' | 'tiktok' | 'instagram' | 'facebook' | 'x') | null;
+        status?:
+          | (
+              | 'queued'
+              | 'uploading'
+              | 'scheduled_remote'
+              | 'private_unaudited'
+              | 'uploaded'
+              | 'failed'
+            )
+          | null;
         limit?: number;
         cursor?: string | null;
       };
@@ -9959,7 +10042,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['DisconnectOut'];
+          'application/json': components['schemas']['autochannel__api__oauth__youtube__DisconnectOut'];
         };
       };
       /** @description Validation Error */
@@ -9993,6 +10076,76 @@ export interface operations {
         };
         content: {
           'text/html': string;
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  oauth_start_network: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        platform: string;
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': components['schemas']['StartIn'] | null;
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  oauth_disconnect_network: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        platform: string;
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['autochannel__api__oauth__start__DisconnectOut'];
         };
       };
       /** @description Validation Error */
