@@ -171,7 +171,7 @@ describe('EngagementPage', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     vi.stubGlobal(
       'fetch',
-      vi.fn(async (input: RequestInfo | URL) => {
+      vi.fn((input: RequestInfo | URL) => {
         const path = new URL(
           input instanceof Request ? input.url : urlOf(input),
           'http://localhost',
