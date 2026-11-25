@@ -24,7 +24,7 @@ from autochannel.jobs.errors import PermanentError
 from autochannel.jobs.registry import JobContext, job_handler, today_in
 from autochannel.pipeline.llm_calls import call_llm
 from autochannel.pipeline.seo_chapters import build_chapters
-from autochannel.pipeline.seo_rules import CAPTION_PLATFORMS, validate_seo
+from autochannel.pipeline.seo_rules import CAPTION_LIMITS, CAPTION_PLATFORMS, validate_seo
 from autochannel.providers.llm.prompts.render import render
 from autochannel.providers.llm.prompts.resolver import get_active_template
 from autochannel.providers.llm.prompts.schemas import CaptionOut, SeoOut
@@ -131,6 +131,64 @@ def assemble_description(
     return "\n\n".join(part for part in parts if part)
 
 
+AI_NOTICES = {
+    "pt": "Conteúdo criado com ajuda de IA.",
+    "en": "Created with the help of AI.",
+    "es": "Contenido creado con ayuda de IA.",
+}
+
+
+def ai_notice(language: str) -> str:
+    """Aviso de conteúdo gerado por IA no idioma do projeto (padrão: português)."""
+    return AI_NOTICES.get(language.split("-", 1)[0].lower(), AI_NOTICES["pt"])
+
+
+def with_ai_notice(caption: str, synthetic: bool, language: str) -> str:
+    """Acrescenta o aviso de IA ao fim da legenda quando o conteúdo é sintético (F5-T16).
+
+    O campo nativo de divulgação de cada rede não foi conferido (F5-T26); até lá o aviso vai como
+    texto, o que vale em qualquer rede. Idempotente: não repete um aviso que já está na legenda.
+    """
+    notice = ai_notice(language)
+    if not synthetic or notice in caption:
+        return caption
+    return f"{caption.rstrip()}\n\n{notice}" if caption.strip() else notice
+
+
+def assemble_caption(
+    caption: str,
+    hashtags: list[str],
+    *,
+    max_chars: int,
+    disclaimer: str = "",
+    attribution: str = "",
+    affiliate_disclosure: str = "",
+) -> str:
+    """Legenda das redes sem YouTube: texto, aviso do nicho, atribuição e hashtags (F5-T16).
+
+    Os blocos obrigatórios (divulgação de afiliado, aviso do nicho, atribuição) nunca são
+    cortados: se não couberem, a validação de tamanho recusa. As hashtags são o que sobra de
+    espaço e saem primeiro. Hashtag que o modelo já escreveu no texto não se repete.
+    """
+    base = "\n\n".join(
+        part
+        for part in (
+            affiliate_disclosure.strip(),
+            caption.strip(),
+            disclaimer.strip(),
+            attribution,
+        )
+        if part
+    )
+    lowered = base.lower()
+    missing = [tag for tag in hashtags if tag.lower() not in lowered]
+    line = " ".join(missing)
+    if not line:
+        return base
+    joined = f"{base}\n\n{line}" if base else line
+    return joined if len(joined) <= max_chars else base
+
+
 async def script_credits(session: AsyncSession, script_id: uuid.UUID) -> list[tuple[str, str]]:
     """Créditos dos assets de stock usados pelas cenas do roteiro que exigem atribuição."""
     rows = await session.execute(
@@ -181,7 +239,16 @@ def _build_draft(
         return _Draft(out.title, description, list(out.tags), list(out.hashtags), out.category_hint)
     caption = str(out.caption).strip()
     first_line = caption.splitlines()[0][:80] if caption else ""
-    return _Draft(first_line, caption, [], list(out.hashtags), "")
+    limits = CAPTION_LIMITS.get(platform)
+    full = assemble_caption(
+        caption,
+        list(out.hashtags),
+        max_chars=limits.max_caption_chars if limits else 2200,
+        disclaimer=disclaimer,
+        attribution=build_attribution_block(credits, music),
+        affiliate_disclosure=affiliate_disclosure,
+    )
+    return _Draft(first_line, full, [], list(out.hashtags), "")
 
 
 async def _compliance_answers(

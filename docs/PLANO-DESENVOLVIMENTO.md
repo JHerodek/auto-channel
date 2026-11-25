@@ -297,7 +297,7 @@ Fichas passo a passo: [publishers](plano/F5-1-publishers.md) (T01–T07), [cota,
 - [x] **F5-T13** · Manual: conectar e publicar em cada plataforma (resume o guia técnico F5-T12 em linguagem de usuário) · P1 · 0,5d · F5-T12, F0-T27 · `docs/manual/`
 - [x] **F5-T14** · Correção P0: ligar Instagram e Facebook ao pipeline (registro, fábrica de contexto por conta, `FORMAT` por plataforma) · P0 · 1d · F5-T05, F5-T07 · `pipeline/publish.py`, `publishers/registry.py`
 - [x] **F5-T15** · Correção P0: `rate_key` em todo `publish.upload` + job `publish.poll` que chama `status()` · P0 · 1d · F5-T10, F5-T14 · `pipeline/publish_poll.py`
-- [ ] **F5-T16** · Correção P0: rótulo de conteúdo gerado por IA e legendas completas (aviso, atribuição, hashtags) nas redes sem YouTube · P0 · 1d · F5-T02, F5-T14 · `pipeline/seo.py`
+- [x] **F5-T16** · Correção P0: rótulo de conteúdo gerado por IA e legendas completas (aviso, atribuição, hashtags) nas redes sem YouTube · P0 · 1d · F5-T02, F5-T14 · `pipeline/seo.py`
 - [x] **F5-T17** · Correção P0: `redirect_uri` e porta do relay OAuth usam a porta efetiva do servidor (desktop) · P0 · 0,5d · F5-T03 · `server.py`, `api/main.py`
 - [ ] **F5-T18** · Falha permanente marca `failed` (sem estado preso) e reserva de cota idempotente · P1 · 0,5d · F5-T10 · `pipeline/publish.py`
 - [ ] **F5-T19** · Estado da Produção no fluxo multi-rede via `ProductionStateMachine` · P1 · 0,5d · F5-T14 · `domain/production.py`
