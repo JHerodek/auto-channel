@@ -299,14 +299,14 @@ Fichas passo a passo: [publishers](plano/F5-1-publishers.md) (T01–T07), [cota,
 - [x] **F5-T15** · Correção P0: `rate_key` em todo `publish.upload` + job `publish.poll` que chama `status()` · P0 · 1d · F5-T10, F5-T14 · `pipeline/publish_poll.py`
 - [x] **F5-T16** · Correção P0: rótulo de conteúdo gerado por IA e legendas completas (aviso, atribuição, hashtags) nas redes sem YouTube · P0 · 1d · F5-T02, F5-T14 · `pipeline/seo.py`
 - [x] **F5-T17** · Correção P0: `redirect_uri` e porta do relay OAuth usam a porta efetiva do servidor (desktop) · P0 · 0,5d · F5-T03 · `server.py`, `api/main.py`
-- [ ] **F5-T18** · Falha permanente marca `failed` (sem estado preso) e reserva de cota idempotente · P1 · 0,5d · F5-T10 · `pipeline/publish.py`
-- [ ] **F5-T19** · Estado da Produção no fluxo multi-rede via `ProductionStateMachine` · P1 · 0,5d · F5-T14 · `domain/production.py`
-- [ ] **F5-T20** · Idempotência e retomada dos publishers (Instagram, Facebook, TikTok) e envio por stream · P1 · 1d · F5-T14, F5-T15 · `publishers/`
-- [ ] **F5-T21** · Endurecimento de segurança: `temp_url`, callback YouTube, `repr` de segredos, PKCE da Meta e ADR-013 · P1 · 0,5d · F5-T17 · `publishers/temp_url.py`, `api/oauth/`
-- [ ] **F5-T22** · Cota e banco: instante de uso próprio, lock curto, regra de janela única, escopo por projeto · P2 · 1d · F5-T18 · `publishers/quota.py`
-- [ ] **F5-T23** · TikTok: `creator_info`, privacidade por publicação e `audited` na API · P2 · 0,5d · F5-T15 · `publishers/tiktok/`
-- [ ] **F5-T24** · Ajustes da tela Publicações (paginação, estados, toasts, foco, chaves) · P2 · 0,5d · F5-T11 · `frontend/src/features/distribution/`
-- [ ] **F5-T25** · Docs e manual: cancelamento, passo a passo por rede, guia e ADR · P1 · 0,5d · F5-T13 · `docs/manual/`
+- [x] **F5-T18** · Falha permanente marca `failed` (sem estado preso) e reserva de cota idempotente · P1 · 0,5d · F5-T10 · `pipeline/publish.py`
+- [x] **F5-T19** · Estado da Produção no fluxo multi-rede via `ProductionStateMachine` · P1 · 0,5d · F5-T14 · `domain/production.py`
+- [x] **F5-T20** · Idempotência e retomada dos publishers (Instagram, Facebook, TikTok) e envio por stream · P1 · 1d · F5-T14, F5-T15 · `publishers/`
+- [x] **F5-T21** · Endurecimento de segurança: `temp_url`, callback YouTube, `repr` de segredos, PKCE da Meta e ADR-013 · P1 · 0,5d · F5-T17 · `publishers/temp_url.py`, `api/oauth/`
+- [x] **F5-T22** · Cota e banco: instante de uso próprio, lock curto, regra de janela única, escopo por projeto · P2 · 1d · F5-T18 · `publishers/quota.py`
+- [ ] **F5-T23** · TikTok: `creator_info`, privacidade por publicação e `audited` na API · P2 · 0,5d · F5-T15 · `publishers/tiktok/` · bloqueada pela F5-T26 (campos do `creator_info` não verificados)
+- [x] **F5-T24** · Ajustes da tela Publicações (paginação, estados, toasts, foco, chaves) · P2 · 0,5d · F5-T11 · `frontend/src/features/distribution/`
+- [x] **F5-T25** · Docs e manual: cancelamento, passo a passo por rede, guia e ADR · P1 · 0,5d · F5-T13 · `docs/manual/`
 
 ### F6: Nuvem (opcional; exceção ao orçamento zero após o Free Tier)
 

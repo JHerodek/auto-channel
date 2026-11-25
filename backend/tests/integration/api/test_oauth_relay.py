@@ -8,6 +8,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine as create_sync_engine
 from sqlalchemy.orm import Session
@@ -235,3 +236,23 @@ def test_youtube_callback_refuses_a_state_from_another_platform(
 
     assert response.status_code == 400
     assert _used_at(tmp_path, state) is None  # o pedido do TikTok segue válido
+
+
+@pytest.mark.parametrize("platform", ["tiktok", "instagram", "facebook", "x"])
+def test_networks_without_a_connection_flow_answer_a_clear_409(
+    full_client: TestClient, tmp_path: Path, platform: str
+) -> None:
+    """Pendência registrada (F5-T21 passo 5): sem fluxo de início, o relay responde 409 claro."""
+    project_id = _project(full_client)
+    state = f"{PORT}.{STATE_NONCE}"
+    _add_state(tmp_path, project_id, state=state, platform=platform)
+    app: Any = full_client.app
+    app.state.oauth_port = PORT  # `oauth_flows` fica como o app o cria (vazio)
+    assert app.state.oauth_flows == {}
+
+    response = _call(full_client, platform, state)
+
+    assert response.status_code == 409
+    assert "ainda não está ativa" in response.text
+    assert response.headers["cache-control"] == "no-store"
+    assert _used_at(tmp_path, state) is None

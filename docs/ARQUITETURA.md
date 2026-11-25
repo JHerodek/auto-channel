@@ -228,6 +228,8 @@ Códigos em inglês; a UI exibe rótulos em português.
 
 Toda transição passa pelo `domain.ProductionStateMachine`, que valida pré-condições, grava `audit_logs` e enfileira os próximos jobs **na mesma transação**.
 
+**Distribuição em várias redes (F5-T19):** agendar pela matriz aplica `start_distribution` (`REVIEW`/`SCHEDULED` → `PUBLISHING`, sem jobs: os envios são enfileirados na mesma transação). A produção só vai a `PUBLISHED` quando **toda** publicação da matriz chegou a um estado final (enviada, falha ou cancelada) e ao menos uma foi enviada; com todas falhas ela fica em `PUBLISHING`. Quem dispara o fechamento é o fim do envio, a falha tardia do `publish.poll` e o cancelamento (`pipeline/distribution_state.py`). Limite conhecido: tentar de novo uma publicação depois de a produção já estar `PUBLISHED` não reabre a produção.
+
 **Falha de job:** quando um job com `payload.production_id` falha de vez (`failed` ou `dead`, inclusive lease expirado sem tentativas), o worker aplica o evento `fail` na produção, com o tipo do job como passo, na mesma transação que grava a falha do job; a produção vai a `FAILED` e a ação `retry` volta ao estado do passo. Tentativas com retry pendente não alteram a produção. Produção que não está em `SCRIPTING`/`PRODUCING`/`PUBLISHING` (arquivada, em revisão, já `FAILED`) é deixada como está. `script.generate` aplica `start_script` no início, para a primeira geração já estar em `SCRIPTING`.
 
 ### 4.3 Fila no banco

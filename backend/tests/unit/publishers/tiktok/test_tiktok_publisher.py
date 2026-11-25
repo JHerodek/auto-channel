@@ -234,3 +234,101 @@ async def test_a_range_mismatch_restarts_the_upload_with_one_new_init(tmp_path: 
 
     assert result.external_id == "pub-2"  # um init novo, não uma retentativa com o mesmo
     assert len(fake.inits) == 2
+
+
+async def test_a_200_or_206_on_the_last_part_counts_as_complete(tmp_path: Path) -> None:
+    class LastPart200(FakeTikTok):
+        def handle(self, request: httpx.Request) -> httpx.Response:
+            response = super().handle(request)
+            if request.method == "PUT" and response.status_code == 201:
+                return httpx.Response(200)
+            return response
+
+    fake = LastPart200()
+    result = await TikTokPublisher().upload(_pub(_video(tmp_path)), _ctx(fake, []))
+
+    assert result.external_id == "pub-1"
+
+
+@pytest.mark.parametrize("code", ["spam_risk_too_many_posts", "rate_limit_exceeded"])
+async def test_posting_limits_are_retryable_with_a_portuguese_message(
+    tmp_path: Path, code: str
+) -> None:
+    fake = FakeTikTok()
+    fake.init_error = code
+
+    with pytest.raises(RetryableError) as info:
+        await TikTokPublisher().upload(_pub(_video(tmp_path)), _ctx(fake, []))
+
+    assert info.value.code == f"tiktok.{code}"
+    assert "tentada de novo" in str(info.value)
+    assert code not in str(info.value)
+
+
+async def test_the_raw_tiktok_message_never_reaches_the_user(tmp_path: Path) -> None:
+    def handle(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200, json={"error": {"code": "invalid_param", "message": "Raw English text"}}
+        )
+
+    ctx = _ctx(FakeTikTok(), [])
+    ctx.transport = httpx.MockTransport(handle)
+
+    with pytest.raises(PermanentError) as info:
+        await TikTokPublisher().upload(_pub(_video(tmp_path)), ctx)
+
+    assert "Raw English text" not in str(info.value)
+    assert "recusou" in str(info.value)
+
+
+@pytest.mark.parametrize("data", [{}, {"publish_id": "p1"}, {"upload_url": "https://x"}, None])
+async def test_init_without_the_fields_is_a_permanent_response_error(
+    tmp_path: Path, data: dict[str, Any] | None
+) -> None:
+    def handle(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"data": data, "error": {"code": "ok"}})
+
+    ctx = _ctx(FakeTikTok(), [])
+    ctx.transport = httpx.MockTransport(handle)
+
+    with pytest.raises(PermanentError) as info:
+        await TikTokPublisher().upload(_pub(_video(tmp_path)), ctx)
+
+    assert info.value.code == "tiktok.response"
+
+
+async def test_two_403_responses_fail_permanently_after_one_new_init(tmp_path: Path) -> None:
+    class AlwaysExpired(FakeTikTok):
+        def handle(self, request: httpx.Request) -> httpx.Response:
+            if request.method == "PUT":
+                return httpx.Response(403)
+            return super().handle(request)
+
+    fake = AlwaysExpired()
+    with pytest.raises(PermanentError) as info:
+        await TikTokPublisher().upload(_pub(_video(tmp_path)), _ctx(fake, []))
+
+    assert info.value.code == "tiktok.upload_expired"
+    assert len(fake.inits) == 2
+
+
+async def test_a_file_that_needs_more_than_1000_parts_is_a_permanent_error(
+    tmp_path: Path,
+) -> None:
+    huge = PublicationInput(
+        video_path=_video(tmp_path),
+        title="Sono",
+        description="",
+        tags=[],
+        caption="x",
+        video_info=VideoInfo(
+            size_bytes=1001 * CHUNK_BYTES, duration_s=40.0, width=1080, height=1920
+        ),
+    )
+    fake = FakeTikTok()
+
+    with pytest.raises(PermanentError) as info:
+        await TikTokPublisher().upload(huge, _ctx(fake, []))
+
+    assert info.value.code == "tiktok.file_too_large"
+    assert fake.inits == []

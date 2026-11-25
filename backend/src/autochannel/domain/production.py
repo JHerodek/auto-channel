@@ -81,6 +81,9 @@ _FIXED: dict[str, tuple[frozenset[ProductionStatus], ProductionStatus, tuple[Job
     ),
     "schedule": (frozenset({S.REVIEW}), S.SCHEDULED, (JobSpec("publish.schedule"),)),
     "start_publish": (frozenset({S.SCHEDULED}), S.PUBLISHING, (JobSpec("publish.upload"),)),
+    # F5-T19: a matriz de distribuição enfileira os envios por conta própria; o evento só move o
+    # estado (sem jobs), e vários agendamentos seguidos não repetem a transição.
+    "start_distribution": (frozenset({S.REVIEW, S.SCHEDULED}), S.PUBLISHING, ()),
     "published": (frozenset({S.PUBLISHING}), S.PUBLISHED, ()),
     "export": (frozenset({S.REVIEW}), S.EXPORTED, (JobSpec("export.package"),)),
 }

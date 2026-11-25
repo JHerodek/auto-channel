@@ -9,7 +9,7 @@ token novo antes de o atual vencer. Os endpoints e os nomes de escopo seguem a d
 **devem ser reconfirmados** com a conta real (SPIKE, F5-T05); a versão da Graph API também.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any, Literal
 from urllib.parse import urlencode
@@ -34,12 +34,12 @@ class MetaRevokedError(Exception):
 @dataclass(frozen=True)
 class AppCredentials:
     app_id: str
-    app_secret: str
+    app_secret: str = field(repr=False)
 
 
 @dataclass(frozen=True)
 class LongToken:
-    access_token: str
+    access_token: str = field(repr=False)
     expires_at: datetime
 
 

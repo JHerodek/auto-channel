@@ -151,6 +151,9 @@ Marque `upload_state={"quota_reserved": true}` na mesma transação da reserva; 
 **Passo 4 — Agendamento atrasado (arquivo: `publishers/facebook/publisher.py:89-91`; ~40 min)**
 Janela de agendamento revalidada no job: em vez de `PermanentError`, reagende ou publique agora, conforme a regra de T10.
 **Verifique:** teste com job atrasado.
+**Resultado da execução (25/11/2026):**
+- Passos 1 a 3: `upload_publication` envolve o envio e marca `failed` em qualquer `PermanentError` (só se a publicação ainda está `queued` ou `uploading`, então não desfaz envio nem cancelamento); `quota_reserved` no `upload_state` (fora do estado de retomada do publicador) evita reservar a cota do YouTube a cada retry transitório, e `_mark(failed)` o libera para o "tentar de novo". Os achados eram reais: 4 dos 5 testes novos falham no código antigo (`test_publish_failures.py`).
+- Passo 4: o Facebook agora sobe um agendamento mais perto que o mínimo da Meta até esse mínimo (+60 s de folga), em vez de falhar de vez; nunca antecipa. Mais longe que 75 dias e horário sem fuso continuam recusados. Testes atualizados em `test_facebook_publisher.py`.
 **Fechamento:** gate de backend · commit: `fix(publish): falha permanente marca failed e reserva de cota idempotente`.
 
 ---
@@ -174,6 +177,10 @@ Cenário A: produção em REVIEW agendada pela matriz deve ir a SCHEDULED/PUBLIS
 
 **Passo 4 — Fechamento (~20 min)**
 Atualize `docs/MODELO-DADOS.md` e o manual se algo visível mudar.
+**Resultado da execução (25/11/2026):**
+- Regra adotada (a proposta do passo 1; sem resposta específica do usuário, que pediu para fazer tudo): `PUBLISHING` ao agendar, `PUBLISHED` só com toda a matriz em estado final e ao menos um envio. Registrada em `docs/ARQUITETURA.md` §4.2; não virou ADR por não ser uma decisão estrutural nova.
+- Feito: evento `start_distribution` na máquina de estados; `pipeline/distribution_state.py` (`start_distribution`, `close_if_done`) chamado pelo router ao agendar e ao cancelar, pelo fim do `publish.upload` e pela falha tardia do `publish.poll`. O `DomainError` deixou de ser engolido: a elegibilidade é checada antes. Testes: `test_distribution_state.py` (cenário B e mutação conferida), transições em `test_production_machine.py`, e o estado após agendar em `test_distribution.py`.
+- Limite: tentar de novo uma publicação depois de a produção já estar `PUBLISHED` não a reabre.
 **Verifique:** `python scripts/check_docs.py` → consistente · commit: `fix(domain): estado da produção só fecha com toda a matriz de distribuição`.
 
 ---
@@ -205,6 +212,9 @@ Substitua `data["publish_id"]`, `body["id"]`, `body["uri"]`, `body["video_id"]`,
 **Passo 6 — Envio por stream (~80 min)**
 Instagram e Facebook carregam até 1 GB em memória (`read_bytes`). Envie por gerador assíncrono em blocos (com `to_thread`) e `Content-Length` explícito.
 **Verifique:** teste que mede que o envio não materializa o arquivo inteiro.
+**Resultado da execução (25/11/2026, por agente independente, commit `3e3a1fd`):** todos os achados da ficha eram reais (testes novos falhavam antes). Testes de cobertura que já passavam: Instagram 4/17/613 e 190, TikTok dois 403. Extra: o `ValueError` de `plan_chunks` (mais de 1000 partes) escapava cru do `upload()` e agora é `PermanentError("tiktok.file_too_large")`. Mensagens cruas do TikTok e da Meta vão só ao log.
+- Limites que ficaram: (a) Instagram com resposta de `media_publish` perdida: o contêiner já aparece `PUBLISHED`, mas o `media_id` não é conhecido; o adaptador devolve o `container_id` como `external_id` (`TODO(F5-T26)`); (b) Facebook com `finishing` e status diferente de `ready` repete o `finish`, e a semântica de repetir o `finish` na Meta **não foi verificada**; (c) `_stream_file` e `_require_numeric_id` estão duplicados entre Instagram e Facebook.
+- Ligação feita depois: a raiz do storage chega ao Instagram por `PublicationInput.storage_root`, preenchida pelo pipeline, para a URL pública só servir arquivos do storage.
 **Fechamento:** gate de backend · testes que faltam (Instagram `processing_timeout`, 4/17/613, 190; TikTok dois 403 e 1000+ partes) · commit: `fix(publishers): retomada idempotente e envio por stream`.
 
 ---
@@ -232,6 +242,9 @@ Contradição confirmada por dois revisores: o ADR §4 afirma PKCE, o código n�
 **Passo 5 — Fluxos que faltam (arquivo: `api/oauth/`; ~60 min)**
 As rotas de início de TikTok, Meta e X não existem e `oauth_flows = {}` deixa o relay sempre em 409. Se a conexão dessas redes fica para a Etapa final, **registre isso no plano** (não deixe implícito) e adicione teste que garante a resposta 409 clara.
 **Verifique:** gate de backend.
+**Resultado da execução (25/11/2026, por agente independente, commit `4d0c9a2`):** `temp_url` (Range sem número gigante, encerramento pela união de intervalos entregues e só após o `send` voltar sem erro), callback do YouTube (`platform` e `expires_at` no `UPDATE` atômico, `no-store`), `repr(False)` nos segredos (o `PageToken` do Facebook já tinha: achado falso naquele caso), ADR-013 §3 e §4 corrigidos (PKCE só TikTok e Google; "Incerto" para a Meta; o GitHub Pages pode registrar acessos) e teste de 409 claro para as redes sem fluxo.
+- **Não conferido por mutação:** o teste do `state` que expira entre a checagem e o `UPDATE` do YouTube.
+- **Pendência explícita (passo 5):** as rotas de início do OAuth de TikTok, Meta e X **não existem**; o relay responde 409 para elas e as redes só se conectam na Etapa final (F5-T03, T04, T05, T08). Até lá, TikTok, Instagram e Facebook só funcionam em teste.
 **Fechamento:** commit: `fix(security): endurece relay, URL temporária e segredos em repr`.
 
 ---
@@ -254,6 +267,12 @@ Extraia `quota.usage_snapshot(rule, uses, now)` e use no `_quota` do router, rem
 
 **Passo 4 — Escopo por projeto e corrida (~60 min)**
 Acrescente `project_id` nas consultas que hoje confiam na validação anterior (`session.get` em `publish.py:155,232,242` e o `Publication` por `production_id` no router). Trate o `IntegrityError` de `_create_publication` como 409 `publication.exists`. Decida se a cota do YouTube exibida a um projeto inclui outros projetos (cliente OAuth global): documente no ADR ou mostre só o total.
+**Resultado da execução (25/11/2026):**
+- Passo 1: coluna `publications.quota_consumed_at` (migração `e5a1f7c3b9d2`), gravada uma vez ao iniciar um envio novo; `account_uses` lê `coalesce(quota_consumed_at, updated_at)`, então linhas antigas continuam valendo. Testes em `test_account_uses.py`.
+- Passo 2: `upload_publication` em três fases: (1) lê os insumos e solta o lock (`rollback`); (2) token em sessão própria, `ffprobe` e validação sem transação; (3) sessão curta que confere que a publicação não foi cancelada ou enviada no intervalo (`queued` e `uploading` passam; `uploading` é o que fica de uma tentativa que morreu), reserva a cota e marca `uploading`. Testes em `test_publish_lock.py`; ambos falham no código antigo.
+- **Limite:** o refresh do token (YouTube, TikTok, Meta) ainda segura o lock de escrita dentro da sessão dedicada do token, porque os provedores leem o cofre, fazem o HTTP e gravam na mesma transação. Soltá-lo ali exigiria mudar os provedores, que outros fluxos (comentários, analytics, receita) chamam em sessões compartilhadas: um `rollback` descartaria escritas pendentes deles. Fica como follow-up; o timeout do HTTP é de 30 s, contra 5 s do `busy_timeout`.
+- Passo 3: `quota.usage_snapshot` é a fonte única da janela; `check_instants` e a tela Publicações leem dela (teste de coerência entre as duas).
+- Passo 4: `project_id` nas consultas de `Publication` do router; produção e conta precisam ser do projeto da publicação no envio; `insert_publication` converte o `IntegrityError` em 409 `publication.exists` (teste com linha duplicada). A cota do YouTube exibida a um projeto continua sendo a da instalação inteira (cliente OAuth global): **decisão de produto pendente**, não alterada.
 **Verifique:** gate de backend · commit: `refactor(quota): instante de uso próprio, lock curto e regra de janela única`.
 
 ---
@@ -277,6 +296,10 @@ Exponha `audited` em `AccountOut`, regenere o schema OpenAPI e condicione o avis
 **Passo 4 — Alternativa antes da auditoria (~30 min)**
 Avalie o envio para a caixa de entrada do TikTok (`video.upload`, revisão manual), mais coerente com a revisão humana do projeto. Registre a decisão no guia; não implemente sem aprovação.
 **Verifique:** `python scripts/check_docs.py` → consistente.
+**Status em 25/11/2026: NÃO executada, bloqueada pela F5-T26.** Dois motivos:
+- O endpoint e os campos de `creator_info` (e `privacy_level_options`) **não foram verificados** (as páginas oficiais estão bloqueadas na rede da sessão); implementar o passo 1 seria inventar o contrato.
+- O passo 3 sozinho **piora a tela**: expor `audited` e esconder o aviso `SELF_ONLY` sem o passo 1 deixaria a tela dizendo "conta auditada" com os posts ainda saindo privados, porque o publicador envia sempre `SELF_ONLY`. Os três passos precisam sair juntos.
+Depois da T26 (com os campos confirmados), a ordem é: passo 1 (backend), passo 3 (`audited` na API e o aviso condicional), passo 2 (a escolha por publicação, que também pede uma coluna `privacy` em `publications`, o campo no corpo do agendamento e o schema gerado) e passo 4.
 **Fechamento:** gates de backend e frontend · commit: `feat(tiktok): creator_info, privacidade e estado de auditoria`.
 
 ---
@@ -302,6 +325,9 @@ Invalidação com `project_id` na chave. Derive as opções de status e rede do 
 **Verifique:** `pnpm typecheck && pnpm lint && pnpm test` → verde.
 
 **Passo 5 — Fechamento (~20 min)**
+**Resultado da execução (25/11/2026, por agente independente, commit `386e90c`):** paginação com `useInfiniteQuery` próprio (o `api.useInfiniteQuery` manda `cursor=0` na primeira página e o backend responderia 400), `Skeleton`, vazio com filtro e "Limpar filtros", `reason` no `UnavailableCard`, toasts, motivo do botão em `title` e `sr-only`, foco por token, chaves com `project_id`. 130 arquivos e 670 testes passando, cobertura 86,44%.
+- **Não cumprido como pedido:** derivar status e rede do schema gerado é inviável, porque o backend tipa `status` e `platform` como `string` sem enum. Ficaram como constantes únicas e comentadas; derivar de verdade exige o backend expor `Literal` ou enum.
+- **Não verificado:** Playwright nos temas claro e escuro (passo 5) não foi executado; o foco, o `title` e o skeleton não foram vistos no navegador. Também não há teste `vitest-axe` para `distribution`.
 Playwright nos temas claro e escuro da tela · atualize o manual se algo visível mudou · commit: `fix(distribution): paginação, estados e feedback da tela Publicações`.
 
 ---
@@ -324,6 +350,11 @@ Remova "Verificado em: [PREENCHER]" e as frases "conferido em 24/11/2026" que n�
 
 **Passo 4 — Atualizar o plano (arquivo: `docs/PLANO-DESENVOLVIMENTO.md`; ~25 min)**
 Marque `- [x]` só nas tarefas T14 a T24 que de fato fecharam, e diga no relatório o que ficou pendente.
+**Resultado da execução (25/11/2026):**
+- Passo 1: o manual dizia que dá para cancelar publicações "agendadas na rede"; o backend só cancela as na fila (409 nos demais). Corrigido, com a remissão ao painel da rede.
+- Passo 2: o capítulo `publicacoes.md` ganhou "Publicar em cada rede, passo a passo" (matriz, conformidade, legenda com o aviso de IA, particularidades por rede). A mensagem de cota do manual passou a ser a real do backend ("cota diária esgotada; reagendado para …"; o "agendamento perdido" já batia). `conectar-redes.md` deixou de dizer "em desenvolvimento": o envio está pronto e testado com serviços simulados, mas a conexão com contas reais não foi liberada.
+- Passo 3: a linha 63 do guia, que afirmava conferência em 24/11/2026, agora diz que a revisão de 25/11/2026 não conseguiu reconferir. O "Verificado em: [PREENCHER]" do topo **foi mantido de propósito**: é a seção do Google Cloud, que é ação do usuário (F0-T22).
+- Passo 4: marcadas T14 a T22 e T24 e T25; a T23 e a T26 ficam abertas.
 **Verifique:** `python scripts/check_docs.py` → consistente · commit: `docs(manual): correções de publicações e conexão com as redes`.
 
 ---

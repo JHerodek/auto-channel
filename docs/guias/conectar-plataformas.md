@@ -60,7 +60,7 @@ Respostas prontas para o formulário, em português e em inglês (o formulário 
 - App sem auditoria: a publicação fica **privada** (`SELF_ONLY`). Sem auditoria, o init de uma conta pública é recusado com `unaudited_client_can_only_post_to_private_accounts`.
 - Tokens: o access token vale **2 horas**; o refresh token vale **180 dias** e **é trocado a cada renovação**. O app grava o refresh token novo antes de usar o acesso.
 
-**Ainda não confirmado** (a página de referência não trouxe): URL exata da autorização e do token de OAuth, URL do status (`/v2/post/publish/status/fetch/`) e do `creator_info`. Confirme no console antes de liberar o publicador. **Verificado em:** partes e cabeçalhos, 24/11/2026; endpoints de OAuth e status, pendente.
+**Ainda não confirmado** (a página de referência não trouxe): URL exata da autorização e do token de OAuth, URL do status (`/v2/post/publish/status/fetch/`) e do `creator_info`. Confirme no console antes de liberar o publicador. **Verificado em:** partes e cabeçalhos, anotado em 24/11/2026 por quem escreveu este guia; a revisão de 25/11/2026 **não conseguiu abrir** `developers.tiktok.com` para reconferir, então trate também esses valores como **não verificados** até a F5-T26. Endpoints de OAuth e status: pendente.
 
 **Auditoria do app.** Pendente: o passo a passo de solicitação (formulário, o que enviar, prazo) deve ser conferido no TikTok for Developers pelo usuário. Até a aprovação, todo post sai como `SELF_ONLY` e a UI mostra o aviso.
 
