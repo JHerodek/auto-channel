@@ -104,5 +104,4 @@ Para entender o estágio do canal no YPP, veja **Estratégia › Monetização**
 
 - **Moeda e taxa de exibição sem tela própria:** o grupo `revenue` das Configurações ainda não tem uma página dedicada na interface; hoje os dois campos são definidos pelas configurações do app, não por um formulário de Receita.
 - **CPM sem dados:** o app não coleta impressões de anúncio, então o CPM mostra "sem dados".
-- **Sem link na barra lateral:** o painel não aparece no menu. Chegue a ele pela **Visão Geral**, no cartão do canal (**ver painel de receita**), ou pelo endereço `/p/<canal>/revenue`.
 - **Lançamento não se edita nem se apaga pela tela:** a interface desta versão só cria lançamentos. Um lançamento errado não pode ser corrigido pelo app nesta versão.
