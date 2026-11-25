@@ -8,7 +8,7 @@ no console do TikTok** antes do spike do relay (F5-T03); a página de referênci
 """
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urlencode
 
@@ -29,8 +29,8 @@ class TikTokRevokedError(Exception):
 
 @dataclass(frozen=True)
 class TokenSet:
-    access_token: str
-    refresh_token: str
+    access_token: str = field(repr=False)
+    refresh_token: str = field(repr=False)
     open_id: str
     expires_in: int
     refresh_expires_in: int
@@ -40,7 +40,7 @@ class TokenSet:
 @dataclass(frozen=True)
 class ClientCredentials:
     client_key: str
-    client_secret: str
+    client_secret: str = field(repr=False)
 
 
 def parse_client_payload(payload: str) -> ClientCredentials:
