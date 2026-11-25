@@ -94,7 +94,6 @@ Cada linha da lista tem os botões **Editar**, **Desativar** (ou **Ativar**) e *
 
 ## Limitações atuais
 
-- **Fora do menu lateral:** as quatro abas têm links no topo da página de Estratégia, mas a Estratégia não aparece no menu lateral. Abra-a pelo endereço `/p/<canal>/strategy`.
 - **Fonte do YouTube em palavras-chave:** a busca do YouTube devolve títulos de vídeos relevantes, não sugestões de busca. Os termos são tirados desses títulos.
 - **Chave de configuração:** a fonte do YouTube em palavras-chave é ligada e desligada pela configuração `strategy.youtube_suggest`. Não há campo para isso na interface.
 - **Conferência do YPP pendente:** os limites padrão ainda **não foram conferidos** na página oficial do YPP (a tela mostra "pendente"). Confirme antes de planejar com base neles. Quando o canal esconde a contagem de inscritos, a tela avisa e o progresso e a previsão usam só as horas de exibição.
