@@ -130,10 +130,10 @@ def build_authorize_url(
 def granted_scopes(scope_field: str) -> tuple[str, ...]:
     """Escopos conhecidos que o Google devolveu no campo `scope` da troca de código.
 
-    Sem nenhum escopo conhecido na resposta, cai para `SCOPES` (a conexão inicial).
+    Sem nenhum escopo conhecido na resposta devolve `()`: nunca registra escopos que o Google não
+    confirmou (o `SCOPES` pedido não prova o que foi concedido).
     """
-    granted = tuple(item for item in scope_field.split() if item in KNOWN_SCOPES)
-    return granted or SCOPES
+    return tuple(item for item in scope_field.split() if item in KNOWN_SCOPES)
 
 
 @dataclass(frozen=True)
