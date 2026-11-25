@@ -9,11 +9,31 @@ order: 31
 
 Para publicar em uma rede, você conecta a sua conta dela ao projeto. A conexão é feita pelo próprio navegador: você entra na sua conta, autoriza o app e volta para o Auto-Channel.
 
-## Hoje
+## Como conectar pelo app
 
-Hoje, o **YouTube** é a única rede com conexão pronta no app. Pela tela **Configurações do Projeto › Contas conectadas**, você usa **Conectar o YouTube** e acompanha o estado da conexão.
+Em **Configurações do Projeto › Contas conectadas** há um cartão para o **YouTube**, o **TikTok**, o **Instagram** e o **Facebook**. Cada cartão mostra o estado da conta com texto e ícone: **Conectada**, **Desconectada**, **Expirando**, **Revogada**, **Com erro** ou **Conectando…**.
 
-As outras redes (TikTok, Instagram e Facebook) já têm o envio pronto e testado com serviços simulados, mas **a conexão com contas reais ainda não foi liberada**: ela depende de registrar o app em cada rede e de testes com contas reais. Hoje nenhuma conta dessas redes pode ser conectada, então nada é publicado nelas.
+Para conectar o TikTok, o Instagram ou o Facebook:
+
+1. No cartão da rede, use **Conectar o TikTok** (ou **Conectar o Instagram**, **Conectar o Facebook**). No Instagram, escolha antes o **tipo de login**: **Entrar com o Instagram** (login do Instagram da conta profissional) ou **Entrar com o Facebook** (a conta do Instagram precisa estar ligada a uma Página). Sem escolher, o app não inicia a conexão.
+2. O app abre a página de autorização da rede em **uma nova aba do navegador**. O app só abre endereços https da própria rede; se receber outro, recusa e avisa.
+3. No navegador, entre na sua conta, confira o que o app pede e autorize. Depois volte ao Auto-Channel.
+4. A tela confere sozinha o estado da conta (o cartão mostra **Conectando…**). Quando a conta for conectada, o estado muda para **Conectada**. Se a conexão não terminar em 5 minutos, aparece um aviso e **Tentar de novo**; **Cancelar** interrompe a espera.
+
+O app nunca mostra senhas, chaves nem tokens: só o estado da conta. Se a conta estiver **Expirando**, **Revogada** ou **Com erro**, o cartão oferece **Reconectar**.
+
+Se aparecer o aviso de que **falta configurar o relay do OAuth**, a conexão não pode começar: veja a seção abaixo. Se aparecer que as **credenciais do app** da rede não foram cadastradas, use o link **Ir para as credenciais**.
+
+O **YouTube** é conectado do mesmo jeito, pelo botão **Conectar o YouTube**.
+
+## O que ainda não está pronto
+
+A tela e o envio existem e foram testados com serviços simulados, mas **a conexão com contas reais do TikTok, do Instagram e do Facebook ainda não foi testada**. Ela depende de duas coisas que ficam para a **Etapa final** do projeto:
+
+- **Registrar o app em cada rede** (TikTok for Developers e Meta for Developers) e cadastrar as credenciais do app no Auto-Channel.
+- **Configurar o relay do OAuth**: o endereço HTTPS público que recebe a volta da autorização das redes e a entrega ao app no seu computador.
+
+Até lá, esperar que o app avise que falta o relay ou as credenciais é o comportamento correto, e nada é publicado nessas redes.
 
 O X ainda não tem previsão: a decisão depende de verificar o plano de uso da API do X.
 
@@ -25,9 +45,9 @@ O X ainda não tem previsão: a decisão depende de verificar o plano de uso da 
 
 **Facebook.** Uma Página do Facebook que você administra. Você precisa de permissão para publicar nela. O acesso e a eventual revisão do app dependem da Meta.
 
-## Como revogar o acesso
+## Como desconectar e revogar o acesso
 
-Para desconectar o YouTube, use **Desconectar o YouTube** na tela de Configurações do Projeto › Contas conectadas. Ele pede confirmação. O app apaga o acesso guardado no seu computador. Para revogar também do lado da rede, entre nas configurações de segurança da conta e remova o Auto-Channel da lista de apps conectados.
+Para desconectar uma rede, use **Desconectar o …** no cartão dela (por exemplo **Desconectar o TikTok**). O app pede confirmação e então apaga o acesso guardado no seu computador; o cartão volta para **Desconectada**. No TikTok, no Instagram e no Facebook o app **ainda não revoga o acesso do lado da rede**: para isso, entre nas configurações de segurança da conta e remova o Auto-Channel da lista de apps conectados. No YouTube, o app também revoga o acesso no Google ao desconectar.
 
 Revogar não apaga os vídeos que já foram publicados. Os agendamentos que estavam na própria rede podem continuar valendo. Se preferir, cancele-os antes, pela tela Publicações ou pelo painel da rede.
 

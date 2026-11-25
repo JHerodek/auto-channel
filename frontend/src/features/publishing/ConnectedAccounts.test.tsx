@@ -47,6 +47,8 @@ function makeWorld(patch: Partial<World> = {}): World {
       return Promise.resolve(
         json({ youtube: { connected: world.connected, audit_approved: false } }),
       );
+    if (path === '/api/v1/projects/p1/platforms')
+      return Promise.resolve(json({ accounts: [], unavailable: [] }));
     if (path === START && method === 'POST') return Promise.resolve(world.startResponse());
     if (path === DISCONNECT && method === 'POST') {
       if (world.disconnectFails)
@@ -70,6 +72,11 @@ function renderSection() {
       </MemoryRouter>
     </QueryClientProvider>,
   );
+}
+
+/** O cartão do YouTube: a tela tem outros cartões com os mesmos textos de estado. */
+function youtube() {
+  return within(screen.getByRole('article', { name: 'YouTube' }));
 }
 
 let openSpy: ReturnType<typeof vi.fn>;
@@ -98,21 +105,21 @@ describe('ConnectedAccounts', () => {
   it('shows the disconnected state and opens Google in a new tab on connect', async () => {
     const world = makeWorld();
     renderSection();
-    await screen.findByText('Desconectada');
-    await userEvent.click(screen.getByRole('button', { name: 'Conectar o YouTube' }));
+    await youtube().findByText('Desconectada');
+    await userEvent.click(youtube().getByRole('button', { name: 'Conectar o YouTube' }));
     await waitFor(() => {
       expect(openSpy).toHaveBeenCalledWith(GOOGLE, '_blank', 'noopener,noreferrer');
     });
     expect(world.calls).toContain(`POST ${START}`);
-    expect(screen.getByText('Aguardando a autorização no Google…')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Abrir a página do Google de novo' })).toBeTruthy();
+    expect(youtube().getByText('Aguardando a autorização no Google…')).toBeTruthy();
+    expect(youtube().getByRole('link', { name: 'Abrir a página do Google de novo' })).toBeTruthy();
   });
 
   it('refuses to open a non-Google authorize url', async () => {
     makeWorld({ authorizeUrl: 'https://evil.test/auth' });
     renderSection();
-    await userEvent.click(await screen.findByRole('button', { name: 'Conectar o YouTube' }));
-    expect((await screen.findByRole('alert')).textContent).toContain('endereço de autorização');
+    await userEvent.click(await youtube().findByRole('button', { name: 'Conectar o YouTube' }));
+    expect((await youtube().findByRole('alert')).textContent).toContain('endereço de autorização');
     expect(openSpy).not.toHaveBeenCalled();
   });
 
@@ -122,8 +129,8 @@ describe('ConnectedAccounts', () => {
         json({ title: 'x', status: 409, code: 'oauth.client_not_configured' }, 409),
     });
     renderSection();
-    await userEvent.click(await screen.findByRole('button', { name: 'Conectar o YouTube' }));
-    const alert = await screen.findByRole('alert');
+    await userEvent.click(await youtube().findByRole('button', { name: 'Conectar o YouTube' }));
+    const alert = await youtube().findByRole('alert');
     expect(alert.textContent).toContain('cliente OAuth do Google');
     expect(
       within(alert).getByRole('link', { name: 'Ir para as credenciais' }).getAttribute('href'),
@@ -133,17 +140,17 @@ describe('ConnectedAccounts', () => {
   it('shows a generic alert for other start errors', async () => {
     makeWorld({ startResponse: () => json({ title: 'x', status: 500 }, 500) });
     renderSection();
-    await userEvent.click(await screen.findByRole('button', { name: 'Conectar o YouTube' }));
-    expect((await screen.findByRole('alert')).textContent).toContain('Não foi possível iniciar');
+    await userEvent.click(await youtube().findByRole('button', { name: 'Conectar o YouTube' }));
+    expect((await youtube().findByRole('alert')).textContent).toContain('Não foi possível iniciar');
   });
 
   it('polls until connected, then stops waiting and shows the connected state', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const world = makeWorld();
     renderSection();
-    await screen.findByText('Desconectada');
-    await userEvent.click(screen.getByRole('button', { name: 'Conectar o YouTube' }), {});
-    await screen.findByText('Aguardando a autorização no Google…');
+    await youtube().findByText('Desconectada');
+    await userEvent.click(youtube().getByRole('button', { name: 'Conectar o YouTube' }), {});
+    await youtube().findByText('Aguardando a autorização no Google…');
     const before = world.calls.filter((call) => call === `GET ${STATUS}`).length;
     await act(async () => {
       await vi.advanceTimersByTimeAsync(4100);
@@ -153,30 +160,32 @@ describe('ConnectedAccounts', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(2100);
     });
-    expect(await screen.findByText('Conectada')).toBeTruthy();
-    expect(screen.getByText('Conta do YouTube conectada.')).toBeTruthy();
-    expect(screen.queryByText('Aguardando a autorização no Google…')).toBeNull();
+    expect(await youtube().findByText('Conectada')).toBeTruthy();
+    expect(youtube().getByText('Conta do YouTube conectada.')).toBeTruthy();
+    expect(youtube().queryByText('Aguardando a autorização no Google…')).toBeNull();
     const after = world.calls.filter((call) => call === `GET ${STATUS}`).length;
     await act(async () => {
       await vi.advanceTimersByTimeAsync(10_000);
     });
     expect(world.calls.filter((call) => call === `GET ${STATUS}`).length).toBe(after);
-    expect(screen.getByRole('button', { name: 'Desconectar o YouTube' })).toBeTruthy();
+    expect(youtube().getByRole('button', { name: 'Desconectar o YouTube' })).toBeTruthy();
   });
 
   it('times out with an alert and lets the user retry', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const world = makeWorld();
     renderSection();
-    await screen.findByText('Desconectada');
-    await userEvent.click(screen.getByRole('button', { name: 'Conectar o YouTube' }));
-    await screen.findByText('Aguardando a autorização no Google…');
+    await youtube().findByText('Desconectada');
+    await userEvent.click(youtube().getByRole('button', { name: 'Conectar o YouTube' }));
+    await youtube().findByText('Aguardando a autorização no Google…');
     await act(async () => {
       await vi.advanceTimersByTimeAsync(CONNECT_TIMEOUT_MS + 100);
     });
-    expect((await screen.findByRole('alert')).textContent).toContain('não foi concluída a tempo');
-    await userEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }));
-    await screen.findByText('Aguardando a autorização no Google…');
+    expect((await youtube().findByRole('alert')).textContent).toContain(
+      'não foi concluída a tempo',
+    );
+    await userEvent.click(youtube().getByRole('button', { name: 'Tentar de novo' }));
+    await youtube().findByText('Aguardando a autorização no Google…');
     expect(world.calls.filter((call) => call === `POST ${START}`).length).toBe(2);
   });
 
@@ -184,10 +193,10 @@ describe('ConnectedAccounts', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const world = makeWorld();
     renderSection();
-    await screen.findByText('Desconectada');
-    await userEvent.click(screen.getByRole('button', { name: 'Conectar o YouTube' }));
-    await userEvent.click(await screen.findByRole('button', { name: 'Cancelar' }));
-    expect(screen.getByRole('button', { name: 'Conectar o YouTube' })).toBeTruthy();
+    await youtube().findByText('Desconectada');
+    await userEvent.click(youtube().getByRole('button', { name: 'Conectar o YouTube' }));
+    await userEvent.click(await youtube().findByRole('button', { name: 'Cancelar' }));
+    expect(youtube().getByRole('button', { name: 'Conectar o YouTube' })).toBeTruthy();
     const count = world.calls.filter((call) => call === `GET ${STATUS}`).length;
     await act(async () => {
       await vi.advanceTimersByTimeAsync(10_000);
@@ -198,20 +207,20 @@ describe('ConnectedAccounts', () => {
   it('disconnects only after the confirmation dialog', async () => {
     const world = makeWorld({ connected: true });
     renderSection();
-    await userEvent.click(await screen.findByRole('button', { name: 'Desconectar o YouTube' }));
+    await userEvent.click(await youtube().findByRole('button', { name: 'Desconectar o YouTube' }));
     expect(world.calls).not.toContain(`POST ${DISCONNECT}`);
     const dialog = screen.getByRole('dialog');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Desconectar' }));
-    await screen.findByText('Conta do YouTube desconectada.');
+    await youtube().findByText('Conta do YouTube desconectada.');
     expect(world.calls).toContain(`POST ${DISCONNECT}`);
-    expect(await screen.findByText('Desconectada')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Conectar o YouTube' })).toBeTruthy();
+    expect(await youtube().findByText('Desconectada')).toBeTruthy();
+    expect(youtube().getByRole('button', { name: 'Conectar o YouTube' })).toBeTruthy();
   });
 
   it('cancelling the dialog does not disconnect', async () => {
     const world = makeWorld({ connected: true });
     renderSection();
-    await userEvent.click(await screen.findByRole('button', { name: 'Desconectar o YouTube' }));
+    await userEvent.click(await youtube().findByRole('button', { name: 'Desconectar o YouTube' }));
     await userEvent.click(
       within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancelar' }),
     );
@@ -221,11 +230,11 @@ describe('ConnectedAccounts', () => {
   it('shows an alert when disconnecting fails', async () => {
     makeWorld({ connected: true, disconnectFails: true });
     renderSection();
-    await userEvent.click(await screen.findByRole('button', { name: 'Desconectar o YouTube' }));
+    await userEvent.click(await youtube().findByRole('button', { name: 'Desconectar o YouTube' }));
     await userEvent.click(
       within(screen.getByRole('dialog')).getByRole('button', { name: 'Desconectar' }),
     );
-    expect((await screen.findByRole('alert')).textContent).toContain(
+    expect((await youtube().findByRole('alert')).textContent).toContain(
       'Não foi possível desconectar',
     );
   });
@@ -233,7 +242,7 @@ describe('ConnectedAccounts', () => {
   it('never renders secrets or tokens', async () => {
     makeWorld({ connected: true });
     const { container } = renderSection();
-    await screen.findByText('Conectada');
+    await youtube().findByText('Conectada');
     expect(container.textContent).not.toMatch(/secret|token|refresh|client_id/i);
   });
 });
