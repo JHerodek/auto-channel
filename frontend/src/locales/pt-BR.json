@@ -1280,5 +1280,21 @@
   "engagement.approved": "Resposta aprovada e enviada para a fila de publicação.",
   "engagement.ignored": "Comentário ignorado.",
   "engagement.confirmSend.title": "Enviar esta resposta em público?",
-  "engagement.confirmSend.description": "A resposta aparece publicamente no comentário e não dá para desfazer pelo Auto-Channel. Confira o texto:"
+  "engagement.confirmSend.description": "A resposta aparece publicamente no comentário e não dá para desfazer pelo Auto-Channel. Confira o texto:",
+  "scenes.video.estimateFailed": "Não foi possível calcular o custo agora. Tente de novo.",
+  "scenes.video.monthSpent": "Gasto do mês: {spent} de {cap}.",
+  "scenes.video.wouldExceed": "Este clipe passaria do teto mensal. O servidor vai recusar a geração.",
+  "settings.video.auto.title": "Regra automática de vídeo por IA",
+  "settings.video.auto.scenes": "Seções que podem virar vídeo por IA sozinhas",
+  "settings.video.auto.section.hook": "Gancho (hook)",
+  "settings.video.auto.section.summary": "Resumo (summary)",
+  "settings.video.auto.section.cta": "Chamada final (cta)",
+  "settings.video.auto.paid": "Permitir Veo automático (gasta dinheiro)",
+  "settings.video.auto.paidRisk": "Com isto ligado, o Veo (pago) pode ser escolhido sozinho, sem pedir confirmação por cena, até o teto mensal de {cap}. Sem isto, o Veo só entra quando você manda, cena a cena.",
+  "settings.video.auto.confirmTitle": "Permitir Veo automático?",
+  "settings.video.auto.confirmAction": "Permitir e gastar",
+  "settings.video.auto.save": "Salvar regra",
+  "settings.video.auto.saved": "Regra automática salva.",
+  "settings.video.auto.saveFailed": "Não foi possível salvar a regra.",
+  "settings.video.auto.capUnknown": "o teto configurado"
 }

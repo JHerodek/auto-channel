@@ -1,13 +1,13 @@
 // Origem do visual da cena e "Gerar com IA" (F3-T25): escolha da origem, prompt, custo estimado,
-// confirmação e marcação de conteúdo sintético. A geração só é enfileirada com a confirmação.
+// confirmação e marcação de conteúdo sintético. O custo vem do servidor (`estimate-video`) e a
+// geração só é enfileirada com a confirmação desse valor (`confirmed_cost_usd`).
 import { useState } from 'react';
 
-import { api } from '@/api/client';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { t } from '@/lib/i18n';
 
-import type { SceneRow } from './api';
-import { useGenerateSceneVideo, usePatchScene } from './api';
+import type { SceneRow, VideoEstimate } from './api';
+import { useEstimateSceneVideo, useGenerateSceneVideo, usePatchScene } from './api';
 
 const ORIGINS = ['stock', 'ai_image', 'ai_video'] as const;
 type Origin = (typeof ORIGINS)[number];
@@ -18,46 +18,12 @@ interface Props {
   scene: SceneRow;
 }
 
-/** Custo estimado do clipe: só o Veo cobra por segundo; o ComfyUI roda na máquina do usuário. */
-export function estimateVideoCost(
-  values: Record<string, unknown> | undefined,
-  provider: string | null | undefined,
-  durationS: number,
-): number | null {
-  if (values === undefined) return null;
-  if (provider !== 'veo') return provider === 'comfyui' ? 0 : null;
-  const veo = values.veo;
-  const price =
-    typeof values.price_per_second_usd === 'number' ? values.price_per_second_usd : null;
-  const clip = typeof values.clip_seconds === 'number' ? values.clip_seconds : null;
-  const veoClip =
-    typeof veo === 'object' &&
-    veo !== null &&
-    typeof (veo as { clip_seconds?: unknown }).clip_seconds === 'number'
-      ? (veo as { clip_seconds: number }).clip_seconds
-      : clip;
-  if (price === null || veoClip === null) return null;
-  return Math.round(Math.min(durationS, veoClip) * price * 100) / 100;
-}
-
 export function SceneVideoControls({ projectId, productionId, scene }: Props) {
   const patch = usePatchScene(projectId, productionId);
   const generate = useGenerateSceneVideo(projectId, productionId);
   const [prompt, setPrompt] = useState(scene.video_prompt);
+  const estimate = useEstimateSceneVideo(projectId, productionId);
   const [confirming, setConfirming] = useState(false);
-  const settings = api.useQuery(
-    'get',
-    '/api/v1/projects/{project_id}/settings/{namespace}',
-    { params: { path: { project_id: projectId, namespace: 'video_gen' } } },
-    { enabled: projectId !== '' },
-  );
-  const resolved = settings.data;
-  const values = resolved && 'values' in resolved ? resolved.values : undefined;
-  const cost = estimateVideoCost(
-    values,
-    scene.video_gen_provider ?? 'comfyui',
-    scene.target_duration_s,
-  );
   const synthetic = scene.visual_source === 'ai_video' || scene.visual_source === 'ai_image';
   const isVideo = scene.visual_source === 'ai_video';
 
@@ -113,10 +79,14 @@ export function SceneVideoControls({ projectId, productionId, scene }: Props) {
           <div>
             <button
               type="button"
-              disabled={generate.isPending || prompt.trim() === ''}
+              disabled={generate.isPending || estimate.isPending || prompt.trim() === ''}
               className="rounded-[var(--radius-control)] border border-border px-3 py-1.5 text-sm text-text disabled:opacity-50"
               onClick={() => {
-                setConfirming(true);
+                estimate.mutate(scene.id, {
+                  onSuccess: () => {
+                    setConfirming(true);
+                  },
+                });
               }}
             >
               {t('scenes.video.generate')}
@@ -125,6 +95,11 @@ export function SceneVideoControls({ projectId, productionId, scene }: Props) {
           {generate.isSuccess ? (
             <p role="status" className="text-xs text-muted">
               {t('scenes.video.queued')}
+            </p>
+          ) : null}
+          {estimate.isError ? (
+            <p role="alert" className="text-xs text-danger-fg">
+              {t('scenes.video.estimateFailed')}
             </p>
           ) : null}
           {generate.isError ? (
@@ -136,22 +111,47 @@ export function SceneVideoControls({ projectId, productionId, scene }: Props) {
       ) : null}
 
       <ConfirmDialog
-        open={confirming}
+        open={confirming && estimate.data !== undefined}
         title={t('scenes.video.confirmTitle')}
-        description={
-          cost === null
-            ? t('scenes.video.confirmUnknownCost')
-            : `${t('scenes.video.confirmCost')}: US$ ${cost.toFixed(2).replace('.', ',')}`
-        }
+        description={estimate.data ? <EstimateSummary estimate={estimate.data} /> : ''}
         confirmLabel={t('scenes.video.confirmAction')}
         onConfirm={() => {
           setConfirming(false);
-          generate.mutate(scene.id);
+          if (estimate.data)
+            generate.mutate({ sceneId: scene.id, costUsd: estimate.data.cost_usd });
         }}
         onCancel={() => {
           setConfirming(false);
         }}
       />
     </section>
+  );
+}
+
+function usd(value: number): string {
+  return `US$ ${value.toFixed(2).replace('.', ',')}`;
+}
+
+/** Custo, provedor e gasto do mês, exatamente como o servidor calculou. */
+function EstimateSummary({ estimate }: { estimate: VideoEstimate }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <p>
+        {t('scenes.video.confirmCost')}: {usd(estimate.cost_usd)}
+        {estimate.provider ? ` (${estimate.provider})` : ''}
+      </p>
+      {estimate.month_cap_usd !== null ? (
+        <p>
+          {t('scenes.video.monthSpent')
+            .replace('{spent}', usd(estimate.month_spent_usd))
+            .replace('{cap}', usd(estimate.month_cap_usd))}
+        </p>
+      ) : null}
+      {estimate.would_exceed ? (
+        <p role="alert" className="text-danger-fg">
+          {t('scenes.video.wouldExceed')}
+        </p>
+      ) : null}
+    </div>
   );
 }
