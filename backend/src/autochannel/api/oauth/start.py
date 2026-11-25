@@ -8,12 +8,12 @@ pelo relay HTTPS ao callback genérico (`relay.py`), que entrega o `code` ao flu
 
 import secrets
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any, Final
 
 import structlog
 from fastapi import APIRouter, FastAPI, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -27,8 +27,10 @@ from autochannel.publishers.facebook.auth import build_authorize_url as facebook
 from autochannel.publishers.instagram.auth import LOGIN_TYPES
 from autochannel.publishers.instagram.auth import build_authorize_url as instagram_authorize_url
 from autochannel.publishers.meta.flow import FacebookFlow, InstagramFlow
-from autochannel.publishers.meta_tokens import load_app
+from autochannel.publishers.meta.pending_pages import PendingPages, clear_pending, load_pending
+from autochannel.publishers.meta_tokens import dump_token_payload, load_app
 from autochannel.publishers.oauth import OAuthFlow
+from autochannel.publishers.oauth_account import connect_account
 from autochannel.publishers.tiktok.auth import build_authorize_url as tiktok_authorize_url
 from autochannel.publishers.tiktok.flow import TikTokFlow
 from autochannel.publishers.tiktok.tokens import load_client
@@ -213,6 +215,110 @@ async def disconnect_network(
             after={"platform": platform, "status": DISCONNECTED},
         )
     return DisconnectOut(status=DISCONNECTED, disconnected_accounts=len(accounts))
+
+
+class PendingPageOut(BaseModel):
+    """Página à espera da escolha: só id e nome, nunca o token."""
+
+    page_id: str
+    name: str
+
+
+class PendingPagesOut(BaseModel):
+    pages: list[PendingPageOut]
+    expires_at: datetime
+
+
+class SelectPageIn(BaseModel):
+    page_id: str = Field(min_length=1, max_length=64)
+
+
+class SelectPageOut(BaseModel):
+    status: str
+    page_id: str
+    name: str
+
+
+class CancelSelectionOut(BaseModel):
+    status: str
+
+
+async def _require_pending(
+    session: AsyncSession, vault: CredentialService, project_id: uuid.UUID
+) -> PendingPages:
+    """A pendência válida do projeto, ou 409. A expirada é apagada (e o commit vale)."""
+    pending = await load_pending(vault, project_id)
+    if pending is None:
+        await session.commit()  # o 409 desfaria a remoção da pendência expirada
+        raise DomainError(
+            code="oauth.no_pending_selection",
+            title="Nenhuma escolha pendente",
+            status=409,
+            detail="Não há Página do Facebook para escolher. Conecte de novo pelo app.",
+        )
+    return pending
+
+
+@router.get("/facebook/pending-pages", response_model=PendingPagesOut)
+async def facebook_pending_pages(
+    session: SessionDep, context: ProjectContextDep, request: Request
+) -> PendingPagesOut:
+    """Páginas liberadas no consentimento, à espera da escolha. Nunca devolve token."""
+    vault = CredentialService(session, request.app.state.kek)
+    pending = await _require_pending(session, vault, context.project_id)
+    return PendingPagesOut(
+        pages=[PendingPageOut(page_id=p.page_id, name=p.name) for p in pending.pages],
+        expires_at=pending.expires_at,
+    )
+
+
+@router.post("/facebook/select-page", response_model=SelectPageOut)
+async def facebook_select_page(
+    body: SelectPageIn, session: SessionDep, context: ProjectContextDep, request: Request
+) -> SelectPageOut:
+    """Conecta só a Página escolhida e apaga a pendência (com os tokens das outras)."""
+    project_id = context.project_id
+    vault = CredentialService(session, request.app.state.kek)
+    pending = await _require_pending(session, vault, project_id)
+    page = next((p for p in pending.pages if p.page_id == body.page_id), None)
+    if page is None:
+        raise DomainError(
+            code="oauth.page_not_pending",
+            title="Página fora da lista",
+            status=422,
+            detail="Esta Página não está entre as liberadas. Escolha uma da lista.",
+        )
+    await connect_account(
+        session,
+        vault,
+        project_id=project_id,
+        platform="facebook",
+        external_account_id=page.page_id,
+        display_name=page.name,
+        # Token da Página derivado de token de usuário de longa duração: não vence.
+        secret=dump_token_payload(page.access_token, None),
+        scopes=[],
+    )
+    await clear_pending(vault, project_id)
+    await audit_request(
+        session,
+        request,
+        action="social_account.select_page",
+        entity="social_account",
+        entity_id=page.page_id,
+        project_id=project_id,
+        after={"platform": "facebook", "page_id": page.page_id},
+    )
+    return SelectPageOut(status="connected", page_id=page.page_id, name=page.name)
+
+
+@router.post("/facebook/cancel-selection", response_model=CancelSelectionOut)
+async def facebook_cancel_selection(
+    session: SessionDep, context: ProjectContextDep, request: Request
+) -> CancelSelectionOut:
+    """Descarta as Páginas pendentes (idempotente)."""
+    await clear_pending(CredentialService(session, request.app.state.kek), context.project_id)
+    return CancelSelectionOut(status="cancelled")
 
 
 def build_flows(app: FastAPI) -> dict[str, OAuthFlow]:
