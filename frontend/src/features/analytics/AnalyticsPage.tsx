@@ -147,7 +147,16 @@ export default function AnalyticsPage() {
   const noData = s !== undefined && s.views === 0 && publications.isSuccess && rows.length === 0;
 
   const columns: Column<PublicationRow>[] = [
-    { key: 'external_id', header: t('analytics.table.video'), render: (row) => row.external_id },
+    {
+      key: 'external_id',
+      header: t('analytics.table.video'),
+      render: (row) => (
+        <>
+          {row.title}
+          <span className="block text-xs text-muted">{row.external_id}</span>
+        </>
+      ),
+    },
     {
       key: 'published_on',
       header: t('analytics.table.publishedOn'),
@@ -279,7 +288,11 @@ export default function AnalyticsPage() {
         >
           <h2 id="retencao-titulo" className="text-lg font-semibold text-text">
             {topVideo
-              ? fill(t('analytics.retention.heading'), { video: topVideo.external_id })
+              ? fill(t('analytics.retention.heading'), {
+                  video: topVideo.title
+                    ? `${topVideo.title} (${topVideo.external_id})`
+                    : topVideo.external_id,
+                })
               : t('analytics.retention.title')}
           </h2>
           {topVideos.isError || retention.isError ? (
