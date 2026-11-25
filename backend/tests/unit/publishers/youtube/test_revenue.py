@@ -90,6 +90,7 @@ def test_daily_params_ask_only_for_the_usable_metrics() -> None:
         "endDate": "2026-12-09",
         "dimensions": "day",
         "metrics": "estimatedRevenue,estimatedAdRevenue,estimatedRedPartnerRevenue",
+        "currency": "USD",
     }
 
 

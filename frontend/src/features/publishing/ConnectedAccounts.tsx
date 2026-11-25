@@ -7,6 +7,8 @@ import { api } from '@/api/client';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { t } from '@/lib/i18n';
 
+import { NetworkConnectionCard } from './NetworkConnectionCard';
+import { CONNECTABLE_PLATFORMS, usePlatformAccounts } from './useNetworkConnection';
 import { usePublishingStatus, useYoutubeDisconnect } from './useYoutubeConnection';
 
 const START_PATH = '/api/v1/projects/{project_id}/oauth/youtube/start';
@@ -44,6 +46,7 @@ export function ConnectedAccounts({ projectId }: { projectId: string }) {
   );
   const start = api.useMutation('post', START_PATH);
   const disconnect = useYoutubeDisconnect();
+  const platforms = usePlatformAccounts(projectId);
   const youtube = status.data?.youtube;
   const connected = youtube?.connected === true;
   // Conectou durante a espera: o polling para e a tela mostra o aviso, sem setState em efeito.
@@ -98,8 +101,13 @@ export function ConnectedAccounts({ projectId }: { projectId: string }) {
       <h1 id="accounts-title" className="text-lg font-semibold">
         {t('settings.project.accounts')}
       </h1>
-      <div className="flex flex-col gap-3 rounded-[var(--radius-card)] border border-border bg-surface p-4">
-        <h2 className="text-base font-medium text-text">{t('accounts.youtube.title')}</h2>
+      <article
+        aria-labelledby="youtube-title"
+        className="flex flex-col gap-3 rounded-[var(--radius-card)] border border-border bg-surface p-4"
+      >
+        <h2 id="youtube-title" className="text-base font-medium text-text">
+          {t('accounts.youtube.title')}
+        </h2>
         <p className="text-sm text-muted">{t('accounts.youtube.intro')}</p>
 
         <p className="text-sm text-text">
@@ -222,7 +230,16 @@ export function ConnectedAccounts({ projectId }: { projectId: string }) {
             ) : null}
           </div>
         ) : null}
-      </div>
+      </article>
+
+      {platforms.isError ? (
+        <p role="alert" className="text-sm text-danger-fg">
+          {t('accounts.network.loadError')}
+        </p>
+      ) : null}
+      {CONNECTABLE_PLATFORMS.map((platform) => (
+        <NetworkConnectionCard key={platform} projectId={projectId} platform={platform} />
+      ))}
 
       <ConfirmDialog
         open={confirming}

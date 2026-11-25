@@ -26,6 +26,7 @@ VALID: list[tuple[ProductionStatus, str, dict[str, Any], ProductionStatus, list[
     (S.SCHEDULED, "start_publish", {}, S.PUBLISHING, ["publish.upload"]),
     (S.REVIEW, "start_distribution", {}, S.PUBLISHING, []),  # F5-T19: matriz de distribuição
     (S.SCHEDULED, "start_distribution", {}, S.PUBLISHING, []),
+    (S.PUBLISHED, "reopen_distribution", {}, S.PUBLISHING, []),  # F5-T31: retry após fechar
     (S.PUBLISHING, "published", {}, S.PUBLISHED, []),
     (S.REVIEW, "export", {}, S.EXPORTED, ["export.package"]),
 ]

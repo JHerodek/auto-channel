@@ -14,12 +14,9 @@ bytes já enviados (`bytes_sent == tamanho`) o upload é pulado; o marcador `fin
 antes do `finish` e, na retomada, o estado do vídeo é consultado antes de repetir (F5-T20).
 """
 
-import asyncio
 import dataclasses
-import re
-from collections.abc import AsyncIterator, Callable
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from typing import Any
 
 import httpx
@@ -35,12 +32,11 @@ from autochannel.publishers.base import (
 )
 from autochannel.publishers.facebook.auth import GRAPH_HOST, GRAPH_VERSION
 from autochannel.publishers.facebook.errors import status_error_message, user_message
+from autochannel.publishers.meta.common import require_numeric_id, stream_file
 
 logger = structlog.get_logger()
 
 UPLOAD_HOST = "https://rupload.facebook.com"
-STREAM_BLOCK_BYTES = 1024 * 1024  # o arquivo vai em blocos de 1 MB, nunca inteiro em memória
-_NUMERIC_ID = re.compile(r"^\d{1,32}$")
 MIN_DURATION_S = 3
 MAX_DURATION_S = 90  # SPIKE: reconfirmar o limite de Reels de Página
 MAX_VIDEO_BYTES = 1024 * 1024 * 1024  # SPIKE: reconfirmar
@@ -109,7 +105,7 @@ class FacebookPublisher:
         page_id = pub.external_account_id
         if not page_id:
             raise PermanentError("facebook.page_missing", "a conta não tem a Página escolhida")
-        _require_numeric_id(page_id, "facebook.page_id")
+        require_numeric_id(page_id, "facebook.page_id")
         effective = self._effective_publish_at(pub.publish_at)
         if effective is not None and not self._schedule_in_window(effective):
             # Confere antes de subir os bytes: um vídeo enviado e não agendado ficaria órfão.
@@ -123,7 +119,7 @@ class FacebookPublisher:
         ) as client:
             state = dict(ctx.resume_state or {})
             if state.get("video_id"):
-                _require_numeric_id(str(state["video_id"]), "facebook.video_id")
+                require_numeric_id(str(state["video_id"]), "facebook.video_id")
             if not state.get("video_id") or not state.get("upload_url"):
                 state = await self._start(client, ctx, page_id)
             video_id = str(state["video_id"])
@@ -138,7 +134,7 @@ class FacebookPublisher:
         return _result(video_id)
 
     async def status(self, external_id: str, ctx: UploadContext) -> RemoteStatus:
-        _require_numeric_id(external_id, "facebook.video_id")
+        require_numeric_id(external_id, "facebook.video_id")
         async with httpx.AsyncClient(
             timeout=30.0, transport=ctx.transport, follow_redirects=False
         ) as client:
@@ -172,7 +168,7 @@ class FacebookPublisher:
             or not upload_url
         ):
             raise PermanentError("facebook.response", "resposta inesperada da Meta")
-        _require_numeric_id(str(video_id), "facebook.video_id")
+        require_numeric_id(str(video_id), "facebook.video_id")
         state = {"video_id": str(video_id), "upload_url": upload_url, "bytes_sent": 0}
         await ctx.save_state(dict(state))  # antes dos bytes: a retomada precisa do id
         return state
@@ -204,7 +200,7 @@ class FacebookPublisher:
         }
         try:
             response = await client.post(
-                upload_url, content=_stream_file(pub.video_path), headers=headers
+                upload_url, content=stream_file(pub.video_path), headers=headers
             )
         except httpx.TransportError as error:
             raise RetryableError("facebook.network", "queda de conexão no envio") from error
@@ -247,16 +243,6 @@ def _result(video_id: str) -> UploadResult:
     )
 
 
-async def _stream_file(path: Path) -> AsyncIterator[bytes]:
-    """Lê o arquivo em blocos fora do loop de eventos: nunca materializa o vídeo inteiro."""
-    source = await asyncio.to_thread(path.open, "rb")
-    try:
-        while chunk := await asyncio.to_thread(source.read, STREAM_BLOCK_BYTES):
-            yield chunk
-    finally:
-        await asyncio.to_thread(source.close)
-
-
 def _log_meta_error(body: dict[str, Any], status_code: int) -> None:
     """A mensagem crua da Meta vai só ao log, nunca à tela."""
     error = body.get("error") or {}
@@ -266,12 +252,6 @@ def _log_meta_error(body: dict[str, Any], status_code: int) -> None:
         code=error.get("code"),
         message=str(error.get("message", ""))[:300],
     )
-
-
-def _require_numeric_id(value: str, code: str) -> None:
-    """Ids da Graph entram no caminho da URL: só dígitos, para o token não ir a outro endpoint."""
-    if not _NUMERIC_ID.fullmatch(value):
-        raise PermanentError(code, "identificador da Meta com formato inválido")
 
 
 def _video_status(body: dict[str, Any]) -> str:

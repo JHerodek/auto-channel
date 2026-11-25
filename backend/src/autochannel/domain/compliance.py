@@ -39,6 +39,18 @@ def has_affiliate_link(description: str) -> bool:
     )
 
 
+def mentions_link(description: str, urls: Sequence[str]) -> bool:
+    """A descrição cita algum dos `urls` (links de monetização ativos do projeto).
+
+    Ignora caixa e a barra final. Cobre afiliados fora da lista fixa `AFFILIATE_DOMAINS`.
+    Pendente (conferir online): o campo de "promoção paga" da API do YouTube não é usado.
+    """
+    text = description.lower()
+    return any(
+        cleaned and cleaned in text for cleaned in (url.strip().lower().rstrip("/") for url in urls)
+    )
+
+
 def normalize_text(text: str) -> str:
     """Minúsculas e espaços colapsados: o aviso não deixa de valer por caixa ou quebra de linha."""
     return " ".join(text.lower().split())

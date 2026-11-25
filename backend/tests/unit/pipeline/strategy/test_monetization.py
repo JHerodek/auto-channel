@@ -51,8 +51,8 @@ def test_overridden_threshold_changes_the_result() -> None:
     assert ypp_progress(500, 4000, 0, DEFAULT).eligible_long is False
 
 
-def test_verified_on_is_recorded_in_thresholds() -> None:
-    assert DEFAULT.verified_on == "2026-11-24"
+def test_ypp_limits_are_not_marked_as_verified() -> None:
+    assert DEFAULT.verified_on == "pendente"
 
 
 def test_thresholds_come_from_strategy_settings_with_defaults() -> None:
@@ -74,3 +74,25 @@ def test_plan_follows_the_slowest_band() -> None:
     assert "Mantenha" in middle
     assert "prepare a solicitação" in high
     assert "prepare a solicitação" in plan_for(ypp_progress(1000, 4000, 0, DEFAULT))
+
+
+def test_plan_never_states_eligibility_as_definitive() -> None:
+    from autochannel.pipeline.strategy.monetization import plan_for
+
+    plan = plan_for(ypp_progress(1000, 4000, 0, DEFAULT))
+    assert "Você já cumpre" not in plan
+    assert "parecem cumprir" in plan
+    assert "confirme no Studio" in plan
+
+
+def test_hidden_subscribers_are_not_zero() -> None:
+    from autochannel.pipeline.strategy.monetization import plan_for
+
+    progress = ypp_progress(None, 2000, 0, DEFAULT, hours_growth_28d=150)
+
+    assert progress.subscribers_hidden is True
+    assert progress.pct_subscribers is None
+    assert progress.eligible_long is False
+    assert progress.eta_days == 373  # (4000 - 2000) / (150 / 28), só pelas horas
+    assert "Inscritos ocultos" in plan_for(progress)
+    assert "Mantenha" in plan_for(progress)  # 50% de horas, não "foque" por causa de 0 inscritos

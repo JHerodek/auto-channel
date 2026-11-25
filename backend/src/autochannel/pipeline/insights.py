@@ -53,13 +53,24 @@ DIRECTIVES_HEADER = "Diretrizes aprendidas:"
 APPLY_ACTION = "insight.apply"
 REVERT_ACTION = "insight.revert"
 
-_NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
+# Milhar com ponto (`1.240`, `12.345,6`) vem antes do decimal simples; o ponto de milhar pt-BR
+# exige grupos de exatamente 3 dígitos.
+_NUMBER = re.compile(r"\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?")
+# Índices de cena ("Cena 3", "cenas 2 e 3") são rótulos, não métricas: ficam fora da checagem.
+_SCENE_REF = re.compile(r"\bcenas?\s+\d+(?:\s*(?:,|e|a|-)\s*\d+)*", re.IGNORECASE)
 _TOLERANCE_DECIMALS = 2
 
 
+def _parse_number(raw: str) -> float:
+    if "." in raw and re.fullmatch(r"\d{1,3}(?:\.\d{3})+(?:,\d+)?", raw):
+        return float(raw.replace(".", "").replace(",", "."))
+    return float(raw.replace(",", "."))
+
+
 def numbers_in(text: str) -> list[float]:
-    """Números de um texto, com vírgula decimal pt-BR (`0,82` vira 0.82)."""
-    return [float(match.replace(",", ".")) for match in _NUMBER.findall(text)]
+    """Números de um texto, em pt-BR: vírgula decimal (`0,82` vira 0.82) e ponto de milhar
+    (`1.240` vira 1240). Índices de cena ("Cena 3") não contam."""
+    return [_parse_number(match) for match in _NUMBER.findall(_SCENE_REF.sub(" ", text))]
 
 
 def _same(left: float, right: float) -> bool:
@@ -148,7 +159,11 @@ async def generate_insights(ctx: JobContext, payload: dict[str, Any]) -> dict[st
 
     # 1) leitura: snapshot D+7 com curva, áudio mestre (fronteiras das cenas) e template
     async with ctx.session_factory() as session:
-        publication = await session.get(Publication, publication_id)
+        publication = await session.scalar(
+            select(Publication).where(
+                Publication.id == publication_id, Publication.project_id == ctx.project_id
+            )
+        )
         if publication is None:
             raise PermanentError("publication.not_found", "publicação não existe")
         snapshot = await session.scalar(

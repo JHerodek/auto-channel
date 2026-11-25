@@ -12,13 +12,20 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Query, Request, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from autochannel.api.deps import ProjectContextDep, SessionDep
 from autochannel.api.oauth.youtube import begin_authorization
+from autochannel.api.pagination import (
+    Page,
+    PageParams,
+    decode_cursor,
+    encode_cursor,
+    get_page_params,
+)
 from autochannel.audit.service import audit_request
 from autochannel.db.base import utcnow
 from autochannel.db.models.monetization_link import MonetizationLink
@@ -243,21 +250,66 @@ def _snapshot(row: RevenueEntry) -> dict[str, Any]:
     }
 
 
-@router.get("/entries", response_model=list[EntryOut])
+def _decode_entry_cursor(cursor: str) -> tuple[date, datetime, uuid.UUID]:
+    """Cursor `[dia, criado_em, id]`; valor malformado vira 400, nunca 500."""
+    values = decode_cursor(cursor)
+    try:
+        if len(values) != 3:
+            raise ValueError("tamanho")
+        return (
+            date.fromisoformat(str(values[0])),
+            datetime.fromisoformat(str(values[1])),
+            uuid.UUID(str(values[2])),
+        )
+    except (ValueError, TypeError) as exc:
+        raise DomainError(
+            code="pagination.invalid_cursor", title="Cursor de paginação inválido", status=400
+        ) from exc
+
+
+@router.get("/entries", response_model=Page[EntryOut])
 async def list_entries(
     session: SessionDep,
     context: ProjectContextDep,
+    page: Annotated[PageParams, Depends(get_page_params)],
     source: Annotated[str | None, Query(max_length=20)] = None,
-) -> list[EntryOut]:
+) -> Page[EntryOut]:
+    """Mais recentes primeiro; empate no dia por `created_at` e `id` (ordem estável)."""
     statement = select(RevenueEntry).where(RevenueEntry.project_id == context.project_id)
     if source is not None:
         statement = statement.where(RevenueEntry.source == source)
-    rows = (
-        await session.scalars(
-            statement.order_by(RevenueEntry.occurred_on.desc(), RevenueEntry.created_at)
+    if page.cursor is not None:
+        day, created, last_id = _decode_entry_cursor(page.cursor)
+        statement = statement.where(
+            or_(
+                RevenueEntry.occurred_on < day,
+                and_(
+                    RevenueEntry.occurred_on == day,
+                    or_(
+                        RevenueEntry.created_at > created,
+                        and_(RevenueEntry.created_at == created, RevenueEntry.id > last_id),
+                    ),
+                ),
+            )
         )
-    ).all()
-    return [_entry_out(row) for row in rows]
+    rows = list(
+        (
+            await session.scalars(
+                statement.order_by(
+                    RevenueEntry.occurred_on.desc(), RevenueEntry.created_at, RevenueEntry.id
+                ).limit(page.limit + 1)
+            )
+        ).all()
+    )
+    more = len(rows) > page.limit
+    rows = rows[: page.limit]
+    next_cursor = None
+    if more and rows:
+        last = rows[-1]
+        next_cursor = encode_cursor(
+            [last.occurred_on.isoformat(), last.created_at.isoformat(), str(last.id)]
+        )
+    return Page(items=[_entry_out(row) for row in rows], next_cursor=next_cursor)
 
 
 @router.post("/entries", status_code=201, response_model=EntryOut)

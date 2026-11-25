@@ -26,7 +26,7 @@ HookType = Literal["question", "statistic", "story", "claim"]
 HOOK_TYPES: tuple[HookType, ...] = ("question", "statistic", "story", "claim")
 
 _PERCENT = re.compile(r"\d+(?:[.,]\d+)?\s*%")
-_PEOPLE = re.compile(r"\bpessoas\b", re.IGNORECASE)
+_PEOPLE = re.compile(r"\b\d+\s+(?:mil\s+)?pessoas\b", re.IGNORECASE)  # exige número antes
 _QUESTION_OPENERS = ("você sabia",)
 _STORY_OPENERS = ("imagine", "era uma vez")
 
@@ -136,6 +136,7 @@ async def load_samples(session: AsyncSession, project_id: uuid.UUID) -> list[Hoo
             )
             .where(
                 Publication.project_id == project_id,
+                Publication.platform == "youtube",
                 Publication.format == "long",
                 Publication.published_at.is_not(None),
             )
@@ -147,7 +148,7 @@ async def load_samples(session: AsyncSession, project_id: uuid.UUID) -> list[Hoo
     productions = (
         await session.execute(
             select(Production.id, Production.current_script_id).where(
-                Production.id.in_(production_ids)
+                Production.id.in_(production_ids), Production.project_id == project_id
             )
         )
     ).all()
@@ -156,41 +157,63 @@ async def load_samples(session: AsyncSession, project_id: uuid.UUID) -> list[Hoo
     hook_scenes = (
         await session.execute(
             select(Scene.script_id, Scene.narration_text)
-            .where(Scene.script_id.in_(script_ids), Scene.section == "hook")
+            .where(
+                Scene.script_id.in_(script_ids),
+                Scene.project_id == project_id,
+                Scene.section == "hook",
+            )
             .order_by(Scene.position)
         )
     ).all()
     hook_of: dict[uuid.UUID, str] = {}
     for script_id, text in hook_scenes:
         hook_of.setdefault(script_id, text)
-    duration_of = await _latest_durations(session, production_ids)
+    duration_of = await _latest_durations(session, project_id, production_ids)
+
+    # Uma amostra por produção: a mesma produção publicada em várias contas (ou formatos de
+    # conta) não conta várias vezes; as métricas viram a média das publicações dela.
+    by_production: dict[uuid.UUID, list[Any]] = {}
+    for row in rows:
+        by_production.setdefault(row.production_id, []).append(row)
 
     samples: list[HookSample] = []
-    for row in rows:
-        linked_script = script_of.get(row.production_id)
+    for production_id, group in by_production.items():
+        linked_script = script_of.get(production_id)
         hook_text = hook_of.get(linked_script) if linked_script is not None else None
         if not hook_text or not hook_text.strip():
             continue
-        curve = [float(v) for v in (row.retention_curve or [])]
-        duration = duration_of.get(row.production_id, 0.0)
+        duration = duration_of.get(production_id, 0.0)
+        retention = [
+            value
+            for row in group
+            if (
+                value := retention_at_seconds(
+                    [float(v) for v in (row.retention_curve or [])], duration, RETENTION_POINT_S
+                )
+            )
+            is not None
+        ]
         samples.append(
             HookSample(
                 text=hook_text.strip(),
-                avg_view_pct=float(row.avg_view_pct),
-                retention_15s=retention_at_seconds(curve, duration, RETENTION_POINT_S),
+                avg_view_pct=sum(float(row.avg_view_pct) for row in group) / len(group),
+                retention_15s=_mean(retention),
             )
         )
     return samples
 
 
 async def _latest_durations(
-    session: AsyncSession, production_ids: set[uuid.UUID]
+    session: AsyncSession, project_id: uuid.UUID, production_ids: set[uuid.UUID]
 ) -> dict[uuid.UUID, float]:
     """Duração do áudio mestre mais recente de cada produção (0 quando não há)."""
     rows = (
         await session.execute(
             select(AudioMaster.production_id, AudioMaster.duration_s, AudioMaster.created_at)
-            .where(AudioMaster.production_id.in_(production_ids))
+            .where(
+                AudioMaster.production_id.in_(production_ids),
+                AudioMaster.project_id == project_id,
+            )
             .order_by(AudioMaster.created_at)
         )
     ).all()

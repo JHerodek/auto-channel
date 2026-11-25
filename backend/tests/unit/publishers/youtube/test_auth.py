@@ -57,11 +57,11 @@ def test_revenue_activation_asks_the_monetary_scope_incrementally() -> None:
     assert query["include_granted_scopes"] == ["true"]
 
 
-def test_granted_scopes_keeps_known_scopes_and_falls_back_to_the_connection_set() -> None:
+def test_granted_scopes_keeps_only_known_scopes() -> None:
     returned = f"{SCOPES[0]} unknown-scope {REVENUE_SCOPE}"
     assert granted_scopes(returned) == (SCOPES[0], REVENUE_SCOPE)
-    assert granted_scopes("") == SCOPES
-    assert granted_scopes("x") == SCOPES
+    assert granted_scopes("") == ()
+    assert granted_scopes("x") == ()
 
 
 async def test_exchange_sends_verifier_and_returns_refresh_token() -> None:

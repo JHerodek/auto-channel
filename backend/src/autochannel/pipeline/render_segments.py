@@ -9,7 +9,7 @@ import asyncio
 import shutil
 import tempfile
 import uuid
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -31,12 +31,17 @@ from autochannel.render.diff import scene_digest
 from autochannel.render.errors import RenderError
 from autochannel.render.ffmpeg.binaries import ffmpeg_path
 from autochannel.render.ffmpeg.run import run_checked
-from autochannel.render.ffmpeg.segment import SEGMENT_TIMEOUT_S, count_frames, render_segment
+from autochannel.render.ffmpeg.segment import (
+    SEGMENT_TIMEOUT_S,
+    build_segment_args,
+    count_frames,
+    render_segment,
+)
 from autochannel.render.ffmpeg.transitions import build_handle_args, build_junction_args
 from autochannel.render.hashing import junction_hash, segment_hash
 from autochannel.render.junctions import JunctionPiece, Piece, ScenePiece, build_montage
 from autochannel.render.overlays import localize
-from autochannel.render.profile import build_profile
+from autochannel.render.profile import RenderProfile, build_profile
 from autochannel.render.scene_spec import SceneSpec
 from autochannel.render.timeline import TextItem, Timeline
 from autochannel.settings.schemas import RenderSettings, VideoSettings
@@ -108,21 +113,39 @@ async def _mark_segments_done_if_complete(session: AsyncSession, render: Render)
         )
 
 
-@job_handler("render.segment")
-async def render_scene_segment(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any]:
+@dataclass(frozen=True)
+class SegmentPlan:
+    """Tudo que o render de uma cena precisa, já resolvido (F6-T01b, passo 3a)."""
+
+    render_id: uuid.UUID
+    project_id: uuid.UUID
+    scene_id: uuid.UUID
+    position: int
+    spec: SceneSpec
+    profile: RenderProfile
+    vertical_mode: str | None
+    digest: str
+    clip_path: Path
+    ass_text: str | None  # None = sem legenda nem texto sobreposto
+
+
+@dataclass(frozen=True)
+class CachedSegment:
+    """O cache resolveu: o segmento já foi ligado ao render; nada a renderizar."""
+
+    digest: str
+
+
+async def prepare_segment(ctx: JobContext, payload: dict[str, Any]) -> SegmentPlan | CachedSegment:
+    """Leitura, hash e cache, sem FFmpeg: o local e o remoto usam o mesmo preparo."""
+    if ctx.storage_root is None:
+        raise PermanentError("storage.not_configured", "raiz do storage não configurada")
+    storage = LocalStorage(ctx.storage_root)
     render_id = uuid.UUID(str(payload["render_id"]))
     scene_id = uuid.UUID(str(payload["scene_id"]))
     # Peça da montagem (F3-T13). O scene_id pode repetir (split); a posição é a chave certa.
     # Sem posição (chamada antiga, só de cena), usa a primeira peça daquela cena.
     payload_position = payload.get("position")
-    if ctx.storage_root is None:
-        raise PermanentError("storage.not_configured", "raiz do storage não configurada")
-    storage = LocalStorage(ctx.storage_root)
-    # Disco cheio: adia sem gastar tentativa, em vez de gerar mais arquivos (F1-T28).
-    async with ctx.session_factory() as session:
-        await ensure_space(session, utcnow())
-    if payload.get("kind", "scene") == "junction":
-        return await _render_junction(ctx, storage, render_id, int(payload["position"]))
 
     # 1) leitura: a cena congelada, o clipe e o perfil
     async with ctx.session_factory() as session:
@@ -166,10 +189,11 @@ async def render_scene_segment(ctx: JobContext, payload: dict[str, Any]) -> dict
                 profile.fps,
             )
         )
+        clip_path = storage.local_path(clip.storage_key)
         spec = SceneSpec.from_entry(
             entry,
             clip_sha256=clip.sha256,
-            clip_path=storage.local_path(clip.storage_key),
+            clip_path=clip_path,
             clip_duration_s=float(clip.duration_s or 0.0),
             fps=profile.fps,
             overlays=overlays,
@@ -210,7 +234,99 @@ async def render_scene_segment(ctx: JobContext, payload: dict[str, Any]) -> dict
             )
             await _mark_segments_done_if_complete(session, render)
             await session.commit()
-            return {"cached": True, "segment_hash": digest}
+            return CachedSegment(digest=digest)
+
+    ass_text: str | None = None
+    if spec.captions or spec.overlays:
+        cues = [Cue(c.start_s, c.end_s, c.text) for c in spec.captions]
+        ass_text = write_ass(cues, profile, caption_style, overlays=spec.overlays)
+    return SegmentPlan(
+        render_id=render_id,
+        project_id=project_id,
+        scene_id=scene_id,
+        position=position,
+        spec=spec,
+        profile=profile,
+        vertical_mode=vertical_mode,
+        digest=digest,
+        clip_path=clip_path,
+        ass_text=ass_text,
+    )
+
+
+async def finalize_segment(ctx: JobContext, plan: SegmentPlan, out: Path) -> dict[str, Any]:
+    """Ingere o segmento renderizado, liga à peça do render e marca o render se estiver pronto."""
+    if ctx.storage_root is None:
+        raise PermanentError("storage.not_configured", "raiz do storage não configurada")
+    storage = LocalStorage(ctx.storage_root)
+    async with ctx.session_factory() as session:
+        asset = await ingest(
+            session,
+            storage,
+            plan.project_id,
+            out,
+            "segment",
+            source={"role": "segment", "segment_hash": plan.digest},
+            retention="until_published",
+            delete_source=True,
+            duration_s=plan.spec.frame_count / plan.profile.fps,
+            width=plan.profile.width,
+            height=plan.profile.height,
+        )
+        render = await session.get(Render, plan.render_id)
+        if render is None:
+            raise PermanentError("render.not_found", "render não existe")
+        await _upsert_segment(
+            session,
+            project_id=plan.project_id,
+            render=render,
+            kind="scene",
+            scene_id=plan.scene_id,
+            position=plan.position,
+            frame_count=plan.spec.frame_count,
+            digest=plan.digest,
+            asset_id=asset.id,
+        )
+        await _mark_segments_done_if_complete(session, render)
+        await session.commit()
+        asset_id = asset.id
+    return {"cached": False, "segment_hash": plan.digest, "asset_id": str(asset_id)}
+
+
+def remote_args(plan: SegmentPlan) -> list[str]:
+    """Argumentos do FFmpeg para rodar fora do servidor: só placeholders, sem caminho do disco.
+
+    `{input0}` é o clipe, `{input1}` o `.ass` (se houver), `{fonts}` a pasta de fontes e `{output}`
+    a saída. O encoder é `libx264`, o mesmo para agente e Lambda (ADR-004 e F6 divergência 6).
+    """
+    spec = replace(plan.spec, clip_path=Path("{input0}"))
+    profile = replace(plan.profile, encoder="libx264")
+    return build_segment_args(
+        spec,
+        profile,
+        "{output}",
+        ass="{input1}" if plan.ass_text is not None else None,
+        fonts_dir="{fonts}" if plan.ass_text is not None else None,
+        vertical_mode=plan.vertical_mode,
+    )
+
+
+@job_handler("render.segment")
+async def render_scene_segment(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any]:
+    if ctx.storage_root is None:
+        raise PermanentError("storage.not_configured", "raiz do storage não configurada")
+    # Disco cheio: adia sem gastar tentativa, em vez de gerar mais arquivos (F1-T28).
+    async with ctx.session_factory() as session:
+        await ensure_space(session, utcnow())
+    if payload.get("kind", "scene") == "junction":
+        storage = LocalStorage(ctx.storage_root)
+        return await _render_junction(
+            ctx, storage, uuid.UUID(str(payload["render_id"])), int(payload["position"])
+        )
+
+    plan = await prepare_segment(ctx, payload)
+    if isinstance(plan, CachedSegment):
+        return {"cached": True, "segment_hash": plan.digest}
 
     # 3) renderiza, confere os quadros e grava o segmento
     ctx.storage_root.mkdir(parents=True, exist_ok=True)
@@ -218,50 +334,20 @@ async def render_scene_segment(ctx: JobContext, payload: dict[str, Any]) -> dict
     try:
         out = work_dir / f"segment-{uuid.uuid4().hex}.mp4"
         ass_path: Path | None = None
-        if spec.captions or spec.overlays:
+        if plan.ass_text is not None:
             ass_path = work_dir / f"captions-{uuid.uuid4().hex}.ass"
-            cues = [Cue(c.start_s, c.end_s, c.text) for c in spec.captions]
-            ass_path.write_text(
-                write_ass(cues, profile, caption_style, overlays=spec.overlays),
-                encoding="utf-8",
-            )
+            ass_path.write_text(plan.ass_text, encoding="utf-8")
         await render_segment(
-            spec, profile, out, ass=ass_path, fonts_dir=FONTS_DIR, vertical_mode=vertical_mode
+            plan.spec,
+            plan.profile,
+            out,
+            ass=ass_path,
+            fonts_dir=FONTS_DIR,
+            vertical_mode=plan.vertical_mode,
         )
-        async with ctx.session_factory() as session:
-            asset = await ingest(
-                session,
-                storage,
-                project_id,
-                out,
-                "segment",
-                source={"role": "segment", "segment_hash": digest},
-                retention="until_published",
-                delete_source=True,
-                duration_s=spec.frame_count / profile.fps,
-                width=profile.width,
-                height=profile.height,
-            )
-            render = await session.get(Render, render_id)
-            if render is None:
-                raise PermanentError("render.not_found", "render não existe")
-            await _upsert_segment(
-                session,
-                project_id=project_id,
-                render=render,
-                kind="scene",
-                scene_id=scene_id,
-                position=position,
-                frame_count=entry.frame_count,
-                digest=digest,
-                asset_id=asset.id,
-            )
-            await _mark_segments_done_if_complete(session, render)
-            await session.commit()
-            asset_id = asset.id
+        return await finalize_segment(ctx, plan, out)
     finally:
         await asyncio.to_thread(shutil.rmtree, work_dir, True)
-    return {"cached": False, "segment_hash": digest, "asset_id": str(asset_id)}
 
 
 def _piece_at(

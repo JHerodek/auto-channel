@@ -20,7 +20,7 @@ from autochannel.db.base import utcnow
 from autochannel.db.models.analytics_snapshot import AnalyticsSnapshot
 from autochannel.db.models.job import Job
 from autochannel.db.models.publication import Publication
-from autochannel.db.models.social_account import SocialAccount
+from autochannel.db.models.social_account import UNUSABLE_STATUSES, SocialAccount
 from autochannel.jobs.errors import DeferredError, PermanentError
 from autochannel.jobs.queue import enqueue
 from autochannel.jobs.registry import JobContext, job_handler
@@ -165,18 +165,20 @@ async def schedule_analytics(ctx: JobContext, payload: dict[str, Any]) -> dict[s
                 publication.published_at, collected, now, lag_days=COLLECTION_LAG_DAYS
             ):
                 key = snapshot_key(publication.id, window)
-                existed = await session.scalar(select(Job.id).where(Job.idempotency_key == key))
-                if existed is not None:
-                    continue
-                await enqueue(
+                # `enqueue` devolve o job vivo da mesma chave e libera a chave de job terminal
+                # sem sucesso (failed/dead/cancelled), criando outro: só conta o job novo.
+                previous = await session.scalar(select(Job.id).where(Job.idempotency_key == key))
+                job = await enqueue(
                     session,
                     COLLECT,
                     {"publication_id": str(publication.id), "window": window},
                     now=now,
                     project_id=publication.project_id,
-                    rate_key=yt.YOUTUBE_ANALYTICS_RATE_KEY,
+                    rate_key=yt.youtube_analytics_rate_key(publication.social_account_id),
                     idempotency_key=key,
                 )
+                if job.id == previous:
+                    continue
                 enqueued += 1
         await session.commit()
     return {"enqueued": enqueued, "skipped": {"no_published_at": no_published_at}}
@@ -189,11 +191,16 @@ async def collect_analytics(ctx: JobContext, payload: dict[str, Any]) -> dict[st
     if window not in WINDOWS:
         raise PermanentError("analytics.window", f"janela desconhecida: {window}")
 
-    # 1) leitura, cota e token. A cota só é conferida aqui (sem gravar): cada consulta que
-    # responde grava a sua unidade logo depois, em `record_query`. Assim um retry depois de
-    # falha na 2ª ou na 3ª consulta não conta de novo as que já foram feitas.
+    # 1) leitura, cota e token. Aqui a cota só é conferida, sem gravar nada (a conferência
+    # supõe as 3 consultas da janela). Cada consulta que responde grava a sua unidade logo
+    # depois, em `record_query`: um retry depois de falha na 2ª ou na 3ª consulta não conta de
+    # novo as que já foram feitas.
     async with ctx.session_factory() as session:
-        publication = await session.get(Publication, publication_id)
+        publication = await session.scalar(
+            select(Publication).where(
+                Publication.id == publication_id, Publication.project_id == ctx.project_id
+            )
+        )
         if (
             publication is None
             or publication.external_id is None
@@ -201,12 +208,18 @@ async def collect_analytics(ctx: JobContext, payload: dict[str, Any]) -> dict[st
         ):
             raise PermanentError("analytics.not_published", "publicação sem vídeo no ar")
         account = await session.get(SocialAccount, publication.social_account_id)
-        if account is None or account.status == "disconnected":
+        if account is None or account.status in UNUSABLE_STATUSES:
             raise PermanentError("analytics.account_disconnected", "reconecte o canal do YouTube")
         external_id = publication.external_id
         published_at = publication.published_at
         project_id = publication.project_id
-        token = await _token_for(session, ctx, account)
+        try:
+            token = await _token_for(session, ctx, account)
+        except PermanentError:
+            # `access_token_for` marca a conta como revogada (flush) antes de levantar; sem o
+            # commit o rollback desfaria a marca e a conta continuaria "connected".
+            await session.commit()
+            raise
         now = utcnow()
         used = await quota.used_today(session, quota.YOUTUBE_ANALYTICS, now)
         units = quota.YOUTUBE_ANALYTICS.costs["reports.query"]

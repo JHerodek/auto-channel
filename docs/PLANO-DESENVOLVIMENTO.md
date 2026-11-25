@@ -283,7 +283,7 @@ As ações que dependem de você na F4 (spike de receita, limites do YPP e cota 
 
 ### F5: Omnichannel
 
-Fichas passo a passo: [publishers](plano/F5-1-publishers.md) (T01–T07), [cota, UI e guias](plano/F5-2-quota-ui-e-guias.md) (T08–T13), [correções da revisão de 25/11/2026](plano/F5-3-correcoes-da-revisao.md) (T14–T29).
+Fichas passo a passo: [publishers](plano/F5-1-publishers.md) (T01–T07), [cota, UI e guias](plano/F5-2-quota-ui-e-guias.md) (T08–T13), [correções da revisão de 25/11/2026](plano/F5-3-correcoes-da-revisao.md) (T14–T33).
 
 > **F5-T23 e F5-T26 estão na Etapa final** (dependem de acessar a documentação e as contas das redes). A ficha de cada uma continua em [F5-3](plano/F5-3-correcoes-da-revisao.md).
 
@@ -308,17 +308,21 @@ Fichas passo a passo: [publishers](plano/F5-1-publishers.md) (T01–T07), [cota,
 - [x] **F5-T22** · Cota e banco: instante de uso próprio, lock curto, regra de janela única, escopo por projeto · P2 · 1d · F5-T18 · `publishers/quota.py`
 - [x] **F5-T24** · Ajustes da tela Publicações (paginação, estados, toasts, foco, chaves) · P2 · 0,5d · F5-T11 · `frontend/src/features/distribution/`
 - [x] **F5-T25** · Docs e manual: cancelamento, passo a passo por rede, guia e ADR · P1 · 0,5d · F5-T13 · `docs/manual/`
-- [ ] **F5-T27** · Rotas de início do OAuth de TikTok, Instagram e Facebook (`start`, fluxos de troca do `code`, cofre e `social_accounts`, desconexão), com serviços simulados; a conexão real é da Etapa final · P1 · 1,5d · F5-T03, F5-T04, F5-T05, F5-T07 · `api/oauth/`, `publishers/*/flow.py`
+- [x] **F5-T27** · Rotas de início do OAuth de TikTok, Instagram e Facebook (`start`, fluxos de troca do `code`, cofre e `social_accounts`, desconexão), com serviços simulados; a conexão real é da Etapa final · P1 · 1,5d · F5-T03, F5-T04, F5-T05, F5-T07 · `api/oauth/`, `publishers/*/flow.py`
 - [x] **F5-T28** · Soltar o lock de escrita do SQLite no refresh de token (YouTube, TikTok, Meta) · P2 · 1d · F5-T22 · `publishers/*/tokens.py`
-- [ ] **F5-T29** · Tela: conectar e desconectar TikTok, Instagram e Facebook em Contas conectadas · P1 · 1d · F5-T27 · `frontend/src/features/`
+- [x] **F5-T29** · Tela: conectar e desconectar TikTok, Instagram e Facebook em Contas conectadas · P1 · 1d · F5-T27 · `frontend/src/features/`
+- [x] **F5-T30** · `status` e `platform` como valores fechados (enum) na API e na tela Publicações · P2 · 0,5d · F5-T24 · `domain/distribution.py`, `frontend/src/features/distribution/`
+- [x] **F5-T31** · "Tentar de novo" reabre a produção já publicada (`reopen_distribution`) · P2 · 0,5d · F5-T19 · `pipeline/distribution_state.py`
+- [x] **F5-T32** · Unificar o código duplicado de Instagram e Facebook (`publishers/meta/common.py`) e validar ids só com dígitos ASCII · P2 · 0,5d · F5-T20 · `publishers/meta/common.py`
+- [x] **F5-T33** · Escolher a Página do Facebook no app depois do consentimento, em vez de conectar todas · P2 · 1d · F5-T27, F5-T29 · `publishers/meta/flow.py`, `api/oauth/`, `frontend/src/features/publishing/`
 
 ### F6: Nuvem (opcional; exceção ao orçamento zero após o Free Tier)
 
 Fichas passo a passo: [agente, storage e Lambda](plano/F6-1-agente-storage-lambda.md) (T01a–T03b), [infra e custos](plano/F6-2-infra-e-custos.md) (T04a–T06).
 
-- [ ] **F6-T01a** · Protocolo do Render Agent: lease (long-poll) e heartbeat · P1 · 1d · F3-T02 · `agent/`, `api/agents.py`
+- [x] **F6-T01a** · Protocolo do Render Agent: lease (long-poll) e heartbeat · P1 · 1d · F3-T02 · `agent/`, `api/agents.py`
 - [ ] **F6-T01b** · `complete`/`fail` assinados, URLs pré-assinadas, tela de agentes · P1 · 1,5d · F6-T01a, F6-T02 · `agent/`, `frontend/src/features/queue/`
-- [ ] **F6-T02** · `S3Storage` (área de troca `render/`, porta `TransferStore`) com lifecycle · P1 · 1d · F1-T11 · `storage/s3.py`
+- [x] **F6-T02** · `S3Storage` (área de troca `render/`, porta `TransferStore`) com lifecycle · P1 · 1d · F1-T11 · `storage/s3.py`
 - [ ] **F6-T03a** · Imagem Lambda (FFmpeg do `ffmpeg.lock`) com handler por segmento, **sem acesso ao banco** · P1 · 1d · F6-T02, F1-T17b · `infra/lambda-render/`
 - [ ] **F6-T03b** · Disparo assíncrono, callback HMAC, teto mensal de GB-s · P1 · 1d · F6-T03a, F6-T01b · `render/backends/lambda.py`
 - [ ] **F6-T04a** · OpenTofu: EC2 micro (`standard`) + EBS + S3 + IAM mínimo; **sem RDS, sem NAT, sem KMS CMK** · P2 · 1d · F6-T02 · `infra/aws/`
@@ -354,11 +358,18 @@ Tudo aqui exige conta, console ou serviço real do usuário (Google Cloud, GitHu
 O que depende de você para fechar a Fase 4. O código está pronto com fakes; a confirmação real só pode ser feita por você.
 
 - **Spike de receita do YouTube (F4-T09):** com um canal no YPP, rodar `backend/scripts/spike_revenue.py` e colar no chat só a tabela de status HTTP e nomes de colunas (sem valores em dinheiro). Com o resultado, registrar a decisão no ADR-017. Sem canal no YPP, a tarefa continua bloqueada e o painel segue com CSV e lançamentos manuais.
-- **Limites do YPP (F4-T07):** conferir na página oficial do Programa de Parcerias do YouTube os limites de inscritos, horas de exibição e Shorts. Registrar a data e o link em `docs/conformidade/politicas-plataformas.md` e ajustar `YppThresholds` se mudarem. A sessão de desenvolvimento não acessa `support.google.com`.
-- **Cota do YouTube Analytics:** confirmar no console do Google Cloud o limite diário da API de Analytics (hoje 10.000/dia, provisório) e registrar a data de verificação em `publishers/quota.py`.
+- **Limites do YPP (F4-T07):** conferir na página oficial do Programa de Parcerias do YouTube os limites de inscritos, horas de exibição e Shorts. Confira também se existe um **nível antecipado** (menos inscritos e horas, com recursos parciais) e os requisitos extras (uploads públicos em 90 dias, verificação em duas etapas, país elegível). Registrar a data e o link em `docs/conformidade/politicas-plataformas.md`, ajustar `YppThresholds` (e modelar o nível antecipado, se existir) e trocar `YPP_VERIFIED_ON` (hoje "pendente") pela data da conferência. A sessão de desenvolvimento não acessa `support.google.com`.
+- **Cota do YouTube Analytics:** confirmar no console do Google Cloud o limite diário da API de Analytics (hoje 10.000/dia, provisório) e registrar a data de verificação em `publishers/quota.py` (o `rate_key` do Analytics já é por conta social; confirmar se a cota vale por cliente OAuth ou por projeto do Google Cloud e ajustar se for o caso).
 - **Reconexão com conta real (escopo de receita):** com uma conta do YouTube, conectar, ativar a receita (escopo `yt-analytics-monetary.readonly`) e confirmar que o refresh token anterior não invalida o grant novo. Registrar o resultado no guia de conexão. Depende da autorização incremental da F4 (ded89d9).
-- **Política de dados da API (prazos de retenção):** conferir o texto vigente da política de dados de usuário dos YouTube API Services, sobretudo os prazos de armazenamento de dados de Analytics e de receita, e ajustar a exclusão ao desconectar (ded89d9) e o manual se o prazo exigir. A revisão de compliance feita nesta sessão não teve acesso online.
-- **Moeda do canal e métricas de anúncio (CPM, impressões de anúncio):** depois do spike F4-T09, com canal no YPP, decidir a moeda real do canal (hoje USD fixo) e se `cpm` e `adImpressions` entram no painel de receita (hoje "sem dados").
+- **Política de dados da API (prazos de retenção):** conferir o texto vigente da política de dados de usuário dos YouTube API Services, sobretudo os prazos de armazenamento de dados de Analytics e de receita, e ajustar a exclusão ao desconectar (ded89d9) e o manual se o prazo exigir. O código já apaga os dados da API ao desconectar e quando a conta é revogada. Falta decidir, com o texto vigente, se é preciso um **job de expiração** (a política costuma exigir atualizar ou apagar dados autorizados com mais de 30 dias e apagar em até 7 dias após a revogação). Se for, abrir tarefa para ele. A revisão de compliance feita nesta sessão não teve acesso online.
+- **Moeda do canal e métricas de anúncio (CPM, impressões de anúncio):** depois do spike F4-T09, com canal no YPP, decidir a moeda real do canal (hoje USD fixo) e se `cpm` e `adImpressions` entram no painel de receita (hoje "sem dados"). O coletor já envia `currency=USD` explicitamente; confirme na documentação do `reports.query` que a moeda do relatório é essa e remova o `TODO(F4-T09)` de `publishers/youtube/revenue.py`. Para a moeda de exibição do painel (BRL), decida se entram as configurações `revenue.display_currency` e `revenue.default_fx_rate` (hoje não existem; o painel mostra USD).
+- **Escopos OAuth do YouTube:** hoje a primeira conexão pede upload, `youtube.force-ssl` e `yt-analytics.readonly`. Decidir se vale pedir `force-ssl` e o Analytics só ao ativar comentários, playlists e coleta (autorização incremental, como já é feito para a receita), e conferir o que o formulário de verificação do app OAuth exige para cada escopo sensível ou restrito. Registrar a justificativa de cada escopo em `docs/conformidade/politicas-plataformas.md`.
+- **Divulgação de afiliado e promoção paga:** conferir as regras do YouTube sobre promoção paga (e o campo correspondente em `videos.insert`), as diretrizes da FTC e as do CONAR. O código já exige o aviso na descrição quando há link de afiliado. Decidir se o aviso também deve ser falado ou em tela no vídeo (principalmente em Shorts) e se o app preenche o campo de promoção paga da API. Com a decisão, abrir tarefa.
+- **Decisões de produto da F4:**
+  - publicações `private_unaudited` não recebem `published_at` nem analytics; decidir se há promoção automática quando o vídeo virar público;
+  - CSV do Studio sem coluna de ID de vídeo e com várias linhas na mesma data hoje dá erro explicativo; decidir se deve somar por data;
+  - a linha "Total" é ignorada em qualquer coluna, o que descarta um vídeo cujo título seja literalmente "Total"; decidir se isso é aceitável;
+  - links de afiliado agora exigem `https://` (URLs `http://` dão 422); confirmar que isso é o desejado.
 
 #### Ações do usuário na Fase 5
 
