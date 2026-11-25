@@ -32,6 +32,7 @@ from autochannel.db.models.series import Series
 from autochannel.domain.errors import DomainError
 from autochannel.pipeline import productions as service
 from autochannel.pipeline.compliance import blocking_error, compliance_report
+from autochannel.pipeline.timeline_mix import ensure_edited_render_current
 
 router = APIRouter(prefix="/projects/{project_id}", tags=["productions"])
 
@@ -114,6 +115,8 @@ async def run_action(
             report = await compliance_report(session, production, project)
             if report.blocking:
                 raise blocking_error(report)
+        # publica o render mais recente: as edições do editor têm de estar nele (ADR-019)
+        await ensure_edited_render_current(session, production_id)
     job_payload = _schedule_payload(action, body)
     row = await service.apply_event(
         session,

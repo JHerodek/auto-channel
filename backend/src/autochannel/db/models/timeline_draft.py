@@ -32,3 +32,8 @@ class TimelineDraft(IdMixin, ProjectScopedMixin, TimestampMixin, Base):
     based_on_script_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, default=None)
     based_on_voiceover_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, default=None)
     ops_since_version: Mapped[int] = mapped_column(Integer, default=0)
+    # Bloqueio otimista: sobe a cada UPDATE; duas operações concorrentes sobre a mesma linha
+    # não se sobrescrevem (a segunda recebe `StaleDataError`, tratado como 409 pela API).
+    revision: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+
+    __mapper_args__ = {"version_id_col": revision}  # noqa: RUF012 (padrão do SQLAlchemy)

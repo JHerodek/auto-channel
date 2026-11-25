@@ -85,17 +85,40 @@ export function useRerender(projectId: string, productionId: string) {
   });
 }
 
-/** Gera o vídeo por IA da cena. O backend só enfileira com `confirm: true` (custo confirmado). */
+/** Estimativa do servidor para gerar o vídeo da cena (provedor, custo, teto do mês). */
+export interface VideoEstimate {
+  provider: string | null;
+  cost_usd: number;
+  seconds: number;
+  month_spent_usd: number;
+  month_cap_usd: number | null;
+  would_exceed: boolean;
+  needs_confirmation: boolean;
+}
+
+/** Pergunta ao servidor quanto custa gerar o vídeo da cena (a conta é toda do backend). */
+export function useEstimateSceneVideo(projectId: string, productionId: string) {
+  return useMutation({
+    mutationFn: (sceneId: string) =>
+      apiRequest<VideoEstimate>(
+        'POST',
+        `${SCENES(projectId, productionId)}/${sceneId}/actions/estimate-video`,
+      ),
+  });
+}
+
+/**
+ * Gera o vídeo por IA da cena. O backend só enfileira com `confirm: true`; provedor pago exige
+ * também `confirmed_cost_usd` igual ou maior que a estimativa atual (senão 409).
+ */
 export function useGenerateSceneVideo(projectId: string, productionId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (sceneId: string) =>
+    mutationFn: ({ sceneId, costUsd }: { sceneId: string; costUsd: number }) =>
       apiRequest<JobAccepted>(
         'POST',
         `${SCENES(projectId, productionId)}/${sceneId}/actions/generate-video`,
-        {
-          body: { confirm: true },
-        },
+        { body: { confirm: true, confirmed_cost_usd: costUsd } },
       ),
     onSuccess: () =>
       queryClient.invalidateQueries({ queryKey: scenesKey(projectId, productionId) }),

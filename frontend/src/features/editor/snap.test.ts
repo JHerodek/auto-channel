@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { snapFrame, snapTargets } from './snap';
+import { snapFrame, snapSpan, snapTargets } from './snap';
 
 describe('snapFrame', () => {
   // zoom 2 px/quadro, limiar 8 px = 4 quadros
@@ -36,5 +36,19 @@ describe('snapTargets', () => {
       [150, 213],
     );
     expect(values).toEqual([0, 102, 150, 210, 213]);
+  });
+});
+
+describe('snapSpan', () => {
+  it('snaps the start edge of a moving span', () => {
+    expect(snapSpan(100, 30, [0, 102], 2)).toEqual({ start: 102, guide: 102 });
+  });
+
+  it('snaps the end edge and keeps the length', () => {
+    expect(snapSpan(70, 30, [0, 102], 2)).toEqual({ start: 72, guide: 102 });
+  });
+
+  it('does nothing when no edge is in reach', () => {
+    expect(snapSpan(40, 10, [0, 102], 2)).toEqual({ start: 40, guide: null });
   });
 });

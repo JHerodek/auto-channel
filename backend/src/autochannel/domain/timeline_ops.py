@@ -49,6 +49,13 @@ def _trim_text(doc: Doc, index: int, op: Op) -> None:
         raise _invalid("timeline.trim_too_far", "Aparar demais", "delta", "o texto zeraria")
 
 
+def _keep_scene_zoom(clip: Doc) -> None:
+    """Fixa a base do zoom do Ken Burns na cena inteira antes de o clipe mudar de tamanho: o
+    trecho continua o zoom da cena em vez de recomeçar (ADR-019)."""
+    if not clip.get("zoom_frames"):
+        clip["zoom_frames"] = int(clip.get("scene_frames") or clip["frame_count"])
+
+
 def _trim(doc: Doc, op: Op) -> None:
     text_index = _text_index(doc, op["clip"])
     if text_index is not None:
@@ -57,14 +64,17 @@ def _trim(doc: Doc, op: Op) -> None:
     index = _clip_index(doc, op["clip"])
     clip = doc["clips"][index]
     delta = int(op["delta"])
+    _keep_scene_zoom(clip)
     if op["edge"] == "end":
         clip["frame_count"] += delta
     elif op["edge"] == "start":
+        # o início aparado sai da fonte e da cena: legendas e narração andam junto (ADR-019)
         clip["in_frame"] += delta
+        clip["scene_offset"] = int(clip.get("scene_offset", 0)) + delta
         clip["frame_count"] -= delta
     else:
         raise _invalid("timeline.invalid_edge", "Borda inválida", "edge", str(op["edge"]))
-    if clip["frame_count"] < 1 or clip["in_frame"] < 0:
+    if clip["frame_count"] < 1 or clip["in_frame"] < 0 or clip.get("scene_offset", 0) < 0:
         raise _invalid("timeline.trim_too_far", "Aparar demais", "delta", "o clipe zeraria")
     reflow(doc)
 
@@ -83,9 +93,12 @@ def _split(doc: Doc, op: Op) -> None:
             "clip",
             clip["id"],
         )
+    _keep_scene_zoom(clip)
     second = dict(clip)
     second["id"] = next_id(doc, "c")
     second["in_frame"] = clip["in_frame"] + offset
+    # a 2ª metade continua a cena: legendas e narração seguem dali, não do começo (ADR-019)
+    second["scene_offset"] = int(clip.get("scene_offset", 0)) + offset
     second["frame_count"] = clip["frame_count"] - offset
     clip["frame_count"] = offset
     doc["clips"].insert(index + 1, second)
@@ -195,6 +208,10 @@ def _set_audio(doc: Doc, op: Op) -> None:
         audio[field] = int(number) if field.endswith("_frames") else number
 
 
+CLIENT_OPS = frozenset(
+    {"set_audio", "trim", "split", "move", "delete", "add_text", "set_transition", "set_volume"}
+)
+
 HANDLERS = {
     "set_audio": _set_audio,
     "trim": _trim,
@@ -216,6 +233,12 @@ def apply_op(doc: Doc, op: Op) -> tuple[Doc, Op]:
         raise _invalid("timeline.unknown_op", "Operação desconhecida", "op", name)
     before = clone(doc)
     updated = clone(doc)
-    handler(updated, op)
+    try:
+        handler(updated, op)
+    except (KeyError, ValueError, TypeError, OverflowError, AttributeError) as error:
+        # operação malformada vinda do cliente: 422, nunca 500
+        raise _invalid(
+            "timeline.invalid_op", "Operação inválida", "op", f"{name}: parâmetros inválidos"
+        ) from error
     validate_doc(updated)
     return updated, {"op": "restore", "doc": before}

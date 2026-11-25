@@ -6,6 +6,8 @@ import { useState, type FormEvent } from 'react';
 import { apiRequest } from '@/api/pending';
 import { t } from '@/lib/i18n';
 
+import { AutoRules } from './AutoRules';
+
 const WORKFLOWS = ['wan22_5b_t2v@v1'] as const;
 
 export interface ComfyReport {
@@ -84,6 +86,8 @@ export function VideoGenSettingsPage() {
       ) : null}
 
       {report ? <ComfyResult report={report} /> : null}
+
+      <AutoRules />
     </section>
   );
 }

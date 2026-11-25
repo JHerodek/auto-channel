@@ -13,7 +13,9 @@ A **Esteira** mostra onde cada vídeo está, do tema à publicação. O **Calend
 
 - **Kanban:** uma coluna por etapa (Ideias, Roteiro, Produção, Revisão, Agendado, Publicado, Atenção). Cada cartão é uma produção.
 - **Lista:** as mesmas produções em uma tabela, com filtro por estado e ordenação por título, estado ou data de atualização.
-- **Calendário:** a grade de mês ou de semana, com os horários no fuso do projeto e as janelas sugeridas para publicar.
+- **Calendário:** a grade de mês ou de semana, com a **semana começando na segunda-feira**, os horários no fuso do projeto (o "hoje" e o mês inicial também seguem esse fuso) e as janelas sugeridas para publicar.
+
+Enquanto a tela carrega, um esqueleto cinza ocupa o lugar do conteúdo. A Esteira mostra só o andamento dos trabalhos do projeto aberto. Quando uma ação dá certo (aprovar, arquivar, mover, reagendar), um aviso curto aparece no canto da tela.
 
 ## Passo a passo
 
@@ -28,4 +30,5 @@ A **Esteira** mostra onde cada vídeo está, do tema à publicação. O **Calend
 - **"Não é possível voltar para…"**: uma produção não volta de etapa pelo arrasto. Abra a produção no Estúdio para refazer a etapa.
 - **"Não foi possível reagendar"**: confira a conexão e tente de novo. A data antiga continua valendo.
 - **Item "Falhou" no calendário**: a publicação não saiu. Abra o item para ver o motivo e tentar de novo.
-- **Calendário sem itens**: as publicações agendadas aparecem aqui. Agende uma produção para vê-la na grade.
+- **Esteira vazia**: sem produções, a tela mostra **Ir para as ideias**, de onde sai a primeira produção.
+- **Calendário sem itens**: a tela mostra "Nada agendado neste mês" com o botão **Ir para a esteira**. As publicações agendadas aparecem na grade.

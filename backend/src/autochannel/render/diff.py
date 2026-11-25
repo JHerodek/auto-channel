@@ -14,6 +14,7 @@ from uuid import UUID
 from autochannel.render.captions import CAPTION_STYLE, CaptionStyle
 from autochannel.render.hashing import junction_hash, segment_hash
 from autochannel.render.junctions import ScenePiece, build_montage
+from autochannel.render.overlays import OverlayCue, localize
 from autochannel.render.profile import RenderProfile
 from autochannel.render.scene_spec import SceneSpec
 from autochannel.render.timeline import SceneEntry, Timeline
@@ -35,14 +36,21 @@ def scene_digest(
     *,
     caption_style: CaptionStyle = CAPTION_STYLE,
     vertical_mode: str | None = None,
+    clip_duration_s: float = 0.0,
+    overlays: tuple[OverlayCue, ...] = (),
 ) -> str:
-    """Mesmo cálculo do job `render.segment`, sem tocar no disco (o caminho do clipe não entra)."""
+    """Mesmo cálculo do job `render.segment`, sem tocar no disco (o caminho do clipe não entra).
+
+    Para uma cena, passe a duração real do clipe e os textos localizados, como o job faz; as
+    junções usam o padrão (sem textos), igual ao job `render.junction`.
+    """
     spec = SceneSpec.from_entry(
         entry,
         clip_sha256=clip_sha256,
         clip_path=Path(),
-        clip_duration_s=0.0,
+        clip_duration_s=clip_duration_s,
         fps=profile.fps,
+        overlays=overlays,
     )
     return segment_hash(spec, profile, caption_style, vertical_mode)
 
@@ -53,6 +61,7 @@ def plan_render(
     known_hashes: set[str],
     *,
     clip_sha256_by_asset: Mapping[UUID, str],
+    clip_duration_by_asset: Mapping[UUID, float] | None = None,
     caption_style: CaptionStyle = CAPTION_STYLE,
     vertical_mode: str | None = None,
 ) -> list[SegmentPlan]:
@@ -70,6 +79,12 @@ def plan_render(
                 clip_sha256_by_asset[piece.entry.clip.asset_id],
                 caption_style=caption_style,
                 vertical_mode=vertical_mode,
+                clip_duration_s=(clip_duration_by_asset or {}).get(piece.entry.clip.asset_id, 0.0),
+                overlays=tuple(
+                    localize(
+                        timeline.texts, piece.start_frame, piece.entry.frame_count, profile.fps
+                    )
+                ),
             )
             plans.append(
                 SegmentPlan(

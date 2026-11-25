@@ -48,11 +48,12 @@ export function monthRange(year: number, month: number): { from: string; to: str
   };
 }
 
-/** Dias da grade de um mês (6 semanas, começando no domingo), como `AAAA-MM-DD`. */
+/** Dias da grade de um mês (6 semanas, começando na segunda-feira), como `AAAA-MM-DD`. */
 export function monthGrid(year: number, month: number): string[] {
   const first = new Date(Date.UTC(year, month - 1, 1));
   const start = new Date(first);
-  start.setUTCDate(first.getUTCDate() - first.getUTCDay());
+  // getUTCDay(): 0 = domingo; a semana começa na segunda, então domingo recua 6 dias.
+  start.setUTCDate(first.getUTCDate() - ((first.getUTCDay() + 6) % 7));
   const days: string[] = [];
   for (let i = 0; i < 42; i += 1) {
     const day = new Date(start);
@@ -69,4 +70,9 @@ export function monthGrid(year: number, month: number): string[] {
 export function rescheduleTo(iso: string, targetDay: string, timeZone: string): string {
   const hhmm = timeLabel(iso, timeZone);
   return zonedToUtc(`${targetDay}T${hhmm}`, timeZone).toISOString();
+}
+
+/** Ano e mês (1 a 12) do dia `AAAA-MM-DD`. */
+export function yearMonthOf(day: string): { year: number; month: number } {
+  return { year: Number(day.slice(0, 4)), month: Number(day.slice(5, 7)) };
 }

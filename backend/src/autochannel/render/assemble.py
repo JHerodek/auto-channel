@@ -58,6 +58,36 @@ def build_assemble_command(list_path: str, audio_path: str, output: str) -> list
     ]
 
 
+def build_video_cut_command(joined: str, output: str, video_cut: VideoCut) -> list[str]:
+    """Corte exato de quadros do vídeo montado (trecho alargado por transição, F3-T21).
+
+    `-reinit_filter 0`: segmentos com metadados de cor diferentes (a tag da fonte que sobra no
+    segmento) fariam o FFmpeg reiniciar o filtergraph no meio do vídeo montado, e o `trim`, que
+    conta quadros, recomeçaria do zero a cada segmento: o trecho saía com menos quadros que o
+    áudio (`render.av_drift`). Resolução, fps e `pix_fmt` são os mesmos em todo segmento.
+    """
+    first, count = video_cut.offset_frames, video_cut.frames
+    return [
+        *_QUIET,
+        "-reinit_filter",
+        "0",
+        "-i",
+        joined,
+        "-vf",
+        f"trim=start_frame={first}:end_frame={first + count},setpts=PTS-STARTPTS",
+        "-map",
+        "0:v:0",
+        "-map",
+        "0:a:0",
+        *video_cut.encode_args,
+        "-c:a",
+        "copy",
+        "-movflags",
+        "+faststart",
+        output,
+    ]
+
+
 async def _stream_durations(path: Path) -> dict[str, float]:
     done = await run_checked(
         [
@@ -127,28 +157,8 @@ async def assemble(
         timeout_s=ASSEMBLE_TIMEOUT_S,
         binary=ffmpeg_path(),
     )
-    first, count = video_cut.offset_frames, video_cut.frames
     await run_checked(
-        [
-            "-y",
-            "-hide_banner",
-            "-loglevel",
-            "error",
-            "-i",
-            str(joined),
-            "-vf",
-            f"trim=start_frame={first}:end_frame={first + count},setpts=PTS-STARTPTS",
-            "-map",
-            "0:v:0",
-            "-map",
-            "0:a:0",
-            *video_cut.encode_args,
-            "-c:a",
-            "copy",
-            "-movflags",
-            "+faststart",
-            str(output),
-        ],
+        build_video_cut_command(str(joined), str(output), video_cut),
         timeout_s=ASSEMBLE_TIMEOUT_S,
         binary=ffmpeg_path(),
     )

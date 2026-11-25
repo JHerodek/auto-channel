@@ -2,6 +2,7 @@ import { QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-qu
 import type { ReactNode } from 'react';
 
 import { ThemeProvider } from '@/app/theme';
+import { ToastProvider } from '@/components/Toaster';
 
 /** Erro de token ausente dispara um evento que o DevTokenGate (só em dev) escuta. */
 export const TOKEN_REQUIRED_EVENT = 'ac:token-required';
@@ -27,7 +28,9 @@ export function Providers({
 }) {
   return (
     <QueryClientProvider client={client}>
-      <ThemeProvider>{children}</ThemeProvider>
+      <ThemeProvider>
+        <ToastProvider>{children}</ToastProvider>
+      </ThemeProvider>
     </QueryClientProvider>
   );
 }

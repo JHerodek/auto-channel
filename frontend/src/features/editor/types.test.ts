@@ -14,7 +14,17 @@ describe('parseDoc', () => {
     });
     expect(doc.fps).toBe(30);
     expect(doc.clips).toEqual([
-      { id: 'c1', asset_id: 'a1', scene_id: 's1', start_frame: 0, frame_count: 30, volume: 1 },
+      {
+        id: 'c1',
+        asset_id: 'a1',
+        scene_id: 's1',
+        start_frame: 0,
+        frame_count: 30,
+        volume: 1,
+        in_frame: 0,
+        source_frames: null,
+        loop: false,
+      },
     ]);
     expect(doc.texts[0]?.preset).toBe('title');
     expect(doc.transitions).toEqual([]);
@@ -56,5 +66,54 @@ describe('clipAtFrame and totalFrames', () => {
 
   it('sums the frames of all clips', () => {
     expect(totalFrames(doc)).toBe(213);
+  });
+});
+
+describe('parseDoc com entrada inválida', () => {
+  it('um documento que não é objeto vira o documento vazio seguro', () => {
+    for (const raw of [null, undefined, 'texto', 42, []]) {
+      const doc = parseDoc(raw);
+      expect(doc.fps).toBe(30);
+      expect(doc.clips).toEqual([]);
+      expect(doc.texts).toEqual([]);
+      expect(doc.transitions).toEqual([]);
+      expect(doc.conflicts).toEqual([]);
+      expect(doc.audio.music_volume).toBe(0.25);
+    }
+  });
+
+  it('campos com tipo errado caem nos padrões e itens que não são objeto são ignorados', () => {
+    const doc = parseDoc({
+      fps: 'rápido',
+      clips: [null, 'x', { id: 'c1', start_frame: 'a', volume: Number.NaN, source_frames: 'y' }],
+      audio: { music_volume: 'alto', duck_ratio: Number.POSITIVE_INFINITY },
+    });
+
+    expect(doc.fps).toBe(30);
+    expect(doc.clips).toHaveLength(1);
+    expect(doc.clips[0]).toMatchObject({
+      id: 'c1',
+      start_frame: 0,
+      volume: 1,
+      source_frames: null,
+      loop: false,
+    });
+    expect(doc.audio.music_volume).toBe(0.25);
+    expect(doc.audio.duck_ratio).toBe(8);
+  });
+
+  it('conflitos só carregam clip, edge e delta quando são texto', () => {
+    const doc = parseDoc({
+      conflicts: [
+        { code: 'trim_clamped', op: 'trim', clip: 'c2', edge: 'end', delta: '-5' },
+        { code: 'scene_removed', op: 'trim', clip: 7, edge: null, delta: 3 },
+        'lixo',
+      ],
+    });
+
+    expect(doc.conflicts).toEqual([
+      { code: 'trim_clamped', op: 'trim', clip: 'c2', edge: 'end', delta: '-5' },
+      { code: 'scene_removed', op: 'trim' },
+    ]);
   });
 });

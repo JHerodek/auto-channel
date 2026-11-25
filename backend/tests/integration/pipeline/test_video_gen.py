@@ -250,7 +250,11 @@ async def test_two_scenes_record_two_usage_rows_that_add_up(
     async with factory() as session:
         total = await spent_usd(session, project_id, provider.name, date.today())
         rows = (
-            await session.scalars(select(UsageRecord).where(UsageRecord.project_id == project_id))
+            await session.scalars(
+                select(UsageRecord).where(
+                    UsageRecord.project_id == project_id, UsageRecord.metric == "api_calls"
+                )
+            )
         ).all()
     assert len(rows) == 2
     assert float(total) == pytest.approx(2 * one_cost, abs=0.01)

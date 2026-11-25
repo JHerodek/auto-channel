@@ -224,4 +224,132 @@ describe('PipelinePage', () => {
       });
     });
   });
+
+  it('asks only for the jobs of the current project', async () => {
+    stubEventSource();
+    stubApi({ rows: [row({})] });
+    const inner = globalThis.fetch;
+    const urls: string[] = [];
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+      urls.push(urlOf(input));
+      return inner(input, init);
+    });
+    renderPipeline();
+
+    await screen.findByText('Sono');
+    const jobsCall = urls.find((url) => url.includes('/api/v1/jobs'));
+    expect(jobsCall).toContain('project_id=p1');
+  });
+
+  it('shows an empty state with an action when there are no productions', async () => {
+    stubEventSource();
+    stubApi({ rows: [] });
+    renderPipeline();
+
+    expect(await screen.findByText('Nenhuma produção ainda')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ir para as ideias' })).toBeInTheDocument();
+  });
+
+  it('keeps the page heading while loading (a page always has an h1)', () => {
+    stubEventSource();
+    stubApi({ rows: [row({})] });
+    renderPipeline();
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Esteira' })).toBeInTheDocument();
+  });
+});
+
+describe('PipelinePage states', () => {
+  beforeEach(() => {
+    sources.length = 0;
+    stubEventSource();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function renderWithIdeas() {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={['/p/canal/pipeline']}>
+          <Routes>
+            <Route path="/p/:slug/pipeline" element={<PipelinePage />} />
+            <Route path="/p/:slug/ideas" element={<p>Tela de ideias</p>} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+  }
+
+  it('mostra o esqueleto de carregamento enquanto as produções não chegam', async () => {
+    vi.stubGlobal('fetch', (input: RequestInfo | URL) => {
+      const path = new URL(urlOf(input), 'http://localhost').pathname;
+      if (path === '/api/v1/projects') {
+        return Promise.resolve(json({ items: [PROJECT], next_cursor: null }));
+      }
+      return new Promise<Response>(() => undefined); // nunca responde
+    });
+    renderPipeline();
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Esteira' })).toBeInTheDocument();
+    expect(await screen.findByLabelText('Carregando a esteira…')).toBeInTheDocument();
+  });
+
+  it('sem produções mostra o estado vazio com a ação que leva às ideias', async () => {
+    stubApi({ rows: [] });
+    renderWithIdeas();
+
+    expect(await screen.findByText('Nenhuma produção ainda')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Ir para as ideias' }));
+
+    expect(await screen.findByText('Tela de ideias')).toBeInTheDocument();
+  });
+
+  it('pede só os jobs do projeto e alterna entre Kanban e Lista', async () => {
+    const queries: string[] = [];
+    const state = { rows: [row({ status: 'REVIEW' })] };
+    stubApi(state);
+    const inner = globalThis.fetch;
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(urlOf(input), 'http://localhost');
+      if (url.pathname === '/api/v1/jobs') queries.push(url.search);
+      return inner(input, init);
+    });
+    renderPipeline();
+
+    await screen.findByRole('heading', { name: /^Ideias/ });
+    expect(queries.some((search) => search.includes('project_id=p1'))).toBe(true);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Lista' }));
+    expect(screen.getByRole('button', { name: 'Lista' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Kanban' })).toHaveAttribute('aria-pressed', 'false');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Kanban' }));
+    expect(screen.getByRole('button', { name: 'Kanban' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('erro ao carregar as produções mostra a causa e permite tentar de novo', async () => {
+    let fail = true;
+    vi.stubGlobal('fetch', (input: RequestInfo | URL) => {
+      const path = new URL(urlOf(input), 'http://localhost').pathname;
+      if (path === '/api/v1/projects') {
+        return Promise.resolve(json({ items: [PROJECT], next_cursor: null }));
+      }
+      if (path === '/api/v1/projects/p1/productions') {
+        return Promise.resolve(
+          fail ? json({ title: 'x', status: 500 }, 500) : json({ items: [], next_cursor: null }),
+        );
+      }
+      return Promise.resolve(json({ items: [], next_cursor: null }));
+    });
+    renderPipeline();
+
+    expect(await screen.findByText('Não foi possível carregar a esteira.')).toBeInTheDocument();
+    fail = false;
+    await userEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }));
+
+    expect(await screen.findByText('Nenhuma produção ainda')).toBeInTheDocument();
+  });
 });

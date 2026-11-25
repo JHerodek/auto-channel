@@ -55,6 +55,11 @@ LIMITS.setdefault("pixabay", Limits(rpm=100))
 # OVHcloud AI Endpoints anônimo: 2 req/min por IP e por modelo (docs.ovhcloud.com). Conservador
 # também com chave (o limite com chave é maior, mas não é publicado como número fixo).
 LIMITS.setdefault("ovh_ai_endpoints", Limits(rpm=2))
+# Imagem por IA e vídeo por IA (F3-T09, F3-T22): conservadores e com uma geração por vez. O prefixo
+# do `rate_key` é o provedor (`veo:<id da credencial>`, `comfyui:local`, `gemini-image:default`).
+LIMITS.setdefault("gemini-image", Limits(rpm=10, concurrency=1))
+LIMITS.setdefault("veo", Limits(rpm=2, concurrency=1))
+LIMITS.setdefault("comfyui", Limits(concurrency=1))
 
 # Reserva imposta ao job pelo worker (limite local do principal estourado): `llm()` devolve só
 # essa reserva, sem tocar no principal. O worker já tirou a ficha do limitador dela. Fica no
@@ -269,6 +274,28 @@ class ProviderRegistry:
         if key is None:
             raise _not_configured(f"Nenhuma chave de API cadastrada para '{provider}'.")
         return key
+
+
+async def video_rate_key(session: AsyncSession, project_id: uuid.UUID, provider: str) -> str | None:
+    """`rate_key` de um job de vídeo por IA: `veo:<credencial>` ou `comfyui:local` (sem limite
+    para outros nomes). O Veo usa a chave `gemini`; o limite vale por credencial, não por projeto.
+    """
+    if provider == "comfyui":
+        return "comfyui:local"
+    if provider != "veo":
+        return None
+    from autochannel.db.models.credential import Credential
+
+    for scope_type, scope_id in (("project", project_id), ("global", None)):
+        statement = select(Credential.id).where(
+            Credential.provider == "gemini",
+            Credential.scope_type == scope_type,
+            Credential.scope_id.is_(None) if scope_id is None else Credential.scope_id == scope_id,
+        )
+        credential_id = await session.scalar(statement.order_by(Credential.created_at).limit(1))
+        if credential_id is not None:
+            return f"veo:{credential_id}"
+    return "veo:none"
 
 
 def provider_rate_key(values: Mapping[str, Any]) -> str:

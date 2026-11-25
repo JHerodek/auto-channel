@@ -837,7 +837,11 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Get Latest Render */
+    /**
+     * Get Latest Render
+     * @description Render final mais recente do formato. Prévias de trecho (`range`) não contam: a versão
+     *     numerada delas é outra, e o "render da produção" nunca pode ser um trecho de 10 s.
+     */
     get: operations['productions_get_latest_render'];
     put?: never;
     post?: never;
@@ -1052,6 +1056,10 @@ export interface paths {
     /**
      * Restore Version
      * @description Restaurar cria uma versão nova com o conteúdo da antiga; o histórico nunca é reescrito.
+     *
+     *     Exige `base_version` (restaurar por cima de uma edição que o cliente não viu seria perdê-la)
+     *     e leva o registro de operações (`base_log`) da versão de origem: é ele que o rebase reaplica
+     *     num render novo. Se a versão é de um render anterior, o rebase acontece já aqui.
      */
     post: operations['timeline_restore_version'];
     delete?: never;
@@ -1088,6 +1096,29 @@ export interface paths {
     put?: never;
     /** Redo Timeline */
     post: operations['timeline_redo_timeline'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/productions/{production_id}/timeline/actions/render': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Render Edited Version
+     * @description Renderizar versão editada (ADR-019): o render final sai do rascunho atual.
+     *
+     *     Se o áudio mestre ainda não segue o documento, o `timeline.build` pede a remontagem e monta
+     *     quando ela terminar. O MP4 vira o render mais recente, que a aprovação e a publicação usam.
+     */
+    post: operations['timeline_render_edited_version'];
     delete?: never;
     options?: never;
     head?: never;
@@ -1523,6 +1554,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/projects/{project_id}/productions/{production_id}/scenes/{scene_id}/actions/estimate-video': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Estimate Scene Video
+     * @description Estimativa para o diálogo de confirmação. Não chama o provedor nem gasta nada.
+     */
+    post: operations['scenes_estimate_scene_video'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/projects/{project_id}/productions/{production_id}/scenes/{scene_id}/actions/generate-video': {
     parameters: {
       query?: never;
@@ -1534,7 +1585,8 @@ export interface paths {
     put?: never;
     /**
      * Generate Scene Video
-     * @description Gera o vídeo por IA da cena. Exige `confirm: true` (custo estimado mostrado antes na UI).
+     * @description Gera o vídeo por IA da cena. Exige `confirm: true`; provedor pago exige também
+     *     `confirmed_cost_usd` igual ou maior que a estimativa atual (409 se menor ou ausente).
      */
     post: operations['scenes_generate_scene_video'];
     delete?: never;
@@ -3451,6 +3503,8 @@ export interface components {
        * @default false
        */
       confirm: boolean;
+      /** Confirmed Cost Usd */
+      confirmed_cost_usd?: number | null;
     };
     /** HTTPValidationError */
     HTTPValidationError: {
@@ -5104,6 +5158,23 @@ export interface components {
        * @enum {string}
        */
       mode: 'blur_bg' | 'crop_center';
+    };
+    /** VideoEstimateOut */
+    VideoEstimateOut: {
+      /** Provider */
+      provider: string | null;
+      /** Cost Usd */
+      cost_usd: number;
+      /** Seconds */
+      seconds: number;
+      /** Month Spent Usd */
+      month_spent_usd: number;
+      /** Month Cap Usd */
+      month_cap_usd: number | null;
+      /** Would Exceed */
+      would_exceed: boolean;
+      /** Needs Confirmation */
+      needs_confirmation: boolean;
     };
     /** VoiceOut */
     VoiceOut: {
@@ -6894,7 +6965,9 @@ export interface operations {
   };
   productions_get_latest_render: {
     parameters: {
-      query?: never;
+      query?: {
+        variant?: 'long_16x9' | 'short_9x16';
+      };
       header?: never;
       path: {
         production_id: string;
@@ -7186,7 +7259,7 @@ export interface operations {
   timeline_get_timeline: {
     parameters: {
       query?: {
-        variant?: string;
+        variant?: 'long_16x9' | 'short_9x16';
       };
       header?: never;
       path: {
@@ -7219,7 +7292,9 @@ export interface operations {
   };
   timeline_apply_timeline_op: {
     parameters: {
-      query?: never;
+      query?: {
+        variant?: 'long_16x9' | 'short_9x16';
+      };
       header?: never;
       path: {
         production_id: string;
@@ -7256,7 +7331,7 @@ export interface operations {
   timeline_list_versions: {
     parameters: {
       query?: {
-        variant?: string;
+        variant?: 'long_16x9' | 'short_9x16';
       };
       header?: never;
       path: {
@@ -7289,7 +7364,9 @@ export interface operations {
   };
   timeline_restore_version: {
     parameters: {
-      query?: never;
+      query?: {
+        variant?: 'long_16x9' | 'short_9x16';
+      };
       header?: never;
       path: {
         production_id: string;
@@ -7298,7 +7375,11 @@ export interface operations {
       };
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['BaseIn'];
+      };
+    };
     responses: {
       /** @description Successful Response */
       200: {
@@ -7322,7 +7403,9 @@ export interface operations {
   };
   timeline_undo_timeline: {
     parameters: {
-      query?: never;
+      query?: {
+        variant?: 'long_16x9' | 'short_9x16';
+      };
       header?: never;
       path: {
         production_id: string;
@@ -7358,7 +7441,9 @@ export interface operations {
   };
   timeline_redo_timeline: {
     parameters: {
-      query?: never;
+      query?: {
+        variant?: 'long_16x9' | 'short_9x16';
+      };
       header?: never;
       path: {
         production_id: string;
@@ -7392,9 +7477,49 @@ export interface operations {
       };
     };
   };
+  timeline_render_edited_version: {
+    parameters: {
+      query?: {
+        variant?: 'long_16x9' | 'short_9x16';
+      };
+      header?: never;
+      path: {
+        production_id: string;
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['BaseIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
   timeline_get_timeline_media: {
     parameters: {
-      query?: never;
+      query?: {
+        variant?: 'long_16x9' | 'short_9x16';
+      };
       header?: never;
       path: {
         production_id: string;
@@ -7426,7 +7551,9 @@ export interface operations {
   };
   timeline_render_range: {
     parameters: {
-      query?: never;
+      query?: {
+        variant?: 'long_16x9' | 'short_9x16';
+      };
       header?: never;
       path: {
         production_id: string;
@@ -7462,7 +7589,9 @@ export interface operations {
   };
   timeline_get_range_render: {
     parameters: {
-      query?: never;
+      query?: {
+        variant?: 'long_16x9' | 'short_9x16';
+      };
       header?: never;
       path: {
         production_id: string;
@@ -7494,7 +7623,9 @@ export interface operations {
   };
   timeline_dismiss_conflicts: {
     parameters: {
-      query?: never;
+      query?: {
+        variant?: 'long_16x9' | 'short_9x16';
+      };
       header?: never;
       path: {
         production_id: string;
@@ -7530,7 +7661,9 @@ export interface operations {
   };
   timeline_apply_conflict: {
     parameters: {
-      query?: never;
+      query?: {
+        variant?: 'long_16x9' | 'short_9x16';
+      };
       header?: never;
       path: {
         production_id: string;
@@ -8225,6 +8358,39 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['SceneOut-Output'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  scenes_estimate_scene_video: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        production_id: string;
+        scene_id: string;
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VideoEstimateOut'];
         };
       };
       /** @description Validation Error */

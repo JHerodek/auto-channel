@@ -93,7 +93,9 @@ def cut_span(doc: Doc, start_frame: int, end_frame: int) -> Doc:
         # `in_frame` é o ponto na fonte (também no loop). A posição do trecho dentro da cena é
         # outra coisa: legendas e zoom usam `scene_offset`, e só o trecho a preenche (F3-T21)
         piece["scene_offset"] = int(clip.get("scene_offset", 0)) + (left - clip_start)
-        piece["zoom_frames"] = int(clip.get("scene_frames") or clip["frame_count"])
+        piece["zoom_frames"] = int(
+            clip.get("zoom_frames") or clip.get("scene_frames") or clip["frame_count"]
+        )
         piece["in_frame"] = int(clip["in_frame"]) + (left - clip_start)
         piece["frame_count"] = right - left
         clips.append(piece)

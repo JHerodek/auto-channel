@@ -134,17 +134,30 @@ class SettingsService:
     async def _mirror_veo_budget(
         self, scope: Scope, scope_id: uuid.UUID | None, value: dict[str, Any]
     ) -> None:
-        """Espelha `monthly_cap_usd` num orçamento mensal do provedor `veo` (F3-T23, passo 2).
+        """Espelha `veo.monthly_cap_usd` num orçamento mensal do provedor `veo` (F3-T23, passo 2).
 
         Projeto: o orçamento desse projeto. Global: o orçamento de todos os projetos.
         """
-        if "monthly_cap_usd" not in value or scope is Scope.PRODUCTION:
+        veo = value.get("veo")
+        if scope is Scope.PRODUCTION or not isinstance(veo, dict) or "monthly_cap_usd" not in veo:
             return
-        limit = Decimal(str(value["monthly_cap_usd"]))
+        limit = Decimal(str(veo["monthly_cap_usd"]))
         if scope is Scope.PROJECT:
             project_ids = [scope_id] if scope_id is not None else []
         else:
-            project_ids = list(await self._session.scalars(select(Project.id)))
+            # o teto do projeto vence o global: projetos com teto próprio não são tocados
+            own_cap = {
+                row.scope_id
+                for row in await self._session.scalars(
+                    select(Setting).where(
+                        Setting.scope_type == Scope.PROJECT.value, Setting.namespace == "video_gen"
+                    )
+                )
+                if isinstance(row.value.get("veo"), dict) and "monthly_cap_usd" in row.value["veo"]
+            }
+            project_ids = [
+                pid for pid in await self._session.scalars(select(Project.id)) if pid not in own_cap
+            ]
         for project_id in project_ids:
             budget = await self._session.scalar(
                 select(Budget).where(

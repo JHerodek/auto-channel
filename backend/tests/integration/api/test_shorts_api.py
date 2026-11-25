@@ -24,7 +24,9 @@ def _jobs(tmp_path: Path, job_type: str) -> list[Job]:
         return list(session.scalars(select(Job).where(Job.type == job_type)).all())
 
 
-def _add_short_script(tmp_path: Path, project_id: str, production_id: str) -> None:
+def _add_short_script(
+    tmp_path: Path, project_id: str, production_id: str, content: dict[str, bool] | None = None
+) -> None:
     engine = create_sync_engine(f"sqlite:///{tmp_path / 'api.db'}")
     now = utcnow()
     with sessionmaker(engine)() as session, session.begin():
@@ -35,7 +37,7 @@ def _add_short_script(tmp_path: Path, project_id: str, production_id: str) -> No
                 production_id=uuid.UUID(production_id),
                 version=1,
                 kind="short",
-                content={},
+                content=content or {},
                 created_at=now,
                 updated_at=now,
             )
@@ -83,7 +85,7 @@ def test_rendering_without_a_short_script_is_refused(
     assert response.json()["code"] == "script.short_missing"
 
 
-def test_rendering_the_short_narrates_the_short_script(
+def test_rendering_the_short_resolves_its_clips_first(
     api_client: TestClient, tmp_path: Path
 ) -> None:
     project_id = _project(api_client)
@@ -93,9 +95,21 @@ def test_rendering_the_short_narrates_the_short_script(
     response = api_client.post(f"{_base(project_id, production_id)}/actions/render")
 
     assert response.status_code == 202, response.text
-    assert [job.payload for job in _jobs(tmp_path, "voice.synthesize")] == [
+    assert [job.payload for job in _jobs(tmp_path, "assets.resolve")] == [
         {"production_id": production_id, "kind": "short"}
     ]
+    assert response.json()["warnings"] == []
+
+
+def test_rendering_a_stale_short_warns(api_client: TestClient, tmp_path: Path) -> None:
+    project_id = _project(api_client)
+    production_id = _seed_review(tmp_path, project_id)
+    _add_short_script(tmp_path, project_id, production_id, content={"stale": True})
+
+    response = api_client.post(f"{_base(project_id, production_id)}/actions/render")
+
+    assert response.status_code == 202, response.text
+    assert response.json()["warnings"] == ["script.short_stale"]
 
 
 def test_changing_the_vertical_mode_keeps_the_other_video_settings(

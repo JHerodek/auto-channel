@@ -62,6 +62,10 @@ async function completeOnboarding(page: Page, name: string): Promise<string> {
   await expectNoViolations(page, 'onboarding: voz');
   await page.getByRole('button', { name: 'Continuar' }).click();
 
+  // passo opcional de medir o computador: o teste segue sem medir
+  await expect(page.getByRole('heading', { name: 'Seu computador' })).toBeVisible();
+  await page.getByRole('button', { name: 'Ajustar depois' }).click();
+
   await expect(page.getByRole('heading', { name: 'Primeiro projeto' })).toBeVisible();
   await page.getByRole('textbox', { name: 'Nome do canal' }).fill(name);
   await page.getByRole('textbox', { name: 'Nicho (opcional)' }).fill('sono e bem-estar');

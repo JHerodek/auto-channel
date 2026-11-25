@@ -1,9 +1,10 @@
 """Mídia da produção para o Estúdio: render final e regeneração da narração (F1-T26a)."""
 
 import uuid
-from typing import Any
+from dataclasses import replace
+from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy import select
@@ -21,9 +22,9 @@ from autochannel.domain.errors import DomainError
 from autochannel.jobs.queue import enqueue
 from autochannel.render.captions import caption_style_from_brand
 from autochannel.render.diff import plan_render, summarize
-from autochannel.render.profile import RenderProfile
+from autochannel.render.profile import build_profile
 from autochannel.render.timeline import Timeline
-from autochannel.settings.schemas import VideoSettings
+from autochannel.settings.schemas import RenderSettings, VideoSettings
 from autochannel.settings.service import SettingsService
 
 router = APIRouter(
@@ -43,12 +44,17 @@ class RenderOut(BaseModel):
 
 @router.get("/render", response_model=RenderOut)
 async def get_latest_render(
-    production_id: uuid.UUID, session: SessionDep, context: ProjectContextDep
+    production_id: uuid.UUID,
+    session: SessionDep,
+    context: ProjectContextDep,
+    variant: Annotated[Literal["long_16x9", "short_9x16"], Query()] = "long_16x9",
 ) -> RenderOut:
+    """Render final mais recente do formato. Prévias de trecho (`range`) não contam: a versão
+    numerada delas é outra, e o "render da produção" nunca pode ser um trecho de 10 s."""
     await get_production_or_404(session, context.project_id, production_id)
     render = await session.scalar(
         select(Render)
-        .where(Render.production_id == production_id)
+        .where(Render.production_id == production_id, Render.variant == variant)
         .order_by(Render.version.desc())
         .limit(1)
     )
@@ -155,18 +161,27 @@ async def get_render_plan(
     kit = await session.scalar(select(BrandKit).where(BrandKit.project_id == context.project_id))
     style = caption_style_from_brand(kit.colors if kit else None, kit.fonts if kit else None)
     clip_ids = {entry.clip.asset_id for entry in timeline.scenes}
-    shas = {
-        asset.id: asset.sha256
-        for asset in (await session.execute(select(Asset).where(Asset.id.in_(clip_ids)))).scalars()
-    }
-    profile = RenderProfile(
-        width=timeline.profile.width, height=timeline.profile.height, fps=timeline.profile.fps
+    assets = (
+        (
+            await session.execute(
+                select(Asset).where(Asset.id.in_(clip_ids), Asset.project_id == context.project_id)
+            )
+        )
+        .scalars()
+        .all()
     )
+    shas = {asset.id: asset.sha256 for asset in assets}
+    durations = {asset.id: float(asset.duration_s or 0.0) for asset in assets}
+    # mesmo perfil que o job `timeline.build` usa (encoder, preset, crf e gop das Configurações)
+    render_values = (await SettingsService(session).resolve_for("render")).values
+    profile = await build_profile(RenderSettings.model_validate(render_values), video)
+    profile = replace(profile, width=timeline.profile.width, height=timeline.profile.height)
     plans = plan_render(
         timeline,
         profile,
         set(await known_segment_assets(session, context.project_id)),
         clip_sha256_by_asset=shas,
+        clip_duration_by_asset=durations,
         caption_style=style,
         vertical_mode=video.vertical_mode if profile.height > profile.width else None,
     )

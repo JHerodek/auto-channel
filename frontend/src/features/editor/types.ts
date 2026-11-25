@@ -7,6 +7,12 @@ export interface TimelineClip {
   start_frame: number;
   frame_count: number;
   volume: number;
+  /** Ponto de entrada na fonte, em quadros (0 se o servidor não informar). */
+  in_frame: number;
+  /** Quadros da fonte; `null` quando desconhecido (sem limite no cliente). */
+  source_frames: number | null;
+  /** A fonte repete ao acabar (clipe mais curto que a cena): o fim não tem limite. */
+  loop: boolean;
 }
 
 export type TextPreset = 'title' | 'lower_third' | 'caption_top';
@@ -107,6 +113,9 @@ export function parseDoc(raw: unknown): TimelineDoc {
       start_frame: asNumber(clip.start_frame, 0),
       frame_count: asNumber(clip.frame_count, 0),
       volume: asNumber(clip.volume, 1),
+      in_frame: asNumber(clip.in_frame, 0),
+      source_frames: typeof clip.source_frames === 'number' ? clip.source_frames : null,
+      loop: clip.loop === true,
     })),
     texts: list('texts').map((text) => ({
       id: asString(text.id),
