@@ -118,3 +118,39 @@ async def test_server_error_is_reported_as_unavailable() -> None:
     )
     with pytest.raises(ProviderUnavailableError):
         await provider.submit(VideoGenRequest(prompt="a", duration_s=2, width=640, height=360))
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://169.254.169.254/latest",
+        "http://169.254.10.1:8188",
+        "http://[fe80::1]:8188",
+        "http://[::ffff:169.254.169.254]",
+        "http://[fd00:ec2::254]",
+        "http://metadata.google.internal",
+        "http://0.0.0.0:8188",
+    ],
+)
+def test_metadata_and_link_local_are_refused_even_with_allow_remote(url: str) -> None:
+    with pytest.raises(DomainError) as error:
+        check_url(url, allow_remote=True)
+    assert error.value.code == "comfy.url_not_allowed"
+
+
+async def test_oversized_json_response_is_refused() -> None:
+    import httpx
+
+    from autochannel.providers.llm.errors import ProviderUnavailableError
+    from autochannel.providers.video import comfyui
+
+    big = b"{" + b" " * (comfyui.MAX_JSON_BYTES + 10) + b"}"
+    provider = comfyui.ComfyUIProvider(
+        "http://127.0.0.1:8188",
+        "wan22_5b_t2v@v1",
+        transport=httpx.MockTransport(lambda request: httpx.Response(200, content=big)),
+    )
+    from autochannel.providers.video.port import VideoGenHandle
+
+    with pytest.raises(ProviderUnavailableError):
+        await provider.poll(VideoGenHandle(provider="comfyui", operation_id="x"))

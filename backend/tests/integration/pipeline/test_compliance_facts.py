@@ -206,3 +206,21 @@ async def test_music_with_the_non_commercial_flag_is_flagged(engine: AsyncEngine
         facts = await compliance_pipeline._music_facts(session, project.id, "", [])
 
     assert facts["music_non_commercial"] is True
+
+
+async def test_music_asset_of_another_project_is_ignored(engine: AsyncEngine) -> None:
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    async with factory() as session:
+        mine = await projects.create(session, {"name": "Canal", "slug": "canal"})
+        other = await projects.create(session, {"name": "Outro", "slug": "outro"})
+        foreign = _asset(other.id, {"license": "X", "non_commercial": True}, kind="music")
+        session.add(foreign)
+        await session.flush()
+        await SettingsService(session).put_layer(
+            Scope.PROJECT, mine.id, "video", {"music_asset_id": str(foreign.id)}
+        )
+        await session.commit()
+
+        facts = await compliance_pipeline._music_facts(session, mine.id, "", [])
+
+    assert facts == {}

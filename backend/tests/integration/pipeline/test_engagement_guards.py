@@ -66,6 +66,8 @@ async def test_a_reply_to_a_reply_is_posted_under_the_top_level_comment(
     bodies: list[dict[str, Any]] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":  # consulta anti-duplicata
+            return httpx.Response(200, json={"items": []})
         bodies.append(json.loads(request.read().decode()))
         return httpx.Response(200, json={"id": "reply-remote-1"})
 

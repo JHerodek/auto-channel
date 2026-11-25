@@ -26,6 +26,7 @@ from autochannel.providers.video.port import VideoGenHandle, VideoGenRequest, Vi
 
 NAME = "comfyui"
 MAX_DOWNLOAD_BYTES = 500 * 1024 * 1024
+MAX_JSON_BYTES = 5 * 1024 * 1024  # respostas de controle do ComfyUI são pequenas
 WORKFLOW_DIR = Path(__file__).parent / "workflows"
 MARKER_PREFIX = "{{"
 MARKER_SUFFIX = "}}"
@@ -38,12 +39,36 @@ def frames_for(duration_s: float, fps: int = 24) -> int:
     return 4 * steps + 1
 
 
+BLOCKED_HOSTS = frozenset({"metadata.google.internal", "metadata", "instance-data"})
+AWS_IPV6_METADATA = ipaddress.ip_address("fd00:ec2::254")
+
+
+def _denied() -> DomainError:
+    return DomainError(
+        code="comfy.url_not_allowed",
+        title="Só o computador local ou a rede privada são aceitos",
+        status=422,
+    )
+
+
+def _is_metadata_address(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
+        address = address.ipv4_mapped
+    return address.is_link_local or address == AWS_IPV6_METADATA or address.is_unspecified
+
+
 def check_url(url: str, *, allow_remote: bool = False) -> str:
-    """Aceita só o próprio computador ou rede privada. Sem `allow_remote`, o resto é recusado."""
+    """Aceita só o próprio computador ou rede privada. Sem `allow_remote`, o resto é recusado.
+
+    Link-local (169.254.x.x, fe80::), nomes dos serviços de metadados de nuvem e `0.0.0.0` são
+    recusados SEMPRE, mesmo com `allow_remote`.
+    """
     parsed = urlparse(url)
     if parsed.scheme not in ("http", "https") or not parsed.hostname:
         raise DomainError(code="comfy.url_not_allowed", title="URL do ComfyUI inválida", status=422)
-    host = parsed.hostname
+    host = parsed.hostname.lower().rstrip(".")
+    if host in BLOCKED_HOSTS:
+        raise _denied()
     if host == "localhost":
         return url
     try:
@@ -51,21 +76,12 @@ def check_url(url: str, *, allow_remote: bool = False) -> str:
     except ValueError:
         if allow_remote:
             return url
-        raise DomainError(
-            code="comfy.url_not_allowed",
-            title="Só o computador local ou a rede privada são aceitos",
-            status=422,
-        ) from None
-    # rede de metadados (169.254.x.x) é link-local: fica de fora mesmo parecendo privada
-    if address.is_loopback or (address.is_private and not address.is_link_local):
+        raise _denied() from None
+    if _is_metadata_address(address):
+        raise _denied()
+    if address.is_loopback or address.is_private or allow_remote:
         return url
-    if allow_remote:
-        return url
-    raise DomainError(
-        code="comfy.url_not_allowed",
-        title="Só o computador local ou a rede privada são aceitos",
-        status=422,
-    )
+    raise _denied()
 
 
 def load_workflow(name: str) -> dict[str, Any]:
@@ -140,15 +156,15 @@ class ComfyUIProvider:
             },
         )
         async with self._client() as client:
-            response = await self._request(
+            data = await self._json(
                 client, "POST", "/prompt", json={"prompt": workflow, "client_id": self.client_id}
             )
-        return VideoGenHandle(provider=NAME, operation_id=str(response.json()["prompt_id"]))
+        return VideoGenHandle(provider=NAME, operation_id=str(data["prompt_id"]))
 
     async def poll(self, handle: VideoGenHandle) -> VideoGenStatus:
         async with self._client() as client:
-            response = await self._request(client, "GET", f"/history/{handle.operation_id}")
-        history = response.json().get(handle.operation_id)
+            data = await self._json(client, "GET", f"/history/{handle.operation_id}")
+        history = data.get(handle.operation_id)
         if not history:
             return VideoGenStatus(state="running")
         status = history.get("status", {})
@@ -160,8 +176,8 @@ class ComfyUIProvider:
 
     async def download(self, handle: VideoGenHandle, dest: Path) -> Path:
         async with self._client() as client:
-            response = await self._request(client, "GET", f"/history/{handle.operation_id}")
-            files = _output_files(response.json()[handle.operation_id])
+            data = await self._json(client, "GET", f"/history/{handle.operation_id}")
+            files = _output_files(data[handle.operation_id])
             if not files:
                 raise ProviderUnavailableError("o ComfyUI não devolveu arquivo")
             first = files[0]
@@ -196,6 +212,10 @@ class ComfyUIProvider:
             await self._request(client, "POST", "/interrupt")
             await self._request(client, "POST", "/queue", json={"delete": [handle.operation_id]})
 
+    async def _json(self, client: httpx.AsyncClient, method: str, path: str, **kwargs: Any) -> Any:
+        """Lê a resposta em streaming com teto (`MAX_JSON_BYTES`) e devolve o JSON."""
+        return await read_json_capped(client, method, path, **kwargs)
+
     async def _request(
         self, client: httpx.AsyncClient, method: str, path: str, **kwargs: Any
     ) -> httpx.Response:
@@ -207,6 +227,25 @@ class ComfyUIProvider:
             raise ProviderUnavailableError(str(response.status_code))
         response.raise_for_status()
         return response
+
+
+async def read_json_capped(client: httpx.AsyncClient, method: str, path: str, **kwargs: Any) -> Any:
+    try:
+        async with client.stream(method, path, **kwargs) as response:
+            if response.status_code >= 500:
+                raise ProviderUnavailableError(str(response.status_code))
+            response.raise_for_status()
+            body = bytearray()
+            async for chunk in response.aiter_bytes():
+                body.extend(chunk)
+                if len(body) > MAX_JSON_BYTES:
+                    raise ProviderUnavailableError("resposta do ComfyUI grande demais")
+    except httpx.TransportError as error:
+        raise ProviderUnavailableError("ComfyUI não respondeu; ele está aberto?") from error
+    try:
+        return json.loads(bytes(body))
+    except ValueError as error:
+        raise ProviderUnavailableError("resposta do ComfyUI não é JSON") from error
 
 
 def _output_files(history: dict[str, Any]) -> list[dict[str, Any]]:
@@ -252,14 +291,14 @@ async def check_connection(
         async with httpx.AsyncClient(
             base_url=url, timeout=10.0, transport=transport, follow_redirects=False
         ) as client:
-            response = await client.get("/system_stats")
-    except httpx.HTTPError:
+            data = await read_json_capped(client, "GET", "/system_stats")
+    except httpx.HTTPStatusError as error:
+        status = error.response.status_code
+        report["hint"] = f"O ComfyUI respondeu {status}. Confira a URL e a versão."
+        return report
+    except (httpx.HTTPError, ProviderUnavailableError):
         report["hint"] = "Abra o ComfyUI e confira a URL."
         return report
-    if response.status_code != 200:
-        report["hint"] = f"O ComfyUI respondeu {response.status_code}. Confira a URL e a versão."
-        return report
-    data = response.json()
     devices: list[dict[str, Any]] = [
         {
             "name": str(device.get("name", "")),
