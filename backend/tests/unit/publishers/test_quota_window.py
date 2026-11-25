@@ -9,6 +9,7 @@ from autochannel.publishers.quota import (
     ROLLING_24H,
     QuotaRule,
     check_instants,
+    usage_snapshot,
 )
 
 NOW = datetime(2026, 11, 24, 21, 0, tzinfo=UTC)
@@ -69,3 +70,42 @@ def test_a_cost_above_the_limit_never_fits() -> None:
 
     assert decision.allowed is False
     assert decision.next_available_at is None
+
+
+def test_snapshot_and_decision_agree_on_a_rolling_window() -> None:
+    uses = [datetime(2026, 11, 24, 8, 0, tzinfo=UTC) + timedelta(minutes=30 * i) for i in range(25)]
+
+    snapshot = usage_snapshot(INSTAGRAM, uses, NOW)
+    decision = check_instants(INSTAGRAM, uses, "publish", NOW)
+
+    assert snapshot.used == 25
+    assert snapshot.limit == INSTAGRAM.daily_limit
+    # A tela mostra o mesmo reinício que a decisão usa para reagendar.
+    assert (
+        snapshot.resets_at == decision.next_available_at == datetime(2026, 11, 25, 8, 0, tzinfo=UTC)
+    )
+
+
+def test_snapshot_ignores_uses_older_than_24_hours() -> None:
+    old = NOW - timedelta(hours=30)
+
+    snapshot = usage_snapshot(INSTAGRAM, [old], NOW)
+
+    assert snapshot.used == 0
+    assert snapshot.resets_at is None  # nada ocupa a janela
+
+
+def test_snapshot_on_a_calendar_day_counts_only_today() -> None:
+    rule = QuotaRule(
+        platform="demo",
+        daily_limit=3,
+        costs={"publish": 1},
+        window=CALENDAR_DAY,
+        reset_tz="UTC",
+    )
+    uses = [NOW - timedelta(days=1), NOW - timedelta(hours=1), NOW - timedelta(minutes=5)]
+
+    snapshot = usage_snapshot(rule, uses, NOW)
+
+    assert snapshot.used == 2
+    assert snapshot.resets_at == datetime(2026, 11, 25, 0, 0, tzinfo=UTC)

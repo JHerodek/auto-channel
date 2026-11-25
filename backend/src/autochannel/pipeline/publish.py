@@ -9,6 +9,7 @@ publicação fica `private_unaudited` com aviso, e a exportação manual (F1-T25
 
 import asyncio
 import contextlib
+import dataclasses
 import uuid
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
@@ -294,7 +295,13 @@ async def _upload_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[
             return {"cached": True, "external_id": publication.external_id}
         production = await session.get(Production, publication.production_id)
         account = await session.get(SocialAccount, publication.social_account_id)
-        if production is None or account is None:
+        if (
+            production is None
+            or account is None
+            or production.project_id != publication.project_id
+            or account.project_id != publication.project_id
+        ):
+            # Defesa em profundidade: produção e conta precisam ser do mesmo projeto da publicação.
             raise PermanentError("publish.stale", "produção ou conta sumiu")
         if account.status == ACCOUNT_DISCONNECTED:
             # Agendamento pendente de uma conta desconectada: falha clara, sem tocar no cofre.
@@ -333,8 +340,6 @@ async def _upload_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[
         saved_state = dict(publication.upload_state or {})
         already_reserved = bool(saved_state.pop(QUOTA_RESERVED_KEY, False))
         resume_state = saved_state or None
-        # O token vem antes da cota: se o acesso foi revogado, nada é reservado.
-        token = await _access_token(session, ctx, account)
         # A declaração vem das respostas de conformidade (versão atual do YouTube), não do SEO da
         # rede, que pode ter sido gerado antes de o usuário mudar a resposta (F5-T16).
         answers = await latest_seo(session, production.id)
@@ -345,9 +350,10 @@ async def _upload_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[
             if platform == PLATFORM
             else with_ai_notice(seo.description, synthetic, seo.language)
         )
+        video_path = storage.local_path(video.storage_key)
+        account_id, production_id, project_id = account.id, production.id, production.project_id
         pub_input = PublicationInput(
-            video_path=storage.local_path(video.storage_key),
-            video_info=await _video_info(storage.local_path(video.storage_key), platform),
+            video_path=video_path,
             external_account_id=account.external_account_id,
             title=seo.title,
             description=seo.description,
@@ -359,18 +365,41 @@ async def _upload_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[
             publish_at=publish_at,
             caption=caption,
         )
-        problems = await publisher.validate(pub_input)
-        if problems:
-            # Validação roda antes de gastar cota ou rede (F5-T01).
-            await session.rollback()
-            message = f"publicação recusada antes do envio: {', '.join(problems)}"
-            await _mark(ctx, publication_id, status="failed", error=message)
-            raise PermanentError("publish.invalid", message)
+        # Solta a trava de escrita: o SQLite abre `BEGIN IMMEDIATE` em toda transação, e o refresh
+        # do token, o ffprobe e a validação abaixo não podem segurá-la (F5-T22).
+        await session.rollback()
+
+    # 2) sem transação aberta: token (sessão própria), medição do arquivo e validação
+    # O token vem antes da cota: se o acesso foi revogado, nada é reservado.
+    async with ctx.session_factory() as token_session:
+        fresh_account = await token_session.get(SocialAccount, account_id)
+        if fresh_account is None:
+            raise PermanentError("publish.stale", "conta sumiu")
+        token = await _access_token(token_session, ctx, fresh_account)
+    pub_input = dataclasses.replace(pub_input, video_info=await _video_info(video_path, platform))
+    problems = await publisher.validate(pub_input)
+    if problems:
+        # Validação roda antes de gastar cota ou rede (F5-T01).
+        message = f"publicação recusada antes do envio: {', '.join(problems)}"
+        await _mark(ctx, publication_id, status="failed", error=message)
+        raise PermanentError("publish.invalid", message)
+
+    # 3) sessão curta: confere que nada mudou, reserva a cota e marca `uploading`
+    async with ctx.session_factory() as session:
+        publication = await session.get(Publication, publication_id)
+        if (
+            publication is None
+            or publication.external_id
+            or publication.status not in OPEN_STATUSES
+        ):
+            # Cancelada ou já enviada enquanto o token e o arquivo eram lidos: não envia nada.
+            # `uploading` passa: é o que fica de uma tentativa anterior que morreu no meio.
+            return {"skipped": "a publicação mudou antes do envio"}
         account_rule = quota.ACCOUNT_RULES.get(platform)
         if resume_state is None and account_rule is not None:
             # F5-T10: cota por conta social, na janela da regra. Adiar não gasta tentativa.
             # O uso é a própria publicação: ao mudar para `uploading` ela já ocupa a cota.
-            rule_project_id, rule_account_id = production.project_id, account.id
+            rule_project_id, rule_account_id = project_id, account_id
             decision = quota.check_instants(
                 account_rule,
                 await quota.account_uses(session, rule_account_id, publication_id),
@@ -391,7 +420,7 @@ async def _upload_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[
         if resume_state is None and platform == PLATFORM and not already_reserved:
             # Upload novo: a cota é reservada antes de enviar. Retomadas já a reservaram.
             # O id do projeto é lido antes de qualquer rollback (que expira os objetos).
-            quota_project_id = production.project_id
+            quota_project_id = project_id
             operations = ["videos.insert"] + (["thumbnails.set"] if thumbnail else [])
             for operation in operations:
                 decision = await quota.reserve(
@@ -409,14 +438,15 @@ async def _upload_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[
                     )
                 if not decision.allowed:
                     raise PermanentError("quota.invalid_decision", "cota negada sem horário")
-        account_id = account.id
         if platform == PLATFORM and resume_state is None:
             # Gravado na mesma transação da reserva: retry transitório não reserva de novo.
             publication.upload_state = {QUOTA_RESERVED_KEY: True}
+        if resume_state is None:
+            # Envio novo ocupa a cota agora; uma retomada mantém o instante original (F5-T22).
+            publication.quota_consumed_at = utcnow()
         publication.status = "uploading"
         publication.updated_at = utcnow()
         await session.commit()
-        production_id, project_id = production.id, production.project_id
         _announce(ctx, publication_id, project_id, "uploading")
 
     async def save_state(state: dict[str, Any]) -> None:

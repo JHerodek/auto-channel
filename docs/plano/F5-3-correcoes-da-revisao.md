@@ -258,6 +258,12 @@ Extraia `quota.usage_snapshot(rule, uses, now)` e use no `_quota` do router, rem
 
 **Passo 4 — Escopo por projeto e corrida (~60 min)**
 Acrescente `project_id` nas consultas que hoje confiam na validação anterior (`session.get` em `publish.py:155,232,242` e o `Publication` por `production_id` no router). Trate o `IntegrityError` de `_create_publication` como 409 `publication.exists`. Decida se a cota do YouTube exibida a um projeto inclui outros projetos (cliente OAuth global): documente no ADR ou mostre só o total.
+**Resultado da execução (25/11/2026):**
+- Passo 1: coluna `publications.quota_consumed_at` (migração `e5a1f7c3b9d2`), gravada uma vez ao iniciar um envio novo; `account_uses` lê `coalesce(quota_consumed_at, updated_at)`, então linhas antigas continuam valendo. Testes em `test_account_uses.py`.
+- Passo 2: `upload_publication` em três fases: (1) lê os insumos e solta o lock (`rollback`); (2) token em sessão própria, `ffprobe` e validação sem transação; (3) sessão curta que confere que a publicação não foi cancelada ou enviada no intervalo (`queued` e `uploading` passam; `uploading` é o que fica de uma tentativa que morreu), reserva a cota e marca `uploading`. Testes em `test_publish_lock.py`; ambos falham no código antigo.
+- **Limite:** o refresh do token (YouTube, TikTok, Meta) ainda segura o lock de escrita dentro da sessão dedicada do token, porque os provedores leem o cofre, fazem o HTTP e gravam na mesma transação. Soltá-lo ali exigiria mudar os provedores, que outros fluxos (comentários, analytics, receita) chamam em sessões compartilhadas: um `rollback` descartaria escritas pendentes deles. Fica como follow-up; o timeout do HTTP é de 30 s, contra 5 s do `busy_timeout`.
+- Passo 3: `quota.usage_snapshot` é a fonte única da janela; `check_instants` e a tela Publicações leem dela (teste de coerência entre as duas).
+- Passo 4: `project_id` nas consultas de `Publication` do router; produção e conta precisam ser do projeto da publicação no envio; `insert_publication` converte o `IntegrityError` em 409 `publication.exists` (teste com linha duplicada). A cota do YouTube exibida a um projeto continua sendo a da instalação inteira (cliente OAuth global): **decisão de produto pendente**, não alterada.
 **Verifique:** gate de backend · commit: `refactor(quota): instante de uso próprio, lock curto e regra de janela única`.
 
 ---

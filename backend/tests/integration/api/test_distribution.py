@@ -149,3 +149,63 @@ def test_blocked_slot_cannot_be_scheduled(api_client: TestClient, tmp_path: Path
 
     assert response.status_code == 409
     assert response.json()["code"] == "publication.blocked"
+
+
+async def test_duplicate_insert_is_a_409_not_a_500(tmp_path: Path) -> None:
+    """Dois cliques concorrentes passam do pré-check e batem no UNIQUE (F5-T22)."""
+    import pytest
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    from autochannel.api.distribution.router import insert_publication
+    from autochannel.db.engine import create_engine
+    from autochannel.domain.errors import DomainError
+    from tests.conftest import migrated_db_url
+
+    engine = create_engine(migrated_db_url(tmp_path))
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    now = utcnow()
+    async with factory() as session:
+        from autochannel.db.repositories import projects
+
+        project = await projects.create(session, {"name": "Canal", "slug": "canal"})
+        production = Production(
+            project_id=project.id,
+            working_title="Sono",
+            status="REVIEW",
+            target_duration_s=480,
+            formats=["long_16x9"],
+            created_at=now,
+            updated_at=now,
+        )
+        account = SocialAccount(
+            project_id=project.id,
+            platform="youtube",
+            external_account_id="UC1",
+            status="connected",
+            connected_at=now,
+            created_at=now,
+            updated_at=now,
+        )
+        session.add_all([production, account])
+        await session.flush()
+
+        def new() -> Publication:
+            return Publication(
+                project_id=project.id,
+                production_id=production.id,
+                social_account_id=account.id,
+                platform="youtube",
+                format="long",
+                status="queued",
+                created_at=now,
+                updated_at=now,
+            )
+
+        await insert_publication(session, new())
+        with pytest.raises(DomainError) as info:
+            await insert_publication(session, new())
+        await session.commit()
+    await engine.dispose()
+
+    assert info.value.code == "publication.exists"
+    assert info.value.status == 409
