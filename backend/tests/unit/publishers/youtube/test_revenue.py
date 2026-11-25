@@ -128,7 +128,6 @@ async def test_403_without_reason_or_with_other_reason_is_not_monetized() -> Non
     bodies: list[Any] = [
         None,
         {"error": {"errors": [{"reason": "forbidden"}], "code": 403}},
-        {"error": {"reason": "quotaExceeded"}},
         {"error": "forbidden"},
     ]
     for body in bodies:
@@ -139,6 +138,22 @@ async def test_403_without_reason_or_with_other_reason_is_not_monetized() -> Non
             transport=httpx.MockTransport(lambda request, body=body: _raw(body)),
         )
         assert isinstance(result, yt.NotMonetized), body
+
+
+async def test_403_for_quota_or_rate_limit_is_retryable_not_not_monetized() -> None:
+    for reason in (
+        "quotaExceeded",
+        "rateLimitExceeded",
+        "userRateLimitExceeded",
+        "dailyLimitExceeded",
+    ):
+        with pytest.raises(RetryableError):
+            await yt.fetch_daily_revenue(
+                AnalyticsAuth(token="test-token-0000", renew=None),
+                date(2026, 12, 7),
+                date(2026, 12, 8),
+                transport=_transport(403, {"error": {"errors": [{"reason": reason}], "code": 403}}),
+            )
 
 
 async def test_403_with_non_json_body_is_not_monetized() -> None:

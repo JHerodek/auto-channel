@@ -270,14 +270,15 @@ Acrescente `project_id` nas consultas que hoje confiam na validação anterior (
 **Resultado da execução (25/11/2026):**
 - Passo 1: coluna `publications.quota_consumed_at` (migração `e5a1f7c3b9d2`), gravada uma vez ao iniciar um envio novo; `account_uses` lê `coalesce(quota_consumed_at, updated_at)`, então linhas antigas continuam valendo. Testes em `test_account_uses.py`.
 - Passo 2: `upload_publication` em três fases: (1) lê os insumos e solta o lock (`rollback`); (2) token em sessão própria, `ffprobe` e validação sem transação; (3) sessão curta que confere que a publicação não foi cancelada ou enviada no intervalo (`queued` e `uploading` passam; `uploading` é o que fica de uma tentativa que morreu), reserva a cota e marca `uploading`. Testes em `test_publish_lock.py`; ambos falham no código antigo.
-- **Limite:** o refresh do token (YouTube, TikTok, Meta) ainda segura o lock de escrita dentro da sessão dedicada do token, porque os provedores leem o cofre, fazem o HTTP e gravam na mesma transação. Soltá-lo ali exigiria mudar os provedores, que outros fluxos (comentários, analytics, receita) chamam em sessões compartilhadas: um `rollback` descartaria escritas pendentes deles. Fica como follow-up; o timeout do HTTP é de 30 s, contra 5 s do `busy_timeout`.
+- **Limite:** o refresh do token (YouTube, TikTok, Meta) ainda segura o lock de escrita dentro da sessão dedicada do token, porque os provedores leem o cofre, fazem o HTTP e gravam na mesma transação. Soltá-lo ali exigiria mudar os provedores, que outros fluxos (comentários, analytics, receita) chamam em sessões compartilhadas: um `rollback` descartaria escritas pendentes deles. Fica como follow-up; o timeout do HTTP é de 30 s, contra 5 s do `busy_timeout`. **Resolvido para o envio e o acompanhamento na F5-T28.**
 - Passo 3: `quota.usage_snapshot` é a fonte única da janela; `check_instants` e a tela Publicações leem dela (teste de coerência entre as duas).
-- Passo 4: `project_id` nas consultas de `Publication` do router; produção e conta precisam ser do projeto da publicação no envio; `insert_publication` converte o `IntegrityError` em 409 `publication.exists` (teste com linha duplicada). A cota do YouTube exibida a um projeto continua sendo a da instalação inteira (cliente OAuth global): **decisão de produto pendente**, não alterada.
+- Passo 4: `project_id` nas consultas de `Publication` do router; produção e conta precisam ser do projeto da publicação no envio; `insert_publication` converte o `IntegrityError` em 409 `publication.exists` (teste com linha duplicada). A cota do YouTube exibida a um projeto continua sendo a da instalação inteira (cliente OAuth global): **decisão de produto: manter** (usuário, 25/11/2026), documentada em ARQUITETURA §QuotaMeter e no manual.
 **Verifique:** gate de backend · commit: `refactor(quota): instante de uso próprio, lock curto e regra de janela única`.
 
 ---
 
 ### F5-T23 · TikTok: `creator_info`, privacidade e estado de auditoria na API
+**Etapa final:** esta tarefa foi para a Etapa final do plano (depende da T26, que exige acesso à documentação das redes).
 **Branch:** `feat/f5-t23-tiktok-creator-info` · **Tempo:** ~4 h (4 passos) · **Depende de:** F5-T15
 **Leia antes:** `publishers/tiktok/publisher.py:31,117`, `pipeline/publish.py:59,128,393-404`, `api/distribution/router.py` (`AccountOut`), `docs/plano/F5-1-publishers.md` T04 passo 3. **O endpoint e os campos oficiais não foram verificados** (T26): implemente atrás do fake e deixe `# TODO(F5-T26)`.
 
@@ -383,3 +384,52 @@ Para cada divergência, corrija a constante (`quota.py`, `chunks.py`, `*/publish
 
 **Passo 3 — Revisão (~20 min)**
 Peça nova revisão ao `platform-compliance` com acesso às fontes · marque `- [x] **F5-T26**` · commit: `docs(guias): verificação oficial de limites e escopos das redes`.
+
+---
+
+## Tarefas novas da revisão (T27 a T29)
+
+> Decididas com o usuário em 25/11/2026. São código testado com serviços simulados; a conexão com contas reais continua na Etapa final (F5-T03, F5-T08).
+
+### F5-T27 · Rotas de início do OAuth de TikTok, Instagram e Facebook
+**Branch:** `feat/f5-t27-oauth-start` · **Tempo:** ~1,5 d (5 passos) · **Depende de:** F5-T03, F5-T04, F5-T05, F5-T07
+**Leia antes:** `api/oauth/relay.py` (callback genérico, `state` `<porta>.<nonce>`, consumo atômico), `api/oauth/youtube.py` (início e callback do YouTube, como modelo), `publishers/oauth.py` (porta `OAuthFlow`), `publishers/{tiktok,instagram,facebook}/auth.py`, `publishers/{tiktok,meta}_tokens.py`, `db/models/oauth_state.py`, `docs/adr/0013-oauth-relay.md`, `docs/guias/conectar-plataformas.md`.
+**Resultado observável:** com os serviços das redes simulados, `POST /projects/{id}/oauth/{rede}/start` devolve a URL de autorização; o callback do relay conclui a conexão: a credencial vai cifrada ao cofre e a conta aparece em `social_accounts`. Hoje o relay responde 409 para essas redes porque `app.state.oauth_flows` está vazio.
+
+**Passo 1 — Início da autorização (`api/oauth/start.py`; ~90 min).** `POST /api/v1/projects/{project_id}/oauth/{platform}/start` (tiktok, instagram, facebook; X fica fora). Cria o `OAuthState` (`<porta>.<nonce>`, nonce de 256 bits, TTL de 10 min, `code_verifier` de PKCE só onde a rede usa), monta a URL com o `build_authorize_url` da rede e o `redirect_uri` do relay HTTPS (configuração, nunca o loopback direto), e devolve `{authorization_url}`. A porta vem da porta efetiva do servidor (F5-T17). A rota é de projeto: usa `get_project_context`.
+**Verifique:** teste com `TestClient`: o `state` gravado tem a porta certa, a URL leva `state` e `redirect_uri`, rede desconhecida dá 404 e X dá 409.
+
+**Passo 2 — Fluxo do TikTok (`publishers/tiktok/flow.py`; ~90 min).** `TikTokFlow.complete`: troca o `code` com `exchange_code` (PKCE), grava o refresh token no cofre (`oauth_token`), cria ou atualiza a `SocialAccount` (`external_account_id` = `open_id`, `scopes`, `status="connected"`). Mensagem curta em pt-BR, sem a resposta bruta do TikTok.
+**Verifique:** teste de integração com `MockTransport`: após o callback há 1 credencial cifrada (nunca o token em claro no banco) e 1 conta.
+
+**Passo 3 — Fluxo da Meta (`publishers/meta/flow.py`; ~120 min).** Instagram e Facebook: troca do `code`, token de longa duração, e a escolha da Página ou do perfil (`list_pages`/`choose_page` no Facebook; `login_type` e `ig_user_id` no Instagram, em `account.extra`). Grava `{"access_token","expires_at"}` no formato de `meta_tokens`, com o app (`meta_app`) do projeto ou global; sem app, 409 `meta.app_not_configured`. Se houver mais de uma Página, o `start` recebe o `page_id` escolhido (guardado no pedido, com migração se precisar de coluna).
+**Verifique:** teste com a Meta simulada: Facebook grava o token da Página; Instagram grava `login_type` e `ig_user_id`; o token lido por `meta_tokens` funciona.
+
+**Passo 4 — Registro e desconexão (`api/main.py`, `api/oauth/start.py`; ~50 min).** Registra os fluxos em `app.state.oauth_flows` (hoje `{}`). Rota de desconexão por rede, no padrão do YouTube: apaga o segredo do cofre, marca a conta `disconnected`, revoga na rede onde houver endpoint e não falha se a revogação falhar.
+**Verifique:** teste: o relay deixa de responder 409; desconectar apaga a credencial e a publicação pendente dessa conta falha com `publish.account_disconnected`.
+
+**Passo 5 — Segurança e documentação (~40 min).** Testes: `state` de outra rede, expirado ou reusado é recusado; o código nunca aparece em log; `redirect_uri` fora da configuração é recusado. Atualize o guia (seção da rede) e o ADR-013 (matriz continua "Incerto" até a Etapa final).
+**Verifique:** gate de backend; `python scripts/check_docs.py` → consistente.
+**Fechamento:** commit: `feat(oauth): rotas de início e fluxos de TikTok, Instagram e Facebook`.
+**Limite:** nada disto fala com a rede real; a matriz de redirect e o primeiro uso com conta real são da Etapa final.
+
+---
+
+### F5-T28 · Soltar o lock de escrita do SQLite no refresh de token
+**Branch:** `refactor/f5-t28-token-lock` · **Tempo:** ~1 d (4 passos) · **Depende de:** F5-T22
+**Leia antes:** `db/engine.py` (`BEGIN IMMEDIATE` em toda transação), `publishers/youtube/tokens.py`, `publishers/tiktok/tokens.py`, `publishers/meta_tokens.py`, `pipeline/publish.py` (`_access_token`), e os chamadores de `access_token_for` (`pipeline/engagement.py`, `pipeline/analytics.py`, `pipeline/revenue.py`, `pipeline/youtube_account_data.py`).
+**Resultado observável:** durante o HTTP do refresh, outro escritor (outro job, a API) grava sem esperar o `busy_timeout` de 5 s.
+
+**Passo 1 — Teste que falha.** Um provedor de token simulado com um HTTP lento (espera um evento) enquanto outro escritor grava com outra sessão; hoje a segunda gravação estoura com `database is locked`. Um teste por provedor (YouTube, TikTok, Meta).
+**Passo 2 — Padrão ler, soltar, HTTP, gravar.** Em cada provedor: lê o cofre e a conta para valores simples (credencial, projeto, id), **termina a leitura soltando a transação sem descartar escritas de quem chamou**, faz o HTTP, e só depois grava (revogação da conta, refresh rotacionado do TikTok) numa transação curta. Como os outros fluxos chamam estas funções em sessões compartilhadas, a abordagem precisa de um parâmetro explícito (por exemplo, uma fábrica de sessão curta para o cofre) em vez de `rollback` na sessão recebida.
+**Passo 3 — Chamadores.** Migre o `pipeline/publish.py` primeiro; os demais ficam compatíveis (sem mudança de comportamento) e o teste de cada um continua verde.
+**Passo 4 — Fechamento.** Atualize o limite registrado na ficha da F5-T22. Gate de backend. Commit: `refactor(tokens): refresh de token sem segurar o lock de escrita`.
+
+---
+
+### F5-T29 · Tela: conectar e desconectar TikTok, Instagram e Facebook
+**Branch:** `feat/f5-t29-connect-ui` · **Tempo:** ~1 d (4 passos) · **Depende de:** F5-T27
+**Leia antes:** `frontend/src/features/` das Configurações do projeto (Contas conectadas, onde hoje há "Conectar o YouTube"), `docs/UI-UX.md`, `docs/FRONTEND.md`, `docs/manual/conectar-redes.md`.
+**Resultado observável:** em Configurações do Projeto › Contas conectadas há **Conectar** e **Desconectar** para TikTok, Instagram e Facebook, com o estado da conexão.
+**Passo 1:** botão **Conectar** chama `POST …/oauth/{rede}/start` e abre a URL no navegador; a tela acompanha o estado (SSE ou nova consulta ao voltar). **Passo 2:** estados (conectando, conectada, expirando, revogada, erro) com texto e ícone, nunca só cor. **Passo 3:** **Desconectar** com confirmação. **Passo 4:** manual (`conectar-redes.md`) deixa de dizer que nenhuma conta pode ser conectada, se a T27 estiver na `main`; testes de comportamento; `pnpm lint && pnpm typecheck && pnpm test`.
+**Fechamento:** commit: `feat(settings): conectar e desconectar TikTok, Instagram e Facebook`.

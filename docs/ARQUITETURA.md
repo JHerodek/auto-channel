@@ -380,6 +380,7 @@ O storyboard e o roteiro são portões opcionais em qualquer nível.
 
 - **Cliente OAuth por projeto** opcional (isola cota e risco entre canais).
 - **QuotaMeter genérico** (F1, regras do YouTube), generalizado por plataforma na F5, com reagendamento automático quando a cota acaba.
+  - **Cota do YouTube é da instalação (decisão de 25/11/2026, F5-T22):** o limite de 10.000 unidades/dia pertence ao projeto do Google Cloud (o cliente OAuth), compartilhado por todos os canais que usam o mesmo cliente. A tela Publicações mostra o uso agregado da instalação, inclusive o de outros projetos; isso é o comportamento correto, e não um vazamento. Com um cliente OAuth próprio por projeto o número passa a ser exato por projeto; sem ele, a contagem é conservadora (conta a mais, nunca a menos). TikTok, Instagram e Facebook têm cota **por conta**, isolada por projeto.
 - **URL pública temporária (fallback):** túnel efêmero que expõe **um único arquivo**, com token aleatório na URL e encerramento após o download ou após 15 min. Na F6, URL pré-assinada do S3.
 
 ### 5.6 Pré-requisitos do YouTube (trilha externa, a partir da F0)

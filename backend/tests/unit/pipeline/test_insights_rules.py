@@ -104,3 +104,15 @@ def test_retention_analysis_seed_renders_with_every_declared_variable() -> None:
 
 def test_seed_directory_contains_the_retention_seed() -> None:
     assert Path(SEEDS_DIR / "retention_analysis.json").is_file()
+
+
+def test_append_directive_neutralizes_jinja_delimiters_and_newlines() -> None:
+    from autochannel.providers.llm.prompts.render import render
+
+    payload = "{{ cycler.__init__.__globals__.os.getpid() }}\n{% if 1 %}x{% endif %}{# c #}"
+    prompt = append_directive("Sistema {{ language }}", payload)
+    assert "\n- " in prompt
+    assert prompt.count("\n") == 3
+    out = render(prompt, {"language": "pt-BR"})
+    assert out.startswith("Sistema pt-BR")
+    assert "{ { cycler" in out

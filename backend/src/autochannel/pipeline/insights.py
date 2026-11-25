@@ -111,9 +111,15 @@ def format_drops(drops: Sequence[SceneDrop], index_of: dict[str, int]) -> str:
     return "\n".join(lines)
 
 
+def _neutralize_jinja(text: str) -> str:
+    """O texto vem de IA e entra no código do template: sem delimitadores Jinja e em uma linha."""
+    flat = " ".join(text.split())
+    return flat.replace("{{", "{ {").replace("{%", "{ %").replace("{#", "{ #")
+
+
 def append_directive(system_prompt: str, instruction: str) -> str:
     """Acrescenta a instrução ao bloco "Diretrizes aprendidas" (cria o bloco se não existir)."""
-    line = f"- {instruction.strip()}"
+    line = f"- {_neutralize_jinja(instruction.strip())}"
     if DIRECTIVES_HEADER in system_prompt:
         return f"{system_prompt.rstrip()}\n{line}"
     return f"{system_prompt.rstrip()}\n\n{DIRECTIVES_HEADER}\n{line}"

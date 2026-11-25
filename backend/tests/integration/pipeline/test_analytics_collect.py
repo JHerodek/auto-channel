@@ -101,7 +101,7 @@ async def test_schedule_enqueues_each_due_window_once(
     fixed_clock: None,
 ) -> None:
     factory = async_sessionmaker(engine, expire_on_commit=False)
-    project_id, _ = await _seed(factory, published_at=NOW - timedelta(days=29))
+    project_id, _ = await _seed(factory, published_at=NOW - timedelta(days=31))
 
     first = await analytics.schedule_analytics(_ctx(factory, project_id), {})
     assert first == {"enqueued": 3, "skipped": {"no_published_at": 0}}
@@ -115,6 +115,25 @@ async def test_schedule_enqueues_each_due_window_once(
     async with factory() as session:
         keys = set(await session.scalars(select(Job.rate_key).where(Job.type == analytics.COLLECT)))
     assert keys == {YOUTUBE_ANALYTICS_RATE_KEY}
+
+
+async def test_schedule_waits_two_days_after_the_window_closes(
+    engine: AsyncEngine,
+    fixed_clock: None,
+) -> None:
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    # d7 fecha no dia 8 (00:00 UTC do dia 9 já passou), mas o YouTube ainda não fechou os dados.
+    project_id, _ = await _seed(factory, published_at=NOW - timedelta(days=9))
+
+    result = await analytics.schedule_analytics(_ctx(factory, project_id), {})
+
+    assert result["enqueued"] == 1  # só d1; d7 espera o atraso de 2 dias
+    async with factory() as session:
+        payloads = [
+            job.payload["window"]
+            for job in await session.scalars(select(Job).where(Job.type == analytics.COLLECT))
+        ]
+    assert payloads == ["d1"]
 
 
 async def test_collect_twice_keeps_one_snapshot_row(

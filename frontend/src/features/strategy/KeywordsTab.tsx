@@ -153,7 +153,7 @@ export default function KeywordsTab() {
   return (
     <section className="space-y-6 p-4">
       <header className="space-y-1">
-        <h1 className="text-2xl font-semibold">{t('strategy.keywords.title')}</h1>
+        <h2 className="text-xl font-semibold">{t('strategy.keywords.title')}</h2>
         <p className="text-sm text-muted">
           {data?.youtube_suggest
             ? t('strategy.keywords.youtubeOn')

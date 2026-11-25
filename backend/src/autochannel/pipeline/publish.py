@@ -46,13 +46,13 @@ from autochannel.pipeline import productions as production_service
 from autochannel.pipeline.compliance import compliance_report, latest_seo
 from autochannel.pipeline.seo import with_ai_notice
 from autochannel.publishers import meta_tokens, quota
+from autochannel.publishers.account_ref import TokenAccount, ref_of
 from autochannel.publishers.base import PublicationInput, Publisher, UploadContext, VideoInfo
 from autochannel.publishers.registry import default_registry
 from autochannel.publishers.tiktok import tokens as tiktok_tokens
 from autochannel.publishers.youtube.playlists import add_video, ensure_playlist
 from autochannel.publishers.youtube.tokens import access_token_for
 from autochannel.publishers.youtube.upload import UploadAuth
-from autochannel.secrets.kek import KekProvider
 from autochannel.storage.assets import probe_media
 from autochannel.storage.local import LocalStorage
 
@@ -123,8 +123,15 @@ async def _render_for(
     return None
 
 
-async def _access_token(session: AsyncSession, ctx: JobContext, account: SocialAccount) -> str:
-    """Token de acesso da conta. Testes trocam esta função para não tocar no cofre."""
+async def _access_token(
+    session: AsyncSession | None, ctx: JobContext, account: TokenAccount
+) -> str:
+    """Token de acesso da conta. Testes trocam esta função para não tocar no cofre.
+
+    Com `session=None` o provedor abre sessões curtas próprias (cofre, HTTP, gravação) e não
+    segura o lock de escrita do SQLite durante a rede (F5-T28): é o modo do envio e do
+    acompanhamento. Com uma sessão, usa a de quem chama, que controla a transação.
+    """
     if account.status == ACCOUNT_DISCONNECTED:
         raise PermanentError("publish.account_disconnected", DISCONNECTED_MESSAGE)
     provider = _token_providers().get(account.platform)
@@ -137,16 +144,18 @@ async def _access_token(session: AsyncSession, ctx: JobContext, account: SocialA
     if ctx.kek is None:
         raise PermanentError("publish.no_kek", "cofre de credenciais não configurado")
     try:
+        if session is None:
+            return await provider(None, ctx.kek, account, session_factory=ctx.session_factory)
         return await provider(session, ctx.kek, account)
     except PermanentError as error:
-        if error.code.endswith("token_revoked"):
+        if session is not None and error.code.endswith("token_revoked"):
             # A conta foi marcada como revogada: grava antes de o erro desfazer a sessão,
-            # para a UI pedir a reconexão.
+            # para a UI pedir a reconexão. Sem sessão de quem chama, o provedor já gravou.
             await session.commit()
         raise
 
 
-TokenProvider = Callable[[AsyncSession, KekProvider, SocialAccount], Awaitable[str]]
+TokenProvider = Callable[..., Awaitable[str]]
 
 
 def _token_providers() -> dict[str, TokenProvider]:
@@ -352,6 +361,7 @@ async def _upload_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[
         )
         video_path = storage.local_path(video.storage_key)
         account_id, production_id, project_id = account.id, production.id, production.project_id
+        account_ref = ref_of(account)  # a conta expira com o `rollback` abaixo
         pub_input = PublicationInput(
             video_path=video_path,
             external_account_id=account.external_account_id,
@@ -370,13 +380,9 @@ async def _upload_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[
         # do token, o ffprobe e a validação abaixo não podem segurá-la (F5-T22).
         await session.rollback()
 
-    # 2) sem transação aberta: token (sessão própria), medição do arquivo e validação
+    # 2) sem transação aberta: token (sessões curtas do provedor), medição do arquivo e validação
     # O token vem antes da cota: se o acesso foi revogado, nada é reservado.
-    async with ctx.session_factory() as token_session:
-        fresh_account = await token_session.get(SocialAccount, account_id)
-        if fresh_account is None:
-            raise PermanentError("publish.stale", "conta sumiu")
-        token = await _access_token(token_session, ctx, fresh_account)
+    token = await _access_token(None, ctx, account_ref)
     pub_input = dataclasses.replace(pub_input, video_info=await _video_info(video_path, platform))
     problems = await publisher.validate(pub_input)
     if problems:

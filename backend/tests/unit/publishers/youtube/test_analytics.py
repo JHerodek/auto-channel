@@ -72,6 +72,15 @@ async def test_403_is_permanent_and_asks_for_reconnection() -> None:
     assert info.value.code == "youtube.analytics_scope_missing"
 
 
+async def test_403_for_quota_is_retryable_not_a_reconnection_request() -> None:
+    auth = yt.AnalyticsAuth(token="test-token-0000", renew=None)
+    for reason in ("quotaExceeded", "rateLimitExceeded", "userRateLimitExceeded"):
+        body = {"error": {"errors": [{"reason": reason}], "code": 403}}
+        with pytest.raises(RetryableError) as info:
+            await yt.query_report(auth, {}, transport=_transport(403, body))
+        assert info.value.code == "youtube.analytics_quota"
+
+
 async def test_429_is_retryable() -> None:
     auth = yt.AnalyticsAuth(token="test-token-0000", renew=None)
     with pytest.raises(RetryableError) as info:
