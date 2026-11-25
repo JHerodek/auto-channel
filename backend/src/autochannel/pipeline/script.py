@@ -55,6 +55,24 @@ def scene_hash(section: str, narration: str, caption: str, query: str, seconds: 
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
+def scene_content_hash(scene: Any, asset_sha: str | None = None) -> str:
+    """Hash da cena já com a origem do visual (F3-T25): prompt de vídeo, origem e provedor entram,
+    senão trocar de stock para IA, ou de provedor, reaproveitaria a chave de um job antigo.
+    Cena de stock comum mantém o hash base (o cache de render não muda).
+    """
+    base = scene_hash(
+        scene.section,
+        scene.narration_text,
+        scene.caption_text,
+        scene.visual_query_en,
+        scene.target_duration_s,
+    )
+    visual = [scene.visual_source, scene.video_prompt or "", scene.video_gen_provider or ""]
+    if visual != ["stock", "", ""]:
+        base = hashlib.sha256(json.dumps([base, visual], ensure_ascii=False).encode()).hexdigest()
+    return hashlib.sha256(f"{base}|{asset_sha}".encode()).hexdigest() if asset_sha else base
+
+
 async def _next_version(session: AsyncSession, production_id: uuid.UUID, kind: str) -> int:
     current = await session.scalar(
         select(func.max(Script.version)).where(

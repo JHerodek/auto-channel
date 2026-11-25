@@ -202,6 +202,8 @@ async def _collect_publication(
         )
         token = await _access_token(session, ctx, account)
         own_channel = account.external_account_id
+        project = await session.get(Project, project_id)
+        language = project.language if project is not None else ""  # sem idioma: fail-closed
         await session.commit()
 
     auth = _auth(ctx, account_id, token)
@@ -231,7 +233,7 @@ async def _collect_publication(
             if record.author_external_id and record.author_external_id == own_channel:
                 continue  # respostas do próprio canal não voltam para a caixa de entrada
             # Empty text (YouTube omits textOriginal for third parties; be224ca): review, no draft.
-            flags = classify(record.text) if record.text.strip() else [UNREADABLE_FLAG]
+            flags = classify(record.text, language) if record.text.strip() else [UNREADABLE_FLAG]
             comment = Comment(
                 project_id=project_id,
                 publication_id=publication_id,
@@ -397,7 +399,8 @@ async def send_reply(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any]
         token = await _access_token(session, ctx, account)
         project_id = reply.project_id
         account_id = account.id
-        parent_id = comment.external_id
+        # resposta a uma resposta: o YouTube só aceita o comentário de nível superior como pai
+        parent_id = comment.parent_external_id or comment.external_id
         await session.commit()
 
     # 2) cota e envio (50 unidades); falha definitiva marca a resposta como `failed`
