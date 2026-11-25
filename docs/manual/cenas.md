@@ -22,13 +22,13 @@ Cenas com vídeo ou imagem por IA aparecem com o selo **Conteúdo sintético (IA
 ## Passo a passo
 
 1. Abra a produção e escolha a aba **Cenas**.
-2. Para trocar o termo, edite o campo **Termo de busca (inglês)** e clique em **Salvar**. A cena só muda quando você salva.
+2. Para trocar o termo, edite o campo **Termo de busca (inglês)** e clique em **Salvar**. A cena só muda quando você salva, e um aviso confirma o salvamento. Se você trocar o clipe e o termo ou a legenda mudarem, os campos mostram os novos valores.
 3. Para ver outros resultados, clique em **Buscar de novo** e escolha um clipe na lista.
 4. Para usar um clipe seu, clique em **Enviar clipe próprio** e escolha o arquivo.
-5. Para proteger uma cena, clique em **Livre**: ela passa a mostrar **Travada**. Cenas travadas não são trocadas quando você regenera o roteiro ou a narração.
+5. Para proteger uma cena, clique em **Livre**: ela passa a mostrar **Travada**. Cenas travadas não são trocadas quando você regenera o roteiro ou a narração. Travar ou destravar não conta como cena alterada no re-render.
 6. Para mudar a origem, escolha outra opção em **Origem do visual**.
 
-Depois de mudar uma cena, só ela é renderizada de novo. As outras continuam no cache.
+Depois de mudar uma cena, só ela é renderizada de novo (a barra do fim da tela conta as cenas alteradas e os segmentos a refazer). As outras continuam no cache.
 
 ## O que pode dar errado
 
