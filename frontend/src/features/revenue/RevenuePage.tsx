@@ -5,6 +5,8 @@ import { useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 
+import type { components } from '@/api/schema';
+
 import { api } from '@/api/client';
 import { EmptyState } from '@/components/EmptyState';
 import { QueryError } from '@/components/QueryError';
@@ -18,6 +20,7 @@ import { ByVideoTable } from './ByVideoTable';
 import { OVERVIEW_QUERY_KEY } from '@/features/overview/overviewRules';
 
 import { ImportCsvDialog } from './ImportCsvDialog';
+import { ManualEntriesList } from './ManualEntriesList';
 import { ManualEntryDialog } from './ManualEntryDialog';
 import { MarginChart } from './MarginChart';
 import { RevenueChart } from './RevenueChart';
@@ -56,7 +59,7 @@ function EstimateCard({ label, value, hint }: { label: string; value: string; hi
   );
 }
 
-const REFRESH_PREFIXES = ['summary', 'series', 'monthly', 'by-video'] as const;
+const REFRESH_PREFIXES = ['summary', 'series', 'monthly', 'by-video', 'entries'] as const;
 
 function readPeriod(raw: string | null): PeriodKey {
   return (PERIOD_KEYS as readonly string[]).includes(raw ?? '') ? (raw as PeriodKey) : 'month';
@@ -67,6 +70,7 @@ export default function RevenuePage() {
   const [params, setParams] = useSearchParams();
   const period = readPeriod(params.get('periodo'));
   const [entryOpen, setEntryOpen] = useState(false);
+  const [editing, setEditing] = useState<components['schemas']['EntryOut'] | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const queryClient = useQueryClient();
 
@@ -365,6 +369,10 @@ export default function RevenuePage() {
         />
       )}
 
+      {enabled ? (
+        <ManualEntriesList projectId={projectId} onEdit={setEditing} onDeleted={refresh} />
+      ) : null}
+
       {importOpen ? (
         <ImportCsvDialog
           projectId={projectId}
@@ -389,6 +397,22 @@ export default function RevenuePage() {
           }}
           onCancel={() => {
             setEntryOpen(false);
+          }}
+        />
+      ) : null}
+      {editing !== null ? (
+        <ManualEntryDialog
+          projectId={projectId}
+          entry={editing}
+          timezone={project?.timezone ?? 'UTC'}
+          displayCurrency={displayCurrency}
+          defaultFxRate={defaultFxRate}
+          onSaved={() => {
+            setEditing(null);
+            refresh();
+          }}
+          onCancel={() => {
+            setEditing(null);
           }}
         />
       ) : null}
