@@ -85,3 +85,21 @@ resource "aws_iam_instance_profile" "ec2" {
   name = "${var.project_name}-ec2"
   role = aws_iam_role.ec2.name
 }
+
+# 4. Disparo da função de render (F6-T04b): só esta função, só invocação. Sem URL pública.
+data "aws_iam_policy_document" "ec2_lambda_invoke" {
+  statement {
+    sid     = "InvokeRenderFunction"
+    actions = ["lambda:InvokeFunction"]
+
+    resources = [
+      "arn:${data.aws_partition.current.partition}:lambda:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:function:${var.project_name}-render",
+    ]
+  }
+}
+
+resource "aws_iam_role_policy" "ec2_lambda_invoke" {
+  name   = "invoke-render"
+  role   = aws_iam_role.ec2.id
+  policy = data.aws_iam_policy_document.ec2_lambda_invoke.json
+}

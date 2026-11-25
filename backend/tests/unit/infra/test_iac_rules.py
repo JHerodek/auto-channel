@@ -406,3 +406,121 @@ def test_s3_bucket_name_uses_account_id() -> None:
         r'bucket\s*=\s*"\$\{var\.project_name\}-\$\{data\.aws_caller_identity\.current\.account_id\}"',
         _s3_text(),
     )
+
+
+def _block_of(text: str, header: str) -> str:
+    blocks = extract_blocks(text, header)
+    assert len(blocks) == 1, f"esperado um bloco para {header!r}, achei {len(blocks)}"
+    return blocks[0]
+
+
+def _lambda_function_block() -> str:
+    text = load_iac_files().get("lambda.tf", "")
+    return _block_of(text, r'resource\s+"aws_lambda_function"\s+"render"\s*\{')
+
+
+def test_lambda_function_has_no_vpc_config_and_fixed_sizing() -> None:
+    """Função de render fora de VPC (regra fixa) com 3 GB, 900 s e teto de concorrência."""
+    function = _lambda_function_block()
+    assert "vpc_config" not in function
+    assert re.search(r'\bpackage_type\s*=\s*"Image"', function)
+    assert re.search(r"\bmemory_size\s*=\s*3072\b", function)
+    assert re.search(r"\btimeout\s*=\s*900\b", function)
+    assert re.search(
+        r"\breserved_concurrent_executions\s*=\s*var\.lambda_max_concurrency\b", function
+    )
+    assert re.search(r'\barchitectures\s*=\s*\["x86_64"\]', function)
+
+
+def test_lambda_has_no_public_url_and_no_retries() -> None:
+    text = load_iac_files().get("lambda.tf", "")
+    assert "aws_lambda_function_url" not in text
+    invoke = _block_of(
+        text, r'resource\s+"aws_lambda_function_event_invoke_config"\s+"render"\s*\{'
+    )
+    assert re.search(r"\bmaximum_retry_attempts\s*=\s*0\b", invoke)
+
+
+def test_lambda_secret_comes_from_ssm_decryption_not_literal() -> None:
+    text = load_iac_files().get("lambda.tf", "")
+    ssm = _block_of(text, r'data\s+"aws_ssm_parameter"\s+"lambda_callback_secret"\s*\{')
+    assert re.search(r'\bname\s*=\s*"/auto-channel/lambda-callback-secret"', ssm)
+    assert re.search(r"\bwith_decryption\s*=\s*true\b", ssm)
+    assert "kms" not in ssm.lower()
+    assert re.search(
+        r"\bLAMBDA_CALLBACK_SECRET\s*=\s*data\.aws_ssm_parameter\.lambda_callback_secret\[0\]\.value",
+        _lambda_function_block(),
+    )
+
+
+def test_lambda_role_has_only_log_permissions() -> None:
+    """O papel da função só escreve logs: sem S3, sem SSM, sem EC2, sem wildcard."""
+    text = load_iac_files().get("lambda_iam.tf", "")
+    assert text, "lambda_iam.tf precisa existir"
+    assert iam_wildcard_violations(text) == []
+    actions = [
+        action
+        for statement in extract_blocks(text, r"\bstatement\s*\{")
+        for action in _string_list(statement, "actions")
+    ]
+    # sts:AssumeRole é a política de confiança; as permissões do papel são só de log.
+    permissions = sorted(a for a in actions if a != "sts:AssumeRole")
+    assert permissions == ["logs:CreateLogStream", "logs:PutLogEvents"]
+
+
+def test_lambda_log_group_keeps_logs_seven_days() -> None:
+    text = load_iac_files().get("lambda_iam.tf", "")
+    log_group = _block_of(text, r'resource\s+"aws_cloudwatch_log_group"\s+"render"\s*\{')
+    assert re.search(r"\bretention_in_days\s*=\s*7\b", log_group)
+
+
+def test_ec2_may_only_invoke_the_render_function() -> None:
+    text = load_iac_files().get("iam.tf", "")
+    assert "lambda:InvokeFunction" in text
+    assert "function:${var.project_name}-render" in text
+    assert "lambda:*" not in text
+
+
+def test_ecr_repository_is_immutable_scanned_and_aes256() -> None:
+    text = load_iac_files().get("ecr.tf", "")
+    repo = _block_of(text, r'resource\s+"aws_ecr_repository"\s+"render"\s*\{')
+    assert re.search(r'\bimage_tag_mutability\s*=\s*"IMMUTABLE"', repo)
+    assert re.search(r"\bscan_on_push\s*=\s*true\b", repo)
+    assert re.search(r"\bforce_delete\s*=\s*false\b", repo)
+    assert re.search(r'\bencryption_type\s*=\s*"AES256"', repo)
+    assert "kms" not in repo.lower()
+
+
+def test_ecr_lifecycle_keeps_only_recent_images() -> None:
+    text = load_iac_files().get("ecr.tf", "")
+    assert re.search(r'\bcountType\s*=\s*"imageCountMoreThan"', text)
+    assert re.search(r"\bcountNumber\s*=\s*3\b", text)
+
+
+def test_litestream_backup_prefix_and_no_credentials() -> None:
+    """Litestream grava em backup/ (sem expiração) e o YAML não leva credencial."""
+    path = IAC_DIR.parent / "litestream" / "litestream.yml"
+    text = path.read_text(encoding="utf-8")
+    assert re.search(r"url:\s*s3://\$\{LITESTREAM_BUCKET\}/backup/autochannel\.db\s*$", text, re.M)
+    assert re.search(r"^\s*-?\s*path:\s*/var/lib/autochannel/data/autochannel\.db\s*$", text, re.M)
+    lowered = text.lower()
+    for forbidden in ("access_key", "secret_key", "secret", "password", "token", "akia"):
+        assert forbidden not in lowered, forbidden
+
+
+def test_callback_secret_value_never_in_iac() -> None:
+    """O .tf e o YAML não trazem valor de segredo nem chave de acesso AWS."""
+    for name, text in load_iac_files().items():
+        assert not re.search(r"\bAKIA[0-9A-Z]{16}\b|\bASIA[0-9A-Z]{16}\b", text), name
+        assert 'variable "lambda_callback_secret"' not in text, name
+    yml = (IAC_DIR.parent / "litestream" / "litestream.yml").read_text(encoding="utf-8")
+    assert not re.search(r"\bAKIA[0-9A-Z]{16}\b", yml)
+
+
+def test_no_kms_or_rds_in_new_files() -> None:
+    for name in ("ecr.tf", "lambda.tf", "lambda_iam.tf"):
+        text = load_iac_files().get(name, "")
+        assert text, name
+        assert "kms" not in text.lower(), name
+        assert "rds" not in text.lower(), name
+        assert "nat_gateway" not in text, name
