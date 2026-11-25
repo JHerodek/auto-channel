@@ -454,7 +454,14 @@ async def send_reply(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any]
             # Antes de (re)enviar: se a resposta HTTP anterior se perdeu, ela pode já estar no ar.
             await _reserve_quota(ctx, project_id, "comments.list")
             try:
-                external_id = await find_own_reply(client, auth, parent_id, own_channel_id, text)
+                external_id = await find_own_reply(
+                    client,
+                    auth,
+                    parent_id,
+                    own_channel_id,
+                    text,
+                    before_next_page=lambda: _reserve_quota(ctx, project_id, "comments.list"),
+                )
             except PermanentError:  # a consulta é só proteção: sem ela, segue o envio normal
                 external_id = None
             if external_id is None:
