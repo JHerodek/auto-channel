@@ -8,6 +8,10 @@ interface ConfirmDialogProps {
   title: string;
   description: ReactNode;
   confirmLabel: string;
+  /** Texto do botão que fecha sem confirmar (padrão: Cancelar). */
+  cancelLabel?: string;
+  /** Desabilita o botão de confirmar (ex.: formulário inválido ou ação em andamento). */
+  confirmDisabled?: boolean;
   /** Se informado, o botão de confirmar só habilita ao digitar exatamente este texto. */
   requireText?: string | undefined;
   danger?: boolean;
@@ -30,6 +34,8 @@ function ConfirmDialogBody({
   title,
   description,
   confirmLabel,
+  cancelLabel,
+  confirmDisabled = false,
   requireText,
   danger = false,
   onConfirm,
@@ -79,7 +85,7 @@ function ConfirmDialogBody({
     };
   }, []);
 
-  const blocked = requireText !== undefined && typed !== requireText;
+  const blocked = confirmDisabled || (requireText !== undefined && typed !== requireText);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4">
@@ -115,7 +121,7 @@ function ConfirmDialogBody({
             onClick={onCancel}
             className="rounded-[var(--radius-control)] border border-border px-3 py-1.5 text-sm"
           >
-            {t('confirm.cancel')}
+            {cancelLabel ?? t('confirm.cancel')}
           </button>
           <button
             type="button"
