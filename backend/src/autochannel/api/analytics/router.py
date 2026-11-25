@@ -9,20 +9,21 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from autochannel.api.deps import ProjectContextDep, SessionDep
+from autochannel.api.deps import ProjectContext, ProjectContextDep, SessionDep
 from autochannel.db.base import utcnow
 from autochannel.db.models.analytics_snapshot import AnalyticsSnapshot
 from autochannel.db.models.audio_master import AudioMaster
 from autochannel.db.models.publication import Publication
 from autochannel.db.models.scene import Scene
 from autochannel.domain.errors import DomainError
+from autochannel.domain.timezones import local_date
 from autochannel.pipeline import analytics_read as read
 from autochannel.pipeline import retention as curve_math
-from autochannel.pipeline.analytics_schedule import as_utc
 
 router = APIRouter(prefix="/projects/{project_id}/analytics", tags=["analytics"])
 
 MAX_RANGE_DAYS = 366
+SUMMARY_WINDOW = read.SUMMARY_WINDOW
 FromParam = Annotated[date | None, Query(alias="from")]
 ToParam = Annotated[date | None, Query(alias="to")]
 
@@ -35,6 +36,8 @@ class SummaryOut(BaseModel):
     ctr: float
     deltas: dict[str, float | None]
     estimated: bool = True  # métricas do YouTube são estimativas
+    window: str = SUMMARY_WINDOW  # janela de coleta usada nas somas
+    fallback_publications: int = 0  # publicações que ainda não têm a janela e entraram com outra
     from_date: date
     to_date: date
 
@@ -59,8 +62,9 @@ class PublicationsOut(BaseModel):
     items: list[PublicationRow]
 
 
-def _range(start: date | None, end: date | None) -> tuple[date, date]:
-    today = as_utc(utcnow()).date()
+def _range(start: date | None, end: date | None, tz: str) -> tuple[date, date]:
+    """Período em dias do fuso do projeto; sem datas, os últimos 28 dias até hoje (no fuso)."""
+    today = local_date(utcnow(), tz)
     end_day = end or today
     start_day = start or (end_day - timedelta(days=27))
     if start_day > end_day:
@@ -74,6 +78,14 @@ def _delta(current: dict[str, float], previous: dict[str, float]) -> dict[str, f
     return {f"{key}_pct": read.pct_delta(current[key], previous[key]) for key in current}
 
 
+async def _snapshots(
+    session: AsyncSession, context: ProjectContext, start: date, end: date
+) -> list[read.Row]:
+    return await read.latest_snapshots(
+        session, context.project_id, start, end, tz=context.timezone, window=SUMMARY_WINDOW
+    )
+
+
 @router.get("/summary", response_model=SummaryOut)
 async def summary(
     context: ProjectContextDep,
@@ -81,14 +93,11 @@ async def summary(
     start: FromParam = None,
     end: ToParam = None,
 ) -> SummaryOut:
-    start_day, end_day = _range(start, end)
+    start_day, end_day = _range(start, end, context.timezone)
     prev_start, prev_end = read.previous_period(start_day, end_day)
-    current = read.summarize(
-        await read.latest_snapshots(session, context.project_id, start_day, end_day)
-    )
-    previous = read.summarize(
-        await read.latest_snapshots(session, context.project_id, prev_start, prev_end)
-    )
+    current_rows = await _snapshots(session, context, start_day, end_day)
+    current = read.summarize(current_rows)
+    previous = read.summarize(await _snapshots(session, context, prev_start, prev_end))
     return SummaryOut(
         views=current["views"],
         watch_time_min=current["watch_time_min"],
@@ -96,6 +105,7 @@ async def summary(
         subs_gained=current["subs_gained"],
         ctr=current["ctr"],
         deltas=_delta(current, previous),
+        fallback_publications=read.fallback_count(current_rows, SUMMARY_WINDOW),
         from_date=start_day,
         to_date=end_day,
     )
@@ -109,9 +119,12 @@ async def series(
     start: FromParam = None,
     end: ToParam = None,
 ) -> list[SeriesPoint]:
-    start_day, end_day = _range(start, end)
-    rows = await read.latest_snapshots(session, context.project_id, start_day, end_day)
-    return [SeriesPoint(date=day, value=value) for day, value in read.series_by_day(rows, metric)]
+    start_day, end_day = _range(start, end, context.timezone)
+    rows = await _snapshots(session, context, start_day, end_day)
+    return [
+        SeriesPoint(date=day, value=value)
+        for day, value in read.series_by_day(rows, metric, context.timezone)
+    ]
 
 
 @router.get("/publications", response_model=PublicationsOut)
@@ -122,17 +135,15 @@ async def publications(
     start: FromParam = None,
     end: ToParam = None,
 ) -> PublicationsOut:
-    start_day, end_day = _range(start, end)
-    rows = read.sort_rows(
-        await read.latest_snapshots(session, context.project_id, start_day, end_day), sort
-    )
+    start_day, end_day = _range(start, end, context.timezone)
+    rows = read.sort_rows(await _snapshots(session, context, start_day, end_day), sort)
     return PublicationsOut(
         items=[
             PublicationRow(
                 publication_id=row.publication_id,
                 production_id=row.production_id,
                 external_id=row.title_hint,
-                published_on=as_utc(row.published_at).date(),
+                published_on=local_date(row.published_at, context.timezone),
                 views=row.snapshot.views,
                 avg_view_pct=row.snapshot.avg_view_pct,
                 ctr=row.snapshot.ctr,
@@ -197,7 +208,9 @@ async def retention(
 
     markers = curve_math.scene_markers(audio.scene_boundaries, audio.duration_s)
     scene_ids = [_uuid_or_none(m.scene_id) for m in markers]
-    narrations = await _narrations(session, [sid for sid in scene_ids if sid is not None])
+    narrations = await _narrations(
+        session, context.project_id, [sid for sid in scene_ids if sid is not None]
+    )
     drops = curve_math.drop_per_scene(curve, markers)
     return RetentionOut(
         curve=curve,
@@ -232,8 +245,12 @@ def _uuid_or_none(value: str) -> uuid.UUID | None:
         return None
 
 
-async def _narrations(session: AsyncSession, ids: list[uuid.UUID]) -> dict[str, str]:
+async def _narrations(
+    session: AsyncSession, project_id: uuid.UUID, ids: list[uuid.UUID]
+) -> dict[str, str]:
     if not ids:
         return {}
-    rows = await session.scalars(select(Scene).where(Scene.id.in_(ids)))
+    rows = await session.scalars(
+        select(Scene).where(Scene.id.in_(ids), Scene.project_id == project_id)
+    )
     return {str(scene.id): scene.narration_text for scene in rows}

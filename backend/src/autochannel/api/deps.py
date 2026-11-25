@@ -27,13 +27,14 @@ SessionDep = Annotated[AsyncSession, Depends(get_session)]
 class ProjectContext:
     project_id: uuid.UUID
     slug: str
+    timezone: str = "America/Sao_Paulo"
 
 
 async def get_project_context(project_id: uuid.UUID, session: SessionDep) -> ProjectContext:
     project = await projects.get(session, project_id)
     if project is None:
         raise DomainError(code="project.not_found", title="Projeto não encontrado", status=404)
-    return ProjectContext(project_id=project.id, slug=project.slug)
+    return ProjectContext(project_id=project.id, slug=project.slug, timezone=project.timezone)
 
 
 ProjectContextDep = Annotated[ProjectContext, Depends(get_project_context)]
