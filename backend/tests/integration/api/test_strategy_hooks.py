@@ -260,14 +260,37 @@ def test_use_as_directive_creates_new_template_version(
     assert first.status_code == 200, first.text
     assert first.json()["version"] == 1
 
-    second = api_client.post(url, json={"hook_type": "question"})
-    assert second.status_code == 200, second.text
-    assert second.json()["version"] == 2
-    assert second.json()["template_id"] != first.json()["template_id"]
-
     insights = api_client.get(f"/api/v1/projects/{project_id}/insights").json()
     assert insights[0]["prompt_instruction"] == "Prefira ganchos do tipo pergunta"
     assert insights[0]["applied"] is True
+
+
+def test_apply_directive_twice_is_rejected_without_a_duplicate_report(
+    api_client: TestClient, tmp_path: Path
+) -> None:
+    project_id = _project(api_client, "Canal Ganchos Repetido")
+    _seed(tmp_path / "api.db", project_id, _question_videos())
+    url = f"/api/v1/projects/{project_id}/strategy/hooks/actions/apply-directive"
+    assert api_client.post(url, json={"hook_type": "question"}).status_code == 200
+
+    second = api_client.post(url, json={"hook_type": "question"})
+
+    assert second.status_code == 409, second.text
+    assert second.json()["code"] == "strategy.directive_already_applied"
+    insights = api_client.get(f"/api/v1/projects/{project_id}/insights").json()
+    assert len(insights) == 1
+
+
+def test_apply_directive_needs_enough_data(api_client: TestClient, tmp_path: Path) -> None:
+    project_id = _project(api_client, "Canal Ganchos Poucos")
+    _seed(tmp_path / "api.db", project_id, [(QUESTION, 0.5, CURVE)])
+    url = f"/api/v1/projects/{project_id}/strategy/hooks/actions/apply-directive"
+
+    response = api_client.post(url, json={"hook_type": "question"})
+
+    assert response.status_code == 409, response.text
+    assert response.json()["code"] == "strategy.not_enough_data"
+    assert api_client.get(f"/api/v1/projects/{project_id}/insights").json() == []
 
 
 def test_apply_directive_rejects_unknown_hook_type(api_client: TestClient) -> None:
