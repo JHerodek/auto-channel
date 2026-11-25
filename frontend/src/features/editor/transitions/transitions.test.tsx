@@ -1,12 +1,18 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { axe } from 'jest-axe';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { parseDoc } from '../types';
 
 import { JunctionHandle } from './JunctionHandle';
-import { consumedPerSide, defaultTransitionFrames } from './kinds';
+import {
+  consumedPerSide,
+  defaultTransitionFrames,
+  mergeTransitionKinds,
+  transitionKindLabel,
+} from './kinds';
 import { TransitionBlock } from './TransitionBlock';
 import { TransitionPicker } from './TransitionPicker';
 
@@ -24,6 +30,33 @@ describe('kinds helpers', () => {
     expect(defaultTransitionFrames(30)).toBe(15);
     expect(consumedPerSide(15)).toBe(8);
     expect(consumedPerSide(16)).toBe(8);
+  });
+});
+
+describe('transition kinds', () => {
+  it('"none" always comes first and the server list replaces the built-in one', () => {
+    expect(mergeTransitionKinds(['fade', 'none', '', 'wipeleft'])).toEqual([
+      'none',
+      'fade',
+      'wipeleft',
+    ]);
+  });
+
+  it('falls back to the built-in list when the server gave nothing', () => {
+    expect(mergeTransitionKinds(undefined)).toEqual([
+      'none',
+      'fade',
+      'fadeblack',
+      'dissolve',
+      'wipeleft',
+      'slideleft',
+    ]);
+    expect(mergeTransitionKinds([])).toHaveLength(6);
+  });
+
+  it('translates known kinds and shows the xfade name for the others', () => {
+    expect(transitionKindLabel('fade')).toBe('Esmaecer');
+    expect(transitionKindLabel('circleopen')).toBe('circleopen');
   });
 });
 
@@ -62,19 +95,57 @@ describe('TransitionBlock', () => {
 
 describe('TransitionPicker', () => {
   function renderPicker(onApply = vi.fn()) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const utils = render(
-      <TransitionPicker
-        from={from}
-        to={to}
-        fromIndex={0}
-        fps={30}
-        current={null}
-        onApply={onApply}
-        onClose={vi.fn()}
-      />,
+      <QueryClientProvider client={client}>
+        <TransitionPicker
+          from={from}
+          to={to}
+          fromIndex={0}
+          fps={30}
+          current={null}
+          onApply={onApply}
+          onClose={vi.fn()}
+        />
+      </QueryClientProvider>,
     );
     return { ...utils, onApply };
   }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('offers the kinds the server reports, with "none" first and raw names untranslated', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() =>
+        Promise.resolve(
+          new Response(JSON.stringify({ kinds: ['fade', 'circleopen', 'dissolve'] }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          }),
+        ),
+      ),
+    );
+    renderPicker();
+
+    await waitFor(() => {
+      expect(screen.getByRole('option', { name: 'circleopen' })).toBeInTheDocument();
+    });
+    const options = screen.getAllByRole('option').map((option) => option.textContent);
+    expect(options).toEqual(['Sem transição', 'Esmaecer', 'circleopen', 'Dissolver']);
+  });
+
+  it('keeps the built-in list when the endpoint fails', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response('{}', { status: 500 }))),
+    );
+    renderPicker();
+
+    expect(await screen.findByRole('option', { name: 'Esmaecer até preto' })).toBeInTheDocument();
+  });
 
   it('applies the chosen kind with 15 frames by default and warns about consumed frames', async () => {
     const { onApply } = renderPicker();

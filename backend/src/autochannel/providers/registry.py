@@ -25,6 +25,7 @@ from autochannel.providers.llm.fallback import FallbackLLMProvider
 from autochannel.providers.llm.gemini import GeminiProvider
 from autochannel.providers.llm.openai_compat import OpenAICompatProvider
 from autochannel.providers.llm.port import LLMProvider
+from autochannel.providers.stock.cache import CachedStockProvider
 from autochannel.providers.stock.fake import FakeStockProvider
 from autochannel.providers.stock.multi import MultiStockProvider
 from autochannel.providers.stock.pexels import PexelsProvider
@@ -244,7 +245,7 @@ class ProviderRegistry:
                 provider = ThrottledStockProvider(
                     provider, STOCK_PROVIDER_RATE_KEYS[name], session_factory, clock=utcnow
                 )
-            providers.append(provider)
+            providers.append(CachedStockProvider(provider, clock=utcnow))
         if len(providers) > 1:
             return MultiStockProvider(providers)
         if providers:

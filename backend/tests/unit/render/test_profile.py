@@ -1,3 +1,6 @@
+import hashlib
+import itertools
+import json
 import re
 from collections.abc import Iterator
 from pathlib import Path
@@ -29,6 +32,51 @@ def test_hash_is_stable_and_includes_the_ffmpeg_version() -> None:
 
 def test_changing_fps_changes_the_hash() -> None:
     assert RenderProfile(fps=30).hash() != RenderProfile(fps=24).hash()
+
+
+def test_normalization_tags_bt709_limited_range_on_every_encode() -> None:
+    """ADR-004: a cor é parte da normalização rígida; as tags vão no encode de todo segmento."""
+    args = RenderProfile().normalization_args()
+    pairs = dict(itertools.pairwise(args))
+    assert pairs["-colorspace"] == "bt709"
+    assert pairs["-color_primaries"] == "bt709"
+    assert pairs["-color_trc"] == "bt709"
+    assert pairs["-color_range"] == "tv"
+
+
+def test_color_filters_convert_matrix_and_range_then_tag_the_frames() -> None:
+    assert RenderProfile().color_filters() == (
+        "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,"
+        "setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv"
+    )
+
+
+def test_color_recipe_invalidates_the_old_profile_hash() -> None:
+    """O hash do perfil sem a receita de cor (até a correção) não pode ser servido de novo."""
+    old_fields = {
+        "width": 1280,
+        "height": 720,
+        "fps": 30,
+        "encoder": "libx264",
+        "preset": "veryfast",
+        "crf": 23,
+        "gop": 60,
+        "pix_fmt": "yuv420p",
+        "h264_profile": "high",
+        "h264_level": "4.1",
+        "timescale": 90000,
+    }
+    old_payload = json.dumps(
+        {"profile": old_fields, "ffmpeg": ffmpeg_version()}, sort_keys=True, separators=(",", ":")
+    )
+    old_hash = hashlib.sha256(old_payload.encode("utf-8")).hexdigest()
+    assert RenderProfile().hash() != old_hash
+
+
+def test_bumping_the_color_recipe_changes_the_hash(monkeypatch: pytest.MonkeyPatch) -> None:
+    before = RenderProfile().hash()
+    monkeypatch.setattr(profile_module, "COLOR_RECIPE_VERSION", 999)
+    assert RenderProfile().hash() != before
 
 
 def test_libx264_normalization_arguments() -> None:

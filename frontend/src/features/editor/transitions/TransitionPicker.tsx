@@ -11,8 +11,9 @@ import type { TimelineClip, TimelineTransition } from '../types';
 import {
   consumedPerSide,
   defaultTransitionFrames,
-  TRANSITION_KINDS,
+  transitionKindLabel,
   type TransitionKind,
+  useTransitionKinds,
 } from './kinds';
 
 interface TransitionPickerProps {
@@ -39,7 +40,8 @@ function PickerBody({
   onApply,
   onClose,
 }: TransitionPickerProps) {
-  const known = TRANSITION_KINDS.find((item) => item === current?.kind);
+  const kinds = useTransitionKinds();
+  const known = kinds.find((item) => item === current?.kind);
   const [kind, setKind] = useState<TransitionKind>(known ?? 'fade');
   const [frames, setFrames] = useState(
     String(current?.frame_count ?? defaultTransitionFrames(fps)),
@@ -63,13 +65,13 @@ function PickerBody({
           <select
             value={kind}
             onChange={(event) => {
-              setKind(event.target.value as TransitionKind);
+              setKind(event.target.value);
             }}
             className="rounded-md border border-border bg-bg px-2 py-1 text-text"
           >
-            {TRANSITION_KINDS.map((item) => (
+            {kinds.map((item) => (
               <option key={item} value={item}>
-                {t(`editor.transition.${item}`)}
+                {transitionKindLabel(item)}
               </option>
             ))}
           </select>

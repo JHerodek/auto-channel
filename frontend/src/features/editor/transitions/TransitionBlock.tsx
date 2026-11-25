@@ -1,8 +1,8 @@
 // Bloco hachurado sobre a junção (F3-T18, passo 3): padrão E rótulo ("Fade 0,5 s"), nunca só
 // cor. Ocupa metade da duração de cada lado da junção, que é o que a transição consome.
-import { t } from '@/lib/i18n';
 
 import { frameToPx, secondsLabel } from '../timelineMath';
+import { transitionKindLabel } from './kinds';
 
 interface TransitionBlockProps {
   /** Quadro da junção (início do clipe da direita). */
@@ -17,7 +17,7 @@ const HATCH = 'repeating-linear-gradient(135deg, var(--accent) 0 2px, transparen
 
 export function TransitionBlock({ frame, frames, fps, zoom, kind }: TransitionBlockProps) {
   const width = Math.max(frameToPx(frames, zoom), 2);
-  const label = `${t(`editor.transition.${kind}`)} ${secondsLabel(frames, fps)}`;
+  const label = `${transitionKindLabel(kind)} ${secondsLabel(frames, fps)}`;
   return (
     <div
       data-testid="transition-block"

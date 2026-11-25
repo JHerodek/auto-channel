@@ -20,10 +20,12 @@ def vertical_graph(mode: str, profile: RenderProfile) -> str:
             f"[bg]scale={width}:{height}:force_original_aspect_ratio=increase,"
             f"crop={width}:{height},boxblur={BLUR_SIGMA}:{BLUR_PASSES}[bgb];"
             f"[fg]scale={width}:-2[fgs];"
-            f"[bgb][fgs]overlay=(W-w)/2:(H-h)/2,fps={fps},setsar=1,format=yuv420p[vout]"
+            f"[bgb][fgs]overlay=(W-w)/2:(H-h)/2,fps={fps},setsar=1,"
+            f"{profile.color_filters()}[vout]"
         )
     if mode == "crop_center":
         return (
-            f"[0:v]scale=-2:{height},crop={width}:{height},fps={fps},setsar=1,format=yuv420p[vout]"
+            f"[0:v]scale=-2:{height},crop={width}:{height},fps={fps},setsar=1,"
+            f"{profile.color_filters()}[vout]"
         )
     raise ValueError(f"modo vertical desconhecido: {mode}")

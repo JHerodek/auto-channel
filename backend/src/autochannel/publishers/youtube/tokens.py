@@ -122,28 +122,22 @@ async def access_token_for(
             transport=transport,
         )
     except RevokedGrantError as error:
-        await _revoke_and_purge(session, session_factory, account)
+        await mark_revoked(session, session_factory, account.id)
+        await _purge_revoked_data(session, session_factory, account)
         raise PermanentError("youtube.token_revoked", str(error)) from error
 
 
-async def _revoke_and_purge(
+async def _purge_revoked_data(
     session: AsyncSession | None,
     session_factory: async_sessionmaker[AsyncSession] | None,
     account: TokenAccount,
 ) -> None:
-    """Marca a conta como revogada e apaga os dados da API do Google.
-
-    Sem acesso, os dados da API não podem ficar; o CSV e os lançamentos manuais do usuário ficam.
-    Com `session_factory` tudo é gravado numa sessão curta própria; sem ela, na sessão de quem
-    chama, que grava antes de o erro desfazê-la.
-    """
+    """Sem acesso, os dados da API do Google não podem ficar. O CSV e os lançamentos manuais do
+    usuário ficam. Na sessão de quem chama, ela é gravada junto com a conta; com `session_factory`,
+    numa sessão curta própria, para não segurar o lock de escrita durante a rede."""
     if session_factory is None:
         if session is None:
             raise ValueError("sem session_factory, a sessão de quem chama é obrigatória")
-        row = await session.get(SocialAccount, account.id)
-        if row is not None:
-            row.status = "revoked"
-            await session.flush()
         await purge_account_data(
             session,
             project_id=account.project_id,
@@ -152,9 +146,6 @@ async def _revoke_and_purge(
         )
         return
     async with session_factory() as short:
-        row = await short.get(SocialAccount, account.id)
-        if row is not None:
-            row.status = "revoked"
         await purge_account_data(
             short,
             project_id=account.project_id,
