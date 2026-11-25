@@ -73,6 +73,8 @@ Clique em **Novo lançamento** para registrar um afiliado, patrocínio, produto 
 
 **Lançamento sem taxa:** se a moeda não é USD e a taxa não foi informada, o lançamento não entra nos totais. O painel avisa: "Há lançamentos sem valor em USD (falta a taxa de câmbio)."
 
+**Editar ou apagar um lançamento:** logo abaixo dos gráficos, a lista **Lançamentos manuais** mostra o valor na moeda original, a data, o tipo e, quando houver, o link e o vídeo. Clique em **Editar** para abrir o mesmo formulário já preenchido, mude o que precisar e clique em **Salvar lançamento**. Clique em **Excluir** e confirme para apagar o lançamento; essa ação não pode ser desfeita. O painel e a Visão Geral se atualizam em seguida. A lista traz só os lançamentos manuais: a receita que veio do YouTube (API ou CSV do Studio) não se edita nem se apaga aqui, e o app recusa a tentativa.
+
 ## Como ler o painel
 
 Escolha o período: **Este mês**, **90 dias** ou **12 meses**.
@@ -102,4 +104,3 @@ Para entender o estágio do canal no YPP, veja **Estratégia › Monetização**
 ## Limitações atuais
 
 - **CPM sem dados:** o app não coleta impressões de anúncio, então o CPM mostra "sem dados".
-- **Lançamento não se edita nem se apaga pela tela:** a interface desta versão só cria lançamentos. Um lançamento errado não pode ser corrigido pelo app nesta versão.

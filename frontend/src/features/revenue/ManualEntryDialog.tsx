@@ -17,10 +17,12 @@ import {
   parseAmount,
   previewUsd,
   rateToInput,
+  sumDecimals,
 } from '@/features/revenue/money';
 import { todayIn } from '@/features/revenue/periods';
 
 const ENTRIES_PATH = '/api/v1/projects/{project_id}/revenue/entries';
+const ENTRY_PATH = '/api/v1/projects/{project_id}/revenue/entries/{entry_id}';
 const LINKS_PATH = '/api/v1/projects/{project_id}/monetization/links';
 const PUBLICATIONS_PATH = '/api/v1/projects/{project_id}/publications';
 const STREAMS = ['affiliate', 'sponsorship', 'digital_product', 'memberships', 'other'] as const;
@@ -99,10 +101,73 @@ interface Problem {
   errors?: { field?: string; message?: string }[];
 }
 type EntryIn = components['schemas']['EntryIn'];
+type EntryOut = components['schemas']['EntryOut'];
+type EntryPatch = components['schemas']['EntryPatch'];
 type LinkOut = components['schemas']['LinkOut'];
+
+/** Valores iniciais do formulário a partir de um lançamento existente (modo edição). */
+function valuesFromEntry(entry: EntryOut): FormValues {
+  const currency = (CURRENCIES as readonly string[]).includes(entry.currency)
+    ? (entry.currency as FormValues['currency'])
+    : 'BRL';
+  const stream = (STREAMS as readonly string[]).includes(entry.stream)
+    ? (entry.stream as FormValues['stream'])
+    : 'affiliate';
+  return {
+    stream,
+    occurredOn: entry.occurred_on,
+    amount: rateToInput(entry.amount),
+    currency,
+    fxRate: currency === 'USD' || entry.fx_rate === null ? '' : rateToInput(entry.fx_rate),
+    linkId: entry.monetization_link_id ?? '',
+    publicationId: entry.publication_id ?? '',
+    note: entry.note,
+  };
+}
+
+function toBody(values: FormValues): EntryIn {
+  return {
+    stream: values.stream,
+    occurred_on: values.occurredOn,
+    amount: normalizeAmount(values.amount) ?? values.amount,
+    currency: values.currency,
+    fx_rate: values.currency === 'USD' ? null : (normalizeAmount(values.fxRate) ?? null),
+    monetization_link_id: values.linkId || null,
+    publication_id: values.publicationId || null,
+    note: values.note,
+  };
+}
+
+/** Compara dois decimais pelo valor (`250` = `250.0000`), sem `float`. */
+function sameDecimal(a: string | number | null | undefined, b: string | number | null | undefined) {
+  if (a == null || b == null) return a == b;
+  const left = normalizeAmount(String(a));
+  const right = normalizeAmount(String(b));
+  if (left === null || right === null) return a === b;
+  return sumDecimals([left]) === sumDecimals([right]);
+}
+
+/** Só os campos que mudaram em relação ao lançamento original (corpo do PATCH). */
+function changedFields(original: EntryIn, next: EntryIn): EntryPatch {
+  const patch: EntryPatch = {};
+  if (original.stream !== next.stream) patch.stream = next.stream;
+  if (original.occurred_on !== next.occurred_on) patch.occurred_on = next.occurred_on;
+  if (!sameDecimal(original.amount, next.amount)) patch.amount = next.amount;
+  if (original.currency !== next.currency) patch.currency = next.currency;
+  if (!sameDecimal(original.fx_rate, next.fx_rate)) patch.fx_rate = next.fx_rate ?? null;
+  if ((original.monetization_link_id ?? null) !== (next.monetization_link_id ?? null)) {
+    patch.monetization_link_id = next.monetization_link_id ?? null;
+  }
+  if ((original.publication_id ?? null) !== (next.publication_id ?? null)) {
+    patch.publication_id = next.publication_id ?? null;
+  }
+  if (original.note !== next.note) patch.note = next.note;
+  return patch;
+}
 
 export function ManualEntryDialog({
   projectId,
+  entry,
   timezone = Intl.DateTimeFormat().resolvedOptions().timeZone,
   displayCurrency = 'USD',
   defaultFxRate,
@@ -110,6 +175,8 @@ export function ManualEntryDialog({
   onCancel,
 }: {
   projectId: string;
+  /** Lançamento a editar; sem ele, o diálogo cria um novo. */
+  entry?: EntryOut | undefined;
   /** Fuso do projeto: define o "hoje" que limita a data do lançamento. */
   timezone?: string;
   /** Moeda de exibição e taxa padrão (Configurações). A taxa pré-preenche o campo, editável. */
@@ -124,18 +191,29 @@ export function ManualEntryDialog({
   const today = todayIn(timezone);
   const schema = useMemo(() => buildSchema(today), [today]);
   const create = api.useMutation('post', ENTRIES_PATH);
+  const update = api.useMutation('patch', ENTRY_PATH);
+  const editing = entry !== undefined;
+  const initialValues = useMemo<FormValues>(
+    () =>
+      entry
+        ? valuesFromEntry(entry)
+        : {
+            stream: 'affiliate',
+            occurredOn: today,
+            amount: '',
+            currency: 'BRL',
+            fxRate: '',
+            linkId: '',
+            publicationId: '',
+            note: '',
+          },
+    // O lançamento em edição não muda enquanto o diálogo está aberto.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
-    defaultValues: {
-      stream: 'affiliate',
-      occurredOn: today,
-      amount: '',
-      currency: 'BRL',
-      fxRate: '',
-      linkId: '',
-      publicationId: '',
-      note: '',
-    },
+    defaultValues: initialValues,
   });
   const stream = useWatch({ control: form.control, name: 'stream' });
   const isAffiliate = stream === 'affiliate';
@@ -163,8 +241,8 @@ export function ManualEntryDialog({
   const { dirtyFields } = form.formState;
   const rateDirty = dirtyFields.fxRate === true;
   useEffect(() => {
-    if (!rateDirty) form.setValue('fxRate', prefillRate);
-  }, [prefillRate, rateDirty, form]);
+    if (!rateDirty && !editing) form.setValue('fxRate', prefillRate);
+  }, [prefillRate, rateDirty, editing, form]);
 
   const normalizedAmount = normalizeAmount(amount);
   const normalizedRate = normalizeAmount(fxRate);
@@ -199,19 +277,23 @@ export function ManualEntryDialog({
   }
 
   async function onSubmit(values: FormValues) {
-    const body: EntryIn = {
-      stream: values.stream,
-      occurred_on: values.occurredOn,
-      amount: normalizeAmount(values.amount) ?? values.amount,
-      currency: values.currency,
-      fx_rate: values.currency === 'USD' ? null : (normalizeAmount(values.fxRate) ?? null),
-      monetization_link_id: values.linkId || null,
-      publication_id: values.publicationId || null,
-      note: values.note,
-    };
+    const body = toBody(values);
     setUnmappedProblem(null);
     try {
-      await create.mutateAsync({ params: { path: { project_id: projectId } }, body });
+      if (entry) {
+        const patch = changedFields(toBody(initialValues), body);
+        // Nada mudou: não há o que enviar.
+        if (Object.keys(patch).length === 0) {
+          onCancel();
+          return;
+        }
+        await update.mutateAsync({
+          params: { path: { project_id: projectId, entry_id: entry.id } },
+          body: patch,
+        });
+      } else {
+        await create.mutateAsync({ params: { path: { project_id: projectId } }, body });
+      }
     } catch (error) {
       const problem = error as Problem;
       if (!applyServerErrors(problem)) setUnmappedProblem(problem);
@@ -229,7 +311,7 @@ export function ManualEntryDialog({
       className="m-auto flex max-h-[calc(100dvh-2rem)] w-[min(42rem,calc(100vw-2rem))] flex-col gap-3 overflow-y-auto rounded-[var(--radius-card)] border border-border bg-surface p-4 text-text backdrop:bg-scrim"
     >
       <h2 id="revenue-entry-title" className="text-base font-semibold text-text">
-        {t('revenue.entry.title')}
+        {editing ? t('revenue.entry.editTitle') : t('revenue.entry.title')}
       </h2>
       <form
         onSubmit={(event) => void form.handleSubmit(onSubmit)(event)}

@@ -1503,5 +1503,19 @@
   "settings.revenue.rate.decimals": "Use no máximo 4 casas decimais.",
   "settings.revenue.rate.positive": "A taxa precisa ser maior que zero.",
   "settings.revenue.rate.missingWarning": "Sem taxa, o painel continuará mostrando US$ mesmo com BRL.",
-  "settings.revenue.savedNoRate": "Salvo. Sem taxa de câmbio, o painel mostrará os valores em US$."
+  "settings.revenue.savedNoRate": "Salvo. Sem taxa de câmbio, o painel mostrará os valores em US$.",
+  "revenue.entry.editTitle": "Editar lançamento",
+  "revenue.manual.title": "Lançamentos manuais",
+  "revenue.manual.loading": "Carregando lançamentos manuais…",
+  "revenue.manual.error": "Não foi possível carregar os lançamentos manuais.",
+  "revenue.manual.empty": "Nenhum lançamento manual ainda.",
+  "revenue.manual.link": "Link: {name}",
+  "revenue.manual.video": "Vídeo: {title}",
+  "revenue.manual.edit": "Editar",
+  "revenue.manual.delete": "Excluir",
+  "revenue.manual.loadMore": "Carregar mais",
+  "revenue.manual.deleted": "Lançamento excluído.",
+  "revenue.manual.deleteFailed": "Não foi possível excluir o lançamento.",
+  "revenue.manual.deleteTitle": "Excluir lançamento?",
+  "revenue.manual.deleteDescription": "O lançamento de {amount}, de {date}, será excluído e a receita do painel será recalculada. Esta ação não pode ser desfeita."
 }
