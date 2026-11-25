@@ -19,7 +19,7 @@ O **Editor** (aba do Estúdio) deixa você ajustar o vídeo depois da primeira r
 - **Trilhas**: vídeo (os clipes, com miniaturas quando a prévia está pronta), texto e narração e música (a forma de onda).
 - **Junções**: entre dois clipes vizinhos aparece um botão **＋** (sem transição) ou um losango **◆** (com transição). É por ele que você escolhe a transição.
 - **Inspetor**: mostra o clipe selecionado, com a duração e o volume (0 a 2).
-- **Versões**: ao lado de "Salvo · versão N", o detalhe **Versões** lista as versões salvas do rascunho, com a data e a marca "atual". O editor congela uma versão sozinho a cada 10 edições ou 30 s (autosave), e o indicador mostra quando foi a última. Se uma ação for recusada, o motivo aparece em vermelho, num aviso separado.
+- **Versões**: ao lado de "Salvo · versão N", o detalhe **Versões** lista as versões salvas do rascunho, com a data e a marca "atual". O editor congela uma versão sozinho a cada 10 edições ou quando você para de editar por 30 s (autosave), e o indicador mostra quando foi a última. Se uma ação for recusada, o motivo aparece em vermelho, num aviso separado.
 - **Faixa de conflitos**: depois de um novo render, edições que não couberam aparecem numa faixa com texto e ações. Ao **Descartar avisos**, o foco volta para a timeline.
 
 Cada ação é salva na hora. Se você fizer várias ações em sequência, elas entram numa fila e são enviadas uma a uma, sem perder nenhuma. Se outra aba mexer na timeline ao mesmo tempo, a tela avisa ("A timeline mudou em outro lugar"), recarrega a versão mais recente e você refaz a alteração.

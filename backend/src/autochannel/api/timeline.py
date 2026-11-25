@@ -28,7 +28,7 @@ from autochannel.db.models.timeline_draft import TimelineDraft
 from autochannel.domain.errors import DomainError
 from autochannel.domain.timeline_audio import DEFAULT_MUSIC_VOLUME, check_audio_plan
 from autochannel.domain.timeline_doc import Doc, validate_doc
-from autochannel.domain.timeline_drafts import should_freeze
+from autochannel.domain.timeline_drafts import paused_since_last_op, reached_op_limit
 from autochannel.domain.timeline_history import (
     History,
     apply_and_record,
@@ -397,13 +397,18 @@ async def _record_edit(
     op: dict[str, Any],
 ) -> TimelineDraft:
     """Grava uma edição: documento, pilhas, registro do rebase (`base_log`) e autosave. Toda
-    edição passa por aqui, então a pilha de desfazer e o `base_log` andam sempre juntos."""
+    edição passa por aqui, então a pilha de desfazer e o `base_log` andam sempre juntos.
+
+    Autosave: uma pausa desde a última operação (`updated_at`) congela a versão como estava antes
+    desta operação; o limite de operações congela depois dela."""
+    now = utcnow()
+    if paused_since_last_op(draft.ops_since_version, draft.updated_at, now):
+        draft = await _open_next_version(session, draft, now)
     draft.document = document
     _store(draft, history, [*_base_log(draft), op])
     draft.ops_since_version += 1
-    now = utcnow()
     draft.updated_at = now
-    if should_freeze(draft.ops_since_version, draft.created_at, now):
+    if reached_op_limit(draft.ops_since_version):
         draft = await _open_next_version(session, draft, now)
     return draft
 

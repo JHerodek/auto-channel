@@ -82,7 +82,7 @@ Teste: `split` → `undo` → documento idêntico ao original (comparação prof
 **Verifique:** teste de API: 3 ops, 3 undos → documento original.
 
 **Passo 3 — Versões por autosave (arquivo: `domain/timeline_drafts.py`; ~70 min)**
-Cada **10 operações** ou **30 s** de inatividade desde a última versão (o que vier primeiro, checado na próxima operação — sem *timer* no servidor), a versão atual é congelada (`version + 1`, `is_current=true`; as anteriores ficam). `GET …/timeline/versions` lista; `POST …/versions/{n}/actions/restore` cria nova versão a partir da antiga. `now` por parâmetro nos testes.
+Cada **10 operações** ou **30 s** de inatividade desde a **última operação** (`updated_at`; o que vier primeiro, checado na próxima operação — sem *timer* no servidor), a versão atual é congelada (a pausa congela a versão como estava antes da operação que chega; edição contínua só congela pelo limite de operações) (`version + 1`, `is_current=true`; as anteriores ficam). `GET …/timeline/versions` lista; `POST …/versions/{n}/actions/restore` cria nova versão a partir da antiga. `now` por parâmetro nos testes.
 Teste: 10 ops → versão 2; restaurar v1 → v3 com o conteúdo de v1.
 **Verifique:** `uv run pytest tests/integration/api/test_timeline_versions.py -q` → verde.
 
