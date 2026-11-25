@@ -34,6 +34,7 @@ from autochannel.domain.timeline_history import (
     can_redo,
     can_undo,
     empty_history,
+    record,
     redo,
     undo,
 )
@@ -380,17 +381,29 @@ async def apply_timeline_op(
         op["_scene"] = scene_of[str(op["clip"])]
     document, history = apply_and_record(draft.document, _history(draft), op)
     await _check_audio(session, draft, document)
+    draft = await _record_edit(session, draft, document, history, op)
+    await _sync_audio(session, context.project_id, draft)
+    await _commit(session)
+    return _out(draft)
+
+
+async def _record_edit(
+    session: AsyncSession,
+    draft: TimelineDraft,
+    document: Doc,
+    history: History,
+    op: dict[str, Any],
+) -> TimelineDraft:
+    """Grava uma edição: documento, pilhas, registro do rebase (`base_log`) e autosave. Toda
+    edição passa por aqui, então a pilha de desfazer e o `base_log` andam sempre juntos."""
     draft.document = document
-    base = _base_log(draft)
-    _store(draft, history, [*base, op])
+    _store(draft, history, [*_base_log(draft), op])
     draft.ops_since_version += 1
     now = utcnow()
     draft.updated_at = now
     if should_freeze(draft.ops_since_version, draft.created_at, now):
         draft = await _open_next_version(session, draft, now)
-    await _sync_audio(session, context.project_id, draft)
-    await _commit(session)
-    return _out(draft)
+    return draft
 
 
 async def _open_next_version(
@@ -530,8 +543,13 @@ async def redo_timeline(
     draft = await _ensure_draft(session, context.project_id, production_id, variant)
     _check_base(draft, body.base_version)
     document, history = redo(draft.document, _history(draft))
-    draft.document = document
     redone = history["undo"][-1]["op"]
+    if "_conflict" in redone:  # conflito aplicado (F3-T20): sai da lista de novo
+        document = {
+            **document,
+            "conflicts": [c for c in document.get("conflicts", []) if c != redone["_conflict"]],
+        }
+    draft.document = document
     _store(draft, history, [*_base_log(draft), redone])
     draft.updated_at = utcnow()
     await _sync_audio(session, context.project_id, draft)
@@ -871,10 +889,12 @@ async def apply_conflict(
     }
     del conflicts[body.index]
     applied_doc["conflicts"] = conflicts
-    history = _history(draft)
-    draft.document = applied_doc
-    _store(draft, history, [*_base_log(draft), op])
-    draft.updated_at = utcnow()
+    # entra na pilha de desfazer como qualquer edição: desfazer volta ao conflito pendente, e o
+    # refazer (que reaplica o aparo) sabe qual conflito tirar da lista pelo `_conflict`
+    op["_conflict"] = conflict
+    history = record(_history(draft), op, {"op": "restore", "doc": draft.document})
+    await _check_audio(session, draft, applied_doc)
+    draft = await _record_edit(session, draft, applied_doc, history, op)
     await _sync_audio(session, context.project_id, draft)
     await _commit(session)
     return _out(draft)
