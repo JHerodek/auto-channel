@@ -26,7 +26,12 @@ def _project(client: TestClient) -> str:
     return str(response.json()["id"])
 
 
-def _seed(db_file: Path, project_id: str, posts: list[tuple[datetime, int]]) -> None:
+def _seed(
+    db_file: Path,
+    project_id: str,
+    posts: list[tuple[datetime, int]],
+    fmt: str = "long",
+) -> None:
     """Uma publicação por post, cada uma com snapshot d7 (seed direto no banco)."""
 
     async def run() -> None:
@@ -70,7 +75,7 @@ def _seed(db_file: Path, project_id: str, posts: list[tuple[datetime, int]]) -> 
                         project_id=pid,
                         production_id=production_id,
                         social_account_id=account_id,
-                        format="long",
+                        format=fmt,
                         status="uploaded",
                         external_id=f"vid-{publication_id.hex[:6]}",
                         published_at=published,
@@ -180,3 +185,19 @@ def test_other_projects_posts_do_not_leak_into_the_matrix(
     body = response.json()
     assert body["sample_size"] == 0
     assert all(cell is None for row in body["matrix"] for cell in row)
+
+
+def test_heatmap_does_not_mix_shorts_with_long_videos(
+    api_client: TestClient, tmp_path: Path
+) -> None:
+    project_id = _project(api_client)
+    db_file = tmp_path / "api.db"
+    _seed(db_file, project_id, _history(), fmt="short")
+    url = f"/api/v1/projects/{project_id}/strategy/posting-times"
+
+    long_body = api_client.get(url).json()  # padrão: longos
+    short_body = api_client.get(url, params={"format": "short"}).json()
+
+    assert long_body["sample_size"] == 0
+    assert short_body["sample_size"] == 8
+    assert api_client.get(url, params={"format": "reels"}).status_code == 422

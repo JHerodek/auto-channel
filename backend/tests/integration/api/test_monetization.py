@@ -77,7 +77,7 @@ def test_overview_without_report_asks_for_collection(api_client: TestClient) -> 
     body = api_client.get(f"/api/v1/projects/{project_id}/monetization").json()
     assert body["progress"] is None
     assert "Sem dados" in body["plan"]
-    assert body["thresholds"]["verified_on"] == "2026-11-24"
+    assert body["thresholds"]["verified_on"] == "pendente"
     assert body["thresholds"]["verification_status"].startswith("pendente")
     assert "estimativa" in body["estimate_notice"]
 
@@ -159,3 +159,116 @@ def test_collect_action_uses_the_shared_analytics_rate_key(
     response = api_client.post(f"/api/v1/projects/{project_id}/monetization/actions/collect")
     assert response.status_code == 202
     assert captured["rate_key"] == YOUTUBE_ANALYTICS_RATE_KEY
+
+
+def test_hidden_subscribers_are_not_reported_as_zero(
+    api_client: TestClient, tmp_path: Path
+) -> None:
+    project_id = _project(api_client, "Canal Inscritos Ocultos")
+    _seed_report(
+        tmp_path / "api.db",
+        project_id,
+        {
+            "subscribers": None,
+            "watch_hours_12m": 2000.0,
+            "subs_growth_28d": 0,
+            "hours_growth_28d": 150.0,
+            "collected_on": "2026-11-24",
+        },
+    )
+
+    body = api_client.get(f"/api/v1/projects/{project_id}/monetization").json()
+
+    assert body["subscribers"] is None
+    assert body["progress"]["pct_subscribers"] is None
+    assert body["progress"]["subscribers_hidden"] is True
+    assert body["progress"]["eta_days"] == 373  # só pelas horas
+    assert "Inscritos ocultos" in body["plan"]
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://exemplo.com/livro",
+        "https://usuario:senha@exemplo.com/livro",
+        "https://usuario@exemplo.com/livro",
+    ],
+)
+def test_link_url_must_be_https_without_credentials(api_client: TestClient, url: str) -> None:
+    project_id = _project(api_client, "Canal Afiliado Https")
+    response = api_client.post(
+        f"/api/v1/projects/{project_id}/monetization/links", json={**LINK, "url": url}
+    )
+    assert response.status_code == 422
+
+
+def test_link_tag_has_a_max_length(api_client: TestClient) -> None:
+    project_id = _project(api_client, "Canal Afiliado Tag")
+    response = api_client.post(
+        f"/api/v1/projects/{project_id}/monetization/links", json={**LINK, "tags": ["x" * 41]}
+    )
+    assert response.status_code == 422
+
+
+def test_patch_normalizes_network_and_tags_like_post(api_client: TestClient) -> None:
+    project_id = _project(api_client, "Canal Afiliado Normaliza")
+    created = api_client.post(f"/api/v1/projects/{project_id}/monetization/links", json=LINK).json()
+
+    patched = api_client.patch(
+        f"/api/v1/projects/{project_id}/monetization/links/{created['id']}",
+        json={"network": "  hotmart  ", "tags": [" cama ", "  ", "sono"]},
+    )
+
+    assert patched.status_code == 200, patched.text
+    assert patched.json()["network"] == "hotmart"
+    assert patched.json()["tags"] == ["cama", "sono"]
+
+
+def test_link_changes_are_audited(api_client: TestClient, tmp_path: Path) -> None:
+    import sqlite3
+    from contextlib import closing
+
+    project_id = _project(api_client, "Canal Afiliado Auditoria")
+    created = api_client.post(f"/api/v1/projects/{project_id}/monetization/links", json=LINK).json()
+    url = f"/api/v1/projects/{project_id}/monetization/links/{created['id']}"
+    api_client.patch(url, json={"is_active": False})
+    api_client.delete(url)
+
+    with closing(sqlite3.connect(tmp_path / "api.db")) as conn:
+        actions = {
+            row[0]
+            for row in conn.execute(
+                "SELECT action FROM audit_logs WHERE action LIKE 'monetization.link_%'"
+            )
+        }
+    assert actions == {
+        "monetization.link_create",
+        "monetization.link_update",
+        "monetization.link_delete",
+    }
+
+
+def test_collect_idempotency_key_uses_the_project_day(
+    api_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from datetime import UTC, datetime
+    from types import SimpleNamespace
+
+    from autochannel.api.monetization import router as monetization_router
+
+    captured: dict[str, Any] = {}
+
+    async def fake_enqueue(*args: Any, **kwargs: Any) -> Any:
+        captured.update(kwargs)
+        return SimpleNamespace(id=uuid.uuid4())
+
+    monkeypatch.setattr(monetization_router, "enqueue", fake_enqueue)
+    # 01:00 UTC de 1/12 ainda é 30/11 em São Paulo (fuso padrão do projeto)
+    monkeypatch.setattr(
+        monetization_router, "utcnow", lambda: datetime(2026, 12, 1, 1, 0, tzinfo=UTC)
+    )
+    project_id = _project(api_client, "Canal Dia Local")
+
+    api_client.post(f"/api/v1/projects/{project_id}/monetization/actions/collect")
+
+    assert captured["idempotency_key"].endswith(":2026-11-30")

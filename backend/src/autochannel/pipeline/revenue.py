@@ -14,7 +14,7 @@ import hashlib
 import uuid
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_EVEN, Decimal
 from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
@@ -44,9 +44,16 @@ FIRST_WINDOW_DAYS = 90  # primeira coleta: até 90 dias para trás
 REVISION_DAYS = 3  # D-3..D-1 são regravados a cada coleta
 # Os dias do relatório do YouTube são do fuso do Pacífico (como a cota).
 REPORT_TZ = "America/Los_Angeles"
-# TODO(F4-T09): origem da moeda do canal (o spike confirma se a API devolve a moeda do relatório);
-# até lá, USD. A conversão para USD já usa a taxa informada (`pipeline/fx.py`, F4-T12).
+# A consulta pede `currency=USD` explicitamente (`publishers/youtube/revenue.py`), então os valores
+# chegam em USD. TODO(F4-T09): confirmar online que o relatório respeita o parâmetro para o canal.
 CHANNEL_CURRENCY = "USD"
+_QUANT = Decimal("0.0001")
+
+
+def quantize_money(value: Decimal) -> Decimal:
+    """4 casas, meio-par: a mesma precisão de `Numeric(14, 4)`, para comparar com o gravado."""
+    return value.quantize(_QUANT, rounding=ROUND_HALF_EVEN)
+
 
 UpsertResult = Literal["inserted", "updated", "unchanged"]
 
@@ -79,6 +86,12 @@ class RevenueEntryIn:
     platform: str | None = None
     metrics: dict[str, Any] | None = None
     note: str = ""
+
+    def __post_init__(self) -> None:
+        # Valor com mais de 4 casas nunca seria igual ao gravado: o upsert regravaria sempre.
+        object.__setattr__(self, "amount", quantize_money(self.amount))
+        if self.amount_usd is not None:
+            object.__setattr__(self, "amount_usd", quantize_money(self.amount_usd))
 
 
 async def upsert_entry(
@@ -157,8 +170,16 @@ def collection_range(
     return start, end
 
 
+def _has_negative_other(day: yt.DailyRevenue) -> bool:
+    return day.total - day.ads - day.premium < 0
+
+
 def _entries_for_day(project_id: uuid.UUID, day: yt.DailyRevenue) -> list[RevenueEntryIn]:
-    """Três fluxos por dia. `other` é o resto do total, para o total não contar em dobro."""
+    """Três fluxos por dia. `other` é o resto do total, para o total não contar em dobro.
+
+    Se anúncios + premium passam do total (arredondamento da API), `other` fica 0 e o dia é
+    avisado por quem chama (`negative_other_days`); a soma gravada passa então do total.
+    """
     other = max(day.total - day.ads - day.premium, Decimal("0"))
     streams = (("ads", day.ads), ("youtube_premium", day.premium), ("other", other))
     return [
@@ -280,7 +301,12 @@ async def collect_revenue(ctx: JobContext, payload: dict[str, Any]) -> dict[str,
         window = collection_range(report_now, last)
         if window is None:
             return {"skipped": "nenhum dia a coletar"}
-        token = await access_token_for(session, ctx.kek, account)
+        try:
+            token = await access_token_for(session, ctx.kek, account)
+        except PermanentError as error:
+            if error.code == "youtube.token_revoked":
+                await session.commit()  # grava a conta revogada e a purga antes do rollback
+            raise
         decision = await quota.reserve(
             session,
             quota.YOUTUBE_ANALYTICS,
@@ -317,10 +343,63 @@ async def collect_revenue(ctx: JobContext, payload: dict[str, Any]) -> dict[str,
         for day in result:
             for entry in _entries_for_day(project_id, day):
                 counts[await upsert_entry(session, entry, now=now)] += 1
+        zeroed = await _zero_missing_days(session, project_id, start, end, result, now=now)
         await session.commit()
     await _write_monetized_state(ctx.session_factory, project_id, period, monetized=True)
     _publish(ctx, project_id, start, end, monetized=True)
-    return {"monetized": True, "days": len(result), **counts}
+    negative = [day.day.isoformat() for day in result if _has_negative_other(day)]
+    return {
+        "monetized": True,
+        "days": len(result),
+        "zeroed": zeroed,
+        "negative_other_days": negative,
+        **counts,
+    }
+
+
+async def _zero_missing_days(
+    session: AsyncSession,
+    project_id: uuid.UUID,
+    start: date,
+    end: date,
+    result: list[yt.DailyRevenue],
+    *,
+    now: datetime,
+) -> int:
+    """Zera as linhas `youtube_api` de dias da janela que a API não devolveu.
+
+    A API omite o dia quando a receita foi revisada para zero; sem isso a linha antiga ficaria
+    valendo. Só zera linhas que já existem (não cria linha nova para dia sem dado).
+    """
+    returned = {day.day for day in result}
+    rows = (
+        await session.scalars(
+            select(RevenueEntry).where(
+                RevenueEntry.project_id == project_id,
+                RevenueEntry.source == SOURCE_API,
+                RevenueEntry.publication_id.is_(None),
+                RevenueEntry.occurred_on >= start,
+                RevenueEntry.occurred_on <= end,
+            )
+        )
+    ).all()
+    zeroed = 0
+    for row in rows:
+        if row.occurred_on in returned or (row.amount == 0 and row.amount_usd == 0):
+            continue
+        entry = RevenueEntryIn(
+            project_id=project_id,
+            source=SOURCE_API,
+            stream=row.stream,
+            occurred_on=row.occurred_on,
+            amount=Decimal("0"),
+            currency=row.currency,
+            amount_usd=Decimal("0") if row.amount_usd is not None else None,
+            is_estimated=True,
+        )
+        if await upsert_entry(session, entry, now=now) == "updated":
+            zeroed += 1
+    return zeroed
 
 
 def _publish(

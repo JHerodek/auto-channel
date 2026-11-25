@@ -74,7 +74,7 @@ Clique em **Coletar agora** para buscar os dados do canal. A coleta entra na fil
 
 Na mesma tela, em **Links de afiliado**, você cadastra links com:
 
-- **Nome** e **URL** (precisa começar com `http://` ou `https://`);
+- **Nome** e **URL** (precisa começar com `https://` e não pode ter usuário ou senha na URL);
 - **Rede** (opcional);
 - **Aviso de divulgação** (obrigatório).
 
@@ -88,7 +88,7 @@ O aviso é obrigatório. Sem ele, o link não é aceito. Os links ativos entram 
 - **Palavras-chave sem resultado:** o tema pode ser muito específico. Tente um tema mais amplo.
 - **"Poucos dados"** em Ganchos: o tipo ainda tem menos de 3 vídeos. Espere mais publicações.
 - **"Ainda não há dados do canal"** em Monetização: clique em **Coletar agora** e espere a fila.
-- **Limite de link inválido:** confira se a URL começa com `https://` e se o aviso de divulgação está preenchido.
+- **Limite de link inválido:** confira se a URL começa com `https://` (sem usuário nem senha) e se o aviso de divulgação está preenchido.
 
 ## Limitações atuais
 
@@ -96,5 +96,5 @@ O aviso é obrigatório. Sem ele, o link não é aceito. Os links ativos entram 
 - **Heatmap de horários sem tela:** os horários aparecem só como sugestão no Estúdio.
 - **Fonte do YouTube em palavras-chave:** a busca do YouTube devolve títulos de vídeos relevantes, não sugestões de busca. Os termos são tirados desses títulos.
 - **Chave de configuração:** a fonte do YouTube em palavras-chave é ligada e desligada pela configuração `strategy.youtube_suggest`. Não há campo para isso na interface.
-- **Conferência do YPP pendente:** os limites padrão foram conferidos em 24/11/2026, mas a conferência na página oficial do YPP ainda está pendente. Confirme antes de planejar com base neles.
+- **Conferência do YPP pendente:** os limites padrão ainda **não foram conferidos** na página oficial do YPP (a tela mostra "pendente"). Confirme antes de planejar com base neles. Quando o canal esconde a contagem de inscritos, a tela avisa e o progresso e a previsão usam só as horas de exibição.
 - **Links sem edição:** não é possível editar ou desativar um link de afiliado pela interface.

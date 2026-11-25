@@ -33,7 +33,9 @@ function monthLabel(month: string): string {
  * lucro ou prejuízo, nunca só a cor.
  */
 export function MarginChart({ months }: MarginChartProps) {
-  if (months.length === 0) return null;
+  if (months.length === 0) {
+    return <p className="text-sm text-muted">{t('revenue.margin.empty')}</p>;
+  }
   const data = months.map((row) => ({
     month: row.month,
     revenue: Number(row.revenue_usd),
@@ -71,7 +73,7 @@ export function MarginChart({ months }: MarginChartProps) {
               name="revenue"
               stroke="var(--chart-1)"
               strokeWidth={2}
-              dot={false}
+              dot={{ r: 4, fill: 'var(--chart-1)' }}
               isAnimationActive={false}
             />
             <Line
@@ -81,7 +83,7 @@ export function MarginChart({ months }: MarginChartProps) {
               stroke="var(--chart-2)"
               strokeWidth={2}
               strokeDasharray="5 4"
-              dot={false}
+              dot={{ r: 4, fill: 'var(--chart-2)' }}
               isAnimationActive={false}
             />
           </LineChart>
@@ -107,18 +109,26 @@ export function MarginChart({ months }: MarginChartProps) {
         </thead>
         <tbody>
           {months.map((row) => {
-            const negative = row.margin_usd.startsWith('-');
+            const margin = Number(row.margin_usd);
+            const negative = margin < 0;
+            const breakeven = margin === 0;
             return (
               <tr key={row.month} className="border-b border-border">
                 <td className="py-2 text-text">{monthLabel(row.month)}</td>
                 <td className="py-2 text-text">{formatUsd(row.revenue_usd)}</td>
                 <td className="py-2 text-text">{formatUsd(row.cost_usd)}</td>
                 <td
-                  className={`py-2 font-medium ${negative ? 'text-danger-fg' : 'text-success-fg'}`}
+                  className={`py-2 font-medium ${negative ? 'text-danger-fg' : breakeven ? 'text-text' : 'text-success-fg'}`}
                 >
                   {formatSignedUsd(row.margin_usd)}{' '}
                   <span className="font-normal text-muted">
-                    ({negative ? t('revenue.margin.loss') : t('revenue.margin.profit')})
+                    (
+                    {negative
+                      ? t('revenue.margin.loss')
+                      : breakeven
+                        ? t('revenue.margin.breakeven')
+                        : t('revenue.margin.profit')}
+                    )
                   </span>
                 </td>
               </tr>

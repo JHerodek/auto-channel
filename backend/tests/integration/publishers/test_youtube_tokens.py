@@ -94,3 +94,49 @@ def test_invalid_grant_marks_the_account_revoked(tmp_path: Path) -> None:
         ).scalar_one()
     sync.dispose()
     assert status == "revoked"
+
+
+def test_revocation_purges_the_api_data_of_the_account(tmp_path: Path) -> None:
+    from decimal import Decimal
+
+    from autochannel.db.models.revenue_entry import RevenueEntry
+
+    db_file = tmp_path / "tokens.db"
+    account_id = _seed(db_file)
+
+    async def run() -> None:
+        engine = create_engine(f"sqlite+aiosqlite:///{db_file}")
+        maker = async_sessionmaker(engine, expire_on_commit=False)
+        transport = httpx.MockTransport(
+            lambda _r: httpx.Response(400, json={"error": "invalid_grant"})
+        )
+        async with maker() as session:
+            account = await session.get(SocialAccount, account_id)
+            assert account is not None
+            for source in ("youtube_api", "studio_csv", "manual"):
+                session.add(
+                    RevenueEntry(
+                        project_id=account.project_id,
+                        source=source,
+                        stream="ads",
+                        occurred_on=NOW.date(),
+                        amount=Decimal("1"),
+                        currency="USD",
+                        amount_usd=Decimal("1"),
+                        is_estimated=True,
+                        imported_at=NOW,
+                    )
+                )
+            await session.commit()
+        async with maker() as session:
+            account = await session.get(SocialAccount, account_id)
+            assert account is not None
+            with pytest.raises(PermanentError):
+                await access_token_for(session, KEK, account, transport=transport)
+            await session.commit()
+        async with maker() as session:
+            sources = set(await session.scalars(select(RevenueEntry.source)))
+        await engine.dispose()
+        assert sources == {"studio_csv", "manual"}
+
+    asyncio.run(run())

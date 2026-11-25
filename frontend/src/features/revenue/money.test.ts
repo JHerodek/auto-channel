@@ -1,12 +1,28 @@
 import { describe, expect, it } from 'vitest';
 
-import { normalizeAmount, previewUsd } from '@/features/revenue/money';
+import { normalizeAmount, parseAmount, previewUsd } from '@/features/revenue/money';
 
 describe('money', () => {
   it('lê valores em pt-BR e com ponto', () => {
     expect(normalizeAmount('1.234,56')).toBe('1234.56');
     expect(normalizeAmount('250,00')).toBe('250.00');
     expect(normalizeAmount('250.00')).toBe('250.00');
+  });
+
+  it('ponto com exatamente 3 dígitos e sem vírgula é milhar pt-BR; vírgula é decimal', () => {
+    expect(normalizeAmount('1.234')).toBe('1234');
+    expect(normalizeAmount('1.234.567')).toBe('1234567');
+    expect(normalizeAmount('1,234')).toBe('1.234');
+    expect(normalizeAmount('1.234,56')).toBe('1234.56');
+    expect(normalizeAmount('0.125')).toBe('0.125');
+    expect(normalizeAmount('1.5')).toBe('1.5');
+  });
+
+  it('mais de 4 casas dá problema específico', () => {
+    expect(parseAmount('1,23456')).toEqual({ problem: 'decimals' });
+    expect(parseAmount('1.23456')).toEqual({ problem: 'decimals' });
+    expect(parseAmount('abc')).toEqual({ problem: 'invalid' });
+    expect(parseAmount('5,1234')).toEqual({ value: '5.1234' });
   });
 
   it('recusa valores que não são decimais positivos válidos', () => {

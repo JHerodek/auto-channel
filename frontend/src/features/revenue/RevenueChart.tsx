@@ -4,7 +4,7 @@ import type { components } from '@/api/schema';
 import { t } from '@/lib/i18n';
 
 import { chartAxisLine, chartTick, chartTooltip } from '../charts/chartTheme';
-import { chartColor, sourceLabel, streamLabel } from './labels';
+import { seriesColor, seriesSlot, sourceLabel, streamLabel } from './labels';
 import { formatUsd } from './money';
 
 type SeriesDay = components['schemas']['RevenueSeriesDayOut'];
@@ -19,6 +19,46 @@ const NUMBER = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
 
 function labelOf(group: 'source' | 'stream', key: string): string {
   return group === 'source' ? sourceLabel(key) : streamLabel(key);
+}
+
+/** Padrões sobrepostos à cor (WCAG 1.4.1): a série não depende só da cor para ser distinguida. */
+const OVERLAYS = [
+  null,
+  'repeating-linear-gradient(45deg, var(--surface) 0 2px, transparent 2px 6px)',
+  'radial-gradient(var(--surface) 1.5px, transparent 1.5px) 0 0 / 6px 6px',
+  'repeating-linear-gradient(90deg, var(--surface) 0 2px, transparent 2px 6px)',
+  'repeating-linear-gradient(0deg, var(--surface) 0 2px, transparent 2px 6px)',
+] as const;
+
+function patternId(slot: number): string {
+  return `revenue-pattern-${String(slot)}`;
+}
+
+/** Definição SVG do padrão de cada posição: cor base mais um traço em `--surface`. */
+function PatternDefs({ keys }: { keys: string[] }) {
+  return (
+    <defs>
+      {keys.map((key) => {
+        const slot = seriesSlot(key, keys);
+        const color = seriesColor(key, keys);
+        return (
+          <pattern
+            key={key}
+            id={patternId(slot)}
+            width="6"
+            height="6"
+            patternUnits="userSpaceOnUse"
+          >
+            <rect width="6" height="6" fill={color} />
+            {slot === 1 && <path d="M0 6 L6 0" stroke="var(--surface)" strokeWidth="2" />}
+            {slot === 2 && <circle cx="3" cy="3" r="1.3" fill="var(--surface)" />}
+            {slot === 3 && <path d="M3 0 V6" stroke="var(--surface)" strokeWidth="2" />}
+            {slot === 4 && <path d="M0 3 H6" stroke="var(--surface)" strokeWidth="2" />}
+          </pattern>
+        );
+      })}
+    </defs>
+  );
 }
 
 /**
@@ -46,6 +86,7 @@ export function RevenueChart({ days, keys, group }: RevenueChartProps) {
         <div aria-hidden="true" className="h-full w-full">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={data} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
+              <PatternDefs keys={keys} />
               <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" />
               <XAxis
                 dataKey="day"
@@ -66,13 +107,13 @@ export function RevenueChart({ days, keys, group }: RevenueChartProps) {
                   labelOf(group, String(name)),
                 ]}
               />
-              {keys.map((key, index) => (
+              {keys.map((key) => (
                 <Bar
                   key={key}
                   dataKey={key}
                   name={key}
                   stackId="revenue"
-                  fill={chartColor(index)}
+                  fill={`url(#${patternId(seriesSlot(key, keys))})`}
                   isAnimationActive={false}
                 />
               ))}
@@ -106,12 +147,15 @@ export function RevenueChart({ days, keys, group }: RevenueChartProps) {
         </table>
       </figure>
       <ul aria-label={t('revenue.chart.title')} className="flex flex-wrap gap-4 text-sm text-text">
-        {keys.map((key, index) => (
+        {keys.map((key) => (
           <li key={key} className="flex items-center gap-2">
             <span
               aria-hidden="true"
-              className="inline-block h-3 w-3 rounded-sm"
-              style={{ backgroundColor: chartColor(index) }}
+              className="inline-block h-3 w-3 rounded-sm border border-border"
+              style={{
+                backgroundColor: seriesColor(key, keys),
+                backgroundImage: OVERLAYS[seriesSlot(key, keys)] ?? undefined,
+              }}
             />
             <span>{labelOf(group, key)}</span>
           </li>

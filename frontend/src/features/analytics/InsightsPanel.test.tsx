@@ -74,7 +74,7 @@ describe('InsightsPanel', () => {
     const user = userEvent.setup();
     renderPanel();
 
-    await user.click(await screen.findByRole('button', { name: 'Aplicar ao prompt' }));
+    await user.click(await screen.findByRole('button', { name: /^Aplicar ao prompt/ }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(INSTRUCTION)).toBeInTheDocument();
     expect(posted).toHaveLength(0);
@@ -90,7 +90,7 @@ describe('InsightsPanel', () => {
     const user = userEvent.setup();
     renderPanel();
 
-    await user.click(await screen.findByRole('button', { name: 'Aplicar ao prompt' }));
+    await user.click(await screen.findByRole('button', { name: /^Aplicar ao prompt/ }));
     await user.click(
       within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancelar' }),
     );
@@ -104,13 +104,13 @@ describe('InsightsPanel', () => {
     const user = userEvent.setup();
     renderPanel();
 
-    await user.click(await screen.findByRole('button', { name: 'Aplicar ao prompt' }));
+    await user.click(await screen.findByRole('button', { name: /^Aplicar ao prompt/ }));
     await user.click(
       within(await screen.findByRole('dialog')).getByRole('button', { name: 'Aplicar' }),
     );
-    await user.click(await screen.findByRole('button', { name: 'Desfazer' }));
+    await user.click(await screen.findByRole('button', { name: /^Desfazer/ }));
 
-    expect(await screen.findByRole('button', { name: 'Aplicar ao prompt' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /^Aplicar ao prompt/ })).toBeInTheDocument();
     expect(posted.at(-1)).toBe(`/api/v1/projects/${PROJECT_ID}/insights/i1/actions/revert`);
   });
 });

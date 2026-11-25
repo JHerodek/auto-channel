@@ -5,7 +5,8 @@ Fontes (`KeywordSource`): `LLMKeywordSource` (usa o `LLMProvider`, sem cota), `Y
 `FakeKeywordSource` (testes). `rank` é função pura: normaliza, funde duplicatas e pontua.
 
 O job segue as três fases do ideation: leitura curta, chamadas externas fora de transação, escrita
-do relatório `kind="keywords"` depois. A cota do YouTube é reservada antes da chamada.
+do relatório `kind="keywords"` depois. A cota do YouTube é conferida antes do LLM e reservada
+(uma vez por job) logo antes da chamada.
 """
 
 import re
@@ -23,7 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from autochannel.db.base import utcnow
 from autochannel.db.models.idea import Idea
 from autochannel.db.models.project import Project
-from autochannel.db.models.social_account import SocialAccount
+from autochannel.db.models.social_account import UNUSABLE_STATUSES, SocialAccount
 from autochannel.db.models.strategy_report import StrategyReport
 from autochannel.jobs.errors import DeferredError, PermanentError
 from autochannel.jobs.registry import JobContext, job_handler, today_in
@@ -143,6 +144,14 @@ def rank(hits: Sequence[KeywordHit], existing_titles: Sequence[str]) -> list[Ran
         )
     ranked.sort(key=lambda item: (-item.score, item.key))
     return ranked
+
+
+def popularity_source(sources: Sequence[str], popularity: float | None) -> str | None:
+    """Rótulo da origem da popularidade: o LLM só estima (não mede busca); o YouTube dá a posição
+    do resultado. Termo com a IA entre as fontes é rotulado como estimativa."""
+    if popularity is None:
+        return None
+    return "llm_estimate" if LLMKeywordSource.name in sources else "youtube_rank"
 
 
 class KeywordBatchItem(BaseModel):
@@ -267,10 +276,22 @@ def _auth(ctx: JobContext, account_id: uuid.UUID, token: str) -> UploadAuth:
     return UploadAuth(token=token, renew=renew)
 
 
-async def _reserve_search_quota(ctx: JobContext, project_id: uuid.UUID) -> None:
-    """Reserva 100 unidades (`search.list`). Sem cota, adia o job sem gastar tentativa."""
+async def _check_search_quota(ctx: JobContext) -> None:
+    """Confere (sem gravar) se cabe um `search.list`. Roda antes do LLM: sem cota, adia o job
+    sem gastar a chamada de IA. Quem reserva de fato é `_reserve_search_quota`."""
     async with ctx.session_factory() as session:
-        decision = await quota.reserve(
+        now = utcnow()
+        decision = quota.check(
+            quota.YOUTUBE, await quota.used_today(session, quota.YOUTUBE, now), "search.list", now
+        )
+    _raise_if_denied(decision)
+
+
+async def _reserve_search_quota(ctx: JobContext, project_id: uuid.UUID) -> None:
+    """Reserva 100 unidades (`search.list`) logo antes da chamada ao YouTube, uma vez por job:
+    a retentativa (por exemplo depois de falha no YouTube) não reserva de novo."""
+    async with ctx.session_factory() as session:
+        decision = await quota.reserve_once(
             session,
             quota.YOUTUBE,
             "search.list",
@@ -279,6 +300,10 @@ async def _reserve_search_quota(ctx: JobContext, project_id: uuid.UUID) -> None:
             job_id=ctx.job_id,
         )
         await session.commit()
+    _raise_if_denied(decision)
+
+
+def _raise_if_denied(decision: quota.QuotaDecision) -> None:
     if decision.allowed:
         return
     if decision.next_available_at is None:  # check() sempre devolve o horário quando nega
@@ -329,7 +354,7 @@ async def search_keywords(ctx: JobContext, payload: dict[str, Any]) -> dict[str,
                 select(SocialAccount).where(
                     SocialAccount.project_id == project_id,
                     SocialAccount.platform == "youtube",
-                    SocialAccount.status == "connected",
+                    SocialAccount.status.not_in(UNUSABLE_STATUSES),
                 )
             )
             if account is not None:
@@ -347,7 +372,7 @@ async def search_keywords(ctx: JobContext, payload: dict[str, Any]) -> dict[str,
     if youtube_enabled and not use_youtube:
         warnings.append("youtube.not_connected")
     if use_youtube:
-        await _reserve_search_quota(ctx, project_id)  # antes do LLM: adiar não repete a IA
+        await _check_search_quota(ctx)  # só confere: adiar antes do LLM não repete a IA
 
     llm_source = LLMKeywordSource(provider, temperature=temperature)
     hits: list[KeywordHit] = list(
@@ -362,6 +387,7 @@ async def search_keywords(ctx: JobContext, payload: dict[str, Any]) -> dict[str,
     youtube_calls = 0
     if use_youtube and account_id is not None and youtube_token is not None:
         auth = _auth(ctx, account_id, youtube_token)
+        await _reserve_search_quota(ctx, project_id)  # imediatamente antes da chamada
         async with _http_client() as client:
             hits.extend(
                 await YouTubeSuggestSource(client, auth).suggest(

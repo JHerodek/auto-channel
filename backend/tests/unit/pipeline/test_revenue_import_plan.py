@@ -35,7 +35,7 @@ def test_fixture_yields_ads_and_other_per_day_with_source_studio() -> None:
         assert entry.amount_usd == entry.amount
         assert entry.is_estimated is True
         assert entry.publication_id is None
-    assert first[0].metrics == {"cpm": "2.40"}
+    assert first[0].metrics == {"cpm": "2.4000"}
     assert first[1].metrics is None
 
 
@@ -126,3 +126,38 @@ def test_empty_video_id_is_rejected() -> None:
     with pytest.raises(DomainError) as info:
         _plan(text, {})
     assert "ID do vídeo vazio" in info.value.errors[0]["message"]
+
+
+def _plan_raw(raw: bytes, **kwargs: object) -> tuple[list, list[str]]:  # type: ignore[type-arg]
+    from autochannel.pipeline.revenue_import import parse_studio_csv, plan_entries
+
+    return plan_entries(uuid.uuid4(), parse_studio_csv(raw), {}, **kwargs)  # type: ignore[arg-type]
+
+
+def test_ads_above_total_warns_and_keeps_other_at_zero() -> None:
+    header = "Data,Receita estimada (USD),Receita estimada de anúncios (USD)"
+    planned, warnings = _plan_raw(f"{header}\n2026-12-07,1.00,1.10\n".encode())
+    assert planned[0].entries[1].amount == Decimal("0.0000")
+    assert any("passa do total" in warning for warning in warnings)
+
+
+def test_foreign_currency_without_rate_warns_and_with_rate_converts() -> None:
+    raw = b"Data,Receita estimada (BRL)\n2026-12-07,10.00\n"
+    planned, warnings = _plan_raw(raw)
+    assert planned[0].entries[0].amount_usd is None
+    assert any("taxa de c" in warning for warning in warnings)
+    planned, warnings = _plan_raw(raw, fx_rate=Decimal("5"))
+    assert planned[0].entries[0].amount_usd == Decimal("2.0000")
+    assert warnings == [
+        "sem coluna de receita de anúncios: a receita inteira foi gravada como 'outros'"
+    ]
+
+
+def test_repeated_date_without_video_id_explains_the_cause() -> None:
+    raw = (
+        b"Data,Receita estimada (USD),T\xc3\xadtulo do v\xc3\xaddeo\n"
+        b"2026-12-07,1.00,A\n2026-12-07,2.00,B\n"
+    )
+    with pytest.raises(DomainError) as info:
+        _plan_raw(raw)
+    assert "ID do v" in info.value.errors[0]["message"]

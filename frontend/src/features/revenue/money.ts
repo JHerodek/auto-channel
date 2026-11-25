@@ -1,14 +1,42 @@
+import { t } from '@/lib/i18n';
+
 // Dinheiro na tela sem `float` (regra do projeto): valores como string decimal, com 4 casas e
 // aritmética em BigInt. O backend faz a conta oficial (`pipeline/fx.py`); aqui é só a prévia.
 
 const SCALE = 10_000n;
 
-/** Lê um valor digitado em pt-BR (`1.234,56`) ou com ponto (`250.00`). Devolve `null` se inválido. */
-export function normalizeAmount(raw: string): string | null {
+export type AmountProblem = 'invalid' | 'decimals';
+
+/**
+ * Interpreta o texto digitado. Regras (pt-BR primeiro, pela segurança do dinheiro):
+ * - com vírgula, o ponto é separador de milhar e a vírgula é o decimal (`1.234,56` = 1234,56;
+ *   `1,234` = 1,234);
+ * - sem vírgula, ponto seguido de exatamente 3 dígitos em grupos (`1.234`, `1.234.567`) é lido como
+ *   milhar pt-BR (1234), porque quem digita assim quase sempre quer mil e duzentos, não 1,234.
+ *   Parte inteira começando em 0 (`0.125`) continua decimal;
+ * - qualquer outro ponto é decimal (`250.00`).
+ * O diálogo ainda mostra o valor interpretado junto ao campo, para o usuário conferir.
+ * Devolve `{ value }` ou `{ problem }` (`decimals` = mais de 4 casas, o limite do backend).
+ */
+export function parseAmount(raw: string): { value: string } | { problem: AmountProblem } {
   const trimmed = raw.trim();
-  const candidate = trimmed.includes(',') ? trimmed.replace(/\./g, '').replace(',', '.') : trimmed;
-  if (!/^\d+(\.\d{1,4})?$/.test(candidate)) return null;
-  return candidate;
+  let candidate: string;
+  if (trimmed.includes(',')) {
+    candidate = trimmed.replace(/\./g, '').replace(',', '.');
+  } else if (/^[1-9]\d{0,2}(\.\d{3})+$/.test(trimmed)) {
+    candidate = trimmed.replace(/\./g, '');
+  } else {
+    candidate = trimmed;
+  }
+  if (/^\d+\.\d{5,}$/.test(candidate)) return { problem: 'decimals' };
+  if (!/^\d+(\.\d{1,4})?$/.test(candidate)) return { problem: 'invalid' };
+  return { value: candidate };
+}
+
+/** Valor normalizado (`1234.56`) ou `null` se inválido. Ver `parseAmount` para as regras. */
+export function normalizeAmount(raw: string): string | null {
+  const parsed = parseAmount(raw);
+  return 'value' in parsed ? parsed.value : null;
 }
 
 /** Converte uma string decimal normalizada para inteiro em escala de 10^4. */
@@ -35,14 +63,25 @@ export function previewUsd(amount: string, rate: string): string | null {
   return `${whole.toString()}.${fraction}`;
 }
 
-// Exibição em USD (moeda do canal, F4-T10/T12). O número vem do backend como string decimal; a
-// conversão para `Number` serve só para formatar, nunca para somar ou arredondar dinheiro.
-const USD = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'USD' });
-const USD_SIGNED = new Intl.NumberFormat('pt-BR', {
-  style: 'currency',
-  currency: 'USD',
-  signDisplay: 'exceptZero',
-});
+// Exibição em moeda (F4-T10/T12). O padrão é USD (moeda do canal). O número vem do backend como
+// string decimal; a conversão para `Number` serve só para formatar, nunca para somar ou arredondar.
+// Pendência: o backend ainda não expõe `revenue.display_currency`, então as telas usam USD.
+export type DisplayCurrency = 'USD' | 'BRL';
+
+const FORMATTERS = new Map<string, Intl.NumberFormat>();
+function currencyFormat(currency: DisplayCurrency, signed: boolean): Intl.NumberFormat {
+  const key = `${currency}:${String(signed)}`;
+  let format = FORMATTERS.get(key);
+  if (!format) {
+    format = new Intl.NumberFormat('pt-BR', {
+      style: 'currency',
+      currency,
+      ...(signed ? { signDisplay: 'exceptZero' as const } : {}),
+    });
+    FORMATTERS.set(key, format);
+  }
+  return format;
+}
 const PERCENT = new Intl.NumberFormat('pt-BR', {
   minimumFractionDigits: 1,
   maximumFractionDigits: 1,
@@ -53,15 +92,21 @@ const PERCENT_SIGNED = new Intl.NumberFormat('pt-BR', {
   signDisplay: 'exceptZero',
 });
 
-/** Valor em USD, como `US$ 15,50`. Sem valor (`null`), `—`. */
-export function formatUsd(value: string | null | undefined): string {
-  if (value === null || value === undefined) return '—';
-  return USD.format(Number(value));
+/** Texto de "sem dados" (valor ausente, diferente de zero). */
+export const NO_DATA = t('revenue.card.noData');
+
+/** Valor monetário, como `US$ 15,50`. Sem valor (`null`), "sem dados"; zero continua `US$ 0,00`. */
+export function formatUsd(
+  value: string | null | undefined,
+  currency: DisplayCurrency = 'USD',
+): string {
+  if (value === null || value === undefined) return NO_DATA;
+  return currencyFormat(currency, false).format(Number(value));
 }
 
 /** Valor com sinal explícito e o sinal de menos tipográfico (`−`), nunca só a cor. */
-export function formatSignedUsd(value: string): string {
-  return USD_SIGNED.format(Number(value)).replace('-', '−');
+export function formatSignedUsd(value: string, currency: DisplayCurrency = 'USD'): string {
+  return currencyFormat(currency, true).format(Number(value)).replace('-', '−');
 }
 
 /**

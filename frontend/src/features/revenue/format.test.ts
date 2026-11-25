@@ -10,9 +10,20 @@ describe('formatação de receita', () => {
     expect(plain(formatUsd('15.50'))).toBe('US$ 15,50');
   });
 
-  it('sem valor mostra travessão', () => {
-    expect(formatUsd(null)).toBe('—');
+  it('sem valor mostra "sem dados" e zero continua US$ 0,00', () => {
+    expect(formatUsd(null)).toBe('sem dados');
+    expect(formatUsd(undefined)).toBe('sem dados');
+    expect(plain(formatUsd('0.00'))).toBe('US$ 0,00');
     expect(formatPct(null)).toBe('—');
+  });
+
+  it('formata em BRL quando a moeda de exibição é BRL', () => {
+    expect(plain(formatUsd('15.5', 'BRL'))).toBe('R$ 15,50');
+    expect(plain(formatSignedUsd('-2', 'BRL'))).toBe('−R$ 2,00');
+  });
+
+  it('margem -0.0000 não ganha sinal', () => {
+    expect(plain(formatSignedUsd('-0.0000'))).toBe('US$ 0,00');
   });
 
   it('margem negativa usa sinal de menos e fica com texto', () => {
