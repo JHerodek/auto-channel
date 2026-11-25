@@ -441,22 +441,13 @@ O que depende de você para fechar a Fase 5. Cada item diz em qual passo da fich
 
 *Código sem conta externa, ainda não feito (backlog; cada item pode virar uma tarefa pequena):*
 
-- **Download de Pexels e Pixabay** (`download`) ainda usa `raise_for_status`; deve tratar 4xx/5xx como a busca e mascarar a chave na URL.
-- **Anti-duplicata do YouTube** olha só a primeira página (100 respostas): paginar com `pageToken` e teto de páginas.
-- **Cache das buscas de stock** vive só na memória do processo e se perde ao reiniciar: persistir (tabela com `project_id`, migração).
-- **`allow_remote` do ComfyUI** bloqueia link-local só por IP literal e nomes conhecidos: resolver o DNS e validar o IP resolvido.
-- **Crossfade no render direto do roteiro** (sem rascunho do editor): só o caminho do editor faz crossfade de áudio.
-- **`GET /timeline` faz rebase e cria versão** como efeito colateral (a próxima operação do cliente leva 409 inesperado).
-- **Autosave por inatividade:** `should_freeze` mede desde a criação da versão, não desde a última operação.
-- **Mover clipe com transição** devolve erro genérico: mensagem clara dizendo qual clipe tem a transição.
-- **Cena `locked` no rebase** (ficha F3-T20): conferir e tratar.
-- **Hash da junção** usa o digest completo da cena A (legenda incluída) embora a junção não queime legenda: mexer só na legenda invalida as junções vizinhas à toa (manter a paridade plano × job).
-- **Ficha F3-T13** diz xfade `d/fps`; o código usa `(d-1)/fps` (justificado em comentário): atualizar a ficha.
-- **`scene_id` no contrato:** `SceneRowOut` não traz o id, então o frontend casa cena e roteiro por `position`.
-- **Histórico:** restaurar versão do editor (hoje só lista; exige o `base_version` do editor) e migrar os botões para o componente `Button`.
-- **Comentários:** "Nova sugestão" (outro rascunho por IA, com o mesmo guard de risco e aprovação humana) e filtro de plataforma; a API ainda não suporta.
-- **`preview_url` vazio:** o Pixabay pode não trazer miniatura; o consumidor não deve renderizar `<img src="">`.
+- **Cenas travadas ao regenerar o roteiro (F3-T03):** `pipeline/script.py` recria todas as cenas, sem preservar as travadas. O rebase do editor já trata cena `locked` (conflito `scene_locked_changed`), mas a regra de não reescrever a cena travada na geração do roteiro ainda falta.
+- **Máscara da URL do Pixabay nos logs:** o download já não cita a URL em erros e a mensagem de erro é sanitizada, mas `docs/conformidade/politicas-plataformas.md` ainda registra que não há máscara da URL (a chave vai na query) nos logs estruturados. Confirmar e fechar o texto.
+- **Cache de buscas de stock sem `project_id`:** a tabela `stock_search_cache` guarda respostas públicas dos bancos de mídia, compartilhadas entre projetos para não gastar cota duas vezes (justificado em `docs/MODELO-DADOS.md`, no molde de `rate_buckets`). Isso foge da regra "toda tabela de domínio tem `project_id`"; decidir se mantém ou separa por projeto.
+- **Crossfade no render direto do roteiro:** só entra em jogo se o roteiro (`Scene` e o schema do LLM) ganhar transições; hoje o vídeo direto sai com cortes secos e o mestre seco bate com ele.
 - **Teste intermitente:** `test_range_e2e::test_range_across_a_transition_matches_the_final_frame_by_frame` falhou uma vez em uma rodada de agente (`assert render is not None`) e não reproduziu (6 de 6 isolado e na suíte completa). Se voltar, investigar a remontagem do áudio em `pipeline/timeline.py` (`_audio_follows`).
+
+*Concluído nesta revisão e removido daqui:* download de Pexels/Pixabay com erros tratados; anti-duplicata do YouTube paginada (a confirmação com a API real segue acima); `allow_remote` do ComfyUI com resolução de DNS; cache de stock persistente; `GET /timeline` sem escrita; autosave por inatividade; mensagem ao mover clipe com transição; cena `locked` no rebase; hash da junção sem legenda; ficha F3-T13 do xfade; `scene_id` no contrato das cenas; restaurar versão do editor e `Button` no Histórico; "Nova sugestão" e filtro de plataforma nos Comentários; prévia vazia do Pixabay no `CandidatePicker`.
 
 *Decisões suas:*
 
