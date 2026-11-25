@@ -544,6 +544,8 @@
   "scenes.term.searchAgain": "Buscar de novo",
   "scenes.caption.label": "Legenda",
   "scenes.save": "Salvar",
+  "scenes.saved": "Alteração da cena salva.",
+  "scenes.narration.loading": "Carregando a narração…",
   "scenes.saveFailed": "Não foi possível salvar a alteração.",
   "scenes.lock.locked": "Travada",
   "scenes.lock.free": "Livre",

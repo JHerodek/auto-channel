@@ -1,5 +1,6 @@
 import { useState } from 'react';
 
+import { Button } from '@/components/Button';
 import { t } from '@/lib/i18n';
 
 import { useRenderPlan, useRerender } from './api';
@@ -48,8 +49,8 @@ export function RerenderBar({
         />
       ) : null}
       <div>
-        <button
-          type="button"
+        <Button
+          variant="primary"
           disabled={running || rerender.isPending || toRender === 0}
           onClick={() => {
             rerender.mutate(anchorSceneId, {
@@ -60,7 +61,7 @@ export function RerenderBar({
           }}
         >
           {toRender === 0 ? t('scenes.rerender.none') : t('scenes.rerender.button')}
-        </button>
+        </Button>
       </div>
     </div>
   );

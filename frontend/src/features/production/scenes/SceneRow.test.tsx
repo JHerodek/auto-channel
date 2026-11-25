@@ -3,6 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { ToastProvider } from '@/components/Toaster';
 import { urlOf } from '@/lib/text';
 
 import type { SceneRow as SceneData } from './api';
@@ -29,21 +30,34 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
+function row(scene: SceneData, onEdited: () => void) {
+  return (
+    <SceneRow
+      projectId="p1"
+      productionId="pr1"
+      scene={scene}
+      section="hook"
+      narration="Durma bem todas as noites"
+      onEdited={onEdited}
+    />
+  );
+}
+
 function renderRow(scene: SceneData = SCENE, onEdited = vi.fn()) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
+  const { rerender } = render(
     <QueryClientProvider client={client}>
-      <SceneRow
-        projectId="p1"
-        productionId="pr1"
-        scene={scene}
-        section="hook"
-        narration="Durma bem todas as noites"
-        onEdited={onEdited}
-      />
+      <ToastProvider>{row(scene, onEdited)}</ToastProvider>
     </QueryClientProvider>,
   );
-  return { onEdited };
+  const rerenderWith = (next: SceneData) => {
+    rerender(
+      <QueryClientProvider client={client}>
+        <ToastProvider>{row(next, onEdited)}</ToastProvider>
+      </QueryClientProvider>,
+    );
+  };
+  return { onEdited, rerenderWith };
 }
 
 /** fetch falso: registra PATCH e responde conforme `patchStatus`. */
@@ -137,5 +151,40 @@ describe('SceneRow', () => {
 
     await user.click(screen.getByRole('button', { name: 'Enviar clipe próprio' }));
     expect(screen.getByRole('heading', { name: 'Clipe próprio' })).toBeInTheDocument();
+  });
+
+  it('does not count a lock toggle as an edit to re-render', async () => {
+    stubPatch(200);
+    const { onEdited } = renderRow();
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole('button', { name: 'Livre' }));
+
+    expect(await screen.findByRole('status', { name: '' })).toHaveTextContent(
+      'Alteração da cena salva.',
+    );
+    expect(onEdited).not.toHaveBeenCalled();
+  });
+
+  it('does not count saving unchanged text as an edit', async () => {
+    stubPatch(200);
+    const { onEdited } = renderRow();
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+
+    await screen.findByText('Alteração da cena salva.');
+    expect(onEdited).not.toHaveBeenCalled();
+  });
+
+  it('follows the server when the term and caption change after swapping the clip', () => {
+    stubPatch(200);
+    const { rerenderWith } = renderRow();
+    expect(screen.getByLabelText('Termo de busca (inglês)')).toHaveValue('sleeping child');
+
+    rerenderWith({ ...SCENE, visual_query_en: 'calm sea', caption_text: 'Mar calmo' });
+
+    expect(screen.getByLabelText('Termo de busca (inglês)')).toHaveValue('calm sea');
+    expect(screen.getByLabelText('Legenda')).toHaveValue('Mar calmo');
   });
 });

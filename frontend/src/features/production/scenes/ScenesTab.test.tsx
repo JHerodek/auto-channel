@@ -50,6 +50,7 @@ function installFetch(toRender: number) {
         disclaimer: '',
         scenes: [
           {
+            position: 0,
             section: 'hook',
             narration_text: 'Durma bem todas as noites',
             caption_text: '',
@@ -118,5 +119,45 @@ describe('ScenesTab', () => {
     const { container } = renderTab();
     await screen.findByRole('button', { name: 'Livre' });
     expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it('liga a narração pela posição da cena, não pelo índice da lista', async () => {
+    const scene = (id: string, position: number) => ({ ...SCENES[0], id, position });
+    const sceneScript = (position: number, narration: string) => ({
+      position,
+      section: 'body',
+      narration_text: narration,
+      caption_text: '',
+      visual_query_en: '',
+      target_duration_s: 5,
+      content_hash: `h${String(position)}`,
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        const url = new URL(urlOf(input instanceof Request ? input.url : input), 'http://localhost')
+          .pathname;
+        if (url.endsWith('/scenes')) return json([scene('sB', 1), scene('sA', 0)]);
+        if (url.endsWith('/render-plan')) return json({ total: 2, to_render: 0, cached: 2 });
+        if (url.endsWith('/script')) {
+          return json({
+            hook: '',
+            summary: '',
+            cta: '',
+            disclaimer: '',
+            scenes: [
+              sceneScript(0, 'Narração da posição zero'),
+              sceneScript(1, 'Narração da posição um'),
+            ],
+          });
+        }
+        return json({ code: 'not_found' }, 404);
+      }),
+    );
+    renderTab();
+
+    const articles = await screen.findAllByRole('article');
+    expect(await within(articles[0] as HTMLElement).findByText(/posição um/)).toBeInTheDocument();
+    expect(within(articles[1] as HTMLElement).getByText(/posição zero/)).toBeInTheDocument();
   });
 });

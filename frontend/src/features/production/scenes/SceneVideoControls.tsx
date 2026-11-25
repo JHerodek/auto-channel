@@ -3,6 +3,7 @@
 // geração só é enfileirada com a confirmação desse valor (`confirmed_cost_usd`).
 import { useState } from 'react';
 
+import { Button } from '@/components/Button';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { t } from '@/lib/i18n';
 
@@ -77,10 +78,8 @@ export function SceneVideoControls({ projectId, productionId, scene }: Props) {
             />
           </label>
           <div>
-            <button
-              type="button"
+            <Button
               disabled={generate.isPending || estimate.isPending || prompt.trim() === ''}
-              className="rounded-[var(--radius-control)] border border-border px-3 py-1.5 text-sm text-text disabled:opacity-50"
               onClick={() => {
                 estimate.mutate(scene.id, {
                   onSuccess: () => {
@@ -90,7 +89,7 @@ export function SceneVideoControls({ projectId, productionId, scene }: Props) {
               }}
             >
               {t('scenes.video.generate')}
-            </button>
+            </Button>
           </div>
           {generate.isSuccess ? (
             <p role="status" className="text-xs text-muted">
