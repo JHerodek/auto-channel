@@ -21,6 +21,7 @@ from autochannel.api.deps import ProjectContextDep, SessionDep
 from autochannel.api.productions.common import get_production_or_404
 from autochannel.db.base import utcnow
 from autochannel.db.models.asset import Asset
+from autochannel.db.models.job import Job
 from autochannel.db.models.render import Render
 from autochannel.db.models.scene import Scene
 from autochannel.db.models.timeline_draft import TimelineDraft
@@ -41,13 +42,14 @@ from autochannel.domain.timeline_history import (
 from autochannel.domain.timeline_ops import CLIENT_OPS, apply_op, inverse_of
 from autochannel.domain.timeline_rebase import match_scenes, rebase
 from autochannel.jobs.queue import enqueue
-from autochannel.jobs.types import Capability
+from autochannel.jobs.types import Capability, JobStatus
 from autochannel.pipeline.timeline_mix import (
     draft_audio_base,
     master_of,
     refresh_clip_assets,
     sync_master_with_draft,
 )
+from autochannel.render.proxies import SPRITE_RECIPE, WAVE_RECIPE, derived_hash, proxy_hash
 from autochannel.render.range import slice_timeline
 from autochannel.settings.schemas import VideoSettings
 from autochannel.settings.service import SettingsService
@@ -631,6 +633,37 @@ async def _current_clip_ids(
     return ordered
 
 
+async def _enqueue_derived(
+    session: AsyncSession,
+    payload: dict[str, Any],
+    *,
+    project_id: uuid.UUID,
+    now: datetime,
+    idempotency_key: str,
+) -> None:
+    """Pede o `proxy.build` uma vez por derivado. Se o job da chave já terminou e o derivado não
+    existe (a limpeza apagou o arquivo efêmero), a chave é liberada e o job volta à fila; senão
+    a prévia ficaria `pending` para sempre."""
+    done = await session.scalar(
+        select(Job).where(
+            Job.idempotency_key == idempotency_key, Job.status == JobStatus.SUCCEEDED.value
+        )
+    )
+    if done is not None:
+        done.idempotency_key = None
+        await session.flush()
+    await enqueue(
+        session,
+        PROXY_JOB,
+        payload,
+        now=now,
+        project_id=project_id,
+        priority=PROXY_PRIORITY,
+        required_capability=Capability.FFMPEG,
+        idempotency_key=idempotency_key,
+    )
+
+
 @router.get("/media", response_model=TimelineMediaOut)
 async def get_timeline_media(
     production_id: uuid.UUID,
@@ -644,33 +677,35 @@ async def get_timeline_media(
     now = utcnow()
     pending = False
 
+    video_values = (await SettingsService(session).resolve_for("video", project_id)).values
+    fps = VideoSettings.model_validate(video_values).fps
     clips: list[ClipMediaOut] = []
     for asset_id in await _current_clip_ids(session, project_id, production.current_script_id):
+        source_sha = await session.scalar(select(Asset.sha256).where(Asset.id == asset_id))
+        # derivados pela receita atual (hash): um proxy de receita antiga é refeito
         proxy_id = await session.scalar(
             select(Asset.id).where(
                 Asset.project_id == project_id,
                 Asset.kind == "video",
-                Asset.source["proxy_of"].as_string() == str(asset_id),
+                Asset.source["proxy_hash"].as_string() == proxy_hash(str(source_sha), fps),
             )
         )
         sprite = await session.scalar(
             select(Asset).where(
                 Asset.project_id == project_id,
                 Asset.kind == "thumbnail",
-                Asset.source["sprite_of"].as_string() == str(asset_id),
+                Asset.source["sprite_hash"].as_string()
+                == derived_hash(str(source_sha), SPRITE_RECIPE),
             )
         )
         if proxy_id is None or sprite is None:
             pending = True
-            await enqueue(
+            await _enqueue_derived(
                 session,
-                PROXY_JOB,
                 {"production_id": str(production_id), "asset_id": str(asset_id)},
-                now=now,
                 project_id=project_id,
-                priority=PROXY_PRIORITY,
-                required_capability=Capability.FFMPEG,
-                idempotency_key=f"proxy.build:{asset_id}",
+                now=now,
+                idempotency_key=f"proxy.build:{asset_id}:{fps}",
             )
         clips.append(
             ClipMediaOut(
@@ -682,25 +717,25 @@ async def get_timeline_media(
         )
 
     waveform_id: uuid.UUID | None = None
+    # o áudio mestre da variante aberta no editor (o Short tem o seu)
     master = await master_of(session, production_id, variant)
     if master is not None and master.asset_id is not None:
+        master_sha = await session.scalar(select(Asset.sha256).where(Asset.id == master.asset_id))
         waveform_id = await session.scalar(
             select(Asset.id).where(
                 Asset.project_id == project_id,
                 Asset.kind == "waveform",
-                Asset.source["waveform_of"].as_string() == str(master.asset_id),
+                Asset.source["waveform_hash"].as_string()
+                == derived_hash(str(master_sha), WAVE_RECIPE),
             )
         )
         if waveform_id is None:
             pending = True
-            await enqueue(
+            await _enqueue_derived(
                 session,
-                PROXY_JOB,
                 {"production_id": str(production_id), "audio_asset_id": str(master.asset_id)},
-                now=now,
                 project_id=project_id,
-                priority=PROXY_PRIORITY,
-                required_capability=Capability.FFMPEG,
+                now=now,
                 idempotency_key=f"proxy.waveform:{master.asset_id}",
             )
     await _commit(session)
