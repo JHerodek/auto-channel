@@ -40,6 +40,10 @@ def _open(api_client: TestClient, tmp_path: Path) -> tuple[str, dict[str, Any], 
     _seed_render(tmp_path, project_id, production_id)
     base = f"/api/v1/projects/{project_id}/productions/{production_id}/timeline"
     document = api_client.get(base).json()["document"]
+    # o GET não grava; a primeira escrita (aqui, descartar avisos, que não mexe na mixagem)
+    # grava o rascunho que os testes manipulam no banco
+    saved = api_client.post(f"{base}/actions/dismiss-conflicts", json={"base_version": 1})
+    assert saved.status_code == 200, saved.text
     return base, document, production_id
 
 
