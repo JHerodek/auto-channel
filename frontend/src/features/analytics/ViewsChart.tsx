@@ -41,7 +41,11 @@ export function ViewsChart({ data, label, fuso = 'UTC' }: ViewsChartProps) {
       {/* O gráfico é só visual: a leitura para leitor de tela vem da tabela sr-only abaixo. */}
       <div aria-hidden="true" className="h-full w-full">
         <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={data} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
+          <LineChart
+            data={data}
+            accessibilityLayer={false}
+            margin={{ top: 8, right: 16, bottom: 0, left: 0 }}
+          >
             <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" />
             <XAxis
               dataKey="date"

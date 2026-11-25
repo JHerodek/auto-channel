@@ -26,7 +26,7 @@ export default function StrategyLayout() {
             className={({ isActive }) =>
               `rounded-[var(--radius-control)] border px-3 py-1 text-sm ${
                 isActive
-                  ? 'border-accent bg-accent text-accent-fg'
+                  ? 'border-accent bg-accent text-on-accent'
                   : 'border-border bg-surface text-text'
               }`
             }

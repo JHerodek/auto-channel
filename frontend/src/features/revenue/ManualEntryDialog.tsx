@@ -1,7 +1,7 @@
 // Formulário de lançamento manual de receita (F4-T12, passo 4): afiliado, patrocínio, produto
 // digital ou associação. Valor em moeda estrangeira exige a taxa informada pelo usuário (USD = 1).
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 
@@ -10,6 +10,7 @@ import type { components } from '@/api/schema';
 import { QueryError } from '@/components/QueryError';
 import { useToast } from '@/components/Toaster';
 import { t } from '@/lib/i18n';
+import { useModalDialog } from '@/lib/useModalDialog';
 import { formatUsd, normalizeAmount, parseAmount, previewUsd } from '@/features/revenue/money';
 import { todayIn } from '@/features/revenue/periods';
 
@@ -94,23 +95,6 @@ interface Problem {
 type EntryIn = components['schemas']['EntryIn'];
 type LinkOut = components['schemas']['LinkOut'];
 
-/**
- * Abre o `<dialog>` como modal nativo (foco preso, Esc fecha). Sem `showModal` (jsdom), liga só o
- * atributo `open`; o navegador real sempre usa a API nativa.
- */
-function openDialog(dialog: HTMLDialogElement) {
-  if (typeof dialog.showModal === 'function') dialog.showModal();
-  else dialog.setAttribute('open', '');
-}
-
-function closeDialog(dialog: HTMLDialogElement) {
-  if (typeof dialog.close === 'function') {
-    if (dialog.open) dialog.close();
-  } else {
-    dialog.removeAttribute('open');
-  }
-}
-
 export function ManualEntryDialog({
   projectId,
   timezone = Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -123,31 +107,7 @@ export function ManualEntryDialog({
   onSaved: () => void;
   onCancel: () => void;
 }) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  // Guardado em ref: o pai passa uma função nova a cada render e não deve reabrir/devolver o foco.
-  const onCancelRef = useRef(onCancel);
-  useEffect(() => {
-    onCancelRef.current = onCancel;
-  });
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    // O gatilho é o elemento focado no momento de abrir; ao fechar, o foco volta para ele.
-    const opener = document.activeElement as HTMLElement | null;
-    // Esc (ou o fechamento nativo) avisa o pai, que desmonta o diálogo.
-    const handleClose = () => {
-      onCancelRef.current();
-    };
-    dialog.addEventListener('close', handleClose);
-    openDialog(dialog);
-    return () => {
-      // Remove o ouvinte antes de fechar, para o fechamento do desmonte não chamar onCancel de novo.
-      dialog.removeEventListener('close', handleClose);
-      closeDialog(dialog);
-      opener?.focus();
-    };
-  }, []);
+  const dialogRef = useModalDialog(onCancel);
 
   const toast = useToast();
   const today = todayIn(timezone);
@@ -423,7 +383,7 @@ export function ManualEntryDialog({
               type="submit"
               disabled={saving}
               aria-busy={saving}
-              className="rounded-[var(--radius-control)] bg-accent px-3 py-2 text-sm font-medium text-accent-fg disabled:opacity-50"
+              className="rounded-[var(--radius-control)] bg-accent px-3 py-2 text-sm font-medium text-on-accent disabled:opacity-50"
             >
               {saving ? t('revenue.entry.saving') : t('revenue.entry.save')}
             </button>

@@ -165,7 +165,7 @@ export default function RevenuePage() {
                 }}
                 className={`rounded-[var(--radius-control)] border px-3 py-1 text-sm ${
                   period === key
-                    ? 'border-accent bg-accent text-accent-fg'
+                    ? 'border-accent bg-accent text-on-accent'
                     : 'border-border bg-surface text-text'
                 }`}
               >
@@ -189,7 +189,7 @@ export default function RevenuePage() {
               setEntryOpen(true);
             }}
             disabled={!enabled}
-            className="rounded-[var(--radius-control)] bg-accent px-3 py-1 text-sm text-accent-fg disabled:opacity-50"
+            className="rounded-[var(--radius-control)] bg-accent px-3 py-1 text-sm text-on-accent disabled:opacity-50"
           >
             {t('revenue.page.newEntry')}
           </button>
