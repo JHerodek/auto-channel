@@ -179,12 +179,12 @@ async def _render_document(session: AsyncSession, render: Render) -> Doc:
     return document
 
 
-async def _ensure_draft(
-    session: AsyncSession, project_id: uuid.UUID, production_id: uuid.UUID, variant: str
-) -> TimelineDraft:
-    """Rascunho atual. Se há render novo do roteiro, as edições são reaplicadas nele (rebase,
-    F3-T20). Renders feitos do próprio rascunho (`timeline_draft_id`) não são base nova."""
-    render = await session.scalar(
+async def _script_render(
+    session: AsyncSession, production_id: uuid.UUID, variant: str
+) -> Render | None:
+    """Render mais recente do roteiro (base do rascunho). Renders feitos do próprio rascunho
+    (`timeline_draft_id`) não são base nova."""
+    render: Render | None = await session.scalar(
         select(Render)
         .where(
             Render.production_id == production_id,
@@ -194,10 +194,88 @@ async def _ensure_draft(
         .order_by(Render.version.desc())
         .limit(1)
     )
+    return render
+
+
+def _needs_rebase(draft: TimelineDraft, render: Render | None) -> bool:
+    source = draft.document.get("source_render_id")
+    return render is not None and source not in (None, str(render.id))
+
+
+def _no_render() -> DomainError:
+    return DomainError(
+        code="timeline.no_render",
+        title="Ainda não há timeline para editar",
+        status=409,
+        detail="Gere o render uma vez para abrir o editor.",
+    )
+
+
+def _check_base(expected: int, base_version: int) -> None:
+    if base_version != expected:
+        raise DomainError(
+            code="timeline.stale",
+            title="A timeline mudou",
+            status=409,
+            detail=f"Versão atual {expected}; a sua era {base_version}. Recarregue.",
+        )
+
+
+async def _preview(session: AsyncSession, production_id: uuid.UUID, variant: str) -> DraftOut:
+    """O que o editor mostra, sem gravar nada (o `GET` não tem efeito colateral).
+
+    Sem rascunho, é o documento do render com a versão 1. Com render novo do roteiro, é o
+    *rebase* calculado em memória com a versão que ele vai ter (`versão + 1`, pilhas vazias):
+    a primeira escrita (`POST`) com essa `base_version` grava o rebase e aplica a edição. O
+    cálculo é determinístico, então o documento gravado é o mesmo que o editor viu.
+    """
+    render = await _script_render(session, production_id, variant)
     draft = await _current(session, production_id, variant)
+    if draft is None:
+        if render is None:
+            raise _no_render()
+        document = await _render_document(session, render)
+        return DraftOut(
+            version=1, variant=variant, document=document, can_undo=False, can_redo=False
+        )
+    if render is not None and _needs_rebase(draft, render):
+        document, _ = await _rebased_document(session, draft, render)
+        version, history = draft.version + 1, empty_history()
+    else:
+        document, version, history = draft.document, draft.version, _history(draft)
+    refreshed, _ = await refresh_clip_assets(session, document)
+    return DraftOut(
+        version=version,
+        variant=draft.variant,
+        document=refreshed,
+        can_undo=can_undo(history),
+        can_redo=can_redo(history),
+    )
+
+
+async def _ensure_draft(
+    session: AsyncSession,
+    project_id: uuid.UUID,
+    production_id: uuid.UUID,
+    variant: str,
+    base_version: int | None = None,
+) -> TimelineDraft:
+    """Rascunho atual, gravado (só nas escritas). Se há render novo do roteiro, as edições são
+    reaplicadas nele (rebase, F3-T20) e gravadas como a versão seguinte.
+
+    `base_version` é a versão que o editor viu no `GET` (`_preview`): a atual ou, com rebase
+    pendente, a que o rebase vai ter. Outra versão é 409 `timeline.stale`, antes de gravar.
+    """
+    render = await _script_render(session, production_id, variant)
+    draft = await _current(session, production_id, variant)
+    if base_version is not None:
+        if draft is None:
+            expected = 1
+        else:
+            expected = draft.version + (1 if _needs_rebase(draft, render) else 0)
+        _check_base(expected, base_version)
     if draft is not None:
-        source = draft.document.get("source_render_id")
-        if render is not None and source not in (None, str(render.id)):
+        if render is not None and _needs_rebase(draft, render):
             draft = await _rebase_draft(session, draft, render)
             await sync_master_with_draft(
                 session, project_id=project_id, production_id=production_id, draft=draft
@@ -209,12 +287,7 @@ async def _ensure_draft(
             draft.updated_at = utcnow()
         return draft
     if render is None:
-        raise DomainError(
-            code="timeline.no_render",
-            title="Ainda não há timeline para editar",
-            status=409,
-            detail="Gere o render uma vez para abrir o editor.",
-        )
+        raise _no_render()
     document = await _render_document(session, render)
     now = utcnow()
     draft = TimelineDraft(
@@ -248,10 +321,10 @@ async def _scene_infos(session: AsyncSession, doc: Doc) -> list[dict[str, Any]]:
     ]
 
 
-async def _rebase_draft(
+async def _rebased_document(
     session: AsyncSession, draft: TimelineDraft, render: Render
-) -> TimelineDraft:
-    """Render novo: cenas são casadas, as edições reaplicadas e os conflitos ficam no documento."""
+) -> tuple[Doc, list[dict[str, Any]]]:
+    """Render novo: cenas casadas, edições reaplicadas e conflitos no documento (sem gravar)."""
     new_doc = await _render_document(session, render)
     old_scenes = await _scene_infos(session, draft.document)
     mapping = match_scenes(old_scenes, await _scene_infos(session, new_doc))
@@ -260,6 +333,14 @@ async def _rebase_draft(
         draft.document, _base_log(draft), new_doc, mapping, locked_scenes=locked
     )
     rebased["conflicts"] = conflicts
+    return rebased, applied
+
+
+async def _rebase_draft(
+    session: AsyncSession, draft: TimelineDraft, render: Render
+) -> TimelineDraft:
+    """Grava o rebase como a versão seguinte (a que o `GET` já mostrou)."""
+    rebased, applied = await _rebased_document(session, draft, render)
     successor = await _open_next_version(session, draft, utcnow())
     successor.document = rebased
     successor.manual_edits = {**empty_history(), "base_log": applied}
@@ -314,16 +395,6 @@ async def _commit(session: AsyncSession) -> None:
         ) from error
 
 
-def _check_base(draft: TimelineDraft, base_version: int) -> None:
-    if base_version != draft.version:
-        raise DomainError(
-            code="timeline.stale",
-            title="A timeline mudou",
-            status=409,
-            detail=f"Versão atual {draft.version}; a sua era {base_version}. Recarregue.",
-        )
-
-
 @router.get("", response_model=DraftOut)
 async def get_timeline(
     production_id: uuid.UUID,
@@ -331,10 +402,10 @@ async def get_timeline(
     context: ProjectContextDep,
     variant: VariantQuery = "long_16x9",
 ) -> DraftOut:
+    """Documento do editor. Só lê: o rebase pendente e o rascunho novo são gravados na primeira
+    escrita (`POST`), nunca aqui."""
     await get_production_or_404(session, context.project_id, production_id)
-    draft = await _ensure_draft(session, context.project_id, production_id, variant)
-    await _commit(session)
-    return _out(draft)
+    return await _preview(session, production_id, variant)
 
 
 def _client_op(raw: dict[str, Any]) -> dict[str, Any]:
@@ -377,8 +448,9 @@ async def apply_timeline_op(
     variant: VariantQuery = "long_16x9",
 ) -> DraftOut:
     await get_production_or_404(session, context.project_id, production_id)
-    draft = await _ensure_draft(session, context.project_id, production_id, variant)
-    _check_base(draft, body.base_version)
+    draft = await _ensure_draft(
+        session, context.project_id, production_id, variant, body.base_version
+    )
     # a cena do clipe vai carimbada na operação: se o clipe for apagado depois, o rebase acha a cena
     op = _client_op(body.op)
     scene_of = {str(clip["id"]): str(clip["scene_id"]) for clip in draft.document["clips"]}
@@ -480,8 +552,9 @@ async def restore_version(
     num render novo. Se a versão é de um render anterior, o rebase acontece já aqui.
     """
     await get_production_or_404(session, context.project_id, production_id)
-    current = await _ensure_draft(session, context.project_id, production_id, variant)
-    _check_base(current, body.base_version)
+    current = await _ensure_draft(
+        session, context.project_id, production_id, variant, body.base_version
+    )
     source = await session.scalar(
         select(TimelineDraft).where(
             TimelineDraft.production_id == production_id,
@@ -529,8 +602,9 @@ async def undo_timeline(
     variant: VariantQuery = "long_16x9",
 ) -> DraftOut:
     await get_production_or_404(session, context.project_id, production_id)
-    draft = await _ensure_draft(session, context.project_id, production_id, variant)
-    _check_base(draft, body.base_version)
+    draft = await _ensure_draft(
+        session, context.project_id, production_id, variant, body.base_version
+    )
     document, history = undo(draft.document, _history(draft))
     draft.document = document
     base = _base_log(draft)
@@ -550,8 +624,9 @@ async def redo_timeline(
     variant: VariantQuery = "long_16x9",
 ) -> DraftOut:
     await get_production_or_404(session, context.project_id, production_id)
-    draft = await _ensure_draft(session, context.project_id, production_id, variant)
-    _check_base(draft, body.base_version)
+    draft = await _ensure_draft(
+        session, context.project_id, production_id, variant, body.base_version
+    )
     document, history = redo(draft.document, _history(draft))
     redone = history["undo"][-1]["op"]
     if "_conflict" in redone:  # conflito aplicado (F3-T20): sai da lista de novo
@@ -581,8 +656,9 @@ async def render_edited_version(
     quando ela terminar. O MP4 vira o render mais recente, que a aprovação e a publicação usam.
     """
     await get_production_or_404(session, context.project_id, production_id)
-    draft = await _ensure_draft(session, context.project_id, production_id, variant)
-    _check_base(draft, body.base_version)
+    draft = await _ensure_draft(
+        session, context.project_id, production_id, variant, body.base_version
+    )
     job = await enqueue(
         session,
         "timeline.build",
@@ -860,8 +936,9 @@ async def dismiss_conflicts(
 ) -> DraftOut:
     """Descarta a lista de conflitos do último rebase (o usuário já viu)."""
     await get_production_or_404(session, context.project_id, production_id)
-    draft = await _ensure_draft(session, context.project_id, production_id, variant)
-    _check_base(draft, body.base_version)
+    draft = await _ensure_draft(
+        session, context.project_id, production_id, variant, body.base_version
+    )
     draft.document = {**draft.document, "conflicts": []}
     draft.updated_at = utcnow()
     await _commit(session)
@@ -882,8 +959,9 @@ async def apply_conflict(
 ) -> DraftOut:
     """Aplicar mesmo assim (F3-T20): só para aparo; refaz o aparo até o limite do clipe."""
     await get_production_or_404(session, context.project_id, production_id)
-    draft = await _ensure_draft(session, context.project_id, production_id, variant)
-    _check_base(draft, body.base_version)
+    draft = await _ensure_draft(
+        session, context.project_id, production_id, variant, body.base_version
+    )
     conflicts = list(draft.document.get("conflicts", []))
     if body.index >= len(conflicts):
         raise DomainError(code="conflict.not_found", title="Conflito não encontrado", status=404)

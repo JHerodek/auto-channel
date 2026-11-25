@@ -48,7 +48,7 @@ clipes. **Decisão do usuário: o áudio segue os clipes; nenhuma dessas operaç
    Renders feitos do próprio rascunho não contam como base nova do *rebase*.
 6. **Rascunho velho.** O documento guarda as `base_scenes` do render de onde nasceu. Se a narração
    mudou depois (outras cenas ou durações), o rascunho não manda no mestre nem no final: o final
-   sai do roteiro e o editor faz o *rebase* ao abrir (F3-T20). Clipe trocado na cena depois da
+   sai do roteiro e o editor mostra o *rebase* ao abrir e o grava na primeira escrita (F3-T20; ver a atualização sobre o `GET` abaixo). Clipe trocado na cena depois da
    edição entra no lugar do antigo, mantendo cortes e posições.
 7. **Publicação.** Agendar e exportar recusam (409 `timeline.edited_render_pending`) enquanto há
    edição que ainda não virou render, para nunca publicar o vídeo sem as edições.
@@ -81,3 +81,24 @@ vira *crossfade* de áudio da mesma duração, alinhado com o segmento de junç�
   alinhamento) e entra no `content_hash`. Mudar, criar ou remover uma transição muda a mixagem
   derivada e pede o `audio.master`; documento sem transição tem o mesmo resumo de antes e não é
   remixado.
+
+## Atualização (25/11/2026): o `GET` da timeline não grava
+
+O `GET …/timeline` criava o rascunho na primeira abertura e gravava o *rebase* (versão nova) como
+efeito colateral. Um `GET` que escreve muda a versão por baixo do editor e contradiz a convenção
+da API (`GET` lê). Agora:
+
+- o `GET` só calcula. Sem rascunho, devolve o documento do render com `version = 1`. Com render
+  novo do roteiro, devolve o *rebase* calculado em memória, com a versão que ele vai ter
+  (`versão atual + 1`, pilhas de desfazer vazias, conflitos no documento). Nada é gravado e
+  nenhum `audio.master` é pedido;
+- a primeira escrita (`POST` de operação, desfazer, refazer, restaurar, descartar ou aplicar
+  conflito, renderizar) aceita essa `base_version`, grava o rascunho ou o *rebase* (e pede a
+  remontagem do mestre, se a mixagem mudou) e só então aplica a ação. O cálculo é determinístico:
+  o documento gravado é o que o editor mostrou;
+- o contrato do cliente não muda: ele manda a `version` que recebeu. Um editor que ainda mostra
+  a versão de antes do render novo recebe 409 `timeline.stale` (o documento mudou de fato: ids e
+  durações dos clipes podem ser outros) e recarrega;
+- consequência: só abrir o editor depois de regenerar não adota mais o *rebase* no render final
+  nem libera a publicação; isso acontece na primeira ação do editor (inclusive **Renderizar
+  versão editada**), que é o que a publicação já pede (`timeline.edited_render_pending`).
