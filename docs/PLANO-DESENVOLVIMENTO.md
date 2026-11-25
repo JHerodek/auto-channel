@@ -283,7 +283,7 @@ As ações que dependem de você na F4 (spike de receita, limites do YPP e cota 
 
 ### F5: Omnichannel
 
-Fichas passo a passo: [publishers](plano/F5-1-publishers.md) (T01–T07), [cota, UI e guias](plano/F5-2-quota-ui-e-guias.md) (T08–T13), [correções da revisão de 25/11/2026](plano/F5-3-correcoes-da-revisao.md) (T14–T26).
+Fichas passo a passo: [publishers](plano/F5-1-publishers.md) (T01–T07), [cota, UI e guias](plano/F5-2-quota-ui-e-guias.md) (T08–T13), [correções da revisão de 25/11/2026](plano/F5-3-correcoes-da-revisao.md) (T14–T29).
 
 > **F5-T23 e F5-T26 estão na Etapa final** (dependem de acessar a documentação e as contas das redes). A ficha de cada uma continua em [F5-3](plano/F5-3-correcoes-da-revisao.md).
 
@@ -308,6 +308,9 @@ Fichas passo a passo: [publishers](plano/F5-1-publishers.md) (T01–T07), [cota,
 - [x] **F5-T22** · Cota e banco: instante de uso próprio, lock curto, regra de janela única, escopo por projeto · P2 · 1d · F5-T18 · `publishers/quota.py`
 - [x] **F5-T24** · Ajustes da tela Publicações (paginação, estados, toasts, foco, chaves) · P2 · 0,5d · F5-T11 · `frontend/src/features/distribution/`
 - [x] **F5-T25** · Docs e manual: cancelamento, passo a passo por rede, guia e ADR · P1 · 0,5d · F5-T13 · `docs/manual/`
+- [ ] **F5-T27** · Rotas de início do OAuth de TikTok, Instagram e Facebook (`start`, fluxos de troca do `code`, cofre e `social_accounts`, desconexão), com serviços simulados; a conexão real é da Etapa final · P1 · 1,5d · F5-T03, F5-T04, F5-T05, F5-T07 · `api/oauth/`, `publishers/*/flow.py`
+- [ ] **F5-T28** · Soltar o lock de escrita do SQLite no refresh de token (YouTube, TikTok, Meta) · P2 · 1d · F5-T22 · `publishers/*/tokens.py`
+- [ ] **F5-T29** · Tela: conectar e desconectar TikTok, Instagram e Facebook em Contas conectadas · P1 · 1d · F5-T27 · `frontend/src/features/`
 
 ### F6: Nuvem (opcional; exceção ao orçamento zero após o Free Tier)
 

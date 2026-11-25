@@ -45,6 +45,8 @@ Você não consegue agendar a mesma produção duas vezes para a mesma conta e o
 
 Cada conta tem um limite de publicações por dia (ou em 24 horas, em algumas redes). A barra mostra quanto já foi usado e o horário em que o limite reinicia. Quando a barra enche, o app reagenda sozinho as publicações que não couberam, para o primeiro horário liberado.
 
+**No YouTube, a barra é da instalação inteira.** O limite do YouTube é do projeto do Google Cloud e vale para todos os seus canais juntos. Por isso a barra de um canal pode mostrar uso que veio de outro canal seu. É o comportamento esperado.
+
 ## O que fazer quando a cota acaba
 
 Você não precisa fazer nada. A publicação fica com o aviso **"cota diária esgotada; reagendado para <dia/hora> (horário local)"** e sai sozinha no horário liberado. Se a publicação tinha um horário marcado que já passou, ela aparece com **"agendamento perdido"**: escolha um novo horário e confirme.
