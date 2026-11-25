@@ -4,9 +4,11 @@ import { Link } from 'react-router-dom';
 import { api } from '@/api/client';
 import type { components } from '@/api/schema';
 import { QueryError } from '@/components/QueryError';
+import { Skeleton } from '@/components/Skeleton';
 import { t } from '@/lib/i18n';
 
 import {
+  FOCUS_RING,
   NO_NATIVE_SCHEDULE,
   PLATFORMS_PATH,
   formatTime,
@@ -83,7 +85,7 @@ function AccountCard({
       {account.status === 'revoked' ? (
         <Link
           to={`/p/${slug}/settings/accounts`}
-          className="self-start rounded-[var(--radius-control)] border border-border px-3 py-1.5 text-sm text-text focus-visible:outline focus-visible:outline-2"
+          className={`self-start rounded-[var(--radius-control)] border border-border px-3 py-1.5 text-sm text-text ${FOCUS_RING}`}
         >
           {t('distribution.reconnect')}
         </Link>
@@ -102,7 +104,7 @@ function UnavailableCard({ item }: { item: Unavailable }) {
         {platformName(item.platform)}
       </h3>
       <p className="text-sm font-medium text-muted">{t('distribution.unavailable')}</p>
-      <p className="text-sm text-muted">{t('distribution.unavailable.body')}</p>
+      <p className="text-sm text-muted">{item.reason || t('distribution.unavailable.body')}</p>
     </article>
   );
 }
@@ -128,7 +130,9 @@ export function AccountsPanel({
       />
     );
   }
-  if (platforms.isPending) return <p className="text-muted">{t('app.loading')}</p>;
+  if (platforms.isPending) {
+    return <Skeleton rows={2} label={t('distribution.accounts.loading')} />;
+  }
 
   const { accounts, unavailable } = platforms.data;
   return (

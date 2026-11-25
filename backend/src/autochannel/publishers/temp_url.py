@@ -68,16 +68,21 @@ def safe_download_name(name: str) -> str:
 
 
 def _parse_range(header: str, size: int) -> tuple[int, int] | None:
-    match = re.fullmatch(r"bytes=(\d*)-(\d*)", header.strip())
+    # Até 19 dígitos: números gigantes (DoS na conversão) viram 416, nunca erro 500.
+    match = re.fullmatch(r"bytes=(\d{0,19})-(\d{0,19})", header.strip())
     if not match or (match.group(1) == "" and match.group(2) == ""):
         return None
-    if match.group(1) == "":  # sufixo: os últimos N bytes
-        if int(match.group(2)) == 0:
-            return None
-        length = min(int(match.group(2)), size)
-        return max(size - length, 0), size - 1
-    start = int(match.group(1))
-    end = int(match.group(2)) if match.group(2) else size - 1
+    try:
+        first, last = match.group(1), match.group(2)
+        if first == "":  # sufixo: os últimos N bytes
+            if int(last) == 0:
+                return None
+            length = min(int(last), size)
+            return max(size - length, 0), size - 1
+        start = int(first)
+        end = int(last) if last else size - 1
+    except ValueError:
+        return None
     end = min(end, size - 1)
     if start > end or start >= size:
         return None
@@ -98,6 +103,19 @@ class OneFileServer:
         self.expires_at = self._clock() + ttl
         self.completed = False
         self.closed = False
+        self._delivered: list[tuple[int, int]] = []  # intervalos [início, fim) já entregues
+
+    def _mark_delivered(self, start: int, end: int, size: int) -> None:
+        """Soma os bytes entregues (união de intervalos); repetir uma faixa não conta de novo."""
+        merged: list[tuple[int, int]] = []
+        for lo, hi in sorted([*self._delivered, (start, end)]):
+            if merged and lo <= merged[-1][1]:
+                merged[-1] = (merged[-1][0], max(merged[-1][1], hi))
+            else:
+                merged.append((lo, hi))
+        self._delivered = merged
+        if merged and merged[0] == (0, size):
+            self.completed = True  # o arquivo inteiro foi entregue: o token não vale mais
 
     def _live(self) -> bool:
         return not self.closed and not self.completed and self._clock() < self.expires_at
@@ -140,6 +158,7 @@ class OneFileServer:
         with self._file.open("rb") as source:
             source.seek(start)
             remaining = end - start + 1
+            position = start
             while remaining > 0:
                 if not self._live():  # expirou durante o download: para no meio
                     break
@@ -150,8 +169,9 @@ class OneFileServer:
                 await send(
                     {"type": "http.response.body", "body": chunk, "more_body": remaining > 0}
                 )
-        if start == 0 and end == size - 1:  # só a entrega completa encerra o token
-            self.completed = True  # download completo: o token não vale mais
+                # Só conta depois que o `send` voltou sem erro (entrega confirmada).
+                self._mark_delivered(position, position + len(chunk), size)
+                position += len(chunk)
 
 
 NO_CACHE: list[tuple[bytes, bytes]] = [

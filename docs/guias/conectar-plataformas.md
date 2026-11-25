@@ -60,7 +60,7 @@ Respostas prontas para o formulário, em português e em inglês (o formulário 
 - App sem auditoria: a publicação fica **privada** (`SELF_ONLY`). Sem auditoria, o init de uma conta pública é recusado com `unaudited_client_can_only_post_to_private_accounts`.
 - Tokens: o access token vale **2 horas**; o refresh token vale **180 dias** e **é trocado a cada renovação**. O app grava o refresh token novo antes de usar o acesso.
 
-**Ainda não confirmado** (a página de referência não trouxe): URL exata da autorização e do token de OAuth, URL do status (`/v2/post/publish/status/fetch/`) e do `creator_info`. Confirme no console antes de liberar o publicador. **Verificado em:** partes e cabeçalhos, 24/11/2026; endpoints de OAuth e status, pendente.
+**Ainda não confirmado** (a página de referência não trouxe): URL exata da autorização e do token de OAuth, URL do status (`/v2/post/publish/status/fetch/`) e do `creator_info`. Confirme no console antes de liberar o publicador. **Verificado em:** partes e cabeçalhos, anotado em 24/11/2026 por quem escreveu este guia; a revisão de 25/11/2026 **não conseguiu abrir** `developers.tiktok.com` para reconferir, então trate também esses valores como **não verificados** até a F5-T26. Endpoints de OAuth e status: pendente.
 
 **Auditoria do app.** Pendente: o passo a passo de solicitação (formulário, o que enviar, prazo) deve ser conferido no TikTok for Developers pelo usuário. Até a aprovação, todo post sai como `SELF_ONLY` e a UI mostra o aviso.
 
@@ -160,3 +160,22 @@ Roteiro do spike (feito pelo usuário, com a **própria** conta como testador, B
 | Qualquer rede: cota esgotada | o limite diário ou de 24 h da conta foi atingido | o app reagenda sozinho para o próximo horário liberado |
 | Qualquer rede: "agendamento perdido" | o horário original passou antes de a cota liberar | escolha um novo horário na tela Publicações |
 | X: "X indisponível" | adaptador desativado até a decisão do spike | nenhuma; aguarde a decisão (F5-T08) |
+
+## Pendências que dependem de conexão externa (Etapa final)
+
+Tudo abaixo só pode ser fechado com acesso à documentação oficial das redes ou com contas reais. O código já tem testes com serviços simulados e deixa `TODO(F5-T26)` onde assume um valor não verificado. A lista completa, por tarefa, está em "Ações do usuário na Fase 5" no plano de desenvolvimento.
+
+| O que falta | Tarefa | Situação |
+|---|---|---|
+| Cotas por rede: TikTok 15 por dia e 6 requisições por minuto no `init`, Instagram 25 em 24 h, Facebook 10 por dia | F5-T26 | **Não verificado.** Os limites do código são conservadores. |
+| Limites de duração, tamanho e legenda; partes do upload do TikTok (5 a 64 MB, 1 a 1000) | F5-T26 | **Não verificado.** |
+| Versão vigente da Graph API (hoje `v21.0`) e o significado do código de erro 200 da Meta | F5-T26 | **Não verificado.** A `v21.0` pode estar fora de suporte. |
+| Escopos mínimos de cada rede (por exemplo, `pages_read_engagement` do Facebook) | F5-T26 | **Não verificado.** |
+| Campos nativos de divulgação de conteúdo gerado por IA (TikTok e Meta) | F5-T26 | **Não verificado.** Hoje o aviso vai só como texto no fim da legenda. |
+| Formato do `code_challenge` do TikTok e se a Meta aceita PKCE | F5-T26 | **Não verificado.** O ADR-013 marca "Incerto". |
+| Pergunta para comentários no texto do Instagram: aceitável pela política da Meta? | F5-T26 | **Não verificado.** |
+| `media_id` do Instagram quando a resposta de `media_publish` se perde; efeito de repetir o `finish` do Facebook; campo do link no status do TikTok | F5-T26 | **Não verificado.** |
+| `creator_info`, privacidade por publicação e `audited` na API do TikTok | F5-T23 | **Não feita.** Depende da F5-T26; os três passos saem juntos. |
+| Regras de redirect de TikTok, Meta e X, e conexão das contas | F5-T03, F5-T08 | **Não feita.** As rotas de início do OAuth ainda não existem; o relay responde 409. |
+
+Para liberar a verificação (F5-T26), a rede da sessão do agente precisa abrir `developers.tiktok.com`, `developers.facebook.com` e `docs.x.com`, ou você mesmo confere as páginas e registra a data e o link de cada resposta.

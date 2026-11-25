@@ -507,3 +507,53 @@ def test_disconnect_audits_the_analytics_purge(full_client: TestClient, tmp_path
         actions = list(session.scalars(select(AuditLog.action)))
     engine.dispose()
     assert "youtube.analytics.purge" in actions
+
+
+def test_state_that_expires_between_check_and_update_is_not_spent(
+    full_client: TestClient, tmp_path: Path, monkeypatch: Any
+) -> None:
+    """O prazo vale no próprio UPDATE atômico, não só na checagem anterior."""
+    from datetime import timedelta
+
+    from autochannel.api.oauth import youtube as module
+    from autochannel.db.base import utcnow
+    from autochannel.db.models.oauth_state import OAuthState
+
+    project_id = _project(full_client)
+    _store_client(tmp_path, project_id)
+    _set_fake_google(full_client)
+    url = full_client.post(f"/api/v1/projects/{project_id}/oauth/youtube/start").json()[
+        "authorize_url"
+    ]
+    state = _state_from(url)
+    real = utcnow
+    calls = {"n": 0}
+
+    def fake_now() -> Any:
+        calls["n"] += 1
+        # 1a chamada (checagem): agora; depois: o prazo de 10 min já passou.
+        return real() if calls["n"] == 1 else real() + timedelta(hours=1)
+
+    monkeypatch.setattr(module, "utcnow", fake_now)
+    full_client.cookies.clear()
+    response = full_client.get(
+        "/api/v1/oauth/youtube/callback", params={"code": "c", "state": state}
+    )
+
+    assert response.status_code == 400
+    assert response.headers["cache-control"] == "no-store"
+    assert _accounts(tmp_path) == 0
+    engine = create_sync_engine(f"sqlite:///{tmp_path / 'full.db'}")
+    with sessionmaker(engine)() as session:
+        row = session.get(OAuthState, state)
+        assert row is not None
+        assert row.used_at is None
+    engine.dispose()
+
+
+def test_return_pages_are_never_cached(full_client: TestClient) -> None:
+    full_client.cookies.clear()
+    response = full_client.get(
+        "/api/v1/oauth/youtube/callback", params={"code": "c", "state": "nao-existe"}
+    )
+    assert response.headers["cache-control"] == "no-store"

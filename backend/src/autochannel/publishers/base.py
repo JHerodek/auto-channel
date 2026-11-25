@@ -21,6 +21,8 @@ class Capabilities:
     max_duration_s: int
     formats: frozenset[str]  # {"long", "short", "reel", "post"}
     needs_public_url_fallback: bool = False
+    # O envio termina antes de a rede processar o vídeo: o job `publish.poll` acompanha (F5-T15).
+    polls_status: bool = False
 
 
 @dataclass(frozen=True)
@@ -52,6 +54,8 @@ class PublicationInput:
     caption: str = ""  # legenda das redes sem título (TikTok, Instagram, Facebook, X)
     video_info: VideoInfo | None = None
     external_account_id: str = ""  # id da conta na rede (página, canal, usuário)
+    # Raiz do armazenamento do app: quem serve o arquivo por URL pública só serve o que está nela.
+    storage_root: Path | None = None
 
 
 @dataclass
@@ -79,6 +83,7 @@ class RemoteStatus:
 
     state: str
     detail: str = ""
+    url: str = ""  # link público, quando a rede o devolve ao concluir
 
 
 class Publisher(Protocol):

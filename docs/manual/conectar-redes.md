@@ -13,7 +13,7 @@ Para publicar em uma rede, você conecta a sua conta dela ao projeto. A conexão
 
 Hoje, o **YouTube** é a única rede com conexão pronta no app. Pela tela **Configurações do Projeto › Contas conectadas**, você usa **Conectar o YouTube** e acompanha o estado da conexão.
 
-As outras redes (TikTok, Instagram e Facebook) estão em desenvolvimento. Elas só ficam disponíveis depois de testes com contas reais. Hoje nenhuma conta dessas redes pode ser conectada, então nada é publicado nelas.
+As outras redes (TikTok, Instagram e Facebook) já têm o envio pronto e testado com serviços simulados, mas **a conexão com contas reais ainda não foi liberada**: ela depende de registrar o app em cada rede e de testes com contas reais. Hoje nenhuma conta dessas redes pode ser conectada, então nada é publicado nelas.
 
 O X ainda não tem previsão: a decisão depende de verificar o plano de uso da API do X.
 

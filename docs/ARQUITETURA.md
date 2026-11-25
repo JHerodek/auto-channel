@@ -228,6 +228,8 @@ Códigos em inglês; a UI exibe rótulos em português.
 
 Toda transição passa pelo `domain.ProductionStateMachine`, que valida pré-condições, grava `audit_logs` e enfileira os próximos jobs **na mesma transação**.
 
+**Distribuição em várias redes (F5-T19):** agendar pela matriz aplica `start_distribution` (`REVIEW`/`SCHEDULED` → `PUBLISHING`, sem jobs: os envios são enfileirados na mesma transação). A produção só vai a `PUBLISHED` quando **toda** publicação da matriz chegou a um estado final (enviada, falha ou cancelada) e ao menos uma foi enviada; com todas falhas ela fica em `PUBLISHING`. Quem dispara o fechamento é o fim do envio, a falha tardia do `publish.poll` e o cancelamento (`pipeline/distribution_state.py`). Limite conhecido: tentar de novo uma publicação depois de a produção já estar `PUBLISHED` não reabre a produção.
+
 **Falha de job:** quando um job com `payload.production_id` falha de vez (`failed` ou `dead`, inclusive lease expirado sem tentativas), o worker aplica o evento `fail` na produção, com o tipo do job como passo, na mesma transação que grava a falha do job; a produção vai a `FAILED` e a ação `retry` volta ao estado do passo. Tentativas com retry pendente não alteram a produção. Produção que não está em `SCRIPTING`/`PRODUCING`/`PUBLISHING` (arquivada, em revisão, já `FAILED`) é deixada como está. `script.generate` aplica `start_script` no início, para a primeira geração já estar em `SCRIPTING`.
 
 ### 4.3 Fila no banco
@@ -378,6 +380,7 @@ O storyboard e o roteiro são portões opcionais em qualquer nível.
 
 - **Cliente OAuth por projeto** opcional (isola cota e risco entre canais).
 - **QuotaMeter genérico** (F1, regras do YouTube), generalizado por plataforma na F5, com reagendamento automático quando a cota acaba.
+  - **Cota do YouTube é da instalação (decisão de 25/11/2026, F5-T22):** o limite de 10.000 unidades/dia pertence ao projeto do Google Cloud (o cliente OAuth), compartilhado por todos os canais que usam o mesmo cliente. A tela Publicações mostra o uso agregado da instalação, inclusive o de outros projetos; isso é o comportamento correto, e não um vazamento. Com um cliente OAuth próprio por projeto o número passa a ser exato por projeto; sem ele, a contagem é conservadora (conta a mais, nunca a menos). TikTok, Instagram e Facebook têm cota **por conta**, isolada por projeto.
 - **URL pública temporária (fallback):** túnel efêmero que expõe **um único arquivo**, com token aleatório na URL e encerramento após o download ou após 15 min. Na F6, URL pré-assinada do S3.
 
 ### 5.6 Pré-requisitos do YouTube (trilha externa, a partir da F0)

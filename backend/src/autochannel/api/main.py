@@ -102,6 +102,7 @@ def create_app(
             import autochannel.pipeline.insights
             import autochannel.pipeline.proxies
             import autochannel.pipeline.publish
+            import autochannel.pipeline.publish_poll
             import autochannel.pipeline.render_assemble
             import autochannel.pipeline.render_segments
             import autochannel.pipeline.revenue
@@ -158,8 +159,9 @@ def create_app(
     app.state.event_bus = EventBus()
     app.state.storage_root = Path(settings.storage_root)
     # O redirect do OAuth é o loopback na porta efetiva (o Google exige correspondência exata).
-    app.state.oauth_base_url = f"http://127.0.0.1:{settings.port}"
-    app.state.oauth_port = settings.port  # o `state` do relay traz a porta: precisa bater
+    # A porta efetiva é a da configuração de segurança (a de `serve --port`), não `settings.port`.
+    app.state.oauth_base_url = f"http://127.0.0.1:{cfg.port}"
+    app.state.oauth_port = cfg.port  # o `state` do relay traz a porta: precisa bater
     app.state.oauth_flows = {}  # plataforma -> OAuthFlow; cada rede registra o seu (F5-T04..T09)
     app.state.oauth_transport = None  # testes injetam um Google simulado
     app.state.token_revoker = None  # None = revogador real do Google; testes injetam um fake

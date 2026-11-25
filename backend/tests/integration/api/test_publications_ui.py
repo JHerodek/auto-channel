@@ -173,5 +173,6 @@ def test_platforms_lists_accounts_and_blocks_unavailable_networks(
     assert accounts["tiktok"]["quota"]["used"] == 0
     assert accounts["youtube"]["quota"]["limit"] == 10_000
     unavailable = {item["platform"] for item in body["unavailable"]}
-    assert {"x", "instagram"} <= unavailable
-    assert "tiktok" not in unavailable
+    # O X segue sem adaptador (spike F5-T08); o Instagram passou a ser ativo na F5-T14.
+    assert "x" in unavailable
+    assert {"tiktok", "instagram", "facebook"}.isdisjoint(unavailable)

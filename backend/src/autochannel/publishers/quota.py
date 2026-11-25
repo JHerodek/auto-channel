@@ -248,15 +248,10 @@ def check_instants(
     units = rule.costs[operation]
     if units > rule.daily_limit:
         return QuotaDecision(allowed=False, units=units, next_available_at=None)
-    moments = [_aware(value) for value in uses]
+    snapshot = usage_snapshot(rule, uses, now)
     if rule.window == CALENDAR_DAY:
-        today = local_day(now, rule)
-        used = sum(1 for moment in moments if local_day(moment, rule) == today)
-        return check(rule, used, operation, now)
-    if rule.window != ROLLING_24H:
-        raise ValueError(f"janela desconhecida: {rule.window}")
-    window_start = now - timedelta(hours=24)
-    live = sorted(moment for moment in moments if moment > window_start)
+        return check(rule, snapshot.used, operation, now)
+    live = _live_moments(uses, now)
     if len(live) + units <= rule.daily_limit:
         return QuotaDecision(allowed=True, units=units, next_available_at=None)
     # O uso que libera espaço é o (usados + custo - limite)-ésimo mais antigo.
@@ -268,16 +263,51 @@ def check_instants(
     )
 
 
+@dataclass(frozen=True)
+class UsageSnapshot:
+    """Uso da cota por conta numa janela: o que a tela e a decisão de agendar leem (F5-T22)."""
+
+    used: int
+    limit: int
+    resets_at: datetime | None
+
+
+def _live_moments(uses: Sequence[datetime], now: datetime) -> list[datetime]:
+    """Usos que ainda contam numa janela móvel de 24 h, do mais antigo ao mais novo."""
+    window_start = now - timedelta(hours=24)
+    return sorted(moment for moment in (_aware(value) for value in uses) if moment > window_start)
+
+
+def usage_snapshot(rule: QuotaRule, uses: Sequence[datetime], now: datetime) -> UsageSnapshot:
+    """Uso e próximo reinício da cota de uma conta, a partir dos instantes de uso.
+
+    Fonte única da regra de janela: `check_instants` (decisão) e a tela Publicações (exibição)
+    leem daqui, em vez de cada uma reimplementar a contagem.
+    """
+    if rule.window == CALENDAR_DAY:
+        today = local_day(now, rule)
+        used = sum(
+            1 for moment in (_aware(value) for value in uses) if local_day(moment, rule) == today
+        )
+        return UsageSnapshot(used, rule.daily_limit, next_reset(rule, now))
+    if rule.window != ROLLING_24H:
+        raise ValueError(f"janela desconhecida: {rule.window}")
+    live = _live_moments(uses, now)  # o uso mais antigo que ainda conta libera a vaga em 24 h
+    resets_at = live[0] + timedelta(hours=24) if live else None
+    return UsageSnapshot(len(live), rule.daily_limit, resets_at)
+
+
 async def account_uses(
     session: AsyncSession, account_id: uuid.UUID, exclude_publication_id: uuid.UUID
 ) -> list[datetime]:
     """Instantes em que a conta ocupou a cota: publicações enviando ou já enviadas.
 
-    `updated_at` marca o início do envio ou o fim dele. É a fonte da janela móvel, porque
-    `usage_records` guarda só o dia (F5-T10). A própria publicação fica de fora da contagem.
+    `quota_consumed_at` é gravado uma vez, ao iniciar o envio, e é a fonte da janela móvel, porque
+    `usage_records` guarda só o dia (F5-T10). Linhas anteriores à coluna usam `updated_at`.
+    A própria publicação fica de fora da contagem.
     """
     rows = await session.execute(
-        select(Publication.updated_at).where(
+        select(func.coalesce(Publication.quota_consumed_at, Publication.updated_at)).where(
             Publication.social_account_id == account_id,
             Publication.id != exclude_publication_id,
             Publication.status.in_(OCCUPYING_STATUSES),
