@@ -287,3 +287,25 @@ async def test_segment_with_deleted_asset_is_not_cache(engine: AsyncEngine, tmp_
         known = await known_segment_assets(session, project_id)
     # o segmento da cena 0 perdeu o asset (limpeza): sai do cache
     assert len(known) == 2
+
+
+async def test_segment_with_asset_of_another_project_is_not_cache(
+    engine: AsyncEngine, tmp_path: Path
+) -> None:
+    from autochannel.db.repositories.render_segments import known_segment_assets
+
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, production_id, _ = await _setup(factory)
+    await _build(factory, project_id, production_id, tmp_path)
+    await _finish_render(factory, project_id)
+
+    async with factory() as session:
+        other = await projects.create(session, {"name": "Outro", "slug": "outro"})
+        asset = await session.scalar(select(Asset).where(Asset.storage_key == "clips/0"))
+        assert asset is not None
+        asset.project_id = other.id  # o segmento aponta para um asset de outro projeto
+        await session.commit()
+    async with factory() as session:
+        known = await known_segment_assets(session, project_id)
+
+    assert len(known) == 2

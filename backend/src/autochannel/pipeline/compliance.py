@@ -58,7 +58,13 @@ async def _music_facts(
     )
     if not video.music_asset_id:
         return {}
-    asset = await session.get(Asset, uuid.UUID(video.music_asset_id))
+    try:
+        asset_id = uuid.UUID(video.music_asset_id)
+    except ValueError:
+        return {}
+    asset = await session.scalar(
+        select(Asset).where(Asset.id == asset_id, Asset.project_id == project_id)
+    )
     if asset is None:
         return {}
     source = asset.source or {}

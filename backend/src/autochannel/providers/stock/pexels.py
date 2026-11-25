@@ -14,6 +14,7 @@ import httpx
 
 from autochannel.providers.llm.errors import (
     ProviderAuthError,
+    ProviderRequestError,
     ProviderUnavailableError,
     RateLimitedError,
 )
@@ -70,7 +71,8 @@ class PexelsProvider:
             raise ProviderAuthError(str(response.status_code))
         if response.status_code >= 500:
             raise ProviderUnavailableError(str(response.status_code))
-        response.raise_for_status()
+        if response.status_code >= 400:
+            raise ProviderRequestError(f"Pexels respondeu {response.status_code}")
         candidates: list[StockCandidate] = []
         for video in response.json().get("videos", []):
             variant = pick_variant(video.get("video_files", []), min_width)

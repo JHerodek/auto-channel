@@ -15,7 +15,10 @@ async def known_segment_assets(
     """Hash -> asset de segmentos prontos do projeto. Asset apagado não conta como cache."""
     rows = await session.execute(
         select(RenderSegment.segment_hash, RenderSegment.asset_id)
-        .join(Asset, Asset.id == RenderSegment.asset_id)
+        .join(
+            Asset,
+            (Asset.id == RenderSegment.asset_id) & (Asset.project_id == RenderSegment.project_id),
+        )
         .where(
             RenderSegment.project_id == project_id,
             RenderSegment.status == "done",
