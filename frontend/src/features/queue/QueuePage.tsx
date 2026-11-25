@@ -8,6 +8,7 @@ import type { JobStatusName } from '@/components/StatusBadge';
 import { useEventStream } from '@/hooks/useEventStream';
 import { t } from '@/lib/i18n';
 
+import { AgentsPanel } from './AgentsPanel';
 import { BucketsPanel } from './BucketsPanel';
 import { JobProgress } from './JobProgress';
 
@@ -46,6 +47,11 @@ export default function QueuePage() {
   const status = params.get('status') ?? '';
   const capability = params.get('capability') ?? '';
   const backend = params.get('backend') ?? '';
+  const tab = params.get('tab') === 'agents' ? 'agents' : 'jobs';
+  const systemStatus = api.useQuery('get', '/api/v1/system/status');
+  // Agentes só existem no perfil hybrid (ARQUITETURA §6): fora dele a aba nem aparece.
+  const hybrid = systemStatus.data?.deploy_profile === 'hybrid';
+  const showAgents = hybrid && tab === 'agents';
 
   const query: Record<string, string> = { limit: '50' };
   if (status) query.status = status;
@@ -108,7 +114,7 @@ export default function QueuePage() {
     <div className="space-y-6 p-4">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-semibold">{t('queue.title')}</h1>
-        {testJob.isError ? null : (
+        {showAgents || testJob.isError ? null : (
           <button
             type="button"
             onClick={() => {
@@ -121,70 +127,103 @@ export default function QueuePage() {
         )}
       </header>
 
-      <div className="flex flex-wrap gap-3 text-sm">
-        <label className="flex items-center gap-2">
-          <span>{t('queue.filterStatus')}</span>
-          <select
-            value={status}
-            onChange={(event) => {
-              setFilter('status', event.target.value);
-            }}
-            className="rounded-[var(--radius-control)] border border-border bg-surface px-2 py-1"
-          >
-            <option value="">{t('queue.all')}</option>
-            {STATUSES.map((value) => (
-              <option key={value} value={value}>
-                {t(`status.${value}`)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex items-center gap-2">
-          <span>{t('queue.filterCapability')}</span>
-          <select
-            value={capability}
-            onChange={(event) => {
-              setFilter('capability', event.target.value);
-            }}
-            className="rounded-[var(--radius-control)] border border-border bg-surface px-2 py-1"
-          >
-            <option value="">{t('queue.all')}</option>
-            {CAPABILITIES.map((value) => (
-              <option key={value} value={value}>
-                {label('queue.capabilityValue', value)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex items-center gap-2">
-          <span>{t('queue.filterBackend')}</span>
-          <select
-            value={backend}
-            onChange={(event) => {
-              setFilter('backend', event.target.value);
-            }}
-            className="rounded-[var(--radius-control)] border border-border bg-surface px-2 py-1"
-          >
-            <option value="">{t('queue.all')}</option>
-            {BACKENDS.map((value) => (
-              <option key={value} value={value}>
-                {label('queue.backendValue', value)}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
+      {hybrid ? (
+        <div
+          role="tablist"
+          aria-label={t('queue.tabs')}
+          className="flex gap-2 border-b border-border"
+        >
+          {(['jobs', 'agents'] as const).map((name) => (
+            <button
+              key={name}
+              type="button"
+              role="tab"
+              aria-selected={(showAgents ? 'agents' : 'jobs') === name}
+              onClick={() => {
+                setFilter('tab', name === 'agents' ? 'agents' : '');
+              }}
+              className={`-mb-px border-b-2 px-3 py-2 text-sm ${
+                (showAgents ? 'agents' : 'jobs') === name
+                  ? 'border-accent font-semibold text-text'
+                  : 'border-transparent text-muted'
+              }`}
+            >
+              {t(`queue.tab.${name}`)}
+            </button>
+          ))}
+        </div>
+      ) : null}
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
-        <DataTable
-          columns={columns}
-          rows={rows}
-          rowKey={(row) => row.id}
-          label={t('table.caption.jobs')}
-          emptyState={<p className="text-sm text-muted">{t('queue.empty')}</p>}
-        />
-        <BucketsPanel />
-      </div>
+      {showAgents ? (
+        <AgentsPanel />
+      ) : (
+        <>
+          <div className="flex flex-wrap gap-3 text-sm">
+            <label className="flex items-center gap-2">
+              <span>{t('queue.filterStatus')}</span>
+              <select
+                value={status}
+                onChange={(event) => {
+                  setFilter('status', event.target.value);
+                }}
+                className="rounded-[var(--radius-control)] border border-border bg-surface px-2 py-1"
+              >
+                <option value="">{t('queue.all')}</option>
+                {STATUSES.map((value) => (
+                  <option key={value} value={value}>
+                    {t(`status.${value}`)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex items-center gap-2">
+              <span>{t('queue.filterCapability')}</span>
+              <select
+                value={capability}
+                onChange={(event) => {
+                  setFilter('capability', event.target.value);
+                }}
+                className="rounded-[var(--radius-control)] border border-border bg-surface px-2 py-1"
+              >
+                <option value="">{t('queue.all')}</option>
+                {CAPABILITIES.map((value) => (
+                  <option key={value} value={value}>
+                    {label('queue.capabilityValue', value)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex items-center gap-2">
+              <span>{t('queue.filterBackend')}</span>
+              <select
+                value={backend}
+                onChange={(event) => {
+                  setFilter('backend', event.target.value);
+                }}
+                className="rounded-[var(--radius-control)] border border-border bg-surface px-2 py-1"
+              >
+                <option value="">{t('queue.all')}</option>
+                {BACKENDS.map((value) => (
+                  <option key={value} value={value}>
+                    {label('queue.backendValue', value)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
+            <DataTable
+              columns={columns}
+              rows={rows}
+              rowKey={(row) => row.id}
+              label={t('table.caption.jobs')}
+              emptyState={<p className="text-sm text-muted">{t('queue.empty')}</p>}
+            />
+            <BucketsPanel />
+          </div>
+        </>
+      )}
     </div>
   );
 }
