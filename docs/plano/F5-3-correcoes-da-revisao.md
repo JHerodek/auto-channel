@@ -447,6 +447,12 @@ Peça nova revisão ao `platform-compliance` com acesso às fontes · marque `- 
 **Passo 1:** botão **Conectar** chama `POST …/oauth/{rede}/start` e abre a URL no navegador; a tela acompanha o estado (SSE ou nova consulta ao voltar). **Passo 2:** estados (conectando, conectada, expirando, revogada, erro) com texto e ícone, nunca só cor. **Passo 3:** **Desconectar** com confirmação. **Passo 4:** manual (`conectar-redes.md`) deixa de dizer que nenhuma conta pode ser conectada, se a T27 estiver na `main`; testes de comportamento; `pnpm lint && pnpm typecheck && pnpm test`.
 **Fechamento:** commit: `feat(settings): conectar e desconectar TikTok, Instagram e Facebook`.
 
+**Resultado da execução (25/11/2026, agente independente, commit `635e013`):**
+- Feito: `features/publishing/NetworkConnectionCard.tsx` e `useNetworkConnection.ts`; `ConnectedAccounts.tsx` mostra o YouTube mais os cartões de TikTok, Instagram e Facebook (o X não aparece). Estado em texto com ícone (`aria-live`), **Conectar** só abre a URL se for https e de um host esperado da rede (TikTok `www.tiktok.com`, Facebook `www.facebook.com`, Instagram `www.instagram.com` ou `www.facebook.com`), seletor do tipo de login do Instagram (sem escolha, nem chama o backend), polling de 2 s com timeout de 5 min e **Tentar de novo**, mensagens específicas para `relay_not_configured` e app não configurado, **Desconectar** com confirmação, **Reconectar** quando expirando, revogada ou com erro. Manual atualizado.
+- Testes: 41 casos novos em `NetworkConnectionCard.test.tsx` (inclui axe e a ausência de segredos na tela). Verificado por mim: `pnpm lint` e `pnpm typecheck` limpos, **133 arquivos e 721 testes passando**.
+- **Não feito / não verificado:** Playwright e a tela no navegador (foco, `title` e skeleton nos dois temas); OAuth com contas reais (Etapa final). Os textos `accounts.instagram.loginType.*.hint` são neutros e não escolhem um tipo de login padrão (a nota do spike F5-T05 diz que o app não escolhe): **revisar o texto**.
+- O texto de confirmação de desconexão diz que o app só apaga o acesso local e que a revogação na rede é manual (o backend tem `TODO(F5-T26)` para a revogação remota).
+
 
 ---
 
@@ -458,7 +464,7 @@ Peça nova revisão ao `platform-compliance` com acesso às fontes · marque `- 
 **Branch:** `refactor/f5-t30-closed-values` · **Depende de:** F5-T24
 **Problema:** o backend tipava `status` e `platform` como `string`, então o schema gerado não tinha enum e a tela mantinha listas fixas duplicadas.
 **Feito (backend):** `NetworkPlatform`, `PublicationStatus` e `AccountStatus` (`Literal`) em `domain/distribution.py`, usados em `PublicationRowOut`, `AccountOut`, `UnavailableOut` e nos filtros de `GET /publications` (valor desconhecido agora dá 422, não lista vazia). Testes: filtros inválidos e o `app.openapi()` expondo os enums (`test_publications_ui.py`).
-**Frontend:** a tela deriva as opções do schema gerado (ver o resultado abaixo, depois do agente de frontend).
+**Feito (frontend, agente independente, commit `40395b1`):** `Platform` e `PublicationStatus` derivados de `components['schemas']['PublicationRowOut']`; cada valor tem um `as const satisfies Record<Union, string>` com a chave do rótulo (os textos ficam em `pt-BR.json`), então um valor novo do backend quebra o typecheck até ganhar rótulo. Filtro vindo da URL que não é do schema (`?platform=myspace`) é ignorado (`parsePlatform`, `parseStatus`). Testes: opções derivadas, filtro inválido e acessibilidade (axe) da tela Publicações.
 
 ### F5-T31 · "Tentar de novo" reabre a produção já publicada
 **Branch:** `fix/f5-t31-reopen-production` · **Depende de:** F5-T19

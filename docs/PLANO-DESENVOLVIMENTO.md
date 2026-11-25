@@ -310,8 +310,8 @@ Fichas passo a passo: [publishers](plano/F5-1-publishers.md) (T01–T07), [cota,
 - [x] **F5-T25** · Docs e manual: cancelamento, passo a passo por rede, guia e ADR · P1 · 0,5d · F5-T13 · `docs/manual/`
 - [x] **F5-T27** · Rotas de início do OAuth de TikTok, Instagram e Facebook (`start`, fluxos de troca do `code`, cofre e `social_accounts`, desconexão), com serviços simulados; a conexão real é da Etapa final · P1 · 1,5d · F5-T03, F5-T04, F5-T05, F5-T07 · `api/oauth/`, `publishers/*/flow.py`
 - [x] **F5-T28** · Soltar o lock de escrita do SQLite no refresh de token (YouTube, TikTok, Meta) · P2 · 1d · F5-T22 · `publishers/*/tokens.py`
-- [ ] **F5-T29** · Tela: conectar e desconectar TikTok, Instagram e Facebook em Contas conectadas · P1 · 1d · F5-T27 · `frontend/src/features/`
-- [ ] **F5-T30** · `status` e `platform` como valores fechados (enum) na API e na tela Publicações · P2 · 0,5d · F5-T24 · `domain/distribution.py`, `frontend/src/features/distribution/` · backend feito; a tela deriva as opções do schema gerado
+- [x] **F5-T29** · Tela: conectar e desconectar TikTok, Instagram e Facebook em Contas conectadas · P1 · 1d · F5-T27 · `frontend/src/features/`
+- [x] **F5-T30** · `status` e `platform` como valores fechados (enum) na API e na tela Publicações · P2 · 0,5d · F5-T24 · `domain/distribution.py`, `frontend/src/features/distribution/`
 - [x] **F5-T31** · "Tentar de novo" reabre a produção já publicada (`reopen_distribution`) · P2 · 0,5d · F5-T19 · `pipeline/distribution_state.py`
 - [x] **F5-T32** · Unificar o código duplicado de Instagram e Facebook (`publishers/meta/common.py`) e validar ids só com dígitos ASCII · P2 · 0,5d · F5-T20 · `publishers/meta/common.py`
 
