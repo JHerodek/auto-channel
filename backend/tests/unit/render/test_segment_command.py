@@ -2,7 +2,8 @@ import json
 import os
 from pathlib import Path
 
-from autochannel.render.ffmpeg.segment import build_segment_args, escape_filter_path
+from autochannel.render.ffmpeg.argcheck import escape_filter_path
+from autochannel.render.ffmpeg.segment import build_segment_args
 from autochannel.render.profile import RenderProfile
 from autochannel.render.scene_spec import SceneSpec
 

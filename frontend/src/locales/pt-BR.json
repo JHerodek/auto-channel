@@ -622,6 +622,7 @@
   "scenes.picker.useAria": "Usar clipe de {author}",
   "scenes.picker.by": "Por {author} · {license}",
   "scenes.picker.previewLabel": "Prévia do clipe candidato",
+  "scenes.picker.noPreview": "Sem prévia para este clipe",
   "scenes.rerender.summary": "{changed} cenas alteradas · re-render de {toRender} de {total} segmentos",
   "scenes.rerender.button": "Re-renderizar",
   "scenes.rerender.none": "Nada a re-renderizar",

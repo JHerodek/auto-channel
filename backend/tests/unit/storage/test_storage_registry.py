@@ -1,3 +1,5 @@
+from typing import Any
+
 import pytest
 
 from autochannel.config import Settings
@@ -7,7 +9,8 @@ from autochannel.storage.s3 import S3Storage
 
 
 def _settings(**env: str) -> Settings:
-    return Settings(_env_file=None, **{k: v for k, v in env.items()})
+    values: dict[str, Any] = dict(env)
+    return Settings(_env_file=None, **values)  # type: ignore[call-arg]
 
 
 def test_hybrid_with_bucket_returns_s3_storage() -> None:

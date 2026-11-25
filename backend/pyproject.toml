@@ -78,6 +78,12 @@ module = ["apscheduler.*", "faster_whisper.*", "boto3", "boto3.*", "botocore.*"]
 # APScheduler 3.x não publica stubs; boto3/botocore não têm py.typed no projeto (F6-T02).
 ignore_missing_imports = true
 
+[[tool.mypy.overrides]]
+module = ["argcheck", "contract", "handler", "validate"]
+# Módulos da Lambda de render (infra/lambda-render): os testes os importam por `sys.path`, fora do
+# pacote `autochannel`, então o mypy não os encontra (F6-T03a).
+ignore_missing_imports = true
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
