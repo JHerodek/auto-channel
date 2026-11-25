@@ -138,8 +138,8 @@ describe('OverviewPage', () => {
       { ...project('p2', 'canal-foco', 'Canal do foco'), spent_month_usd: '0.2000' },
     ]);
     renderPage();
-    const card = (await screen.findByText('Custo do mês')).closest('div');
-    expect(card).toHaveTextContent(/US\$\s0,30/);
+    const total = await screen.findByText(/US\$\s0,30/);
+    expect(total.parentElement).toHaveTextContent('Custo do mês');
   });
 
   it('shows the global quota and disk indicators', async () => {
