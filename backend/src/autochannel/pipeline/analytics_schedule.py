@@ -25,8 +25,8 @@ def due_windows(
 ) -> list[str]:
     """Janelas já vencidas e ainda não coletadas, na ordem `d1`, `d7`, `d28`.
 
-    `lag_days` atrasa o vencimento (para dar tempo ao YouTube de fechar os dados). O padrão é 0,
-    porque os exemplos da ficha F4-T01 valem sem atraso; ver a pergunta na Etapa de revisão.
+    `lag_days` atrasa o vencimento (para dar tempo ao YouTube de fechar os dados). O padrão é 0
+    (função pura); o agendador (`COLLECTION_LAG_DAYS` em `analytics.py`) passa 2.
     """
     if published_at is None:
         return []

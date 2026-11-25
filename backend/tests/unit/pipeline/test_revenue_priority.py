@@ -86,14 +86,26 @@ def test_manual_stream_that_api_does_not_have_is_added() -> None:
     ]
 
 
-def test_precedence_is_per_publication() -> None:
+def test_per_video_csv_replaces_the_channel_level_api_total_of_the_day() -> None:
+    other_video = UUID("00000000-0000-4000-8000-0000000000bb")
     entries = [
-        Fake("youtube_api", "ads", DAY, Decimal("0.90"), publication_id=VIDEO),
-        Fake("studio_csv", "ads", DAY, Decimal("1.10")),
+        Fake("youtube_api", "ads", DAY, Decimal("1.20")),
+        Fake("studio_csv", "ads", DAY, Decimal("0.80"), publication_id=VIDEO),
+        Fake("studio_csv", "ads", DAY, Decimal("0.43"), publication_id=other_video),
+    ]
+    picked = pick_effective(entries)
+    assert {e.source for e in picked} == {"studio_csv"}
+    assert sum(e.amount for e in picked) == Decimal("1.23")
+
+
+def test_api_stays_on_days_that_the_per_video_csv_does_not_cover() -> None:
+    entries = [
+        Fake("studio_csv", "ads", DAY, Decimal("0.80"), publication_id=VIDEO),
+        Fake("youtube_api", "ads", date(2026, 12, 8), Decimal("1.00")),
     ]
     assert _picked(entries) == [
-        ("studio_csv", "ads", "1.10"),
-        ("youtube_api", "ads", "0.90"),
+        ("studio_csv", "ads", "0.80"),
+        ("youtube_api", "ads", "1.00"),
     ]
 
 
