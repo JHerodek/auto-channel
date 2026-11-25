@@ -413,6 +413,13 @@ Peça nova revisão ao `platform-compliance` com acesso às fontes · marque `- 
 **Fechamento:** commit: `feat(oauth): rotas de início e fluxos de TikTok, Instagram e Facebook`.
 **Limite:** nada disto fala com a rede real; a matriz de redirect e o primeiro uso com conta real são da Etapa final.
 
+**Resultado da execução (25/11/2026, por agente independente, commit `96be6a8`):**
+- Feito: `POST /projects/{id}/oauth/{rede}/start` (tiktok, instagram, facebook; X 409; Instagram exige `login_type`), `POST …/oauth/{rede}/actions/disconnect`, `TikTokFlow` e `InstagramFlow`/`FacebookFlow`, `publishers/oauth_account.py` (grava a conta e o segredo no cofre), `build_flows` registrado em `app.state.oauth_flows` (o relay deixa de responder 409), coluna `oauth_states.extra` (migração `f6b2c8d4e0a3`, guarda o `login_type`), configuração `AUTOCHANNEL_OAUTH_RELAY_URL` (só HTTPS; sem ela 409 `oauth.relay_not_configured`, checado antes de gastar um pedido). ~30 testes em `test_oauth_start.py`; mutação conferida no teste de `state` de outra rede.
+- **Desvio de processo:** o agente escreveu o código antes dos testes (compensou com a mutação). Os testes do relay e do login foram ajustados porque afirmavam o 409 "sem fluxo".
+- **Não verificado, marcado `TODO(F5-T26)`:** endpoint de troca de código do Business Login do Instagram e o formato da resposta; campo `instagram_business_account` em `/me/accounts`; troca de código do Facebook (inferida); nome do perfil do TikTok (a conta aparece como "Conta TikTok"); revogação remota ao desconectar; escopos das contas Meta ficam vazios. Nada disto foi exercitado com rede real.
+- **Decisão de produto pendente:** o Facebook conecta **todas as Páginas** que a Meta devolver em `/me/accounts`, sem escolha de `page_id`.
+- Validação local: `ruff`, `mypy` limpos; testes de OAuth, login e migrações passando (79).
+
 ---
 
 ### F5-T28 · Soltar o lock de escrita do SQLite no refresh de token
