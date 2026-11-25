@@ -451,7 +451,7 @@ async def list_platforms(session: SessionDep, context: ProjectContextDep) -> Pla
         )
         for account in accounts
     ]
-    # Rede com regra na matriz mas sem adaptador ativo (X, Instagram): bloqueada, nunca "pronta".
+    # Rede com regra na matriz mas sem adaptador ativo (hoje só o X): bloqueada, nunca "pronta".
     active = set(default_registry().platforms())
     unavailable = [
         UnavailableOut(platform=platform, reason=f"o adaptador de {platform} não está ativo")
