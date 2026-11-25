@@ -16,7 +16,10 @@ from autochannel.db.engine import create_engine
 from autochannel.db.models.job import Job
 from autochannel.jobs.queue import enqueue
 from autochannel.jobs.types import Capability
+from autochannel.secrets.kek import StaticKekProvider
 from tests.conftest import LOCAL_BASE_URL, migrated_db_url
+
+TEST_KEK = StaticKekProvider(b"k" * 32)
 
 SECURITY = build_security_settings(8000, deploy_profile="hybrid")
 
@@ -27,7 +30,13 @@ def client(tmp_path: Path) -> Any:
     settings = Settings(
         deploy_profile="hybrid", database_url=url, run_worker=False, s3_bucket="autochannel-test"
     )
-    app = create_app(SECURITY, engine=create_engine(url), run_worker=False, settings=settings)
+    app = create_app(
+        SECURITY,
+        kek_provider=TEST_KEK,
+        engine=create_engine(url),
+        run_worker=False,
+        settings=settings,
+    )
     test_client = TestClient(app, base_url=LOCAL_BASE_URL)
     test_client.cookies.set("ac_token", SECURITY.token)
     with test_client:

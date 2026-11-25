@@ -9,7 +9,10 @@ from autochannel.api.main import create_app
 from autochannel.api.security import build_security_settings, is_agent_machine_path
 from autochannel.config import Settings
 from autochannel.db.engine import create_engine
+from autochannel.secrets.kek import StaticKekProvider
 from tests.conftest import LOCAL_BASE_URL, migrated_db_url
+
+TEST_KEK = StaticKekProvider(b"k" * 32)
 
 SECURITY = build_security_settings(8000, deploy_profile="hybrid")
 USER_TOKEN = SECURITY.token
@@ -23,6 +26,7 @@ def hybrid_client(tmp_path: Path) -> TestClient:
     )
     app = create_app(
         SECURITY,
+        kek_provider=TEST_KEK,
         engine=create_engine(url),
         run_worker=False,
         settings=settings,
@@ -82,6 +86,7 @@ def test_agents_disabled_outside_hybrid(tmp_path: Path) -> None:
     security = build_security_settings(8000, deploy_profile="dev")
     app = create_app(
         security,
+        kek_provider=TEST_KEK,
         engine=create_engine(url),
         run_worker=False,
         settings=settings,
