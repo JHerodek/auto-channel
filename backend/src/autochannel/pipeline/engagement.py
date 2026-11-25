@@ -325,6 +325,9 @@ async def _collect_publication(
 @job_handler(DRAFT_JOB)
 async def draft_reply(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any]:
     comment_id = uuid.UUID(str(payload["comment_id"]))
+    # "Nova sugestão": o humano pede outro rascunho de um comentário já rascunhado.
+    regenerate = bool(payload.get("regenerate"))
+    open_statuses = ("new", "drafted") if regenerate else ("new",)
     async with ctx.session_factory() as session:
         comment = await session.get(Comment, comment_id)
         if comment is None:
@@ -332,7 +335,7 @@ async def draft_reply(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any
         # Regra de ouro (F3-T07a): comentário com flag nunca recebe rascunho nem chama o LLM.
         if comment.risk_flags or comment.status == FLAGGED:
             return {"skipped": "risk"}
-        if comment.status != "new":
+        if comment.status not in open_statuses:
             return {"skipped": comment.status}  # reexecução: já há rascunho
         publication = await session.get(Publication, comment.publication_id)
         if publication is None:
@@ -375,9 +378,19 @@ async def draft_reply(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any
 
     async with ctx.session_factory() as session:
         comment = await session.get(Comment, text_comment_id)
-        if comment is None or comment.status != "new":
+        if comment is None or comment.status not in open_statuses or comment.risk_flags:
             return {"skipped": "changed"}  # ninguém mexe no comentário enquanto o LLM responde
         now = utcnow()
+        if regenerate:
+            # O rascunho anterior sai de cena: só o mais novo pode ser aprovado.
+            old = await session.scalars(
+                select(CommentReply).where(
+                    CommentReply.comment_id == comment.id, CommentReply.status == "draft"
+                )
+            )
+            for previous in old:
+                previous.status = "discarded"
+                previous.updated_at = now
         session.add(
             CommentReply(
                 project_id=project_id,

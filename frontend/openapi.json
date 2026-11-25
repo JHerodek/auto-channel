@@ -5573,6 +5573,23 @@
             }
           },
           {
+            "name": "platform",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[a-z0-9_]{1,16}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Platform"
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -5651,6 +5668,56 @@
             }
           }
         },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/comments/{comment_id}/actions/regenerate-draft": {
+      "post": {
+        "tags": ["engagement"],
+        "summary": "Regenerate Draft",
+        "description": "Pede outra sugestão de resposta. Só enfileira o rascunho; nada é enviado aqui.\n\nComentário sinalizado nunca vai ao LLM (o job também confere). A chave de idempotência é\nnova a cada tentativa: o rascunho anterior só é descartado quando o novo chega.",
+        "operationId": "engagement_regenerate_draft",
+        "parameters": [
+          {
+            "name": "comment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Comment Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
         "responses": {
           "202": {
             "description": "Successful Response",

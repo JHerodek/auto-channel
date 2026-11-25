@@ -1739,6 +1739,29 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/projects/{project_id}/comments/{comment_id}/actions/regenerate-draft': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Regenerate Draft
+     * @description Pede outra sugestão de resposta. Só enfileira o rascunho; nada é enviado aqui.
+     *
+     *     Comentário sinalizado nunca vai ao LLM (o job também confere). A chave de idempotência é
+     *     nova a cada tentativa: o rascunho anterior só é descartado quando o novo chega.
+     */
+    post: operations['engagement_regenerate_draft'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/projects/{project_id}/comments/{comment_id}/actions/ignore': {
     parameters: {
       query?: never;
@@ -8733,6 +8756,7 @@ export interface operations {
     parameters: {
       query?: {
         status?: string | null;
+        platform?: string | null;
         limit?: number;
       };
       header?: never;
@@ -8778,6 +8802,38 @@ export interface operations {
         'application/json': components['schemas']['ApproveIn'];
       };
     };
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  engagement_regenerate_draft: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        comment_id: string;
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
     responses: {
       /** @description Successful Response */
       202: {
