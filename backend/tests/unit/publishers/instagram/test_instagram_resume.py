@@ -11,6 +11,7 @@ from autochannel.jobs.errors import PermanentError, RetryableError
 from autochannel.publishers.base import PublicationInput, UploadContext, VideoInfo
 from autochannel.publishers.instagram import publisher as ig_module
 from autochannel.publishers.instagram.publisher import InstagramPublisher
+from autochannel.publishers.meta.common import STREAM_BLOCK_BYTES
 from autochannel.publishers.temp_url import FakeTunnelProvider
 
 STUB_TOKEN = "test-token-0000"  # noqa: S105 (valor inventado)
@@ -312,7 +313,7 @@ async def test_the_upload_streams_in_blocks_without_loading_the_whole_file(
     assert spy.content_length == str(size)
     assert sum(spy.chunks) == size
     assert len(spy.chunks) > 1
-    assert max(spy.chunks) <= ig_module.STREAM_BLOCK_BYTES < size
+    assert max(spy.chunks) <= STREAM_BLOCK_BYTES < size
 
 
 async def test_public_url_uses_the_storage_root_sent_by_the_pipeline(tmp_path: Path) -> None:

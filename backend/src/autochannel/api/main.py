@@ -14,8 +14,10 @@ from fastapi.routing import APIRoute
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from autochannel import __version__
+from autochannel.agent.presence import excluded_while_agent_online
 from autochannel.api.errors import register_error_handlers
 from autochannel.api.events import EventBus
+from autochannel.api.oauth.start import build_flows
 from autochannel.api.security import (
     LocalSecurityMiddleware,
     SecuritySettings,
@@ -34,6 +36,7 @@ from autochannel.providers.registry import load_ai_limits
 from autochannel.scheduler.runner import build_scheduler
 from autochannel.secrets.kek import KekProvider, kek_from_env
 from autochannel.secrets.service import verify_kek
+from autochannel.storage.registry import get_transfer_store
 
 
 def _log_worker_exit(task: "asyncio.Task[None]") -> None:
@@ -124,6 +127,11 @@ def create_app(
                 kek=kek,
                 allow_fake=settings.deploy_profile == "dev",
                 storage_root=Path(settings.storage_root),
+                excluded_types=(
+                    (lambda: excluded_while_agent_online(session_factory))
+                    if settings.deploy_profile == "hybrid"
+                    else None
+                ),
             )
             app_.state.worker = worker
             worker_task = asyncio.create_task(worker.run())
@@ -156,14 +164,18 @@ def create_app(
     app.state.kek = kek
     app.state.session_factory = session_factory
     app.state.deploy_profile = settings.deploy_profile
+    # Falha de configuração (ex.: hybrid sem S3_BUCKET) aparece já no startup (F6-T02).
+    app.state.transfer_store = get_transfer_store(settings)
     app.state.event_bus = EventBus()
     app.state.storage_root = Path(settings.storage_root)
     # O redirect do OAuth é o loopback na porta efetiva (o Google exige correspondência exata).
     # A porta efetiva é a da configuração de segurança (a de `serve --port`), não `settings.port`.
     app.state.oauth_base_url = f"http://127.0.0.1:{cfg.port}"
     app.state.oauth_port = cfg.port  # o `state` do relay traz a porta: precisa bater
-    app.state.oauth_flows = {}  # plataforma -> OAuthFlow; cada rede registra o seu (F5-T04..T09)
+    app.state.oauth_relay_url = settings.oauth_relay_url  # raiz HTTPS do relay (ADR-013)
     app.state.oauth_transport = None  # testes injetam um Google simulado
+    # plataforma -> OAuthFlow (TikTok, Instagram, Facebook; o X fica de fora, F5-T08)
+    app.state.oauth_flows = build_flows(app)
     app.state.token_revoker = None  # None = revogador real do Google; testes injetam um fake
     app.state.shutdown = ShutdownController()
 

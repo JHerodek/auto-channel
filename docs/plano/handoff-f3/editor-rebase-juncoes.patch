@@ -1,0 +1,339 @@
+diff --git a/backend/src/autochannel/api/timeline.py b/backend/src/autochannel/api/timeline.py
+index 0977607..dd001b4 100644
+--- a/backend/src/autochannel/api/timeline.py
++++ b/backend/src/autochannel/api/timeline.py
+@@ -28,7 +28,7 @@ from autochannel.db.models.timeline_draft import TimelineDraft
+ from autochannel.domain.errors import DomainError
+ from autochannel.domain.timeline_audio import DEFAULT_MUSIC_VOLUME, check_audio_plan
+ from autochannel.domain.timeline_doc import Doc, validate_doc
+-from autochannel.domain.timeline_drafts import should_freeze
++from autochannel.domain.timeline_drafts import paused_since_last_op, reached_op_limit
+ from autochannel.domain.timeline_history import (
+     History,
+     apply_and_record,
+@@ -397,13 +397,18 @@ async def _record_edit(
+     op: dict[str, Any],
+ ) -> TimelineDraft:
+     """Grava uma edição: documento, pilhas, registro do rebase (`base_log`) e autosave. Toda
+-    edição passa por aqui, então a pilha de desfazer e o `base_log` andam sempre juntos."""
++    edição passa por aqui, então a pilha de desfazer e o `base_log` andam sempre juntos.
++
++    Autosave: uma pausa desde a última operação (`updated_at`) congela a versão como estava antes
++    desta operação; o limite de operações congela depois dela."""
++    now = utcnow()
++    if paused_since_last_op(draft.ops_since_version, draft.updated_at, now):
++        draft = await _open_next_version(session, draft, now)
+     draft.document = document
+     _store(draft, history, [*_base_log(draft), op])
+     draft.ops_since_version += 1
+-    now = utcnow()
+     draft.updated_at = now
+-    if should_freeze(draft.ops_since_version, draft.created_at, now):
++    if reached_op_limit(draft.ops_since_version):
+         draft = await _open_next_version(session, draft, now)
+     return draft
+ 
+diff --git a/backend/src/autochannel/domain/timeline_drafts.py b/backend/src/autochannel/domain/timeline_drafts.py
+index 5a0d255..940cc8d 100644
+--- a/backend/src/autochannel/domain/timeline_drafts.py
++++ b/backend/src/autochannel/domain/timeline_drafts.py
+@@ -1,8 +1,9 @@
+ """Versões por autosave do rascunho da timeline (F3-T11b, passo 3).
+ 
+ Não há timer no servidor: a checagem acontece na operação seguinte. Uma versão nova é aberta
+-quando passam `OPS_PER_VERSION` operações desde a última versão, ou `SECONDS_PER_VERSION` s
+-desde a última versão com pelo menos uma operação pendente (o que vier primeiro). Recebe `now`
++quando passam `OPS_PER_VERSION` operações desde a última versão, ou quando a edição para por
++`SECONDS_PER_VERSION` s (inatividade, medida desde a última operação) com pelo menos uma operação
++pendente (o que vier primeiro). Em edição contínua, só o limite de operações congela. Recebe `now`
+ por parâmetro, para o teste fixar a data.
+ """
+ 
+@@ -17,10 +18,14 @@ def _aware(moment: datetime) -> datetime:
+     return moment if moment.tzinfo is not None else moment.replace(tzinfo=UTC)
+ 
+ 
+-def should_freeze(ops_since_version: int, version_created_at: datetime, now: datetime) -> bool:
+-    """Diz se a versão atual deve ser congelada e uma nova aberta."""
+-    if ops_since_version <= 0:
++def reached_op_limit(ops_since_version: int) -> bool:
++    """Depois de gravar uma operação: a versão já tem operações demais e deve ser congelada."""
++    return ops_since_version >= OPS_PER_VERSION
++
++
++def paused_since_last_op(pending_ops: int, last_op_at: datetime, now: datetime) -> bool:
++    """Antes de gravar uma operação: houve uma pausa de `SECONDS_PER_VERSION` s desde a última
++    operação, e a versão atual (o trecho de edição antes da pausa) deve ser congelada."""
++    if pending_ops <= 0:
+         return False
+-    if ops_since_version >= OPS_PER_VERSION:
+-        return True
+-    return _aware(now) - _aware(version_created_at) >= timedelta(seconds=SECONDS_PER_VERSION)
++    return _aware(now) - _aware(last_op_at) >= timedelta(seconds=SECONDS_PER_VERSION)
+diff --git a/backend/src/autochannel/domain/timeline_ops.py b/backend/src/autochannel/domain/timeline_ops.py
+index 299d9bb..43066fa 100644
+--- a/backend/src/autochannel/domain/timeline_ops.py
++++ b/backend/src/autochannel/domain/timeline_ops.py
+@@ -124,9 +124,38 @@ def _move(doc: Doc, op: Op) -> None:
+         raise _invalid("timeline.invalid_index", "Posição inválida", "to_index", str(target))
+     clip = doc["clips"].pop(index)
+     doc["clips"].insert(target, clip)
++    _check_transitions_survive_move(doc, clip["id"])
+     reflow(doc)
+ 
+ 
++def _check_transitions_survive_move(doc: Doc, moved: str) -> None:
++    """Transição só existe entre vizinhos: um `move` que separa o par é recusado com o nome dos
++    clipes, em vez do erro genérico da validação do documento."""
++    order = [str(c["id"]) for c in doc["clips"]]
++    for transition in doc["transitions"]:
++        before, after = str(transition["from_clip"]), str(transition["to_clip"])
++        if before in order and after in order and order.index(after) == order.index(before) + 1:
++            continue
++        if moved in (before, after):
++            detail = (
++                f"O clipe {moved} tem uma transição com o clipe "
++                f"{after if moved == before else before}. Remova a transição antes de mover o "
++                "clipe e crie-a de novo depois, se quiser."
++            )
++        else:
++            detail = (
++                f"Mover o clipe {moved} para essa posição separa a transição entre os clipes "
++                f"{before} e {after}. Remova a transição antes de mover."
++            )
++        raise DomainError(
++            code="timeline.move_breaks_transition",
++            title="Remova a transição antes de mover",
++            status=422,
++            detail=detail,
++            errors=[{"field": "clip", "message": detail}],
++        )
++
++
+ def _delete(doc: Doc, op: Op) -> None:
+     text_index = _text_index(doc, op["clip"])
+     if text_index is not None:  # texto some sem fechar buraco: não é magnético
+diff --git a/backend/tests/integration/api/test_timeline_versions.py b/backend/tests/integration/api/test_timeline_versions.py
+index ca2e044..a13159e 100644
+--- a/backend/tests/integration/api/test_timeline_versions.py
++++ b/backend/tests/integration/api/test_timeline_versions.py
+@@ -1,9 +1,13 @@
+ """Versões por autosave e restauração da timeline (F3-T11b, passo 3)."""
+ 
++from datetime import UTC, datetime, timedelta
+ from pathlib import Path
++from typing import Any
+ 
++import pytest
+ from fastapi.testclient import TestClient
+ 
++from autochannel.api import timeline as timeline_api
+ from tests.integration.api.test_compliance import _project, _seed_review
+ from tests.integration.api.test_timeline_ops import _seed_render
+ 
+@@ -93,3 +97,56 @@ def test_restore_requires_the_current_base_version(api_client: TestClient, tmp_p
+     assert missing.status_code == 422
+     assert stale.status_code == 409
+     assert stale.json()["code"] == "timeline.stale"
++
++
++class _FrozenClock:
++    """Relógio da API do editor parado em `now`; o teste o avança à mão."""
++
++    def __init__(self) -> None:
++        self.now = datetime(2026, 11, 25, 12, 0, 0, tzinfo=UTC)
++
++    def __call__(self) -> datetime:
++        return self.now
++
++
++def _trim(api_client: TestClient, base: str, version: int) -> dict[str, Any]:
++    response = api_client.post(
++        f"{base}/ops",
++        json={
++            "base_version": version,
++            "op": {"op": "trim", "clip": "c1", "edge": "end", "delta": -1},
++        },
++    )
++    assert response.status_code == 200, response.text
++    body: dict[str, Any] = response.json()
++    return body
++
++
++def test_autosave_measures_inactivity_since_the_last_operation(
++    api_client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
++) -> None:
++    """Regressão: os 30 s contavam desde a criação da versão; em edição contínua cada operação
++    depois de 30 s abria uma versão nova. Agora só uma pausa de 30 s congela a versão."""
++    clock = _FrozenClock()
++    monkeypatch.setattr(timeline_api, "utcnow", clock)
++    project_id = _project(api_client)
++    production_id = _seed_review(tmp_path, project_id)
++    _seed_render(tmp_path, project_id, production_id)
++    base = f"/api/v1/projects/{project_id}/productions/{production_id}/timeline"
++    api_client.get(base)
++
++    # edição contínua: 8 aparas, uma a cada 5 s (40 s desde a criação da versão)
++    for _ in range(8):
++        clock.now += timedelta(seconds=5)
++        assert _trim(api_client, base, 1)["version"] == 1
++
++    # pausa de 31 s: a operação seguinte congela a versão 1 como estava (8 aparas)
++    clock.now += timedelta(seconds=31)
++    after_pause = _trim(api_client, base, 1)
++    assert after_pause["version"] == 2
++    assert after_pause["document"]["clips"][0]["frame_count"] == 102 - 9
++
++    restored = api_client.post(
++        f"{base}/versions/1/actions/restore", json={"base_version": 2}
++    ).json()
++    assert restored["document"]["clips"][0]["frame_count"] == 102 - 8
+diff --git a/backend/tests/unit/domain/test_timeline_drafts.py b/backend/tests/unit/domain/test_timeline_drafts.py
+index a5d3e16..4e397e8 100644
+--- a/backend/tests/unit/domain/test_timeline_drafts.py
++++ b/backend/tests/unit/domain/test_timeline_drafts.py
+@@ -1,26 +1,31 @@
+ from datetime import UTC, datetime, timedelta
+ 
+-from autochannel.domain.timeline_drafts import OPS_PER_VERSION, should_freeze
++from autochannel.domain.timeline_drafts import (
++    OPS_PER_VERSION,
++    paused_since_last_op,
++    reached_op_limit,
++)
+ 
+ START = datetime(2026, 11, 23, 12, 0, 0, tzinfo=UTC)
+ 
+ 
+ def test_ten_operations_freeze_a_version_regardless_of_time() -> None:
+-    assert should_freeze(OPS_PER_VERSION, START, START) is True
++    assert reached_op_limit(OPS_PER_VERSION) is True
++    assert reached_op_limit(OPS_PER_VERSION - 1) is False
+ 
+ 
+-def test_nine_operations_in_under_thirty_seconds_do_not_freeze() -> None:
+-    assert should_freeze(9, START, START + timedelta(seconds=29)) is False
++def test_a_pause_under_thirty_seconds_does_not_freeze() -> None:
++    assert paused_since_last_op(9, START, START + timedelta(seconds=29)) is False
+ 
+ 
+-def test_one_operation_after_thirty_seconds_freezes() -> None:
+-    assert should_freeze(1, START, START + timedelta(seconds=30)) is True
++def test_a_pause_of_thirty_seconds_since_the_last_operation_freezes() -> None:
++    assert paused_since_last_op(1, START, START + timedelta(seconds=30)) is True
+ 
+ 
+ def test_no_pending_operation_never_freezes() -> None:
+-    assert should_freeze(0, START, START + timedelta(hours=1)) is False
++    assert paused_since_last_op(0, START, START + timedelta(hours=1)) is False
+ 
+ 
+ def test_naive_timestamps_from_sqlite_are_read_as_utc() -> None:
+     naive_start = START.replace(tzinfo=None)
+-    assert should_freeze(1, naive_start, START + timedelta(seconds=30)) is True
++    assert paused_since_last_op(1, naive_start, START + timedelta(seconds=30)) is True
+diff --git a/backend/tests/unit/domain/test_timeline_ops.py b/backend/tests/unit/domain/test_timeline_ops.py
+index 7ed0047..4209c26 100644
+--- a/backend/tests/unit/domain/test_timeline_ops.py
++++ b/backend/tests/unit/domain/test_timeline_ops.py
+@@ -108,6 +108,48 @@ def test_transition_between_neighbours_only() -> None:
+         )
+ 
+ 
++def _with_fade(doc: dict[str, Any]) -> dict[str, Any]:
++    faded, _ = apply_op(
++        doc,
++        {
++            "op": "set_transition",
++            "from_clip": "c1",
++            "to_clip": "c2",
++            "kind": "fade",
++            "frame_count": 16,
++        },
++    )
++    return faded
++
++
++def test_moving_a_clip_with_a_transition_names_the_clips_and_the_fix() -> None:
++    """Regressão: o erro era o genérico da validação ('transição só entre vizinhos')."""
++    with pytest.raises(DomainError) as caught:
++        apply_op(_with_fade(_doc()), {"op": "move", "clip": "c2", "to_index": 0})
++    error = caught.value
++    assert error.code == "timeline.move_breaks_transition"
++    assert error.status == 422
++    assert error.detail is not None
++    assert "c2" in error.detail
++    assert "c1" in error.detail
++    assert "Remova a transição antes de mover" in error.detail
++
++
++def test_moving_a_clip_between_a_transition_pair_is_refused_with_the_pair() -> None:
++    doc, _ = apply_op(_doc(), {"op": "split", "clip": "c2", "at_frame": 150})  # c1, c2, c3
++    with pytest.raises(DomainError) as caught:
++        apply_op(_with_fade(doc), {"op": "move", "clip": "c3", "to_index": 1})
++    assert caught.value.code == "timeline.move_breaks_transition"
++    assert caught.value.detail is not None
++    assert "entre os clipes c1 e c2" in caught.value.detail
++
++
++def test_moving_a_clip_away_from_an_unrelated_transition_is_allowed() -> None:
++    doc, _ = apply_op(_doc(), {"op": "split", "clip": "c2", "at_frame": 150})  # c1, c2, c3
++    moved, _ = apply_op(_with_fade(doc), {"op": "move", "clip": "c3", "to_index": 2})
++    assert [c["id"] for c in moved["clips"]] == ["c1", "c2", "c3"]
++
++
+ @pytest.mark.parametrize(
+     "op",
+     [
+diff --git a/docs/MODELO-DADOS.md b/docs/MODELO-DADOS.md
+index 4ce8de1..723d18c 100644
+--- a/docs/MODELO-DADOS.md
++++ b/docs/MODELO-DADOS.md
+@@ -106,7 +106,7 @@ Arquivar = estado `ARCHIVED` (reversível). Excluir = remoção física, permiti
+ 
+ **timeline_drafts**: documento editável do editor de timeline (versionado; o render congela uma cópia).
+ `production_id`, `variant`, `version`, `document JSONB` (mesmo formato da Timeline, mais as trilhas `texts[]` e `transitions[]`, o volume por clipe, `scene_offset` e `scene_frames` por clipe, `base_scenes` (`[[scene_id, quadros]]` da narração de onde o rascunho nasceu) e `source_render_id`; ADR-019), `based_on_script_id`, `based_on_voiceover_id`, `manual_edits JSONB` (pilhas de desfazer/refazer, em que cada inversa é só o delta para o documento anterior (`{"op": "patch"}`), até 200 entradas e 1 MB de JSON, e `base_log`, as operações aplicadas sobre o render de origem, que o *rebase* reaplica; restaurar uma versão leva o `base_log` dela), `edited_by`, `is_current BOOL`.
+-`UNIQUE(production_id, variant, version)`. O desfazer/refazer usa as operações; o autosave cria uma nova versão a cada N operações ou a cada 30 s.
++`UNIQUE(production_id, variant, version)`. O desfazer/refazer usa as operações; o autosave cria uma nova versão a cada N operações ou depois de uma pausa de 30 s na edição (medida desde a última operação, `updated_at`).
+ 
+ **renders**: `production_id`, `timeline_draft_id`, `variant` (`long_16x9`/`short_9x16`), `version`, `timeline JSONB` (EDL congelada), `timeline_hash`, `status` (`pending`/`rendering`/`done`/`failed`), `output_asset_id`, `duration_s`, `backend` (`agent`/`lambda`/`inline`), `agent_id`, `render_seconds`.
+ 
+diff --git a/docs/manual/editor-de-timeline.md b/docs/manual/editor-de-timeline.md
+index 6b7dfb2..412493d 100644
+--- a/docs/manual/editor-de-timeline.md
++++ b/docs/manual/editor-de-timeline.md
+@@ -19,7 +19,7 @@ O **Editor** (aba do Estúdio) deixa você ajustar o vídeo depois da primeira r
+ - **Trilhas**: vídeo (os clipes, com miniaturas quando a prévia está pronta), texto e narração e música (a forma de onda).
+ - **Junções**: entre dois clipes vizinhos aparece um botão **＋** (sem transição) ou um losango **◆** (com transição). É por ele que você escolhe a transição.
+ - **Inspetor**: mostra o clipe selecionado, com a duração e o volume (0 a 2).
+-- **Versões**: ao lado de "Salvo · versão N", o detalhe **Versões** lista as versões salvas do rascunho, com a data e a marca "atual". O editor congela uma versão sozinho a cada 10 edições ou 30 s (autosave), e o indicador mostra quando foi a última. Se uma ação for recusada, o motivo aparece em vermelho, num aviso separado.
++- **Versões**: ao lado de "Salvo · versão N", o detalhe **Versões** lista as versões salvas do rascunho, com a data e a marca "atual". O editor congela uma versão sozinho a cada 10 edições ou quando você para de editar por 30 s (autosave), e o indicador mostra quando foi a última. Se uma ação for recusada, o motivo aparece em vermelho, num aviso separado.
+ - **Faixa de conflitos**: depois de um novo render, edições que não couberam aparecem numa faixa com texto e ações. Ao **Descartar avisos**, o foco volta para a timeline.
+ 
+ Cada ação é salva na hora. Se você fizer várias ações em sequência, elas entram numa fila e são enviadas uma a uma, sem perder nenhuma. Se outra aba mexer na timeline ao mesmo tempo, a tela avisa ("A timeline mudou em outro lugar"), recarrega a versão mais recente e você refaz a alteração.
+diff --git a/docs/manual/producao.md b/docs/manual/producao.md
+index 0d28fdf..4f9cdb2 100644
+--- a/docs/manual/producao.md
++++ b/docs/manual/producao.md
+@@ -44,7 +44,7 @@ A aba **Narração** toca o áudio de cada cena e permite **Regenerar narração
+ 
+ Na aba **Storyboard** você vê a prévia das cenas, com a narração tocando junto, antes do render. Para trocar o clipe de uma cena, escolha a cena e use **Trocar clipe**: não precisa esperar o render. Se o projeto exige aprovação do storyboard, o botão de aprovar aparece quando a produção chega a essa etapa.
+ 
+-A aba **Histórico** mostra a linha do tempo da produção (roteiro, SEO, voz, render, aprovações), com filtro por tipo, comparação de duas versões do roteiro e a restauração de uma versão antiga (que cria uma versão nova e avisa quando termina). Abaixo, **Versões do editor** lista as versões da timeline que o editor congelou sozinho (a cada 10 edições ou 30 s), com a data e a marca **Atual**. A restauração dessas versões é feita no próprio editor.
++A aba **Histórico** mostra a linha do tempo da produção (roteiro, SEO, voz, render, aprovações), com filtro por tipo, comparação de duas versões do roteiro e a restauração de uma versão antiga (que cria uma versão nova e avisa quando termina). Abaixo, **Versões do editor** lista as versões da timeline que o editor congelou sozinho (a cada 10 edições ou depois de uma pausa de 30 s na edição), com a data e a marca **Atual**. A restauração dessas versões é feita no próprio editor.
+ 
+ ## O que pode dar errado
+ 
+diff --git a/docs/plano/F3-2-editor-de-timeline.md b/docs/plano/F3-2-editor-de-timeline.md
+index 405c3a4..0cbaf62 100644
+--- a/docs/plano/F3-2-editor-de-timeline.md
++++ b/docs/plano/F3-2-editor-de-timeline.md
+@@ -82,7 +82,7 @@ Teste: `split` → `undo` → documento idêntico ao original (comparação prof
+ **Verifique:** teste de API: 3 ops, 3 undos → documento original.
+ 
+ **Passo 3 — Versões por autosave (arquivo: `domain/timeline_drafts.py`; ~70 min)**
+-Cada **10 operações** ou **30 s** de inatividade desde a última versão (o que vier primeiro, checado na próxima operação — sem *timer* no servidor), a versão atual é congelada (`version + 1`, `is_current=true`; as anteriores ficam). `GET …/timeline/versions` lista; `POST …/versions/{n}/actions/restore` cria nova versão a partir da antiga. `now` por parâmetro nos testes.
++Cada **10 operações** ou **30 s** de inatividade desde a **última operação** (`updated_at`; o que vier primeiro, checado na próxima operação — sem *timer* no servidor), a versão atual é congelada (a pausa congela a versão como estava antes da operação que chega; edição contínua só congela pelo limite de operações) (`version + 1`, `is_current=true`; as anteriores ficam). `GET …/timeline/versions` lista; `POST …/versions/{n}/actions/restore` cria nova versão a partir da antiga. `now` por parâmetro nos testes.
+ Teste: 10 ops → versão 2; restaurar v1 → v3 com o conteúdo de v1.
+ **Verifique:** `uv run pytest tests/integration/api/test_timeline_versions.py -q` → verde.
+ 

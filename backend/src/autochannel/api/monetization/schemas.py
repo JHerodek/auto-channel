@@ -2,17 +2,31 @@
 
 import uuid
 from datetime import datetime
+from typing import Annotated
 from urllib.parse import urlparse
 
 from pydantic import BaseModel, Field, field_validator
+
+Tag = Annotated[str, Field(max_length=40)]
 
 
 def _checked_url(value: str) -> str:
     cleaned = value.strip()
     parsed = urlparse(cleaned)
-    if parsed.scheme not in ("http", "https") or not parsed.netloc:
-        raise ValueError("a URL deve começar com http:// ou https://")
+    if parsed.scheme != "https" or not parsed.hostname:
+        raise ValueError("a URL deve começar com https://")
+    if parsed.username is not None or parsed.password is not None:
+        raise ValueError("a URL não pode conter usuário ou senha")
     return cleaned
+
+
+def clean_network(value: str) -> str:
+    return value.strip()
+
+
+def clean_tags(values: list[str]) -> list[str]:
+    """Tags sem espaços nas pontas e sem vazias (mesma regra no POST e no PATCH)."""
+    return [tag.strip() for tag in values if tag.strip()]
 
 
 def _checked_text(value: str) -> str:
@@ -28,7 +42,7 @@ class LinkIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     url: str = Field(min_length=1, max_length=2048)
     network: str = Field(default="", max_length=40)
-    tags: list[str] = Field(default_factory=list, max_length=20)
+    tags: list[Tag] = Field(default_factory=list, max_length=20)
     disclosure_text: str = Field(min_length=1, max_length=2000)
     is_active: bool = True
 
@@ -47,7 +61,7 @@ class LinkPatch(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     url: str | None = Field(default=None, min_length=1, max_length=2048)
     network: str | None = Field(default=None, max_length=40)
-    tags: list[str] | None = Field(default=None, max_length=20)
+    tags: list[Tag] | None = Field(default=None, max_length=20)
     disclosure_text: str | None = Field(default=None, min_length=1, max_length=2000)
     is_active: bool | None = None
 
@@ -83,7 +97,8 @@ class ThresholdsOut(BaseModel):
 
 
 class ProgressOut(BaseModel):
-    pct_subscribers: float
+    pct_subscribers: float | None  # None: canal com inscritos ocultos (não é zero)
+    subscribers_hidden: bool = False
     pct_hours: float
     pct_shorts: float | None  # None: visualizações de Shorts não coletadas nesta versão
     eligible_long: bool

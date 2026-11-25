@@ -16,7 +16,7 @@ from autochannel.db.models.social_account import SocialAccount
 from autochannel.db.models.strategy_report import StrategyReport
 from autochannel.db.models.usage_record import UsageRecord
 from autochannel.db.repositories import projects
-from autochannel.jobs.errors import PermanentError
+from autochannel.jobs.errors import PermanentError, RetryableError
 from autochannel.jobs.registry import JobContext
 from autochannel.pipeline.strategy import keywords
 from autochannel.providers.llm.fake import FakeLLMProvider
@@ -209,3 +209,62 @@ async def test_invalid_seed_is_permanent_error(
 
     assert info.value.code == "strategy.invalid_seed"
     assert fake.calls == []
+
+
+async def test_retry_after_youtube_failure_reserves_the_quota_once(
+    engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    factory, project_id, _ = await _setup(
+        engine,
+        monkeypatch,
+        youtube_suggest=True,
+        connected_account=True,
+        llm_responses=[LLM_BATCH, LLM_BATCH],
+    )
+    transport = Transport(YOUTUBE_TITLES)
+    state = {"calls": 0}
+
+    def flaky(request: httpx.Request) -> httpx.Response:
+        state["calls"] += 1
+        if state["calls"] == 1:
+            return httpx.Response(503, json={})
+        return transport.handler(request)
+
+    async def fake_token(_session: Any, _ctx: JobContext, _account: SocialAccount) -> str:
+        return "token-de-teste"
+
+    monkeypatch.setattr(keywords, "_youtube_token", fake_token)
+    monkeypatch.setattr(
+        keywords, "_http_client", lambda: httpx.AsyncClient(transport=httpx.MockTransport(flaky))
+    )
+    ctx = _ctx(factory, project_id)  # mesmo job nas duas tentativas
+    payload = {"project_id": str(project_id), "seed": "sono"}
+
+    with pytest.raises(RetryableError):
+        await keywords.search_keywords(ctx, payload)
+    await keywords.search_keywords(ctx, payload)
+
+    async with factory() as session:
+        quota_units = await session.scalar(
+            select(func.sum(UsageRecord.quantity)).where(UsageRecord.metric == "quota_units")
+        )
+    assert int(quota_units or 0) == 100  # reservada uma vez, não 200
+
+
+async def test_account_needing_reconnect_is_not_used_for_youtube(
+    engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from sqlalchemy import update
+
+    factory, project_id, _ = await _setup(
+        engine, monkeypatch, youtube_suggest=True, connected_account=True
+    )
+    async with factory() as session:
+        await session.execute(update(SocialAccount).values(status="needs_reconnect"))
+        await session.commit()
+
+    await keywords.search_keywords(
+        _ctx(factory, project_id), {"project_id": str(project_id), "seed": "sono"}
+    )
+
+    assert (await _report(factory)).content["warnings"] == ["youtube.not_connected"]

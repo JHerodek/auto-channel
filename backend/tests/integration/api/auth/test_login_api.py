@@ -136,4 +136,6 @@ def test_oauth_relay_callback_passes_the_session_guard_when_login_is_enabled(
     response = client.get(
         "/api/v1/oauth/tiktok/callback", params={"code": "c-0000", "state": "49213.n-0000"}
     )
-    assert response.status_code == 409  # chegou ao handler: sem fluxo registrado, sem 401
+    # Chegou ao handler (sem 401): o fluxo do TikTok existe e o `state` inventado não.
+    assert response.status_code == 400
+    assert "não existe" in response.text

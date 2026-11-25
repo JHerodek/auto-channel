@@ -1,54 +1,98 @@
 // Formulário de lançamento manual de receita (F4-T12, passo 4): afiliado, patrocínio, produto
 // digital ou associação. Valor em moeda estrangeira exige a taxa informada pelo usuário (USD = 1).
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 
 import { api } from '@/api/client';
 import type { components } from '@/api/schema';
+import { QueryError } from '@/components/QueryError';
+import { useToast } from '@/components/Toaster';
 import { t } from '@/lib/i18n';
-import { normalizeAmount, previewUsd } from '@/features/revenue/money';
+import { formatUsd, normalizeAmount, parseAmount, previewUsd } from '@/features/revenue/money';
+import { todayIn } from '@/features/revenue/periods';
 
 const ENTRIES_PATH = '/api/v1/projects/{project_id}/revenue/entries';
 const LINKS_PATH = '/api/v1/projects/{project_id}/monetization/links';
-const STREAMS = ['affiliate', 'sponsorship', 'digital_product', 'memberships'] as const;
+const PUBLICATIONS_PATH = '/api/v1/projects/{project_id}/publications';
+const STREAMS = ['affiliate', 'sponsorship', 'digital_product', 'memberships', 'other'] as const;
 const CURRENCIES = ['BRL', 'USD', 'EUR'] as const;
 
-const USD_FORMAT = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'USD' });
+const READ_AS = new Intl.NumberFormat('pt-BR', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 4,
+});
 
-const schema = z
-  .object({
-    stream: z.enum(STREAMS),
-    occurredOn: z.string().min(1, t('revenue.entry.dateRequired')),
-    amount: z
-      .string()
-      .refine((value) => normalizeAmount(value) !== null && Number(normalizeAmount(value)) > 0, {
-        message: t('revenue.entry.amountInvalid'),
+/** Mensagem de erro de um número digitado (valor ou taxa); `null` se for um decimal positivo. */
+function numberProblem(raw: string, invalid: string, decimals: string): string | null {
+  const parsed = parseAmount(raw);
+  if ('problem' in parsed) return parsed.problem === 'decimals' ? decimals : invalid;
+  return Number(parsed.value) > 0 ? null : invalid;
+}
+
+/** `today` é a data de hoje no fuso do projeto (AAAA-MM-DD); datas depois dela são recusadas. */
+function buildSchema(today: string) {
+  return z
+    .object({
+      stream: z.enum(STREAMS),
+      occurredOn: z
+        .string()
+        .min(1, t('revenue.entry.dateRequired'))
+        .refine((value) => value <= today, { message: t('revenue.entry.dateFuture') }),
+      amount: z.string().superRefine((value, ctx) => {
+        const message = numberProblem(
+          value,
+          t('revenue.entry.amountInvalid'),
+          t('revenue.entry.amountDecimals'),
+        );
+        if (message !== null) ctx.addIssue({ code: 'custom', message });
       }),
-    currency: z.enum(CURRENCIES),
-    fxRate: z.string(),
-    linkId: z.string(),
-    note: z.string().max(500),
-  })
-  .superRefine((values, ctx) => {
-    if (values.currency === 'USD') return;
-    const rate = normalizeAmount(values.fxRate);
-    if (rate === null || Number(rate) <= 0) {
-      ctx.addIssue({ code: 'custom', path: ['fxRate'], message: t('revenue.entry.rateRequired') });
-    }
-  });
+      currency: z.enum(CURRENCIES),
+      fxRate: z.string(),
+      linkId: z.string(),
+      publicationId: z.string(),
+      note: z.string().max(500),
+    })
+    .superRefine((values, ctx) => {
+      if (values.currency === 'USD') return;
+      const message = numberProblem(
+        values.fxRate,
+        t('revenue.entry.rateRequired'),
+        t('revenue.entry.rateDecimals'),
+      );
+      if (message !== null) ctx.addIssue({ code: 'custom', path: ['fxRate'], message });
+    });
+}
 
-type FormValues = z.infer<typeof schema>;
+type FormValues = z.infer<ReturnType<typeof buildSchema>>;
+type FieldName = keyof FormValues;
+
+/** Campo do formulário para cada campo/código que o servidor pode apontar (problem+json). */
+const SERVER_FIELDS: Record<string, FieldName> = {
+  stream: 'stream',
+  occurred_on: 'occurredOn',
+  amount: 'amount',
+  currency: 'currency',
+  fx_rate: 'fxRate',
+  monetization_link_id: 'linkId',
+  publication_id: 'publicationId',
+  note: 'note',
+};
+const SERVER_CODES: Record<string, FieldName> = {
+  'revenue.date_in_future': 'occurredOn',
+  'revenue.publication_not_found': 'publicationId',
+  'revenue.link_not_found': 'linkId',
+};
+
+interface Problem {
+  title?: string;
+  detail?: string;
+  code?: string;
+  errors?: { field?: string; message?: string }[];
+}
 type EntryIn = components['schemas']['EntryIn'];
 type LinkOut = components['schemas']['LinkOut'];
-
-/** Hoje no calendário local, em `AAAA-MM-DD` (a data limite real é checada no backend). */
-function todayIso(): string {
-  const now = new Date();
-  const pad = (value: number) => String(value).padStart(2, '0');
-  return `${String(now.getFullYear())}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-}
 
 /**
  * Abre o `<dialog>` como modal nativo (foco preso, Esc fecha). Sem `showModal` (jsdom), liga só o
@@ -69,10 +113,13 @@ function closeDialog(dialog: HTMLDialogElement) {
 
 export function ManualEntryDialog({
   projectId,
+  timezone = Intl.DateTimeFormat().resolvedOptions().timeZone,
   onSaved,
   onCancel,
 }: {
   projectId: string;
+  /** Fuso do projeto: define o "hoje" que limita a data do lançamento. */
+  timezone?: string;
   onSaved: () => void;
   onCancel: () => void;
 }) {
@@ -102,20 +149,38 @@ export function ManualEntryDialog({
     };
   }, []);
 
-  const links = api.useQuery('get', LINKS_PATH, { params: { path: { project_id: projectId } } });
+  const toast = useToast();
+  const today = todayIn(timezone);
+  const schema = useMemo(() => buildSchema(today), [today]);
   const create = api.useMutation('post', ENTRIES_PATH);
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: {
       stream: 'affiliate',
-      occurredOn: todayIso(),
+      occurredOn: today,
       amount: '',
       currency: 'BRL',
       fxRate: '',
       linkId: '',
+      publicationId: '',
       note: '',
     },
   });
+  const stream = useWatch({ control: form.control, name: 'stream' });
+  const isAffiliate = stream === 'affiliate';
+  // Links de afiliado só fazem sentido no tipo Afiliado (o schema do link não traz o tipo).
+  const links = api.useQuery(
+    'get',
+    LINKS_PATH,
+    { params: { path: { project_id: projectId } } },
+    { enabled: isAffiliate },
+  );
+  const publications = api.useQuery('get', PUBLICATIONS_PATH, {
+    params: { path: { project_id: projectId }, query: { limit: 200 } },
+  });
+  useEffect(() => {
+    if (!isAffiliate) form.setValue('linkId', '');
+  }, [isAffiliate, form]);
   const currency = useWatch({ control: form.control, name: 'currency' });
   const amount = useWatch({ control: form.control, name: 'amount' });
   const fxRate = useWatch({ control: form.control, name: 'fxRate' });
@@ -127,8 +192,31 @@ export function ManualEntryDialog({
     needsRate && normalizedAmount !== null && normalizedRate !== null
       ? previewUsd(normalizedAmount, normalizedRate)
       : null;
-  const serverProblem = create.error as { title?: string; detail?: string } | null;
   const linkList: LinkOut[] = links.data ?? [];
+  const publicationList = publications.data?.items ?? [];
+  const interpretedAmount = normalizeAmount(amount);
+  const saving = form.formState.isSubmitting;
+  const { errors } = form.formState;
+  // Erro do servidor que não aponta para um campo continua no bloco geral.
+  const [unmappedProblem, setUnmappedProblem] = useState<Problem | null>(null);
+
+  /** Distribui o problem+json pelos campos; devolve `false` se nenhum campo foi apontado. */
+  function applyServerErrors(problem: Problem): boolean {
+    const mapped: FieldName[] = [];
+    const target = (field: FieldName | undefined, message: string) => {
+      if (field === undefined) return;
+      form.setError(field, { type: 'server', message });
+      mapped.push(field);
+    };
+    for (const item of problem.errors ?? []) {
+      const last = (item.field ?? '').split('.').pop() ?? '';
+      target(SERVER_FIELDS[last], item.message ?? problem.title ?? t('problem.generic'));
+    }
+    if (mapped.length === 0 && problem.code !== undefined) {
+      target(SERVER_CODES[problem.code], problem.title ?? problem.detail ?? t('problem.generic'));
+    }
+    return mapped.length > 0;
+  }
 
   async function onSubmit(values: FormValues) {
     const body: EntryIn = {
@@ -138,19 +226,21 @@ export function ManualEntryDialog({
       currency: values.currency,
       fx_rate: values.currency === 'USD' ? null : (normalizeAmount(values.fxRate) ?? null),
       monetization_link_id: values.linkId || null,
-      publication_id: null,
+      publication_id: values.publicationId || null,
       note: values.note,
     };
+    setUnmappedProblem(null);
     try {
       await create.mutateAsync({ params: { path: { project_id: projectId } }, body });
-    } catch {
-      return; // o erro do servidor aparece no formulário (create.isError)
+    } catch (error) {
+      const problem = error as Problem;
+      if (!applyServerErrors(problem)) setUnmappedProblem(problem);
+      return;
     }
     form.reset();
+    toast.show(t('revenue.entry.saved'), 'success');
     onSaved();
   }
-
-  const disabled = form.formState.isSubmitting || (needsRate && normalizedRate === null);
 
   return (
     <dialog
@@ -169,6 +259,7 @@ export function ManualEntryDialog({
         <label className="flex flex-col gap-1 text-sm text-text">
           {t('revenue.entry.stream')}
           <select
+            aria-invalid={errors.stream !== undefined}
             className="rounded-[var(--radius-control)] border border-border bg-bg px-2 py-1"
             {...form.register('stream')}
           >
@@ -183,24 +274,36 @@ export function ManualEntryDialog({
           {t('revenue.entry.date')}
           <input
             type="date"
-            max={todayIso()}
+            max={today}
             aria-invalid={form.formState.errors.occurredOn !== undefined}
-            aria-describedby={form.formState.errors.occurredOn ? 'revenue-date-error' : undefined}
+            aria-describedby={
+              form.formState.errors.occurredOn ? 'revenue-occurredOn-error' : undefined
+            }
             className="rounded-[var(--radius-control)] border border-border bg-bg px-2 py-1"
             {...form.register('occurredOn')}
           />
         </label>
-        <label className="flex flex-col gap-1 text-sm text-text">
-          {t('revenue.entry.amount')}
-          <input
-            inputMode="decimal"
-            placeholder="250,00"
-            aria-invalid={form.formState.errors.amount !== undefined}
-            aria-describedby={form.formState.errors.amount ? 'revenue-amount-error' : undefined}
-            className="rounded-[var(--radius-control)] border border-border bg-bg px-2 py-1"
-            {...form.register('amount')}
-          />
-        </label>
+        <div className="flex flex-col gap-1">
+          <label className="flex flex-col gap-1 text-sm text-text">
+            {t('revenue.entry.amount')}
+            <input
+              inputMode="decimal"
+              placeholder="250,00"
+              aria-invalid={form.formState.errors.amount !== undefined}
+              aria-describedby={form.formState.errors.amount ? 'revenue-amount-error' : undefined}
+              className="rounded-[var(--radius-control)] border border-border bg-bg px-2 py-1"
+              {...form.register('amount')}
+            />
+          </label>
+          {interpretedAmount !== null && Number(interpretedAmount) > 0 && (
+            <span className="text-xs text-muted" aria-live="polite">
+              {t('revenue.entry.readAs').replace(
+                '{value}',
+                READ_AS.format(Number(interpretedAmount)),
+              )}
+            </span>
+          )}
+        </div>
         <label className="flex flex-col gap-1 text-sm text-text">
           {t('revenue.entry.currency')}
           <select
@@ -222,7 +325,7 @@ export function ManualEntryDialog({
               aria-invalid={form.formState.errors.fxRate !== undefined}
               aria-describedby={
                 form.formState.errors.fxRate
-                  ? 'revenue-rate-hint revenue-rate-error'
+                  ? 'revenue-rate-hint revenue-fxRate-error'
                   : 'revenue-rate-hint'
               }
               className="rounded-[var(--radius-control)] border border-border bg-bg px-2 py-1"
@@ -233,20 +336,56 @@ export function ManualEntryDialog({
             </span>
           </label>
         )}
-        <label className="flex flex-col gap-1 text-sm text-text">
-          {t('revenue.entry.link')}
-          <select
-            className="rounded-[var(--radius-control)] border border-border bg-bg px-2 py-1"
-            {...form.register('linkId')}
-          >
-            <option value="">{t('revenue.entry.noLink')}</option>
-            {linkList.map((link) => (
-              <option key={link.id} value={link.id}>
-                {link.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        {isAffiliate ? (
+          links.isError ? (
+            <QueryError
+              message={t('revenue.entry.linkError')}
+              onRetry={() => {
+                void links.refetch();
+              }}
+            />
+          ) : (
+            <label className="flex flex-col gap-1 text-sm text-text">
+              {t('revenue.entry.link')}
+              <select
+                className="rounded-[var(--radius-control)] border border-border bg-bg px-2 py-1"
+                {...form.register('linkId')}
+              >
+                <option value="">{t('revenue.entry.noLink')}</option>
+                {linkList.map((link) => (
+                  <option key={link.id} value={link.id}>
+                    {link.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )
+        ) : (
+          <p className="self-end text-xs text-muted">{t('revenue.entry.linkOnlyAffiliate')}</p>
+        )}
+        {publications.isError ? (
+          <QueryError
+            message={t('revenue.entry.publicationError')}
+            onRetry={() => {
+              void publications.refetch();
+            }}
+          />
+        ) : (
+          <label className="flex flex-col gap-1 text-sm text-text">
+            {t('revenue.entry.publication')}
+            <select
+              className="rounded-[var(--radius-control)] border border-border bg-bg px-2 py-1"
+              {...form.register('publicationId')}
+            >
+              <option value="">{t('revenue.entry.noPublication')}</option>
+              {publicationList.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {`${item.title} (${item.platform})`}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label className="flex flex-col gap-1 text-sm text-text sm:col-span-2">
           {t('revenue.entry.note')}
           <input
@@ -258,36 +397,35 @@ export function ManualEntryDialog({
         <div className="flex flex-col gap-2 sm:col-span-2">
           {usdPreview !== null && (
             <p className="text-sm tabular-nums text-muted" aria-live="polite">
-              {`≈ ${USD_FORMAT.format(Number(usdPreview))}`}
+              {`≈ ${formatUsd(usdPreview)}`}
             </p>
           )}
-          {form.formState.errors.amount && (
-            <p id="revenue-amount-error" role="alert" className="text-sm text-danger-fg">
-              {form.formState.errors.amount.message}
-            </p>
+          {(['amount', 'fxRate', 'occurredOn', 'linkId', 'publicationId', 'stream'] as const).map(
+            (field) =>
+              errors[field] && (
+                <p
+                  key={field}
+                  id={`revenue-${field}-error`}
+                  role="alert"
+                  className="text-sm text-danger-fg"
+                >
+                  {errors[field].message}
+                </p>
+              ),
           )}
-          {form.formState.errors.fxRate && (
-            <p id="revenue-rate-error" role="alert" className="text-sm text-danger-fg">
-              {form.formState.errors.fxRate.message}
-            </p>
-          )}
-          {form.formState.errors.occurredOn && (
-            <p id="revenue-date-error" role="alert" className="text-sm text-danger-fg">
-              {form.formState.errors.occurredOn.message}
-            </p>
-          )}
-          {create.isError && (
+          {unmappedProblem !== null && (
             <p role="alert" className="text-sm text-danger-fg">
-              {serverProblem?.detail ?? serverProblem?.title ?? t('problem.generic')}
+              {unmappedProblem.detail ?? unmappedProblem.title ?? t('problem.generic')}
             </p>
           )}
           <div className="flex gap-2">
             <button
               type="submit"
-              disabled={disabled}
+              disabled={saving}
+              aria-busy={saving}
               className="rounded-[var(--radius-control)] bg-accent px-3 py-2 text-sm font-medium text-accent-fg disabled:opacity-50"
             >
-              {t('revenue.entry.save')}
+              {saving ? t('revenue.entry.saving') : t('revenue.entry.save')}
             </button>
             <button
               type="button"

@@ -157,6 +157,56 @@ async def reserve(
     return decision
 
 
+async def reserve_once(
+    session: AsyncSession,
+    rule: QuotaRule,
+    operation: str,
+    *,
+    now: datetime,
+    project_id: uuid.UUID,
+    job_id: uuid.UUID,
+    count: int = 1,
+) -> QuotaDecision:
+    """Reserva `count` operações para o job, uma vez só: a retentativa não reserva de novo.
+
+    O registro de que o job já reservou é o próprio `usage_records` (provedor, métrica e
+    `job_id`): se o job já gravou as unidades de `count` operações, nada mais é gravado e a
+    decisão é "permitido". Se gravou menos (reserva parcial), só o que falta é reservado.
+    Quem chama faz o commit.
+    """
+    if operation not in rule.costs:
+        raise ValueError(f"operação desconhecida para {rule.platform}: {operation}")
+    unit = rule.costs[operation]
+    needed = unit * count
+    already = int(
+        await session.scalar(
+            select(func.coalesce(func.sum(UsageRecord.quantity), 0)).where(
+                UsageRecord.provider == rule.platform,
+                UsageRecord.metric == METRIC,
+                UsageRecord.job_id == job_id,
+            )
+        )
+        or 0
+    )
+    missing = needed - already
+    if missing <= 0:
+        return QuotaDecision(allowed=True, units=0, next_available_at=None)
+    used = await used_today(session, rule, now)
+    if used + missing > rule.daily_limit:
+        return QuotaDecision(allowed=False, units=missing, next_available_at=next_reset(rule, now))
+    await record_usage(
+        session,
+        project_id=project_id,
+        provider=rule.platform,
+        metric=METRIC,
+        quantity=Decimal(missing),
+        cost_usd=Decimal(0),
+        job_id=job_id,
+        occurred_on=local_day(now, rule),
+    )
+    return QuotaDecision(allowed=True, units=missing, next_available_at=None)
+
+
 async def consume(
     session: AsyncSession,
     rule: QuotaRule,

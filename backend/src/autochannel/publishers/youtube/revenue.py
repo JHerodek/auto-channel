@@ -8,12 +8,12 @@ validada pelo spike F4-T09 (conta no YPP), então este cliente é coberto só po
 403 sem motivo de escopo nem de cota significa canal fora do YPP: devolve `NotMonetized`, que não
 é erro. 403 por cota ou limite de taxa (`QUOTA_REASONS`) é `RetryableError`.
 403 com motivo `insufficientPermissions` (escopo ausente) é erro de reconexão, como no Analytics.
-Valores monetários viram `Decimal` a partir da string do JSON, nunca `float`.
+A moeda é pedida como USD. Valores monetários viram `Decimal` da string do JSON, nunca `float`.
 """
 
 from dataclasses import dataclass
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_HALF_EVEN, Decimal
 from typing import Any
 
 import httpx
@@ -48,8 +48,14 @@ class NotMonetized:
     """Canal fora do Programa de Parcerias: estado normal, não erro."""
 
 
+_QUANT = Decimal("0.0001")
+
+
 def _decimal(value: Any) -> Decimal:
-    return Decimal("0") if value is None else Decimal(str(value))
+    """Valor da API com 4 casas (meio-par), a precisão gravada: evita regravar sem mudança."""
+    if value is None:
+        return Decimal("0")
+    return Decimal(str(value)).quantize(_QUANT, rounding=ROUND_HALF_EVEN)
 
 
 def parse_daily(payload: dict[str, Any]) -> list[DailyRevenue]:
@@ -90,6 +96,8 @@ def daily_params(start: date, end: date) -> dict[str, str]:
         "endDate": end.isoformat(),
         "dimensions": "day",
         "metrics": REVENUE_METRICS,
+        # Moeda explícita: sem isso o relatório sai na moeda do canal e gravaríamos como USD.
+        "currency": "USD",
     }
 
 

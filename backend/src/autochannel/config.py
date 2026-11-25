@@ -18,11 +18,19 @@ class Settings(BaseSettings):
     dev_origins: str = Field(default="", validation_alias="AUTOCHANNEL_DEV_ORIGINS")
     run_worker: bool = Field(default=True, validation_alias="AUTOCHANNEL_RUN_WORKER")
     storage_root: str = Field(default="data/storage", validation_alias="STORAGE_ROOT")
+    # Storage principal é sempre local (ARQUITETURA §2.4). `s3` é recusado no startup (F6-T02).
+    storage_backend: str = Field(default="local", validation_alias="STORAGE_BACKEND")
+    # Área de troca do perfil hybrid (render/ com agentes e Lambda). Obrigatória só no hybrid.
+    s3_bucket: str | None = Field(default=None, validation_alias="S3_BUCKET")
     # Pasta de dados da instalação (desktop: %APPDATA%\Auto-Channel\data). Quando definida,
     # banco e storage saem dela, a menos que venham explícitos.
     data_dir: str = Field(default="", validation_alias="AUTOCHANNEL_DATA_DIR")
     # Pasta do build do frontend. Quando definida, o backend serve a SPA (desktop, F2-T04).
     static_dir: str = Field(default="", validation_alias="AUTOCHANNEL_STATIC_DIR")
+
+    # Raiz do site do relay HTTPS do OAuth (ADR-013), ex.: https://<usuario>.github.io/<repo>.
+    # O `redirect_uri` de TikTok, Instagram e Facebook é `<raiz>/oauth/<rede>/`. Vazio: sem relay.
+    oauth_relay_url: str = Field(default="", validation_alias="AUTOCHANNEL_OAUTH_RELAY_URL")
 
     @model_validator(mode="after")
     def _derive_from_data_dir(self) -> "Settings":
