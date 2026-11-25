@@ -89,7 +89,7 @@ async def _draft(
 
 async def _master(factory: async_sessionmaker[AsyncSession]) -> AudioMaster:
     async with factory() as session:
-        master = await session.scalar(select(AudioMaster))
+        master: AudioMaster | None = await session.scalar(select(AudioMaster))
     assert master is not None
     return master
 

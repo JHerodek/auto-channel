@@ -8,7 +8,6 @@ import pytest
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 from tests.integration.pipeline.test_engagement import (
-    LOCAL_ACTOR_ID,
     _comment_json,
     _ctx,
     _patch_token,
@@ -18,6 +17,7 @@ from tests.integration.pipeline.test_engagement import (
     engine,  # noqa: F401  (fixture reutilizada)
 )
 
+from autochannel.audit.service import LOCAL_ACTOR_ID
 from autochannel.db.base import utcnow
 from autochannel.db.models.comment import Comment
 from autochannel.db.models.comment_reply import CommentReply
