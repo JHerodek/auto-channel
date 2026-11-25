@@ -1939,6 +1939,9 @@ export interface paths {
     /**
      * Read Posting Times
      * @description Heatmap 7x24 e próximos horários sugeridos, a partir das views em D+7 do projeto.
+     *
+     *     `?format=long|short` (padrão `long`): Shorts e vídeos longos têm público e alcance
+     *     diferentes, então cada formato tem o seu heatmap e a sua sugestão, sem misturar.
      */
     get: operations['strategy_read_posting_times'];
     put?: never;
@@ -2083,7 +2086,10 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** List Entries */
+    /**
+     * List Entries
+     * @description Mais recentes primeiro; empate no dia por `created_at` e `id` (ordem estável).
+     */
     get: operations['revenue_list_entries'];
     put?: never;
     /** Create Entry */
@@ -3053,6 +3059,8 @@ export interface components {
     Body_revenue_import_revenue_csv: {
       /** File */
       file: string;
+      /** Fx Rate */
+      fx_rate?: number | string | null;
     };
     /** Body_scenes_upload_scene_clip */
     Body_scenes_upload_scene_clip: {
@@ -3834,6 +3842,8 @@ export interface components {
       sources: string[];
       /** Popularity */
       popularity: number | null;
+      /** Popularity Source */
+      popularity_source?: string | null;
       /** In Titles */
       in_titles: boolean;
     };
@@ -4052,6 +4062,13 @@ export interface components {
       /** Next Cursor */
       next_cursor: string | null;
     };
+    /** Page[EntryOut] */
+    Page_EntryOut_: {
+      /** Items */
+      items: components['schemas']['EntryOut'][];
+      /** Next Cursor */
+      next_cursor: string | null;
+    };
     /** Page[HistoryItemOut] */
     Page_HistoryItemOut_: {
       /** Items */
@@ -4190,7 +4207,12 @@ export interface components {
     /** ProgressOut */
     ProgressOut: {
       /** Pct Subscribers */
-      pct_subscribers: number;
+      pct_subscribers: number | null;
+      /**
+       * Subscribers Hidden
+       * @default false
+       */
+      subscribers_hidden: boolean;
       /** Pct Hours */
       pct_hours: number;
       /** Pct Shorts */
@@ -5118,6 +5140,16 @@ export interface components {
        * @default true
        */
       estimated: boolean;
+      /**
+       * Window
+       * @default d7
+       */
+      window: string;
+      /**
+       * Fallback Publications
+       * @default 0
+       */
+      fallback_publications: number;
       /**
        * From Date
        * Format: date
@@ -9243,7 +9275,9 @@ export interface operations {
   };
   strategy_read_posting_times: {
     parameters: {
-      query?: never;
+      query?: {
+        format?: 'long' | 'short';
+      };
       header?: never;
       path: {
         project_id: string;
@@ -9573,6 +9607,8 @@ export interface operations {
     parameters: {
       query?: {
         source?: string | null;
+        limit?: number;
+        cursor?: string | null;
       };
       header?: never;
       path: {
@@ -9588,7 +9624,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['EntryOut'][];
+          'application/json': components['schemas']['Page_EntryOut_'];
         };
       };
       /** @description Validation Error */

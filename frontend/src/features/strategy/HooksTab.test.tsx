@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ToastProvider } from '@/components/Toaster';
 import HooksTab from '@/features/strategy/HooksTab';
 
 const PROJECT = { id: 'p1', name: 'Canal', slug: 'canal' };
@@ -89,11 +90,13 @@ function renderTab() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={['/p/canal/strategy/hooks']}>
-        <Routes>
-          <Route path="/p/:slug/strategy/hooks" element={<HooksTab />} />
-        </Routes>
-      </MemoryRouter>
+      <ToastProvider>
+        <MemoryRouter initialEntries={['/p/canal/strategy/hooks']}>
+          <Routes>
+            <Route path="/p/:slug/strategy/hooks" element={<HooksTab />} />
+          </Routes>
+        </MemoryRouter>
+      </ToastProvider>
     </QueryClientProvider>,
   );
 }
@@ -134,7 +137,7 @@ describe('HooksTab', () => {
 
     const questionRow = (await screen.findByRole('rowheader', { name: 'Pergunta' })).closest('tr');
     await user.click(
-      within(questionRow as HTMLElement).getByRole('button', { name: 'Usar como diretriz' }),
+      within(questionRow as HTMLElement).getByRole('button', { name: /^Usar como diretriz/ }),
     );
 
     await waitFor(() =>
@@ -152,7 +155,7 @@ describe('HooksTab', () => {
       'tr',
     );
     expect(
-      within(statisticRow as HTMLElement).getByRole('button', { name: 'Usar como diretriz' }),
+      within(statisticRow as HTMLElement).getByRole('button', { name: /^Usar como diretriz/ }),
     ).toBeDisabled();
   });
 
@@ -162,10 +165,10 @@ describe('HooksTab', () => {
     const user = userEvent.setup();
     const questionRow = (await screen.findByRole('rowheader', { name: 'Pergunta' })).closest('tr');
     await user.click(
-      within(questionRow as HTMLElement).getByRole('button', { name: 'Usar como diretriz' }),
+      within(questionRow as HTMLElement).getByRole('button', { name: /^Usar como diretriz/ }),
     );
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Não foi possível aplicar a diretriz.',
+      'Não foi possível aplicar a diretriz do gancho pergunta.',
     );
   });
 });

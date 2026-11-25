@@ -63,3 +63,6 @@ frontend/src/generated/
 
 # Cache do Python também dentro de fixtures (a exceção acima reabre a pasta)
 __pycache__/
+
+# Worktrees temporários dos agentes do Claude Code
+.claude/worktrees/

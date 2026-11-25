@@ -5,10 +5,9 @@ ideia grava uma `ideas` com `source="trend"`. Nenhuma rota chama provedor de IA 
 """
 
 import hashlib
-from typing import Any
-from zoneinfo import ZoneInfo
+from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Query, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy import and_, select
 
@@ -30,26 +29,34 @@ from autochannel.api.strategy.schemas import (
 from autochannel.audit.service import audit_request, client_ip
 from autochannel.db.base import utcnow
 from autochannel.db.models.analytics_snapshot import AnalyticsSnapshot
-from autochannel.db.models.project import Project
 from autochannel.db.models.publication import Publication
+from autochannel.domain.errors import DomainError
+from autochannel.domain.timezones import safe_zone
 from autochannel.jobs.queue import enqueue
 from autochannel.pipeline.analytics_schedule import as_utc
-from autochannel.pipeline.insights import apply_insight
+from autochannel.pipeline.insights import DIRECTIVES_HEADER, TARGET_KIND, apply_insight
 from autochannel.pipeline.strategy.hooks import (
     MIN_SAMPLES,
     classify_hook,
+    directive_instruction,
     directive_report,
     load_samples,
     top_examples,
     type_stats,
 )
-from autochannel.pipeline.strategy.keywords import SEARCH_JOB, latest_report, trend_idea
+from autochannel.pipeline.strategy.keywords import (
+    SEARCH_JOB,
+    latest_report,
+    popularity_source,
+    trend_idea,
+)
 from autochannel.pipeline.strategy.posting_times import (
     PostPerf,
     cell_stats,
     heat_matrix,
     suggest_slots,
 )
+from autochannel.providers.llm.prompts.resolver import get_active_template
 from autochannel.providers.registry import apply_limits, provider_rate_key
 from autochannel.settings.service import SettingsService
 
@@ -101,6 +108,10 @@ async def read_keywords(session: SessionDep, context: ProjectContextDep) -> Keyw
             score=float(item["score"]),
             sources=[str(source) for source in item.get("sources", [])],
             popularity=None if item.get("popularity") is None else float(item["popularity"]),
+            popularity_source=popularity_source(
+                [str(source) for source in item.get("sources", [])],
+                None if item.get("popularity") is None else float(item["popularity"]),
+            ),
             in_titles=bool(item.get("in_titles", False)),
         )
         for item in content.get("items", [])
@@ -136,10 +147,17 @@ async def create_idea(
 
 
 @router.get("/posting-times", response_model=PostingTimesOut)
-async def read_posting_times(session: SessionDep, context: ProjectContextDep) -> PostingTimesOut:
-    """Heatmap 7x24 e próximos horários sugeridos, a partir das views em D+7 do projeto."""
-    project = await session.get(Project, context.project_id)
-    tz = project.timezone if project is not None else "America/Sao_Paulo"
+async def read_posting_times(
+    session: SessionDep,
+    context: ProjectContextDep,
+    format: Annotated[Literal["long", "short"], Query()] = "long",
+) -> PostingTimesOut:
+    """Heatmap 7x24 e próximos horários sugeridos, a partir das views em D+7 do projeto.
+
+    `?format=long|short` (padrão `long`): Shorts e vídeos longos têm público e alcance
+    diferentes, então cada formato tem o seu heatmap e a sua sugestão, sem misturar."""
+    zone = safe_zone(context.timezone)
+    tz = zone.key
     rows = (
         await session.execute(
             select(Publication.published_at, AnalyticsSnapshot.views)
@@ -152,6 +170,7 @@ async def read_posting_times(session: SessionDep, context: ProjectContextDep) ->
             )
             .where(
                 Publication.project_id == context.project_id,
+                Publication.format == format,
                 Publication.published_at.is_not(None),
             )
         )
@@ -161,7 +180,6 @@ async def read_posting_times(session: SessionDep, context: ProjectContextDep) ->
         for published_at, views in rows
         if published_at is not None
     ]
-    zone = ZoneInfo(tz)
     slots = suggest_slots(posts, tz, utcnow(), count=3)
     stats = cell_stats(posts, tz)
     return PostingTimesOut(
@@ -219,9 +237,29 @@ async def apply_hook_directive(
     now = utcnow()
     samples = await load_samples(session, context.project_id)
     stats = {stat.hook_type: stat for stat in type_stats(samples)}
-    report = directive_report(
-        context.project_id, body.hook_type, stats[body.hook_type].sample_size, now
-    )
+    chosen = stats[body.hook_type]
+    if not chosen.enough_data:
+        raise DomainError(
+            code="strategy.not_enough_data",
+            title="Poucos dados para virar diretriz",
+            status=409,
+            detail=(
+                f"São necessários pelo menos {MIN_SAMPLES} vídeos com esse tipo de gancho; "
+                f"há {chosen.sample_size}."
+            ),
+        )
+    active = await get_active_template(session, TARGET_KIND, context.project_id)
+    instruction = directive_instruction(body.hook_type)
+    if DIRECTIVES_HEADER in active.system_prompt and f"- {instruction}" in (
+        active.system_prompt.splitlines()
+    ):
+        raise DomainError(
+            code="strategy.directive_already_applied",
+            title="Diretriz já aplicada",
+            status=409,
+            detail="O roteiro longo já tem essa diretriz. Desfaça-a antes de aplicar de novo.",
+        )
+    report = directive_report(context.project_id, body.hook_type, chosen.sample_size, now)
     session.add(report)
     template = await apply_insight(
         session,

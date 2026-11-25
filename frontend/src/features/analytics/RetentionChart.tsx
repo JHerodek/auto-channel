@@ -10,26 +10,13 @@ import {
   YAxis,
 } from 'recharts';
 
+import type { components } from '@/api/schema';
 import { t } from '@/lib/i18n';
 
 import { chartAxisLine, chartTick, chartTooltip } from '../charts/chartTheme';
 
-export interface RetentionMarker {
-  scene_id: string;
-  index: number;
-  start_ratio: number;
-  narration: string;
-}
-
-export interface RetentionDrop {
-  scene_id: string;
-  index: number;
-  start_ratio: number;
-  end_ratio: number;
-  retention_at_start: number;
-  retention_at_end: number;
-  drop: number;
-}
+export type RetentionMarker = components['schemas']['RetentionMarkerOut'];
+export type RetentionDrop = components['schemas']['RetentionDropOut'];
 
 interface RetentionChartProps {
   curve: number[];
@@ -40,8 +27,8 @@ interface RetentionChartProps {
 const PERCENT = new Intl.NumberFormat('pt-BR', { style: 'percent', maximumFractionDigits: 0 });
 
 /**
- * Curva de retenção com marcas por cena (F4-T02b). A maior queda ganha destaque em `--warning`
- * e também vem escrita na lista de cenas. Clicar numa cena mostra a narração dela.
+ * Curva de retenção com marcas por cena (F4-T02b). A maior queda ganha destaque em `--chart-3` (contraste
+ * de texto), linha mais grossa e o rótulo "maior queda"; também vem escrita na lista de cenas. Clicar numa cena mostra a narração dela.
  */
 export function RetentionChart({ curve, markers, drops }: RetentionChartProps) {
   const [selected, setSelected] = useState<number | null>(null);
@@ -88,10 +75,15 @@ export function RetentionChart({ curve, markers, drops }: RetentionChartProps) {
                 <ReferenceLine
                   key={marker.scene_id}
                   x={marker.start_ratio}
-                  stroke={worst?.scene_id === marker.scene_id ? 'var(--warning)' : 'var(--muted)'}
-                  strokeDasharray="4 4"
+                  stroke={worst?.scene_id === marker.scene_id ? 'var(--chart-3)' : 'var(--muted)'}
+                  strokeWidth={worst?.scene_id === marker.scene_id ? 3 : 1}
+                  strokeDasharray={worst?.scene_id === marker.scene_id ? undefined : '4 4'}
                   label={{
-                    value: `${t('analytics.retention.scene')} ${String(marker.index)}`,
+                    value:
+                      `${t('analytics.retention.scene')} ${String(marker.index)}` +
+                      (worst?.scene_id === marker.scene_id
+                        ? ` · ${t('analytics.retention.worstLabel')}`
+                        : ''),
                     position: 'top',
                     fill: 'var(--text)',
                   }}
@@ -113,7 +105,13 @@ export function RetentionChart({ curve, markers, drops }: RetentionChartProps) {
                 onClick={() => {
                   setSelected(drop.index);
                 }}
-                className="rounded-[var(--radius-control)] border border-border px-3 py-1 text-left text-sm text-text"
+                className={
+                  selected === drop.index
+                    ? 'rounded-[var(--radius-control)] border border-accent bg-accent px-3 py-1 text-left text-sm text-on-accent'
+                    : isWorst
+                      ? 'rounded-[var(--radius-control)] border-2 border-[var(--chart-3)] px-3 py-1 text-left text-sm font-medium text-text'
+                      : 'rounded-[var(--radius-control)] border border-border px-3 py-1 text-left text-sm text-text'
+                }
               >
                 {t('analytics.retention.scene')} {drop.index}: {t('analytics.retention.dropOf')}{' '}
                 {PERCENT.format(drop.drop)}
@@ -124,14 +122,16 @@ export function RetentionChart({ curve, markers, drops }: RetentionChartProps) {
         })}
       </ul>
 
-      {chosen ? (
-        <p className="rounded-[var(--radius-card)] border border-border bg-surface p-3 text-sm text-text">
-          <span className="font-semibold">
-            {t('analytics.retention.scene')} {chosen.index}:
-          </span>{' '}
-          {chosen.narration || t('analytics.retention.noNarration')}
-        </p>
-      ) : null}
+      <div aria-live="polite">
+        {chosen ? (
+          <p className="rounded-[var(--radius-card)] border border-border bg-surface p-3 text-sm text-text">
+            <span className="font-semibold">
+              {t('analytics.retention.scene')} {chosen.index}:
+            </span>{' '}
+            {chosen.narration || t('analytics.retention.noNarration')}
+          </p>
+        ) : null}
+      </div>
 
       <table className="sr-only">
         <caption>{t('analytics.retention.tableCaption')}</caption>
@@ -140,6 +140,7 @@ export function RetentionChart({ curve, markers, drops }: RetentionChartProps) {
             <th scope="col">{t('analytics.retention.scene')}</th>
             <th scope="col">{t('analytics.retention.start')}</th>
             <th scope="col">{t('analytics.retention.end')}</th>
+            <th scope="col">{t('analytics.retention.drop')}</th>
           </tr>
         </thead>
         <tbody>
@@ -150,6 +151,7 @@ export function RetentionChart({ curve, markers, drops }: RetentionChartProps) {
               </td>
               <td>{PERCENT.format(drop.retention_at_start)}</td>
               <td>{PERCENT.format(drop.retention_at_end)}</td>
+              <td>{PERCENT.format(drop.drop)}</td>
             </tr>
           ))}
         </tbody>

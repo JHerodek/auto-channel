@@ -8,6 +8,7 @@ ficha F4-T01 e NÃO foram conferidos contra a doc viva: conferir antes da Etapa 
 O parser monta um dicionário pelo nome da coluna, nunca pela posição, e ignora colunas novas.
 """
 
+import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
@@ -23,10 +24,19 @@ QUOTA_REASONS = frozenset(
 )
 REPORTS_URL = "https://youtubeanalytics.googleapis.com/v2/reports"
 PLATFORM = "youtube_analytics"
-# `rate_key` de toda chamada ao YouTube Analytics (coleta de analytics, receita e a coleta manual
-# do monetização). Uma chave só: a cota diária do cliente é contada uma vez.
-# TODO(F4-T01): chave por cliente OAuth, como em F1-T24b.
+# `rate_key` padrão das chamadas ao YouTube Analytics (usado onde não há conta à mão). A coleta
+# de analytics e a de monetização chaveiam por conta com `youtube_analytics_rate_key`, no mesmo
+# padrão `<plataforma>:<id>` dos outros provedores; o limite vem do prefixo, sem número novo.
+# A cota diária continua contada por `quota.YOUTUBE_ANALYTICS` (uma só para o cliente).
 YOUTUBE_ANALYTICS_RATE_KEY = "youtube_analytics:default"
+
+
+def youtube_analytics_rate_key(account_id: uuid.UUID | None) -> str:
+    """`rate_key` do Analytics por conta conectada; sem conta, a chave padrão."""
+    if account_id is None:
+        return YOUTUBE_ANALYTICS_RATE_KEY
+    return f"youtube_analytics:{account_id}"
+
 
 CHANNEL_METRICS = (
     "views,estimatedMinutesWatched,averageViewDuration,averageViewDurationPercentage,"

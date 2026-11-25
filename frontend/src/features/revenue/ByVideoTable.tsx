@@ -2,6 +2,7 @@ import type { components } from '@/api/schema';
 import { type Column, DataTable } from '@/components/DataTable';
 import { t } from '@/lib/i18n';
 
+import { NoData } from './NoData';
 import { formatUsd } from './money';
 
 type VideoRow = components['schemas']['RevenueVideoRowOut'];
@@ -19,9 +20,14 @@ function columnsFor(): Column<VideoRow>[] {
     {
       key: 'views',
       header: t('revenue.video.views'),
-      render: (row) => (row.views > 0 ? INTEGER.format(row.views) : '—'),
+      render: (row) => INTEGER.format(row.views),
     },
-    { key: 'rpm', header: t('revenue.video.rpm'), render: (row) => formatUsd(row.rpm) },
+    {
+      key: 'rpm',
+      header: t('revenue.video.rpm'),
+      render: (row) =>
+        row.rpm === null ? <NoData hint={t('revenue.video.rpmNoData')} /> : formatUsd(row.rpm),
+    },
   ];
 }
 
