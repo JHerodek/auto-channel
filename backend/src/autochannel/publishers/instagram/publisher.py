@@ -15,8 +15,6 @@ meio dos bytes recomeça do zero: a consulta de progresso do upload é SPIKE (F5
 """
 
 import asyncio
-import re
-from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
 
@@ -34,6 +32,7 @@ from autochannel.publishers.base import (
 )
 from autochannel.publishers.instagram.auth import GRAPH_VERSION, LOGIN_TYPES
 from autochannel.publishers.instagram.errors import status_error_message, user_message
+from autochannel.publishers.meta.common import require_numeric_id, stream_file
 from autochannel.publishers.temp_url import PublicUrlSession, TunnelProvider, open_public_url
 
 logger = structlog.get_logger()
@@ -46,8 +45,6 @@ MAX_VIDEO_BYTES = 1024 * 1024 * 1024  # 1 GB; reconfirmar (SPIKE)
 MAX_CAPTION_CHARS = 2200
 MAX_HASHTAGS = 30
 POLL_ATTEMPTS = 60
-STREAM_BLOCK_BYTES = 1024 * 1024  # o arquivo vai em blocos de 1 MB, nunca inteiro em memória
-_NUMERIC_ID = re.compile(r"^\d{1,32}$")
 
 
 class InstagramPublisher:
@@ -99,14 +96,14 @@ class InstagramPublisher:
         return problems
 
     async def upload(self, pub: PublicationInput, ctx: UploadContext) -> UploadResult:
-        _require_numeric_id(self.ig_user_id, "instagram.ig_user_id")
+        require_numeric_id(self.ig_user_id, "instagram.ig_user_id")
         state = dict(ctx.resume_state or {})
         if state.get("container_id"):
-            _require_numeric_id(str(state["container_id"]), "instagram.container_id")
+            require_numeric_id(str(state["container_id"]), "instagram.container_id")
         if state.get("media_id"):
             # Já publicado numa tentativa anterior: devolve o mesmo id, sem chamar a Meta.
             media_id = str(state["media_id"])
-            _require_numeric_id(media_id, "instagram.media_id")
+            require_numeric_id(media_id, "instagram.media_id")
         elif self.tunnel is not None:
             media_id = await self._upload_by_public_url(pub, ctx, self.tunnel, state)
         else:
@@ -193,7 +190,7 @@ class InstagramPublisher:
             ) from error
 
     async def status(self, external_id: str, ctx: UploadContext) -> RemoteStatus:
-        _require_numeric_id(external_id, "instagram.external_id")
+        require_numeric_id(external_id, "instagram.external_id")
         async with httpx.AsyncClient(timeout=30.0, transport=ctx.transport) as client:
             body = await _graph_get(
                 client,
@@ -249,7 +246,7 @@ class InstagramPublisher:
         }
         try:
             response = await client.post(
-                str(state["uri"]), content=_stream_file(pub.video_path), headers=headers
+                str(state["uri"]), content=stream_file(pub.video_path), headers=headers
             )
         except httpx.TransportError as error:
             raise RetryableError("instagram.network", "queda de conexão no envio") from error
@@ -306,30 +303,14 @@ class InstagramPublisher:
         return media_id
 
 
-def _require_numeric_id(value: str, code: str) -> None:
-    """Ids da Graph entram no caminho da URL: só dígitos, para o token não ir a outro endpoint."""
-    if not _NUMERIC_ID.fullmatch(value):
-        raise PermanentError(code, "identificador da Meta com formato inválido")
-
-
 def _id_field(body: dict[str, Any], key: str, code: str) -> str:
     """Lê um id da resposta: ausente ou de outro tipo é resposta inesperada, não `KeyError`."""
     value = body.get(key)
     if isinstance(value, bool) or not isinstance(value, str | int):
         raise PermanentError("instagram.response", "resposta inesperada da Meta")
     text = str(value)
-    _require_numeric_id(text, code)
+    require_numeric_id(text, code)
     return text
-
-
-async def _stream_file(path: Path) -> AsyncIterator[bytes]:
-    """Lê o arquivo em blocos fora do loop de eventos: nunca materializa o vídeo inteiro."""
-    source = await asyncio.to_thread(path.open, "rb")
-    try:
-        while chunk := await asyncio.to_thread(source.read, STREAM_BLOCK_BYTES):
-            yield chunk
-    finally:
-        await asyncio.to_thread(source.close)
 
 
 def _log_meta_error(body: dict[str, Any], status_code: int) -> None:

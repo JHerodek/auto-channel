@@ -243,7 +243,7 @@ Contradição confirmada por dois revisores: o ADR §4 afirma PKCE, o código n�
 As rotas de início de TikTok, Meta e X não existem e `oauth_flows = {}` deixa o relay sempre em 409. Se a conexão dessas redes fica para a Etapa final, **registre isso no plano** (não deixe implícito) e adicione teste que garante a resposta 409 clara.
 **Verifique:** gate de backend.
 **Resultado da execução (25/11/2026, por agente independente, commit `4d0c9a2`):** `temp_url` (Range sem número gigante, encerramento pela união de intervalos entregues e só após o `send` voltar sem erro), callback do YouTube (`platform` e `expires_at` no `UPDATE` atômico, `no-store`), `repr(False)` nos segredos (o `PageToken` do Facebook já tinha: achado falso naquele caso), ADR-013 §3 e §4 corrigidos (PKCE só TikTok e Google; "Incerto" para a Meta; o GitHub Pages pode registrar acessos) e teste de 409 claro para as redes sem fluxo.
-- **Não conferido por mutação:** o teste do `state` que expira entre a checagem e o `UPDATE` do YouTube.
+- **Mutação conferida depois (25/11/2026):** removido o predicado `expires_at` do `UPDATE` do YouTube, o teste `test_state_that_expires_between_check_and_update_is_not_spent` falha; restaurado, os 26 testes do OAuth do YouTube passam.
 - **Pendência explícita (passo 5):** as rotas de início do OAuth de TikTok, Meta e X **não existem**; o relay responde 409 para elas e as redes só se conectam na Etapa final (F5-T03, T04, T05, T08). Até lá, TikTok, Instagram e Facebook só funcionam em teste.
 **Fechamento:** commit: `fix(security): endurece relay, URL temporária e segredos em repr`.
 
@@ -432,6 +432,12 @@ Peça nova revisão ao `platform-compliance` com acesso às fontes · marque `- 
 **Passo 3 — Chamadores.** Migre o `pipeline/publish.py` primeiro; os demais ficam compatíveis (sem mudança de comportamento) e o teste de cada um continua verde.
 **Passo 4 — Fechamento.** Atualize o limite registrado na ficha da F5-T22. Gate de backend. Commit: `refactor(tokens): refresh de token sem segurar o lock de escrita`.
 
+**Resultado da execução (25/11/2026):**
+- Em vez de `rollback` na sessão recebida (que descartaria escritas pendentes dos outros fluxos), os provedores ganharam um modo **opcional** `session_factory`. Nele: leitura do cofre numa sessão curta que fecha, HTTP sem sessão aberta, gravação (refresh rotacionado do TikTok, token renovado do Instagram, revogação da conta) noutra sessão curta. Sem a fábrica o comportamento é o de antes.
+- `publishers/account_ref.py` (`AccountRef`, `TokenAccount`, `ref_of`) carrega os dados da conta sem depender de uma sessão aberta. `pipeline/publish.py::_access_token` aceita `session=None` (modo novo) e é usado pelo envio e pelo `publish.poll`.
+- Testes em `test_token_lock.py`: YouTube, TikTok (inclui o refresh rotacionado gravado) e Instagram (renovação e revogação), cada um com um HTTP simulado que grava por outra sessão durante o refresh; um teste de contraste mostra que passar a própria sessão ainda segura o lock (`database is locked`), como esperado. Suíte completa com FFmpeg real: 2168 passando.
+- **Decisão (25/11/2026): não migrar os chamadores restantes** (`engagement`, `analytics`, `revenue`, `strategy/keywords`, `strategy/monetization`). Neles o token é lido no meio da mesma transação que reserva cota e grava o resultado; soltar o lock exigiria reescrever a transação de cada job, com risco para a idempotência da reserva de cota. São jobs em segundo plano e de baixa frequência (diários), então o custo e o risco superam o ganho. Reavaliar se algum deles passar a competir com o envio por `database is locked` (sintoma: `OperationalError` no log do worker).
+
 ---
 
 ### F5-T29 · Tela: conectar e desconectar TikTok, Instagram e Facebook
@@ -440,3 +446,26 @@ Peça nova revisão ao `platform-compliance` com acesso às fontes · marque `- 
 **Resultado observável:** em Configurações do Projeto › Contas conectadas há **Conectar** e **Desconectar** para TikTok, Instagram e Facebook, com o estado da conexão.
 **Passo 1:** botão **Conectar** chama `POST …/oauth/{rede}/start` e abre a URL no navegador; a tela acompanha o estado (SSE ou nova consulta ao voltar). **Passo 2:** estados (conectando, conectada, expirando, revogada, erro) com texto e ícone, nunca só cor. **Passo 3:** **Desconectar** com confirmação. **Passo 4:** manual (`conectar-redes.md`) deixa de dizer que nenhuma conta pode ser conectada, se a T27 estiver na `main`; testes de comportamento; `pnpm lint && pnpm typecheck && pnpm test`.
 **Fechamento:** commit: `feat(settings): conectar e desconectar TikTok, Instagram e Facebook`.
+
+
+---
+
+## Correções adicionais da revisão (T30 a T32)
+
+> Itens levantados no fechamento da revisão e feitos a pedido do usuário em 25/11/2026.
+
+### F5-T30 · `status` e `platform` como valores fechados na API
+**Branch:** `refactor/f5-t30-closed-values` · **Depende de:** F5-T24
+**Problema:** o backend tipava `status` e `platform` como `string`, então o schema gerado não tinha enum e a tela mantinha listas fixas duplicadas.
+**Feito (backend):** `NetworkPlatform`, `PublicationStatus` e `AccountStatus` (`Literal`) em `domain/distribution.py`, usados em `PublicationRowOut`, `AccountOut`, `UnavailableOut` e nos filtros de `GET /publications` (valor desconhecido agora dá 422, não lista vazia). Testes: filtros inválidos e o `app.openapi()` expondo os enums (`test_publications_ui.py`).
+**Frontend:** a tela deriva as opções do schema gerado (ver o resultado abaixo, depois do agente de frontend).
+
+### F5-T31 · "Tentar de novo" reabre a produção já publicada
+**Branch:** `fix/f5-t31-reopen-production` · **Depende de:** F5-T19
+**Problema:** tentar de novo uma publicação depois de a produção já estar `PUBLISHED` deixava a produção como publicada com uma publicação na fila.
+**Feito:** evento `reopen_distribution` (`PUBLISHED` → `PUBLISHING`, sem jobs) e `distribution_state.reopen_if_closed`, chamado pelo `retry`; o fim do envio a fecha de novo. Testes: a máquina de estados, a API (produção `PUBLISHED` volta a `PUBLISHING`; produção em outro estado não muda) e mutação conferida. ARQUITETURA §4.2 atualizada.
+
+### F5-T32 · Unificar o que Instagram e Facebook duplicavam
+**Branch:** `refactor/f5-t32-meta-common` · **Depende de:** F5-T20
+**Feito:** `publishers/meta/common.py` (`require_numeric_id`, `stream_file`, `STREAM_BLOCK_BYTES`) no lugar das cópias em cada publisher; teste direto do módulo.
+**Defeito achado no caminho:** a validação dos ids da Graph usava `\d`, que no Python aceita dígitos Unicode (por exemplo `١٢٣`); agora é `[0-9]`. O mesmo ajuste no `Range` do `temp_url`. Não permitia travessia de caminho, mas contrariava a regra "só dígitos".
