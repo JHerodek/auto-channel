@@ -163,8 +163,14 @@ async def build_audio_master(ctx: JobContext, payload: dict[str, Any]) -> dict[s
                 )
             )
         else:
+            # a narração do roteiro longo atual: a do Short convive na mesma produção
+            if production.current_script_id is None:
+                raise PermanentError("script.not_found", "gere o roteiro antes do áudio mestre")
             voiceover = await session.scalar(
-                select(Voiceover).where(Voiceover.production_id == production_id)
+                select(Voiceover).where(
+                    Voiceover.production_id == production_id,
+                    Voiceover.script_id == production.current_script_id,
+                )
             )
         if voiceover is None or not voiceover.scene_audio:
             raise PermanentError("voiceover.missing", "gere a narração antes do áudio mestre")
