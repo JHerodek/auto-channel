@@ -16,9 +16,7 @@ from typing import Any, NoReturn
 from zoneinfo import ZoneInfo
 
 import httpx
-import structlog
 from sqlalchemy import select
-from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from autochannel.db.base import utcnow
@@ -235,6 +233,10 @@ async def upload_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[s
         if publication is None:
             raise PermanentError("publication.not_found", "publicação não existe")
         if publication.external_id:
+            # Retentativa depois do envio: garante a playlist (idempotente) caso o processo tenha
+            # caído antes de enfileirar.
+            await _enqueue_playlist(session, publication)
+            await session.commit()
             return {"cached": True, "external_id": publication.external_id}
         production = await session.get(Production, publication.production_id)
         account = await session.get(SocialAccount, publication.social_account_id)
@@ -423,54 +425,51 @@ async def upload_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[s
             )
         except DomainError:
             applied = None
+        # Mesma transação do resultado: ou o vídeo fica gravado com o job da playlist, ou nenhum.
+        await _enqueue_playlist(session, row)
         await session.commit()
         if applied is not None and ctx.event_bus is not None:
             production_service.publish_updated(ctx.event_bus, project_id, applied)
     _announce(ctx, publication_id, project_id, final_status)
-    await _enqueue_playlist(ctx, project_id, production_id, publication_id, result.external_id)
     return {"cached": False, "external_id": result.external_id, "url": result.url}
 
 
-async def _enqueue_playlist(
-    ctx: JobContext,
-    project_id: uuid.UUID,
-    production_id: uuid.UUID,
-    publication_id: uuid.UUID,
-    video_id: str,
-) -> None:
+async def _enqueue_playlist(session: AsyncSession, publication: Publication) -> None:
     """Se a série da produção é `auto_playlist`, enfileira `publish.playlist` (F3-T08).
 
-    Roda depois do commit do `published`: o vídeo já está no YouTube. Uma falha aqui é registrada
-    no log e não invalida a publicação.
+    Roda na MESMA sessão que grava o resultado do upload: quem chama faz o commit. Só o vídeo
+    longo do YouTube entra na playlist da série (Short e outras redes não). A chave de
+    idempotência (série, vídeo) torna a chamada segura em retentativas.
     """
-    try:
-        async with ctx.session_factory() as session:
-            series_id = await session.scalar(
-                select(Production.series_id).where(Production.id == production_id)
-            )
-            if series_id is None:
-                return
-            series = await session.get(Series, series_id)
-            if series is None or not series.auto_playlist:
-                return
-            await enqueue(
-                session,
-                PLAYLIST_JOB,
-                {
-                    "series_id": str(series_id),
-                    "publication_id": str(publication_id),
-                    "video_id": video_id,
-                },
-                now=utcnow(),
-                project_id=project_id,
-                rate_key=RATE_KEY,
-                idempotency_key=f"{PLAYLIST_JOB}:{series_id}:{video_id}",
-            )
-            await session.commit()
-    except SQLAlchemyError as error:
-        structlog.get_logger().warning(
-            "publish_playlist_enqueue_failed", error_type=type(error).__name__
+    video_id = publication.external_id
+    if not video_id or publication.platform != PLATFORM or publication.format != "long":
+        return
+    series_id = await session.scalar(
+        select(Production.series_id).where(
+            Production.id == publication.production_id,
+            Production.project_id == publication.project_id,
         )
+    )
+    if series_id is None:
+        return
+    series = await session.scalar(
+        select(Series).where(Series.id == series_id, Series.project_id == publication.project_id)
+    )
+    if series is None or not series.auto_playlist:
+        return
+    await enqueue(
+        session,
+        PLAYLIST_JOB,
+        {
+            "series_id": str(series_id),
+            "publication_id": str(publication.id),
+            "video_id": video_id,
+        },
+        now=utcnow(),
+        project_id=publication.project_id,
+        rate_key=RATE_KEY,
+        idempotency_key=f"{PLAYLIST_JOB}:{series_id}:{video_id}",
+    )
 
 
 def _playlist_http_client() -> httpx.AsyncClient:
@@ -491,9 +490,31 @@ def _playlist_auth(ctx: JobContext, account_id: uuid.UUID, token: str) -> Upload
     return UploadAuth(token=token, renew=renew)
 
 
-async def _reserve_or_defer(ctx: JobContext, project_id: uuid.UUID, operation: str) -> None:
-    """Reserva a cota da operação; sem cota, adia o job até o reset (como o upload)."""
+_SERIES_LOCKS: dict[uuid.UUID, asyncio.Lock] = {}
+
+
+def _series_lock(series_id: uuid.UUID) -> asyncio.Lock:
+    """Um lock por série: o app é um processo só, então serializa a criação da playlist."""
+    return _SERIES_LOCKS.setdefault(series_id, asyncio.Lock())
+
+
+async def _reserve_or_defer(
+    ctx: JobContext, series_id: uuid.UUID, project_id: uuid.UUID, operation: str, marker: str
+) -> None:
+    """Reserva a cota da operação uma única vez (`marker` em `playlist_refs`); sem cota, adia.
+
+    O marcador evita gastar 50 unidades de novo a cada retentativa do mesmo job.
+    """
     async with ctx.session_factory() as session:
+        series = await session.scalar(
+            select(Series).where(Series.id == series_id, Series.project_id == project_id)
+        )
+        if series is None:
+            raise PermanentError("series.not_found", "série não existe")
+        refs: dict[str, Any] = dict(series.playlist_refs or {})
+        reserved: list[str] = list(refs.get("reserved") or [])
+        if marker in reserved:
+            return
         decision = await quota.reserve(
             session,
             quota.YOUTUBE,
@@ -502,9 +523,12 @@ async def _reserve_or_defer(ctx: JobContext, project_id: uuid.UUID, operation: s
             project_id=project_id,
             job_id=ctx.job_id,
         )
+        if decision.allowed:
+            refs["reserved"] = [*reserved, marker]
+            series.playlist_refs = refs
+            await session.commit()
+            return
         await session.commit()
-    if decision.allowed:
-        return
     if decision.next_available_at is None:
         raise PermanentError("quota.invalid_decision", "cota negada sem horário")
     raise DeferredError("quota.exhausted", decision.next_available_at, "cota diária esgotada")
@@ -515,14 +539,24 @@ async def publish_playlist(ctx: JobContext, payload: dict[str, Any]) -> dict[str
     """Adiciona o vídeo à playlist da série (F3-T08). Idempotente por (série, vídeo).
 
     A playlist (`playlists.insert`) e o item (`playlistItems.insert`) custam 50 unidades cada.
-    O id da playlist e os itens já criados ficam em `series.playlist_refs`.
+    O id da playlist e os itens já criados ficam em `series.playlist_refs`. Vídeos da mesma
+    série correm um de cada vez, relendo `playlist_refs` sob o lock: sem playlist duplicada.
     """
     series_id = uuid.UUID(str(payload["series_id"]))
+    async with _series_lock(series_id):
+        return await _publish_playlist_locked(ctx, payload, series_id)
+
+
+async def _publish_playlist_locked(
+    ctx: JobContext, payload: dict[str, Any], series_id: uuid.UUID
+) -> dict[str, Any]:
     publication_id = uuid.UUID(str(payload["publication_id"]))
     video_id = str(payload["video_id"])
-
     async with ctx.session_factory() as session:
-        series = await session.get(Series, series_id)
+        statement = select(Series).where(Series.id == series_id)
+        if ctx.project_id is not None:
+            statement = statement.where(Series.project_id == ctx.project_id)
+        series = await session.scalar(statement)
         if series is None:
             raise PermanentError("series.not_found", "série não existe")
         if not series.auto_playlist:
@@ -531,10 +565,19 @@ async def publish_playlist(ctx: JobContext, payload: dict[str, Any]) -> dict[str
         items: dict[str, Any] = dict(refs.get("youtube_items") or {})
         if video_id in items:
             return {"cached": True, "item_id": items[video_id]}
-        publication = await session.get(Publication, publication_id)
+        publication = await session.scalar(
+            select(Publication).where(
+                Publication.id == publication_id, Publication.project_id == series.project_id
+            )
+        )
         if publication is None or publication.external_id != video_id:
             raise PermanentError("publish.stale", "publicação ou vídeo não confere")
-        account = await session.get(SocialAccount, publication.social_account_id)
+        account = await session.scalar(
+            select(SocialAccount).where(
+                SocialAccount.id == publication.social_account_id,
+                SocialAccount.project_id == series.project_id,
+            )
+        )
         if account is None:
             raise PermanentError("publish.stale", "conta sumiu")
         token = await _access_token(session, ctx, account)
@@ -542,8 +585,8 @@ async def publish_playlist(ctx: JobContext, payload: dict[str, Any]) -> dict[str
         await session.commit()
 
     if refs.get("youtube") is None:
-        await _reserve_or_defer(ctx, project_id, "playlists.insert")
-    await _reserve_or_defer(ctx, project_id, "playlistItems.insert")
+        await _reserve_or_defer(ctx, series_id, project_id, "playlists.insert", "playlist")
+    await _reserve_or_defer(ctx, series_id, project_id, "playlistItems.insert", f"item:{video_id}")
     auth = _playlist_auth(ctx, account_id, token)
     async with _playlist_http_client() as client:
         playlist_id, created = await ensure_playlist(
