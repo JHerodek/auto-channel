@@ -39,7 +39,8 @@ def hybrid_client(tmp_path: Path) -> TestClient:
 def _create(client: TestClient, name: str = "pc-da-sala") -> dict[str, str]:
     response = client.post("/api/v1/agents", json={"name": name, "capabilities": ["ffmpeg"]})
     assert response.status_code == 201, response.text
-    return response.json()
+    created: dict[str, str] = response.json()
+    return created
 
 
 def test_exempt_path_is_exact_not_prefix() -> None:

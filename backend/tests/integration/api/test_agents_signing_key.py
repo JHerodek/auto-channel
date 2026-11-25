@@ -17,6 +17,7 @@ from autochannel.db.engine import create_engine
 from autochannel.db.models.render_agent import RenderAgent
 from autochannel.secrets.kek import StaticKekProvider
 from tests.conftest import LOCAL_BASE_URL, migrated_db_url
+from tests.integration.agent.support import app_state
 
 TEST_KEK = StaticKekProvider(b"k" * 32)
 
@@ -55,8 +56,8 @@ def test_signing_key_is_returned_once_and_stored_sealed(client: TestClient) -> N
     assert "signing_key" not in listing
     assert body["signing_key"] not in listing
 
-    factory = client.app.state.session_factory
-    kek = client.app.state.kek
+    factory = app_state(client).session_factory
+    kek = app_state(client).kek
     agent_id = uuid.UUID(body["id"])
 
     async def read_row() -> tuple[bytes, bytes]:

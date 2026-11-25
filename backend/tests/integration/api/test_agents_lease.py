@@ -1,5 +1,6 @@
 """Lease por long-poll dos agentes de render (F6-T01a, passo 4)."""
 
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +16,7 @@ from autochannel.jobs.queue import enqueue
 from autochannel.jobs.types import Capability
 from autochannel.secrets.kek import StaticKekProvider
 from tests.conftest import LOCAL_BASE_URL, migrated_db_url
+from tests.integration.agent.support import app_state, call, hybrid_client, seed
 
 TEST_KEK = StaticKekProvider(b"k" * 32)
 
@@ -22,22 +24,8 @@ SECURITY = build_security_settings(8000, deploy_profile="hybrid")
 
 
 @pytest.fixture
-def client(tmp_path: Path) -> TestClient:
-    url = migrated_db_url(tmp_path)
-    settings = Settings(
-        deploy_profile="hybrid", database_url=url, run_worker=False, s3_bucket="autochannel-test"
-    )
-    app = create_app(
-        SECURITY,
-        kek_provider=TEST_KEK,
-        engine=create_engine(url),
-        run_worker=False,
-        settings=settings,
-    )
-    test_client = TestClient(app, base_url=LOCAL_BASE_URL)
-    test_client.cookies.set("ac_token", SECURITY.token)
-    with test_client:
-        test_client.app.state.lease_timeout_s = 0.3
+def client(tmp_path: Path, agent_s3: Any) -> Iterator[TestClient]:
+    with hybrid_client(tmp_path, agent_s3) as test_client:
         yield test_client
 
 
@@ -50,8 +38,14 @@ def _agent(client: TestClient, name: str = "pc-da-sala") -> str:
     return token
 
 
+def _enqueue_segment(client: TestClient) -> str:
+    """Render real de uma cena (o lease prepara o segmento de verdade, F6-T01b)."""
+    _project_id, job_id = seed(client, Path(app_state(client).storage_root).parent, caption=None)
+    return str(job_id)
+
+
 def _enqueue(client: TestClient, job_type: str, capability: Capability) -> str:
-    factory = client.app.state.session_factory
+    factory = app_state(client).session_factory
 
     async def go() -> str:
         async with factory() as session:
@@ -65,7 +59,7 @@ def _enqueue(client: TestClient, job_type: str, capability: Capability) -> str:
             await session.commit()
             return str(job.id)
 
-    job_id: str = client.portal.call(go)  # type: ignore[union-attr]
+    job_id: str = call(client, go)
     return job_id
 
 
@@ -84,7 +78,7 @@ def test_empty_queue_returns_204_after_timeout(client: TestClient) -> None:
 
 def test_segment_is_leased_and_owned_by_agent(client: TestClient) -> None:
     token = _agent(client)
-    job_id = _enqueue(client, "render.segment", Capability.FFMPEG)
+    job_id = _enqueue_segment(client)
     response = _lease(client, token)
     assert response.status_code == 200, response.text
     body = response.json()
@@ -110,14 +104,14 @@ def test_other_types_are_not_leased(client: TestClient) -> None:
 def test_two_agents_one_job_only_one_receives_it(client: TestClient) -> None:
     token_a = _agent(client, "pc-a")
     token_b = _agent(client, "pc-b")
-    _enqueue(client, "render.segment", Capability.FFMPEG)
+    _enqueue_segment(client)
     statuses = sorted([_lease(client, token_a).status_code, _lease(client, token_b).status_code])
     assert statuses == [200, 204]
 
 
 def test_no_free_slot_returns_204_without_waiting(client: TestClient) -> None:
     token = _agent(client)
-    _enqueue(client, "render.segment", Capability.FFMPEG)
+    _enqueue_segment(client)
     assert _lease(client, token, slots_free=0).status_code == 204
 
 
