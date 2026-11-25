@@ -11,8 +11,8 @@ from autochannel.render.timeline import VideoCut
 
 
 def test_video_cut_command_keeps_one_filtergraph_for_the_whole_montage() -> None:
-    """Golden (F3-T21): corte exato com `-reinit_filter 0`. Sem ele, um segmento com outra tag
-    de cor reiniciava o filtergraph e o `trim` recomeçava a contar quadros (trecho curto)."""
+    """Golden (F3-T21): corte exato por `trim`. Sem `-reinit_filter 0`: a cor normalizada em
+    todo segmento (ADR-004) já impede o reinício do filtergraph na troca de segmento."""
     cut = VideoCut(offset_frames=27, frames=40, encode_args=["-c:v", "libx264"])
 
     assert build_video_cut_command("joined.mp4", "out.mp4", cut) == [
@@ -20,8 +20,6 @@ def test_video_cut_command_keeps_one_filtergraph_for_the_whole_montage() -> None
         "-hide_banner",
         "-loglevel",
         "error",
-        "-reinit_filter",
-        "0",
         "-i",
         "joined.mp4",
         "-vf",
