@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ToastProvider } from '@/components/Toaster';
 import KeywordsTab from '@/features/strategy/KeywordsTab';
 
 const PROJECT = { id: 'p1', name: 'Canal', slug: 'canal' };
@@ -99,11 +100,13 @@ function renderTab() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={['/p/canal/strategy']}>
-        <Routes>
-          <Route path="/p/:slug/strategy" element={<KeywordsTab />} />
-        </Routes>
-      </MemoryRouter>
+      <ToastProvider>
+        <MemoryRouter initialEntries={['/p/canal/strategy']}>
+          <Routes>
+            <Route path="/p/:slug/strategy" element={<KeywordsTab />} />
+          </Routes>
+        </MemoryRouter>
+      </ToastProvider>
     </QueryClientProvider>,
   );
 }
@@ -137,7 +140,9 @@ describe('KeywordsTab', () => {
         ),
       ).toBe(true);
     });
-    expect(await screen.findByRole('status')).toHaveTextContent('Ideia criada');
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Ideia criada a partir de "como dormir melhor"',
+    );
   });
 
   it('rejects a seed that is too short without calling the search endpoint', async () => {
