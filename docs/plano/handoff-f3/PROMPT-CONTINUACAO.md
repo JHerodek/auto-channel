@@ -7,15 +7,15 @@ Você vai continuar e ENCERRAR o trabalho de correção da auditoria da Fase 3 d
 
 ## Situação (25/11/2026)
 
-- Branch de trabalho: `claude/beautiful-dijkstra-6cbw68`. Os PRs #90 e #91 já foram mesclados na `main`.
-- **PR #99** (https://github.com/JHerodek/auto-channel/pull/99) está ABERTO, sem merge: cor dos segmentos (ADR-004), crossfade de áudio nas transições (ADR-019), Pixabay conferido na documentação e cache de 24 h, lista de transições vinda do servidor, spec do e2e do editor corrigido, imagens do manual regeneradas, e o registro dos pendentes na Etapa final do plano.
+- Branch de trabalho: `claude/beautiful-dijkstra-6cbw68`, que deve partir da `main` atual (reinicie-a a partir da `main` se o PR que a carregava já tiver sido mesclado). Os PRs #90, #91 e #99 já foram mesclados na `main`.
+- O **PR #99** (cor dos segmentos, crossfade de áudio, Pixabay conferido e cache de 24 h, lista de transições vinda do servidor, e2e do editor, imagens do manual) foi **mesclado em 25/11/2026 com o CI vermelho por queda do GitHub Actions**, não por código.
 - O **CI do GitHub Actions caiu no repositório inteiro** em 25/11/2026 (jobs morrem em 2 a 4 s, sem passos nem logs, até na `main`). Não era problema de código. Verifique se voltou.
-- Validação local do conteúdo do PR #99, feita antes do último merge da `main`: backend 2188 testes (cobertura 86,21%), frontend 682 testes (ramos 80,55%), Playwright 12 passaram nos dois temas.
+- Validação local do conteúdo do #99, feita antes do último merge da `main` nele (a suíte completa do backend não foi repetida depois): backend 2188 testes (cobertura 86,21%), frontend 682 testes (ramos 80,55%), Playwright 12 passaram nos dois temas.
 - A lista do que falta está em `docs/PLANO-DESENVOLVIMENTO.md`, na Etapa final, subseção "Pendências da revisão da Fase 3".
 
 ## O que fazer, nesta ordem
 
-1. **PR #99.** Veja o CI (`mcp__github__pull_request_read` com `get_check_runs` e `get_review_comments`). O usuário JÁ AUTORIZOU mesclar o #99 quando os 4 jobs (backend, frontend, desktop, docs) estiverem verdes e sem comentários de revisão. Se o CI ainda cair em 2 a 4 s sem logs, re-execute uma vez; se persistir, avise o usuário (Settings → Billing, githubstatus.com) e siga para o passo 2 sem mesclar. Se falhar por código, leia o log e corrija. Nunca pule nem desligue teste para ficar verde.
+1. **CI da `main`.** Veja se o GitHub Actions voltou (`mcp__github__actions_list` com `list_workflow_runs`; jobs que morrem em 2 a 4 s, sem logs, indicam o problema do runner/conta). Se voltou, reexecute o CI da `main` e confirme os 4 jobs verdes (backend, frontend, desktop, docs). Se falhar por código, leia o log e corrija. Nunca pule nem desligue teste para ficar verde. Se não voltou, avise o usuário (Settings → Billing, githubstatus.com) e siga para o passo 2 usando só os gates locais.
 2. **Trabalho parcial não revisado.** Três agentes foram interrompidos no meio. O que eles tinham está em `docs/plano/handoff-f3/*.patch` (contra a ponta de `claude/beautiful-dijkstra-6cbw68` no commit `bb9d05f`). Trate como RASCUNHO NÃO REVISADO: leia cada patch inteiro antes de aplicar (`git apply --3way --check` primeiro), não confie nos testes que vierem nele, e rode os gates. Conteúdo aproximado:
    - `editor-rebase-juncoes.patch`: autosave por inatividade (`domain/timeline_drafts.py`, `api/timeline.py`), mensagem ao mover clipe com transição (`domain/timeline_ops.py`) e testes.
    - `stock-youtube-comfyui.patch`: download de Pexels/Pixabay com erros tratados (`providers/stock/download.py`, `pexels.py`, `pixabay.py`) e paginação da anti-duplicata do YouTube (`publishers/youtube/comments.py`, `pipeline/engagement.py`), com testes.
@@ -59,5 +59,5 @@ Armadilhas já encontradas:
 
 ## Encerramento
 
-Termine quando: (a) o #99 estiver mesclado ou o motivo de não estar estiver registrado ao usuário; (b) cada item da subseção "Pendências da revisão da Fase 3" estiver feito (e removido do plano) ou mantido com o motivo; (c) os gates acima passarem no estado final; (d) tudo estiver commitado e enviado para a branch de desenvolvimento. Entregue ao usuário um resumo com: o que foi feito, comandos e resultados reais, o que ficou pendente e por quê. Sobre o que depende de conta, chave ou GPU (F3-T24 e as validações reais de Pixabay, Veo e YouTube): não tente contornar; deixe na Etapa final.
+Termine quando: (a) o CI da `main` estiver verde, ou o motivo de não estar estiver registrado ao usuário; (b) cada item da subseção "Pendências da revisão da Fase 3" estiver feito (e removido do plano) ou mantido com o motivo; (c) os gates acima passarem no estado final; (d) tudo estiver commitado e enviado para a branch de desenvolvimento. Entregue ao usuário um resumo com: o que foi feito, comandos e resultados reais, o que ficou pendente e por quê. Sobre o que depende de conta, chave ou GPU (F3-T24 e as validações reais de Pixabay, Veo e YouTube): não tente contornar; deixe na Etapa final.
 ````

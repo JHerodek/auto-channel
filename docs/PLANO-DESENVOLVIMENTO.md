@@ -421,7 +421,7 @@ O que depende de você para fechar a Fase 5. Cada item diz em qual passo da fich
 | Fluxo de backup e restauração no desktop (IPC, diálogos, parada e reinício do supervisor) e revisão do `security-auditor` (zip slip, destino do arquivo, IPC) | F2-T08, passos 5 e 7 | Backend, API e tela `/settings/backup` prontos e testados; a restauração fica desativada fora do desktop. Depende de `runTool` (F2-T07, passo 4), que ainda não existe |
 | `tofu plan`/`apply`, `docker push` ao ECR, primeira invocação real do Lambda, domínio e primeiro `setup` do painel (**só se a F6 for usada**) | F6-T03b, F6-T04a (passo 7), F6-T04b (passo 6), F6-T05 | IaC validada com `tofu validate`; testes com `moto` e `FakeLambdaClient` |
 
-**Pendências da revisão da Fase 3 (PRs #90, #91 e #99).** A auditoria da F3 foi corrigida nos P0, P1 e P2. O que sobrou fica aqui, em três grupos. Nada abaixo bloqueia o uso local com fakes.
+**Pendências da revisão da Fase 3 (PRs #90, #91 e #99, todos mesclados).** A auditoria da F3 foi corrigida nos P0, P1 e P2. O que sobrou fica aqui, em três grupos. Nada abaixo bloqueia o uso local com fakes.
 
 *Exige conta, chave ou GPU (ação do usuário):*
 
@@ -454,7 +454,7 @@ O que depende de você para fechar a Fase 5. Cada item diz em qual passo da fich
 - **Curva do crossfade de áudio:** hoje triangular (`CROSSFADE_CURVE = "tri"`), que pode deixar um vale de volume entre vozes sem relação; potência constante evita isso. Trocar é uma linha e a receita no hash invalida o cache.
 - **Cor dos segmentos:** as primárias são só marcadas, sem conversão de gamute (o `out_primaries` do `scale` passa por `rgba64le`, caro para hardware modesto), e HDR/BT.2020 de origem não é convertido. Decidir se vale o custo. Proxies e mezzanine não foram normalizados (não são segmentos concatenados); o cabeçalho ASS não tem `YCbCr Matrix`.
 - **Prioridade `preferred` do `AutoRules`** (regra automática de vídeo por IA): não foi exposta, pelo risco de mudar a semântica de provedores permitidos.
-- **Merge do PR #99:** o CI do GitHub Actions caiu em todo o repositório em 25/11/2026 (jobs morrem em 2 a 4 s, sem passos nem logs, até na `main`). Verificar Settings → Billing e githubstatus.com, e mesclar quando o CI voltar a ficar verde.
+- **CI da `main` sem confirmação:** o #99 foi mesclado em 25/11/2026 com o CI do GitHub Actions fora do ar em todo o repositório (jobs morrem em 2 a 4 s, sem passos nem logs, até na `main`). O conteúdo foi validado só localmente (backend 2188 testes, frontend 682, Playwright 12). Quando o Actions voltar (Settings → Billing, githubstatus.com), reexecutar o CI da `main` e conferir que os 4 jobs ficam verdes. A suíte completa do backend não foi repetida depois do último merge da `main` no #99.
 
 ## 6. Estratégia de testes
 
