@@ -2367,6 +2367,66 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/projects/{project_id}/oauth/facebook/pending-pages': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Facebook Pending Pages
+     * @description Páginas liberadas no consentimento, à espera da escolha. Nunca devolve token.
+     */
+    get: operations['oauth_facebook_pending_pages'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/oauth/facebook/select-page': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Facebook Select Page
+     * @description Conecta só a Página escolhida e apaga a pendência (com os tokens das outras).
+     */
+    post: operations['oauth_facebook_select_page'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/oauth/facebook/cancel-selection': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Facebook Cancel Selection
+     * @description Descarta as Páginas pendentes (idempotente).
+     */
+    post: operations['oauth_facebook_cancel_selection'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/oauth/{platform}/callback': {
     parameters: {
       query?: never;
@@ -3184,6 +3244,11 @@ export interface components {
       suggested_windows: {
         [key: string]: string;
       }[];
+    };
+    /** CancelSelectionOut */
+    CancelSelectionOut: {
+      /** Status */
+      status: string;
     };
     /** CatalogOut */
     CatalogOut: {
@@ -4099,6 +4164,26 @@ export interface components {
       /** Password */
       password: string;
     };
+    /**
+     * PendingPageOut
+     * @description Página à espera da escolha: só id e nome, nunca o token.
+     */
+    PendingPageOut: {
+      /** Page Id */
+      page_id: string;
+      /** Name */
+      name: string;
+    };
+    /** PendingPagesOut */
+    PendingPagesOut: {
+      /** Pages */
+      pages: components['schemas']['PendingPageOut'][];
+      /**
+       * Expires At
+       * Format: date-time
+       */
+      expires_at: string;
+    };
     /** PickIn */
     PickIn: {
       /** Query */
@@ -4878,6 +4963,20 @@ export interface components {
     SearchIn: {
       /** Query */
       query: string;
+    };
+    /** SelectPageIn */
+    SelectPageIn: {
+      /** Page Id */
+      page_id: string;
+    };
+    /** SelectPageOut */
+    SelectPageOut: {
+      /** Status */
+      status: string;
+      /** Page Id */
+      page_id: string;
+      /** Name */
+      name: string;
     };
     /** SeoCheckOut */
     SeoCheckOut: {
@@ -10146,6 +10245,103 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['autochannel__api__oauth__start__DisconnectOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  oauth_facebook_pending_pages: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PendingPagesOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  oauth_facebook_select_page: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SelectPageIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SelectPageOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  oauth_facebook_cancel_selection: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CancelSelectionOut'];
         };
       };
       /** @description Validation Error */
