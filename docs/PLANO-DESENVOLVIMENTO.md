@@ -292,7 +292,7 @@ As ações que dependem de você na F4 (spike de receita, limites do YPP e cota 
 
 ### F5: Omnichannel
 
-Fichas passo a passo: [publishers](plano/F5-1-publishers.md) (T01–T07), [cota, UI e guias](plano/F5-2-quota-ui-e-guias.md) (T08–T13), [correções da revisão de 25/11/2026](plano/F5-3-correcoes-da-revisao.md) (T14–T29).
+Fichas passo a passo: [publishers](plano/F5-1-publishers.md) (T01–T07), [cota, UI e guias](plano/F5-2-quota-ui-e-guias.md) (T08–T13), [correções da revisão de 25/11/2026](plano/F5-3-correcoes-da-revisao.md) (T14–T33).
 
 > **F5-T23 e F5-T26 estão na Etapa final** (dependem de acessar a documentação e as contas das redes). A ficha de cada uma continua em [F5-3](plano/F5-3-correcoes-da-revisao.md).
 
@@ -317,17 +317,21 @@ Fichas passo a passo: [publishers](plano/F5-1-publishers.md) (T01–T07), [cota,
 - [x] **F5-T22** · Cota e banco: instante de uso próprio, lock curto, regra de janela única, escopo por projeto · P2 · 1d · F5-T18 · `publishers/quota.py`
 - [x] **F5-T24** · Ajustes da tela Publicações (paginação, estados, toasts, foco, chaves) · P2 · 0,5d · F5-T11 · `frontend/src/features/distribution/`
 - [x] **F5-T25** · Docs e manual: cancelamento, passo a passo por rede, guia e ADR · P1 · 0,5d · F5-T13 · `docs/manual/`
-- [ ] **F5-T27** · Rotas de início do OAuth de TikTok, Instagram e Facebook (`start`, fluxos de troca do `code`, cofre e `social_accounts`, desconexão), com serviços simulados; a conexão real é da Etapa final · P1 · 1,5d · F5-T03, F5-T04, F5-T05, F5-T07 · `api/oauth/`, `publishers/*/flow.py`
+- [x] **F5-T27** · Rotas de início do OAuth de TikTok, Instagram e Facebook (`start`, fluxos de troca do `code`, cofre e `social_accounts`, desconexão), com serviços simulados; a conexão real é da Etapa final · P1 · 1,5d · F5-T03, F5-T04, F5-T05, F5-T07 · `api/oauth/`, `publishers/*/flow.py`
 - [x] **F5-T28** · Soltar o lock de escrita do SQLite no refresh de token (YouTube, TikTok, Meta) · P2 · 1d · F5-T22 · `publishers/*/tokens.py`
-- [ ] **F5-T29** · Tela: conectar e desconectar TikTok, Instagram e Facebook em Contas conectadas · P1 · 1d · F5-T27 · `frontend/src/features/`
+- [x] **F5-T29** · Tela: conectar e desconectar TikTok, Instagram e Facebook em Contas conectadas · P1 · 1d · F5-T27 · `frontend/src/features/`
+- [x] **F5-T30** · `status` e `platform` como valores fechados (enum) na API e na tela Publicações · P2 · 0,5d · F5-T24 · `domain/distribution.py`, `frontend/src/features/distribution/`
+- [x] **F5-T31** · "Tentar de novo" reabre a produção já publicada (`reopen_distribution`) · P2 · 0,5d · F5-T19 · `pipeline/distribution_state.py`
+- [x] **F5-T32** · Unificar o código duplicado de Instagram e Facebook (`publishers/meta/common.py`) e validar ids só com dígitos ASCII · P2 · 0,5d · F5-T20 · `publishers/meta/common.py`
+- [x] **F5-T33** · Escolher a Página do Facebook no app depois do consentimento, em vez de conectar todas · P2 · 1d · F5-T27, F5-T29 · `publishers/meta/flow.py`, `api/oauth/`, `frontend/src/features/publishing/`
 
 ### F6: Nuvem (opcional; exceção ao orçamento zero após o Free Tier)
 
 Fichas passo a passo: [agente, storage e Lambda](plano/F6-1-agente-storage-lambda.md) (T01a–T03b), [infra e custos](plano/F6-2-infra-e-custos.md) (T04a–T06).
 
-- [ ] **F6-T01a** · Protocolo do Render Agent: lease (long-poll) e heartbeat · P1 · 1d · F3-T02 · `agent/`, `api/agents.py`
+- [x] **F6-T01a** · Protocolo do Render Agent: lease (long-poll) e heartbeat · P1 · 1d · F3-T02 · `agent/`, `api/agents.py`
 - [ ] **F6-T01b** · `complete`/`fail` assinados, URLs pré-assinadas, tela de agentes · P1 · 1,5d · F6-T01a, F6-T02 · `agent/`, `frontend/src/features/queue/`
-- [ ] **F6-T02** · `S3Storage` (área de troca `render/`, porta `TransferStore`) com lifecycle · P1 · 1d · F1-T11 · `storage/s3.py`
+- [x] **F6-T02** · `S3Storage` (área de troca `render/`, porta `TransferStore`) com lifecycle · P1 · 1d · F1-T11 · `storage/s3.py`
 - [ ] **F6-T03a** · Imagem Lambda (FFmpeg do `ffmpeg.lock`) com handler por segmento, **sem acesso ao banco** · P1 · 1d · F6-T02, F1-T17b · `infra/lambda-render/`
 - [ ] **F6-T03b** · Disparo assíncrono, callback HMAC, teto mensal de GB-s · P1 · 1d · F6-T03a, F6-T01b · `render/backends/lambda.py`
 - [ ] **F6-T04a** · OpenTofu: EC2 micro (`standard`) + EBS + S3 + IAM mínimo; **sem RDS, sem NAT, sem KMS CMK** · P2 · 1d · F6-T02 · `infra/aws/`

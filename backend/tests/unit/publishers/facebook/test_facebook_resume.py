@@ -9,8 +9,8 @@ import pytest
 
 from autochannel.jobs.errors import PermanentError, RetryableError
 from autochannel.publishers.base import PublicationInput, UploadContext, VideoInfo
-from autochannel.publishers.facebook import publisher as fb_module
 from autochannel.publishers.facebook.publisher import FacebookPublisher
+from autochannel.publishers.meta.common import STREAM_BLOCK_BYTES
 
 STUB_TOKEN = "test-token-0000"  # noqa: S105 (valor inventado)
 PAGE_ID = "123456"
@@ -209,4 +209,4 @@ async def test_the_upload_streams_in_blocks_without_loading_the_whole_file(
     assert spy.content_length == str(size)
     assert sum(spy.chunks) == size
     assert len(spy.chunks) > 1
-    assert max(spy.chunks) <= fb_module.STREAM_BLOCK_BYTES < size
+    assert max(spy.chunks) <= STREAM_BLOCK_BYTES < size

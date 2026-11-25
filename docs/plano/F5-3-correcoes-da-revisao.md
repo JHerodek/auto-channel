@@ -243,7 +243,7 @@ Contradição confirmada por dois revisores: o ADR §4 afirma PKCE, o código n�
 As rotas de início de TikTok, Meta e X não existem e `oauth_flows = {}` deixa o relay sempre em 409. Se a conexão dessas redes fica para a Etapa final, **registre isso no plano** (não deixe implícito) e adicione teste que garante a resposta 409 clara.
 **Verifique:** gate de backend.
 **Resultado da execução (25/11/2026, por agente independente, commit `4d0c9a2`):** `temp_url` (Range sem número gigante, encerramento pela união de intervalos entregues e só após o `send` voltar sem erro), callback do YouTube (`platform` e `expires_at` no `UPDATE` atômico, `no-store`), `repr(False)` nos segredos (o `PageToken` do Facebook já tinha: achado falso naquele caso), ADR-013 §3 e §4 corrigidos (PKCE só TikTok e Google; "Incerto" para a Meta; o GitHub Pages pode registrar acessos) e teste de 409 claro para as redes sem fluxo.
-- **Não conferido por mutação:** o teste do `state` que expira entre a checagem e o `UPDATE` do YouTube.
+- **Mutação conferida depois (25/11/2026):** removido o predicado `expires_at` do `UPDATE` do YouTube, o teste `test_state_that_expires_between_check_and_update_is_not_spent` falha; restaurado, os 26 testes do OAuth do YouTube passam.
 - **Pendência explícita (passo 5):** as rotas de início do OAuth de TikTok, Meta e X **não existem**; o relay responde 409 para elas e as redes só se conectam na Etapa final (F5-T03, T04, T05, T08). Até lá, TikTok, Instagram e Facebook só funcionam em teste.
 **Fechamento:** commit: `fix(security): endurece relay, URL temporária e segredos em repr`.
 
@@ -413,6 +413,13 @@ Peça nova revisão ao `platform-compliance` com acesso às fontes · marque `- 
 **Fechamento:** commit: `feat(oauth): rotas de início e fluxos de TikTok, Instagram e Facebook`.
 **Limite:** nada disto fala com a rede real; a matriz de redirect e o primeiro uso com conta real são da Etapa final.
 
+**Resultado da execução (25/11/2026, por agente independente, commit `96be6a8`):**
+- Feito: `POST /projects/{id}/oauth/{rede}/start` (tiktok, instagram, facebook; X 409; Instagram exige `login_type`), `POST …/oauth/{rede}/actions/disconnect`, `TikTokFlow` e `InstagramFlow`/`FacebookFlow`, `publishers/oauth_account.py` (grava a conta e o segredo no cofre), `build_flows` registrado em `app.state.oauth_flows` (o relay deixa de responder 409), coluna `oauth_states.extra` (migração `f6b2c8d4e0a3`, guarda o `login_type`), configuração `AUTOCHANNEL_OAUTH_RELAY_URL` (só HTTPS; sem ela 409 `oauth.relay_not_configured`, checado antes de gastar um pedido). ~30 testes em `test_oauth_start.py`; mutação conferida no teste de `state` de outra rede.
+- **Desvio de processo:** o agente escreveu o código antes dos testes (compensou com a mutação). Os testes do relay e do login foram ajustados porque afirmavam o 409 "sem fluxo".
+- **Não verificado, marcado `TODO(F5-T26)`:** endpoint de troca de código do Business Login do Instagram e o formato da resposta; campo `instagram_business_account` em `/me/accounts`; troca de código do Facebook (inferida); nome do perfil do TikTok (a conta aparece como "Conta TikTok"); revogação remota ao desconectar; escopos das contas Meta ficam vazios. Nada disto foi exercitado com rede real.
+- **Decisão de produto pendente:** o Facebook conecta **todas as Páginas** que a Meta devolver em `/me/accounts`, sem escolha de `page_id`.
+- Validação local: `ruff`, `mypy` limpos; testes de OAuth, login e migrações passando (79).
+
 ---
 
 ### F5-T28 · Soltar o lock de escrita do SQLite no refresh de token
@@ -425,6 +432,12 @@ Peça nova revisão ao `platform-compliance` com acesso às fontes · marque `- 
 **Passo 3 — Chamadores.** Migre o `pipeline/publish.py` primeiro; os demais ficam compatíveis (sem mudança de comportamento) e o teste de cada um continua verde.
 **Passo 4 — Fechamento.** Atualize o limite registrado na ficha da F5-T22. Gate de backend. Commit: `refactor(tokens): refresh de token sem segurar o lock de escrita`.
 
+**Resultado da execução (25/11/2026):**
+- Em vez de `rollback` na sessão recebida (que descartaria escritas pendentes dos outros fluxos), os provedores ganharam um modo **opcional** `session_factory`. Nele: leitura do cofre numa sessão curta que fecha, HTTP sem sessão aberta, gravação (refresh rotacionado do TikTok, token renovado do Instagram, revogação da conta) noutra sessão curta. Sem a fábrica o comportamento é o de antes.
+- `publishers/account_ref.py` (`AccountRef`, `TokenAccount`, `ref_of`) carrega os dados da conta sem depender de uma sessão aberta. `pipeline/publish.py::_access_token` aceita `session=None` (modo novo) e é usado pelo envio e pelo `publish.poll`.
+- Testes em `test_token_lock.py`: YouTube, TikTok (inclui o refresh rotacionado gravado) e Instagram (renovação e revogação), cada um com um HTTP simulado que grava por outra sessão durante o refresh; um teste de contraste mostra que passar a própria sessão ainda segura o lock (`database is locked`), como esperado. Suíte completa com FFmpeg real: 2168 passando.
+- **Decisão (25/11/2026): não migrar os chamadores restantes** (`engagement`, `analytics`, `revenue`, `strategy/keywords`, `strategy/monetization`). Neles o token é lido no meio da mesma transação que reserva cota e grava o resultado; soltar o lock exigiria reescrever a transação de cada job, com risco para a idempotência da reserva de cota. São jobs em segundo plano e de baixa frequência (diários), então o custo e o risco superam o ganho. Reavaliar se algum deles passar a competir com o envio por `database is locked` (sintoma: `OperationalError` no log do worker).
+
 ---
 
 ### F5-T29 · Tela: conectar e desconectar TikTok, Instagram e Facebook
@@ -433,3 +446,62 @@ Peça nova revisão ao `platform-compliance` com acesso às fontes · marque `- 
 **Resultado observável:** em Configurações do Projeto › Contas conectadas há **Conectar** e **Desconectar** para TikTok, Instagram e Facebook, com o estado da conexão.
 **Passo 1:** botão **Conectar** chama `POST …/oauth/{rede}/start` e abre a URL no navegador; a tela acompanha o estado (SSE ou nova consulta ao voltar). **Passo 2:** estados (conectando, conectada, expirando, revogada, erro) com texto e ícone, nunca só cor. **Passo 3:** **Desconectar** com confirmação. **Passo 4:** manual (`conectar-redes.md`) deixa de dizer que nenhuma conta pode ser conectada, se a T27 estiver na `main`; testes de comportamento; `pnpm lint && pnpm typecheck && pnpm test`.
 **Fechamento:** commit: `feat(settings): conectar e desconectar TikTok, Instagram e Facebook`.
+
+**Resultado da execução (25/11/2026, agente independente, commit `635e013`):**
+- Feito: `features/publishing/NetworkConnectionCard.tsx` e `useNetworkConnection.ts`; `ConnectedAccounts.tsx` mostra o YouTube mais os cartões de TikTok, Instagram e Facebook (o X não aparece). Estado em texto com ícone (`aria-live`), **Conectar** só abre a URL se for https e de um host esperado da rede (TikTok `www.tiktok.com`, Facebook `www.facebook.com`, Instagram `www.instagram.com` ou `www.facebook.com`), seletor do tipo de login do Instagram (sem escolha, nem chama o backend), polling de 2 s com timeout de 5 min e **Tentar de novo**, mensagens específicas para `relay_not_configured` e app não configurado, **Desconectar** com confirmação, **Reconectar** quando expirando, revogada ou com erro. Manual atualizado.
+- Testes: 41 casos novos em `NetworkConnectionCard.test.tsx` (inclui axe e a ausência de segredos na tela). Verificado por mim: `pnpm lint` e `pnpm typecheck` limpos, **133 arquivos e 721 testes passando**.
+- **Não feito / não verificado:** Playwright e a tela no navegador (foco, `title` e skeleton nos dois temas); OAuth com contas reais (Etapa final). Os textos `accounts.instagram.loginType.*.hint` são neutros e não escolhem um tipo de login padrão (a nota do spike F5-T05 diz que o app não escolhe): **revisar o texto**.
+- O texto de confirmação de desconexão diz que o app só apaga o acesso local e que a revogação na rede é manual (o backend tem `TODO(F5-T26)` para a revogação remota).
+
+
+---
+
+## Correções adicionais da revisão (T30 a T32)
+
+> Itens levantados no fechamento da revisão e feitos a pedido do usuário em 25/11/2026.
+
+### F5-T30 · `status` e `platform` como valores fechados na API
+**Branch:** `refactor/f5-t30-closed-values` · **Depende de:** F5-T24
+**Problema:** o backend tipava `status` e `platform` como `string`, então o schema gerado não tinha enum e a tela mantinha listas fixas duplicadas.
+**Feito (backend):** `NetworkPlatform`, `PublicationStatus` e `AccountStatus` (`Literal`) em `domain/distribution.py`, usados em `PublicationRowOut`, `AccountOut`, `UnavailableOut` e nos filtros de `GET /publications` (valor desconhecido agora dá 422, não lista vazia). Testes: filtros inválidos e o `app.openapi()` expondo os enums (`test_publications_ui.py`).
+**Feito (frontend, agente independente, commit `40395b1`):** `Platform` e `PublicationStatus` derivados de `components['schemas']['PublicationRowOut']`; cada valor tem um `as const satisfies Record<Union, string>` com a chave do rótulo (os textos ficam em `pt-BR.json`), então um valor novo do backend quebra o typecheck até ganhar rótulo. Filtro vindo da URL que não é do schema (`?platform=myspace`) é ignorado (`parsePlatform`, `parseStatus`). Testes: opções derivadas, filtro inválido e acessibilidade (axe) da tela Publicações.
+
+### F5-T31 · "Tentar de novo" reabre a produção já publicada
+**Branch:** `fix/f5-t31-reopen-production` · **Depende de:** F5-T19
+**Problema:** tentar de novo uma publicação depois de a produção já estar `PUBLISHED` deixava a produção como publicada com uma publicação na fila.
+**Feito:** evento `reopen_distribution` (`PUBLISHED` → `PUBLISHING`, sem jobs) e `distribution_state.reopen_if_closed`, chamado pelo `retry`; o fim do envio a fecha de novo. Testes: a máquina de estados, a API (produção `PUBLISHED` volta a `PUBLISHING`; produção em outro estado não muda) e mutação conferida. ARQUITETURA §4.2 atualizada.
+
+### F5-T32 · Unificar o que Instagram e Facebook duplicavam
+**Branch:** `refactor/f5-t32-meta-common` · **Depende de:** F5-T20
+**Feito:** `publishers/meta/common.py` (`require_numeric_id`, `stream_file`, `STREAM_BLOCK_BYTES`) no lugar das cópias em cada publisher; teste direto do módulo.
+**Defeito achado no caminho:** a validação dos ids da Graph usava `\d`, que no Python aceita dígitos Unicode (por exemplo `١٢٣`); agora é `[0-9]`. O mesmo ajuste no `Range` do `temp_url`. Não permitia travessia de caminho, mas contrariava a regra "só dígitos".
+
+---
+
+### F5-T33 · Escolher a Página do Facebook no app
+**Branch:** `feat/f5-t33-facebook-page-choice` · **Depende de:** F5-T27, F5-T29
+**Decisão do usuário (25/11/2026):** em vez de conectar todas as Páginas que a Meta devolve, o app lista as Páginas depois do consentimento e conecta só a escolhida.
+**Problema:** hoje o `FacebookFlow` cria uma conta (com o token da Página) para **cada** Página de `/me/accounts`; todas viram contas publicáveis na matriz e o app guarda o token de todas.
+**Desenho:**
+1. `FacebookFlow.complete` troca o código e lista as Páginas, mas **não cria conta**. Guarda a lista (com o token de cada Página) **cifrada no cofre** como um segredo pendente do projeto, com validade curta (10 min, dentro do payload), e devolve a mensagem "Escolha a Página no app".
+2. `GET /projects/{id}/oauth/facebook/pending-pages` devolve só `{page_id, name}` (nunca token); sem pendência ou expirada, 409 `oauth.no_pending_selection`.
+3. `POST /projects/{id}/oauth/facebook/select-page` com `{page_id}` cria a conta a partir do token daquela Página e **apaga o segredo pendente** (inclusive os tokens das outras Páginas); `page_id` fora da lista, 422. A pendência expirada é apagada.
+4. Frontend: depois de conectar, o cartão do Facebook mostra a lista de Páginas (seleção por rádio) com **Conectar esta Página**; **Cancelar** apaga a pendência. Textos em pt-BR, estados com texto e ícone, acessível.
+**Testes:** o fluxo com a Meta simulada (nenhuma conta criada antes da escolha; escolher cria uma só e apaga o pendente; id fora da lista é recusado; pendência expirada; isolamento por projeto; segredo nunca na resposta nem no log), e o componente (lista, escolha, cancelar, expirada).
+**Limite:** continua sem rede real; o `/me/accounts` e os campos usados são os mesmos já marcados `TODO(F5-T26)`.
+
+**Resultado da execução (25/11/2026, agente independente, commits `7200dcd`, `b0f0ed5`, `3d71953`):**
+- Backend: `publishers/meta/pending_pages.py` (`store_pending`, `load_pending`, `clear_pending`; provedor `facebook_pending_pages` no cofre, escopo do projeto, validade de 10 min conferida ao ler, `repr=False` nos tokens). `FacebookFlow.complete` não cria mais conta: guarda as Páginas e pede a escolha no app; sem Páginas, `oauth.no_facebook_page`. Rotas `GET …/oauth/facebook/pending-pages` (sem token; 409 `oauth.no_pending_selection`), `POST …/select-page` (cria a conta de uma Página, apaga a pendência com os tokens das outras; 422 `oauth.page_not_pending`) e `POST …/cancel-selection` (idempotente). 12 testes em `test_oauth_facebook_selection.py`; o teste antigo "conecta todas as Páginas" foi adaptado. Mutação de segurança conferida (sem o filtro de projeto, o teste de isolamento falha).
+- Frontend: lista de Páginas (`fieldset` com rádio), **Conectar esta Página** e **Cancelar**, estado de escolha expirada, erros; 6 testes novos incluindo axe.
+- Verificado por mim na árvore integrada: backend (api, publishers, db, unit) **1839 testes passando**, frontend **796 testes em 138 arquivos passando**, `ruff`, `mypy`, `check_docs` e o schema OpenAPI sem drift.
+- **Limites:** (a) a pendência é um registro no cofre e aparece em `GET /projects/{id}/credentials` (rótulo "Páginas do Facebook pendentes", sem payload); escondê-la exigiria mexer em `api/credentials`; (b) uma pendência expirada que ninguém consulta fica cifrada no cofre até a próxima leitura ou nova conexão; (c) **não verificado** com a Meta real que `/me/accounts` se restringe às Páginas liberadas no diálogo (`TODO(F5-T26)`); (d) o Instagram continua conectando todos os perfis; (e) a tela não foi vista no navegador.
+
+
+---
+
+## Incidente de integração (25/11/2026): duas cabeças de migração em `main`
+
+- **O que aconteceu:** o #95 (F5, `quota_consumed_at`, revisão `e5a1f7c3b9d2`) e o #98 (F4, backfill de `publications.published_at`, revisão `e5a9c3b7d1f2`) criaram migrações **em paralelo** a partir de `d41e8a5c7b92`. Cada uma passou sozinha; juntas deixaram o `main` com **duas cabeças**, e `alembic upgrade head` falha com "Multiple head revisions". Como o app migra o banco ao subir, o `main` não iniciava com um banco novo. O CI desligado (sem cota do Actions) não podia pegar isso.
+- **Correção:** migração de fusão `776d4c5cf4e4` (sem mudança de schema), conferida aplicando todo o histórico do zero até ela.
+- **Prevenção:** `tests/unit/test_single_migration_head.py` falha com a mensagem do comando de fusão se houver mais de uma cabeça (conferido: com a fusão removida, o teste falha).
+- Na mesma integração: `youtube/tokens.py` precisou juntar a revogação com a purga de dados da API do Google do #98 (`_revoke_and_purge`, nos dois modos de sessão), e um teste do #98 tinha um erro de `mypy` (`read.metrics`), corrigido.
