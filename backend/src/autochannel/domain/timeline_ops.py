@@ -1,7 +1,9 @@
 """Operações do editor sobre o documento da timeline (F3-T11a, passo 3): puras, sem I/O.
 
-`apply_op(doc, op) -> (novo_doc, inversa)`. A inversa é um snapshot do documento anterior
-(`{"op": "restore", "doc": ...}`): desfazer restaura exatamente o estado de antes (F3-T11b).
+`apply_op(doc, op) -> (novo_doc, inversa)`. A inversa é o delta para o documento anterior
+(`{"op": "patch", "patch": ...}`, ver `timeline_patch`): desfazer restaura exatamente o estado de
+antes (F3-T11b) guardando só o que mudou, não o documento inteiro. Históricos antigos ainda podem
+ter `{"op": "restore", "doc": ...}` (snapshot), que continua aceito.
 Toda operação termina com `validate_doc`; operação inválida levanta `DomainError`.
 """
 
@@ -9,6 +11,7 @@ from typing import Any
 
 from autochannel.domain.errors import DomainError
 from autochannel.domain.timeline_doc import Doc, clone, next_id, reflow, validate_doc
+from autochannel.domain.timeline_patch import apply_patch, make_patch
 
 Op = dict[str, Any]
 
@@ -150,6 +153,27 @@ def _add_text(doc: Doc, op: Op) -> None:
     )
 
 
+def _edit_text(doc: Doc, op: Op) -> None:
+    """Troca o conteúdo e/ou o preset de um texto, no lugar (mesmo id, posição e duração).
+
+    Diferente de excluir + `add_text`, é uma operação só: um desfazer, e o *rebase* reaplica
+    sobre o mesmo texto. Texto vazio, maior que 80 caracteres ou preset desconhecido: 422.
+    """
+    item_id = str(op["id"])
+    index = _text_index(doc, item_id)
+    if index is None:
+        raise _invalid("timeline.unknown_text", "Texto não encontrado", "id", item_id)
+    if "text" not in op and "preset" not in op:
+        raise _invalid("timeline.invalid_op", "Operação inválida", "op", "edit_text sem mudança")
+    text = doc["texts"][index]
+    if "text" in op:
+        if not isinstance(op["text"], str):
+            raise TypeError("text precisa ser string")
+        text["text"] = op["text"]
+    if "preset" in op:
+        text["preset"] = str(op["preset"])
+
+
 def _set_transition(doc: Doc, op: Op) -> None:
     doc["transitions"] = [
         t
@@ -209,7 +233,17 @@ def _set_audio(doc: Doc, op: Op) -> None:
 
 
 CLIENT_OPS = frozenset(
-    {"set_audio", "trim", "split", "move", "delete", "add_text", "set_transition", "set_volume"}
+    {
+        "set_audio",
+        "trim",
+        "split",
+        "move",
+        "delete",
+        "add_text",
+        "edit_text",
+        "set_transition",
+        "set_volume",
+    }
 )
 
 HANDLERS = {
@@ -219,6 +253,7 @@ HANDLERS = {
     "move": _move,
     "delete": _delete,
     "add_text": _add_text,
+    "edit_text": _edit_text,
     "set_transition": _set_transition,
     "set_volume": _set_volume,
 }
@@ -226,12 +261,12 @@ HANDLERS = {
 
 def apply_op(doc: Doc, op: Op) -> tuple[Doc, Op]:
     name = str(op.get("op", ""))
-    if name == "restore":  # usado pelo desfazer: volta ao snapshot guardado na inversa
-        return clone(op["doc"]), {"op": "restore", "doc": clone(doc)}
+    if name in ("patch", "restore"):  # usados pelo desfazer: só o servidor os gera
+        target = clone(op["doc"]) if name == "restore" else apply_patch(doc, op["patch"])
+        return target, inverse_of(target, doc)
     handler = HANDLERS.get(name)
     if handler is None:
         raise _invalid("timeline.unknown_op", "Operação desconhecida", "op", name)
-    before = clone(doc)
     updated = clone(doc)
     try:
         handler(updated, op)
@@ -241,4 +276,9 @@ def apply_op(doc: Doc, op: Op) -> tuple[Doc, Op]:
             "timeline.invalid_op", "Operação inválida", "op", f"{name}: parâmetros inválidos"
         ) from error
     validate_doc(updated)
-    return updated, {"op": "restore", "doc": before}
+    return updated, inverse_of(updated, doc)
+
+
+def inverse_of(after: Doc, before: Doc) -> Op:
+    """Operação que leva `after` de volta a `before`: só o delta, não o documento inteiro."""
+    return {"op": "patch", "patch": make_patch(after, before)}

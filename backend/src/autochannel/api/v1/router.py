@@ -40,6 +40,7 @@ from autochannel.api.v1 import (
     jobs,
     me,
     onboarding,
+    render,
     session,
     system,
     voices,
@@ -51,6 +52,7 @@ api_v1.include_router(session.router)
 api_v1.include_router(system.router)
 api_v1.include_router(backup.router)
 api_v1.include_router(voices.router)
+api_v1.include_router(render.router)
 api_v1.include_router(projects.router)
 api_v1.include_router(productions.router)
 api_v1.include_router(ideas.router)

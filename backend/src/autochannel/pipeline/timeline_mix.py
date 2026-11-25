@@ -90,8 +90,15 @@ def master_base_scenes(master: AudioMaster | None, fps: int) -> BaseScenes | Non
 
 def applied_mix(master: AudioMaster | None) -> dict[str, Any]:
     """O que o mestre atual já aplica do editor; mestre sem rascunho equivale ao neutro."""
-    edit = (master.mix_params or {}).get("edit") if master is not None else None
-    return edit if edit is not None else neutral_mix()
+    if master is None:
+        return neutral_mix()
+    params = master.mix_params or {}
+    if params.get("edit") is not None:
+        return dict(params["edit"])
+    # mestre sem edição: aplica o volume de trilha com que foi mixado (o do projeto)
+    if params.get("music_volume") is not None:
+        return neutral_mix(float(params["music_volume"]))
+    return neutral_mix()
 
 
 async def draft_base_scenes(session: AsyncSession, doc: Doc) -> BaseScenes | None:

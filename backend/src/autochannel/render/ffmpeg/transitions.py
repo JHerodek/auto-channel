@@ -5,10 +5,41 @@ cabeça de B). A saída tem `d` quadros e passa pela mesma normalização rígid
 """
 
 import math
+import re
+from collections.abc import Awaitable, Callable
 
+from autochannel.render.ffmpeg.run import Completed, run_checked
 from autochannel.render.profile import RenderProfile
 
+# Presets do editor (F3-T13), na ordem do seletor. Só os que o FFmpeg fixado tem são oferecidos.
 TRANSITION_KINDS = ("fade", "fadeblack", "wipeleft", "slideleft", "dissolve")
+
+Runner = Callable[..., Awaitable[Completed]]
+# Linha de valor do enum `transition` em `ffmpeg -h filter=xfade`: "     fade   0   ..FV... ..."
+_XFADE_VALUE = re.compile(r"^\s+([a-z][a-z0-9_]*)\s+-?\d+\s+\S*FV\S*", re.MULTILINE)
+_supported_cache: dict[str, tuple[str, ...]] = {}
+
+
+def parse_xfade_transitions(help_text: str) -> set[str]:
+    """Nomes das transições que o `xfade` deste FFmpeg conhece (saída de `-h filter=xfade`)."""
+    start = help_text.find("transition")
+    if start < 0:
+        return set()
+    return {match.group(1) for match in _XFADE_VALUE.finditer(help_text, start)}
+
+
+async def supported_transitions(*, runner: Runner = run_checked) -> tuple[str, ...]:
+    """Presets do editor que o FFmpeg do `ffmpeg.lock` suporta (lido uma vez por processo)."""
+    key = "xfade"
+    if key not in _supported_cache:
+        done = await runner(["-hide_banner", "-h", "filter=xfade"], timeout_s=10)
+        known = parse_xfade_transitions(done.stdout.decode("utf-8", "replace"))
+        _supported_cache[key] = tuple(kind for kind in TRANSITION_KINDS if kind in known)
+    return _supported_cache[key]
+
+
+def clear_supported_cache() -> None:
+    _supported_cache.clear()
 
 
 def build_junction_args(
