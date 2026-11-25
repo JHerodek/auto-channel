@@ -70,7 +70,8 @@ quote-style = "double"
 [tool.mypy]
 python_version = "3.12"
 strict = true
-mypy_path = "src"
+# Módulos do Lambda (F6-T03a) são importados pelo nome curto nos testes, como o conftest faz.
+mypy_path = ["src", "../infra/lambda-render"]
 files = ["src", "tests"]
 
 [[tool.mypy.overrides]]
