@@ -183,7 +183,7 @@ class InstagramPublisher:
 
     def _public_session(self, pub: PublicationInput, tunnel: TunnelProvider) -> PublicUrlSession:
         """Abre a URL pública só para arquivo do storage (a confinação é de `open_public_url`)."""
-        root = self.storage_root if self.storage_root is not None else pub.video_path.parent
+        root = self.storage_root or pub.storage_root or pub.video_path.parent
         try:
             key = pub.video_path.resolve().relative_to(root.resolve()).as_posix()
             return open_public_url(root, key, tunnel)

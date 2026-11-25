@@ -54,6 +54,8 @@ class PublicationInput:
     caption: str = ""  # legenda das redes sem título (TikTok, Instagram, Facebook, X)
     video_info: VideoInfo | None = None
     external_account_id: str = ""  # id da conta na rede (página, canal, usuário)
+    # Raiz do armazenamento do app: quem serve o arquivo por URL pública só serve o que está nela.
+    storage_root: Path | None = None
 
 
 @dataclass

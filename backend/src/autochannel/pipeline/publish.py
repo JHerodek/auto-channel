@@ -364,6 +364,7 @@ async def _upload_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[
             synthetic_content=synthetic,
             publish_at=publish_at,
             caption=caption,
+            storage_root=storage.root,
         )
         # Solta a trava de escrita: o SQLite abre `BEGIN IMMEDIATE` em toda transação, e o refresh
         # do token, o ffprobe e a validação abaixo não podem segurá-la (F5-T22).

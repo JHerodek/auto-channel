@@ -1,5 +1,6 @@
 """Instagram (F5-T20): retomada idempotente, ids validados e envio por stream. Sem rede real."""
 
+import dataclasses
 from pathlib import Path
 from typing import Any
 
@@ -312,3 +313,15 @@ async def test_the_upload_streams_in_blocks_without_loading_the_whole_file(
     assert sum(spy.chunks) == size
     assert len(spy.chunks) > 1
     assert max(spy.chunks) <= ig_module.STREAM_BLOCK_BYTES < size
+
+
+async def test_public_url_uses_the_storage_root_sent_by_the_pipeline(tmp_path: Path) -> None:
+    # O registro não conhece a raiz: ela chega na publicação, e arquivo fora dela é recusado.
+    root = tmp_path / "storage"
+    root.mkdir()
+    outside = dataclasses.replace(_pub(tmp_path / "outside.mp4"), storage_root=root)
+    publisher = _publisher(tunnel=FakeTunnelProvider())
+
+    with pytest.raises(PermanentError) as info:
+        await publisher.upload(outside, _ctx(httpx.MockTransport(Meta().handle), []))
+    assert info.value.code == "instagram.public_url"

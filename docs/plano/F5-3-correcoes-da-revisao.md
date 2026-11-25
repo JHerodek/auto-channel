@@ -151,6 +151,9 @@ Marque `upload_state={"quota_reserved": true}` na mesma transação da reserva; 
 **Passo 4 — Agendamento atrasado (arquivo: `publishers/facebook/publisher.py:89-91`; ~40 min)**
 Janela de agendamento revalidada no job: em vez de `PermanentError`, reagende ou publique agora, conforme a regra de T10.
 **Verifique:** teste com job atrasado.
+**Resultado da execução (25/11/2026):**
+- Passos 1 a 3: `upload_publication` envolve o envio e marca `failed` em qualquer `PermanentError` (só se a publicação ainda está `queued` ou `uploading`, então não desfaz envio nem cancelamento); `quota_reserved` no `upload_state` (fora do estado de retomada do publicador) evita reservar a cota do YouTube a cada retry transitório, e `_mark(failed)` o libera para o "tentar de novo". Os achados eram reais: 4 dos 5 testes novos falham no código antigo (`test_publish_failures.py`).
+- Passo 4: o Facebook agora sobe um agendamento mais perto que o mínimo da Meta até esse mínimo (+60 s de folga), em vez de falhar de vez; nunca antecipa. Mais longe que 75 dias e horário sem fuso continuam recusados. Testes atualizados em `test_facebook_publisher.py`.
 **Fechamento:** gate de backend · commit: `fix(publish): falha permanente marca failed e reserva de cota idempotente`.
 
 ---
@@ -209,6 +212,9 @@ Substitua `data["publish_id"]`, `body["id"]`, `body["uri"]`, `body["video_id"]`,
 **Passo 6 — Envio por stream (~80 min)**
 Instagram e Facebook carregam até 1 GB em memória (`read_bytes`). Envie por gerador assíncrono em blocos (com `to_thread`) e `Content-Length` explícito.
 **Verifique:** teste que mede que o envio não materializa o arquivo inteiro.
+**Resultado da execução (25/11/2026, por agente independente, commit `3e3a1fd`):** todos os achados da ficha eram reais (testes novos falhavam antes). Testes de cobertura que já passavam: Instagram 4/17/613 e 190, TikTok dois 403. Extra: o `ValueError` de `plan_chunks` (mais de 1000 partes) escapava cru do `upload()` e agora é `PermanentError("tiktok.file_too_large")`. Mensagens cruas do TikTok e da Meta vão só ao log.
+- Limites que ficaram: (a) Instagram com resposta de `media_publish` perdida: o contêiner já aparece `PUBLISHED`, mas o `media_id` não é conhecido; o adaptador devolve o `container_id` como `external_id` (`TODO(F5-T26)`); (b) Facebook com `finishing` e status diferente de `ready` repete o `finish`, e a semântica de repetir o `finish` na Meta **não foi verificada**; (c) `_stream_file` e `_require_numeric_id` estão duplicados entre Instagram e Facebook.
+- Ligação feita depois: a raiz do storage chega ao Instagram por `PublicationInput.storage_root`, preenchida pelo pipeline, para a URL pública só servir arquivos do storage.
 **Fechamento:** gate de backend · testes que faltam (Instagram `processing_timeout`, 4/17/613, 190; TikTok dois 403 e 1000+ partes) · commit: `fix(publishers): retomada idempotente e envio por stream`.
 
 ---
@@ -236,6 +242,9 @@ Contradição confirmada por dois revisores: o ADR §4 afirma PKCE, o código n�
 **Passo 5 — Fluxos que faltam (arquivo: `api/oauth/`; ~60 min)**
 As rotas de início de TikTok, Meta e X não existem e `oauth_flows = {}` deixa o relay sempre em 409. Se a conexão dessas redes fica para a Etapa final, **registre isso no plano** (não deixe implícito) e adicione teste que garante a resposta 409 clara.
 **Verifique:** gate de backend.
+**Resultado da execução (25/11/2026, por agente independente, commit `4d0c9a2`):** `temp_url` (Range sem número gigante, encerramento pela união de intervalos entregues e só após o `send` voltar sem erro), callback do YouTube (`platform` e `expires_at` no `UPDATE` atômico, `no-store`), `repr(False)` nos segredos (o `PageToken` do Facebook já tinha: achado falso naquele caso), ADR-013 §3 e §4 corrigidos (PKCE só TikTok e Google; "Incerto" para a Meta; o GitHub Pages pode registrar acessos) e teste de 409 claro para as redes sem fluxo.
+- **Não conferido por mutação:** o teste do `state` que expira entre a checagem e o `UPDATE` do YouTube.
+- **Pendência explícita (passo 5):** as rotas de início do OAuth de TikTok, Meta e X **não existem**; o relay responde 409 para elas e as redes só se conectam na Etapa final (F5-T03, T04, T05, T08). Até lá, TikTok, Instagram e Facebook só funcionam em teste.
 **Fechamento:** commit: `fix(security): endurece relay, URL temporária e segredos em repr`.
 
 ---
@@ -312,6 +321,9 @@ Invalidação com `project_id` na chave. Derive as opções de status e rede do 
 **Verifique:** `pnpm typecheck && pnpm lint && pnpm test` → verde.
 
 **Passo 5 — Fechamento (~20 min)**
+**Resultado da execução (25/11/2026, por agente independente, commit `386e90c`):** paginação com `useInfiniteQuery` próprio (o `api.useInfiniteQuery` manda `cursor=0` na primeira página e o backend responderia 400), `Skeleton`, vazio com filtro e "Limpar filtros", `reason` no `UnavailableCard`, toasts, motivo do botão em `title` e `sr-only`, foco por token, chaves com `project_id`. 130 arquivos e 670 testes passando, cobertura 86,44%.
+- **Não cumprido como pedido:** derivar status e rede do schema gerado é inviável, porque o backend tipa `status` e `platform` como `string` sem enum. Ficaram como constantes únicas e comentadas; derivar de verdade exige o backend expor `Literal` ou enum.
+- **Não verificado:** Playwright nos temas claro e escuro (passo 5) não foi executado; o foco, o `title` e o skeleton não foram vistos no navegador. Também não há teste `vitest-axe` para `distribution`.
 Playwright nos temas claro e escuro da tela · atualize o manual se algo visível mudou · commit: `fix(distribution): paginação, estados e feedback da tela Publicações`.
 
 ---

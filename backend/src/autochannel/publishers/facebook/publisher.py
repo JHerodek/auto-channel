@@ -15,6 +15,7 @@ antes do `finish` e, na retomada, o estado do vídeo é consultado antes de repe
 """
 
 import asyncio
+import dataclasses
 import re
 from collections.abc import AsyncIterator, Callable
 from datetime import UTC, datetime, timedelta
@@ -46,6 +47,8 @@ MAX_VIDEO_BYTES = 1024 * 1024 * 1024  # SPIKE: reconfirmar
 # Agendamento nativo: intervalo permitido pela Meta. SPIKE: reconfirmar os limites.
 MIN_SCHEDULE_AHEAD = timedelta(minutes=10)
 MAX_SCHEDULE_AHEAD = timedelta(days=75)
+# Folga sobre o mínimo da Meta: o relógio dela pode estar adiantado e o envio leva tempo.
+SCHEDULE_MARGIN = timedelta(seconds=60)
 
 
 class FacebookPublisher:
@@ -79,9 +82,22 @@ class FacebookPublisher:
                 problems.append("aspect_not_vertical")
             if info.size_bytes > MAX_VIDEO_BYTES:
                 problems.append("file_too_large")
-        if pub.publish_at is not None and not self._schedule_in_window(pub.publish_at):
+        # Perto demais não é erro: `_effective_publish_at` sobe para o mínimo da Meta no envio.
+        effective = self._effective_publish_at(pub.publish_at)
+        if effective is not None and not self._schedule_in_window(effective):
             problems.append("schedule_out_of_range")
         return problems
+
+    def _effective_publish_at(self, when: datetime | None) -> datetime | None:
+        """Horário que a Meta aceita: um agendamento mais perto que o mínimo sobe até ele (F5-T18).
+
+        Um job atrasado ou um retry não pode perder o agendamento de vez por ter caído na janela
+        de 10 minutos; publicar um pouco depois do pedido é melhor que falhar. Nunca antecipa.
+        """
+        if when is None or when.tzinfo is None:
+            return when  # sem fuso a janela não vale: `_schedule_in_window` recusa
+        earliest = self.clock() + MIN_SCHEDULE_AHEAD + SCHEDULE_MARGIN
+        return earliest if when < earliest else when
 
     def _schedule_in_window(self, when: datetime) -> bool:
         if when.tzinfo is None:
@@ -94,9 +110,12 @@ class FacebookPublisher:
         if not page_id:
             raise PermanentError("facebook.page_missing", "a conta não tem a Página escolhida")
         _require_numeric_id(page_id, "facebook.page_id")
-        if pub.publish_at is not None and not self._schedule_in_window(pub.publish_at):
+        effective = self._effective_publish_at(pub.publish_at)
+        if effective is not None and not self._schedule_in_window(effective):
             # Confere antes de subir os bytes: um vídeo enviado e não agendado ficaria órfão.
             raise PermanentError("facebook.schedule_out_of_range", "horário fora do permitido")
+        if effective != pub.publish_at:
+            pub = dataclasses.replace(pub, publish_at=effective)
         async with httpx.AsyncClient(
             timeout=httpx.Timeout(300.0, connect=30.0),
             transport=ctx.transport,
