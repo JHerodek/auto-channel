@@ -119,7 +119,7 @@ def test_budget_at_85_percent_raises_budget_alert(overview_client: tuple[TestCli
     body = client.get("/api/v1/overview").json()
 
     card = _card(body, project_id)
-    assert card["spent_month_usd"] == 8.5
+    assert card["spent_month_usd"] == "8.5000"
     assert card["budget_pct"] == 85.0
     alerts = [a for a in body["alerts"] if a["kind"] == "budget_alert"]
     assert len(alerts) == 1

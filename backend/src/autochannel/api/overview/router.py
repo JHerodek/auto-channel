@@ -30,6 +30,7 @@ from autochannel.pipeline import revenue_read
 from autochannel.publishers.quota import YOUTUBE, next_reset, used_today
 from autochannel.storage.usage import disk_usage
 from autochannel.usage.budget import check_budget
+from autochannel.usage.service import spent_usd
 
 router = APIRouter(prefix="/overview", tags=["overview"])
 
@@ -37,6 +38,7 @@ REVIEW_STATUSES = (S.SCRIPT_REVIEW, S.STORYBOARD_REVIEW, S.REVIEW)
 DISK_ALERT_STATES = ("alert", "full")
 VIEWS_WINDOW_DAYS = 28
 DEAD_JOB_WINDOW = timedelta(hours=24)
+MONEY_SCALE = Decimal("0.0001")
 
 AlertKind = Literal["budget_alert", "quota_exhausted", "disk_alert", "token_revoked", "job_dead"]
 
@@ -52,7 +54,7 @@ class ProjectCardOut(BaseModel):
     project: ProjectRefOut
     productions_by_status: dict[str, int]
     pending_approvals: int
-    spent_month_usd: float
+    spent_month_usd: Decimal
     budget_pct: float | None
     views_28d: int
     revenue_month_usd: Decimal
@@ -137,6 +139,7 @@ async def get_overview(session: SessionDep) -> OverviewOut:
             project_id=project.id, slug=project.slug, timezone=project.timezone
         )
         summary = await usage_summary(context, session)
+        spent_month = await spent_usd(session, project.id, None, today.replace(day=1))
         # Teto do projeto inteiro: `provider=""` só casa com orçamentos sem provedor.
         decision = await check_budget(session, project.id, "", Decimal(0), today=today)
         local_today = local_date(now, project.timezone)
@@ -162,7 +165,7 @@ async def get_overview(session: SessionDep) -> OverviewOut:
                 ),
                 productions_by_status=by_status,
                 pending_approvals=sum(by_status.get(str(s), 0) for s in REVIEW_STATUSES),
-                spent_month_usd=summary.total_spent_usd,
+                spent_month_usd=spent_month.quantize(MONEY_SCALE),
                 budget_pct=summary.project_pct_used,
                 views_28d=int(read.summarize(snapshots)["views"]),
                 revenue_month_usd=revenue_usd,

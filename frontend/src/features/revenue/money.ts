@@ -45,6 +45,14 @@ function toScaled(value: string): bigint {
   return BigInt(whole) * SCALE + BigInt(fraction.padEnd(4, '0'));
 }
 
+/** Soma strings decimais (até 4 casas) em BigInt, sem `float`. Lista vazia soma `0.0000`. */
+export function sumDecimals(values: readonly string[]): string {
+  const total = values.reduce((sum, value) => sum + toScaled(value), 0n);
+  const whole = total / SCALE;
+  const fraction = (total % SCALE).toString().padStart(4, '0');
+  return `${whole.toString()}.${fraction}`;
+}
+
 /**
  * Prévia em USD: `amount / rate`, arredondada para 4 casas com meio-par (igual ao backend).
  * Devolve `null` se a taxa não for positiva.

@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { normalizeAmount, parseAmount, previewUsd } from '@/features/revenue/money';
+import { normalizeAmount, parseAmount, previewUsd, sumDecimals } from '@/features/revenue/money';
 
 describe('money', () => {
+  it('soma decimais sem float: 0,1 + 0,2 dá exatamente 0,3', () => {
+    expect(sumDecimals(['0.1000', '0.2000'])).toBe('0.3000');
+    expect(sumDecimals([])).toBe('0.0000');
+  });
+
   it('lê valores em pt-BR e com ponto', () => {
     expect(normalizeAmount('1.234,56')).toBe('1234.56');
     expect(normalizeAmount('250,00')).toBe('250.00');

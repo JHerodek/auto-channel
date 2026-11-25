@@ -14,6 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from autochannel.db.models.analytics_snapshot import AnalyticsSnapshot
+from autochannel.db.models.production import Production
 from autochannel.db.models.publication import Publication
 from autochannel.domain.timezones import local_date, safe_zone
 from autochannel.pipeline.analytics_schedule import as_utc
@@ -29,9 +30,10 @@ SortKey = Literal["views", "avg_view_pct", "ctr"]
 class Row:
     publication_id: uuid.UUID
     production_id: uuid.UUID
-    title_hint: str  # id externo do vídeo; o título vem do SEO quando existir
+    title_hint: str  # id externo do vídeo (apoio)
     published_at: datetime
     snapshot: AnalyticsSnapshot
+    title: str = ""  # título de trabalho da produção
 
 
 def pct_delta(current: float, previous: float) -> float | None:
@@ -134,8 +136,9 @@ async def latest_snapshots(
 ) -> list[Row]:
     lower, upper = period_bounds(start, end, tz)
     result = await session.execute(
-        select(AnalyticsSnapshot, Publication)
+        select(AnalyticsSnapshot, Publication, Production.working_title)
         .join(Publication, Publication.id == AnalyticsSnapshot.publication_id)
+        .join(Production, Production.id == Publication.production_id)
         .where(
             AnalyticsSnapshot.project_id == project_id,
             Publication.published_at >= lower,
@@ -149,7 +152,8 @@ async def latest_snapshots(
             title_hint=publication.external_id or "",
             published_at=publication.published_at or lower,
             snapshot=snapshot,
+            title=working_title or "",
         )
-        for snapshot, publication in result.all()
+        for snapshot, publication, working_title in result.all()
     ]
     return latest_per_publication(rows, window)

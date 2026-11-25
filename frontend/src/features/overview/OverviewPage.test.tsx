@@ -19,7 +19,7 @@ function project(id: string, slug: string, name: string, accent: string | null =
     project: { id, slug, name, accent_color: accent },
     productions_by_status: {},
     pending_approvals: 0,
-    spent_month_usd: 0,
+    spent_month_usd: '0.0000',
     budget_pct: null,
     views_28d: 0,
     revenue_month_usd: '0.00',
@@ -130,6 +130,16 @@ describe('OverviewPage', () => {
     expect(screen.getByText('Receita do mês')).toBeInTheDocument();
     expect(screen.getByText(/\+US\$\s13,50/)).toBeInTheDocument();
     expect(screen.getByText(/US\$\s10,00/)).toBeInTheDocument();
+  });
+
+  it('soma o gasto do mês em decimal: 0,1 + 0,2 dá US$ 0,30', async () => {
+    stubOverview([
+      { ...project('p1', 'canal-sono', 'Canal do sono'), spent_month_usd: '0.1000' },
+      { ...project('p2', 'canal-foco', 'Canal do foco'), spent_month_usd: '0.2000' },
+    ]);
+    renderPage();
+    const total = await screen.findByText(/US\$\s0,30/);
+    expect(total.parentElement).toHaveTextContent('Custo do mês');
   });
 
   it('shows the global quota and disk indicators', async () => {
