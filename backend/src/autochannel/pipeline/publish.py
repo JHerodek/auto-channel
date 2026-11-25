@@ -61,6 +61,7 @@ PLAYLIST_JOB = "publish.playlist"  # F3-T08: vídeo na playlist da série (auto_
 # TODO(F1-T30): a auditoria aprovada vira configuração real; por ora vem da conta (padrão: não).
 AUDIT_FLAG = "api_audit_approved"
 ACCOUNT_DISCONNECTED = "disconnected"
+QUOTA_RESERVED_KEY = "quota_reserved"
 NETWORK_LABELS = {"tiktok": "TikTok", "instagram": "Instagram", "facebook": "Facebook", "x": "X"}
 DISCONNECTED_MESSAGE = "a conta do YouTube foi desconectada; reconecte o canal para publicar"
 
@@ -251,8 +252,29 @@ async def _thumbnail_path(
     return storage.local_path(asset.storage_key) if asset is not None else None
 
 
+OPEN_STATUSES = frozenset({"queued", "uploading"})
+
+
 @job_handler("publish.upload")
 async def upload_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any]:
+    """Envia a publicação. Falha permanente nunca deixa a publicação em `queued` (F5-T18)."""
+    try:
+        return await _upload_publication(ctx, payload)
+    except PermanentError as error:
+        await _fail_if_open(ctx, uuid.UUID(str(payload["publication_id"])), str(error))
+        raise
+
+
+async def _fail_if_open(ctx: JobContext, publication_id: uuid.UUID, message: str) -> None:
+    """Marca `failed` só se a publicação ainda está aberta: não desfaz envio nem cancelamento."""
+    async with ctx.session_factory() as session:
+        row = await session.get(Publication, publication_id)
+        if row is None or row.status not in OPEN_STATUSES:
+            return
+    await _mark(ctx, publication_id, status="failed", error=message)
+
+
+async def _upload_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any]:
     publication_id = uuid.UUID(str(payload["publication_id"]))
     if ctx.storage_root is None:
         raise PermanentError("storage.not_configured", "raiz do storage não configurada")
@@ -305,7 +327,11 @@ async def upload_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[s
         )
         if publish_at is not None and publish_at <= utcnow():
             raise PermanentError("publish.schedule_in_past", "o horário agendado já passou")
-        resume_state = dict(publication.upload_state or {}) or None
+        # `quota_reserved` marca que a cota do YouTube já foi reservada numa tentativa anterior que
+        # falhou antes de existir estado de retomada; não é estado do publicador.
+        saved_state = dict(publication.upload_state or {})
+        already_reserved = bool(saved_state.pop(QUOTA_RESERVED_KEY, False))
+        resume_state = saved_state or None
         # O token vem antes da cota: se o acesso foi revogado, nada é reservado.
         token = await _access_token(session, ctx, account)
         # A declaração vem das respostas de conformidade (versão atual do YouTube), não do SEO da
@@ -361,7 +387,7 @@ async def upload_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[s
                 )
             if not decision.allowed:
                 raise PermanentError("quota.invalid_decision", "cota negada sem horário")
-        if resume_state is None and platform == PLATFORM:
+        if resume_state is None and platform == PLATFORM and not already_reserved:
             # Upload novo: a cota é reservada antes de enviar. Retomadas já a reservaram.
             # O id do projeto é lido antes de qualquer rollback (que expira os objetos).
             quota_project_id = production.project_id
@@ -383,6 +409,9 @@ async def upload_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[s
                 if not decision.allowed:
                     raise PermanentError("quota.invalid_decision", "cota negada sem horário")
         account_id = account.id
+        if platform == PLATFORM and resume_state is None:
+            # Gravado na mesma transação da reserva: retry transitório não reserva de novo.
+            publication.upload_state = {QUOTA_RESERVED_KEY: True}
         publication.status = "uploading"
         publication.updated_at = utcnow()
         await session.commit()
@@ -719,6 +748,9 @@ async def _mark(ctx: JobContext, publication_id: uuid.UUID, *, status: str, erro
             project_id = row.project_id
             row.status = status
             row.last_error = sanitize_error_message(error)
+            if status == "failed" and row.upload_state:
+                kept = {k: v for k, v in row.upload_state.items() if k != QUOTA_RESERVED_KEY}
+                row.upload_state = kept or None
             row.updated_at = utcnow()
             await session.commit()
     if project_id is not None:
