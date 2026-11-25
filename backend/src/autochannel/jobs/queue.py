@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 import structlog
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import String, cast, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -177,6 +177,8 @@ async def reserve(
     overflowed: dict[uuid.UUID, str] | None = None,
     job_types: frozenset[str] | None = None,
     exclude_types: frozenset[str] = frozenset(),
+    backend: str | None = None,
+    only_excluded_by: str | None = None,
 ) -> Job | None:
     """Reserva o próximo job elegível, respeitando o rate limit do `rate_key`.
 
@@ -191,6 +193,11 @@ async def reserve(
     `overflow`: quando o limite local (rpm/rpd) nega, o hook pode autorizar uma reserva (já
     sujeita ao limitador dela); o job é reservado mesmo assim e `overflowed[job.id]` recebe o
     nome da reserva. Sem hook, ou sem reserva disponível, o job é adiado como sempre.
+
+    `backend` (F6-T03b): pula jobs cujo `payload.excluded_backends` contém esse backend (o Lambda
+    não pega o que já recusou). `only_excluded_by`: só pega jobs que excluem esse backend (o
+    inline pega o que o Lambda devolveu). Os dois filtram no SQL pelo texto do JSON e confirmam
+    no Python, porque o SQL sozinho casaria outras chaves com o mesmo texto.
     """
     if not capabilities:
         return None
@@ -215,9 +222,15 @@ async def reserve(
             statement = statement.where(Job.type.not_in(sorted(exclude_types)))
         if saturated:
             statement = statement.where(or_(Job.rate_key.is_(None), Job.rate_key.not_in(saturated)))
+        if backend is not None:
+            statement = statement.where(_payload_has(backend) == 0)
+        if only_excluded_by is not None:
+            statement = statement.where(_payload_has(only_excluded_by) > 0)
         candidates = (await session.execute(statement)).all()
         learned = False
         for job_id, rate_key, project_id in candidates:
+            if not await _eligible_for_backend(session, job_id, backend, only_excluded_by):
+                continue
             overflow_info: tuple[str, str] | None = None
             if rate_key is not None:
                 limits = limits_for(rate_key)
@@ -277,6 +290,23 @@ async def reserve(
         if len(candidates) < CANDIDATES_PER_RESERVE or not learned:
             return None
     return None
+
+
+def _payload_has(backend: str) -> Any:
+    """Texto do JSON do payload contém `"<backend>"`: filtro de SQL barato (conferido no Python)."""
+    return func.instr(cast(Job.payload, String), f'"{backend}"')
+
+
+async def _eligible_for_backend(
+    session: AsyncSession, job_id: uuid.UUID, backend: str | None, only_excluded_by: str | None
+) -> bool:
+    if backend is None and only_excluded_by is None:
+        return True
+    payload = await session.scalar(select(Job.payload).where(Job.id == job_id)) or {}
+    excluded = (payload or {}).get("excluded_backends") or []
+    if backend is not None and backend in excluded:
+        return False
+    return only_excluded_by is None or only_excluded_by in excluded
 
 
 async def _owned_lease(session: AsyncSession, job_id: uuid.UUID, worker_id: str) -> Job:

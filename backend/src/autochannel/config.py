@@ -32,6 +32,20 @@ class Settings(BaseSettings):
     # O `redirect_uri` de TikTok, Instagram e Facebook é `<raiz>/oauth/<rede>/`. Vazio: sem relay.
     oauth_relay_url: str = Field(default="", validation_alias="AUTOCHANNEL_OAUTH_RELAY_URL")
 
+    # Ordem dos backends de render por segmento (F6-T03b): `inline`, `agent` ou `lambda`.
+    render_backends: str = Field(default="inline", validation_alias="RENDER_BACKENDS")
+    # Lambda (só `hybrid`). O segredo do callback vem do ambiente; em produção o OpenTofu o preenche
+    # a partir do parâmetro SSM SecureString (F6-T04b). Nunca vai ao banco nem à API.
+    lambda_function_name: str = Field(default="", validation_alias="LAMBDA_FUNCTION_NAME")
+    lambda_callback_url: str = Field(default="", validation_alias="LAMBDA_CALLBACK_URL")
+    lambda_callback_secret: SecretStr = Field(
+        default=SecretStr(""), validation_alias="LAMBDA_CALLBACK_SECRET"
+    )
+    lambda_callback_secret_param: str = Field(
+        default="/autochannel/lambda-callback-secret",
+        validation_alias="LAMBDA_CALLBACK_SECRET_PARAM",
+    )
+
     @model_validator(mode="after")
     def _derive_from_data_dir(self) -> "Settings":
         if not self.data_dir:

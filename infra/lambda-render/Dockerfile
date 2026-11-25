@@ -15,5 +15,6 @@ COPY --from=fetch /opt/ffmpeg /opt/ffmpeg
 COPY backend/src/autochannel/render/fonts/ /opt/fonts/
 COPY infra/lambda-render/contract.py infra/lambda-render/handler.py infra/lambda-render/validate.py ${LAMBDA_TASK_ROOT}/
 COPY backend/src/autochannel/render/ffmpeg/argcheck.py ${LAMBDA_TASK_ROOT}/
+COPY backend/src/autochannel/agent/signing.py ${LAMBDA_TASK_ROOT}/
 ENV FFMPEG_PATH=/opt/ffmpeg/ffmpeg FFPROBE_PATH=/opt/ffmpeg/ffprobe FONTS_DIR=/opt/fonts
 CMD ["handler.handler"]

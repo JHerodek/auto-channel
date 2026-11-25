@@ -49,11 +49,17 @@ class Worker:
         allow_fake: bool = False,
         storage_root: Path | None = None,
         excluded_types: Callable[[], Awaitable[frozenset[str]]] | None = None,
+        fallback_types: frozenset[str] = frozenset(),
+        fallback_from: str | None = None,
     ) -> None:
         self._event_bus = event_bus
         self._storage_root = storage_root
         # F6: tipos que o inline deixa para o agente quando ele está online (ver agent/presence.py).
         self._excluded_types = excluded_types
+        # F6-T03b: jobs de `fallback_types` que o backend `fallback_from` recusou (teto ou falhas)
+        # rodam aqui mesmo com o tipo excluído para o backend normal.
+        self._fallback_types = fallback_types
+        self._fallback_from = fallback_from
         self._kek = kek
         self._allow_fake = allow_fake
         self._session_factory = session_factory
@@ -120,17 +126,28 @@ class Worker:
 
     async def _reserve_one(self) -> Job | None:
         excluded = await self._excluded_types() if self._excluded_types else frozenset()
+        capabilities = {Capability(c) for c in self._capabilities}
         async with self._session_factory() as session:
             job = await reserve(
                 session,
                 self._worker_id,
-                {Capability(c) for c in self._capabilities},
+                capabilities,
                 now=utcnow(),
                 lease_seconds=self._lease_seconds,
                 overflow=self._overflow,
                 overflowed=self._overflowed,
                 exclude_types=excluded,
             )
+            if job is None and excluded and self._fallback_from and self._fallback_types:
+                job = await reserve(
+                    session,
+                    self._worker_id,
+                    capabilities,
+                    now=utcnow(),
+                    lease_seconds=self._lease_seconds,
+                    job_types=self._fallback_types,
+                    only_excluded_by=self._fallback_from,
+                )
             await session.commit()
         if job is not None:
             self._announce(job)

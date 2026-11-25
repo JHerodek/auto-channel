@@ -246,12 +246,15 @@ def test_exempt_set_is_exactly_the_expected_one() -> None:
     from autochannel.api.auth.guard import EXEMPT_PATHS
     from autochannel.api.security import TOKEN_EXEMPT_PATHS
 
+    # O callback do Lambda (F6-T03b) é isento só do token e do login: autentica pelo HMAC.
     assert {
         "/healthz",
         "/api/v1/session/bootstrap",
         "/api/v1/oauth/youtube/callback",
+        "/api/v1/render/callback",
     } == TOKEN_EXEMPT_PATHS
     assert "/api/v1/oauth/youtube/callback" in EXEMPT_PATHS
+    assert "/api/v1/render/callback" in EXEMPT_PATHS
 
 
 class _FakeRevoker:

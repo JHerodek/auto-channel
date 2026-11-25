@@ -601,6 +601,23 @@
         }
       }
     },
+    "/api/v1/render/callback": {
+      "post": {
+        "tags": ["render"],
+        "summary": "Lambda Callback",
+        "operationId": "render_lambda_callback",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects": {
       "post": {
         "tags": ["projects"],
@@ -3084,6 +3101,7 @@
       "get": {
         "tags": ["timeline"],
         "summary": "Get Timeline",
+        "description": "Documento do editor. Só lê: o rebase pendente e o rascunho novo são gravados na primeira\nescrita (`POST`), nunca aqui.",
         "operationId": "timeline_get_timeline",
         "parameters": [
           {
@@ -5580,6 +5598,23 @@
             }
           },
           {
+            "name": "platform",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[a-z0-9_]{1,16}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Platform"
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -5658,6 +5693,56 @@
             }
           }
         },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/comments/{comment_id}/actions/regenerate-draft": {
+      "post": {
+        "tags": ["engagement"],
+        "summary": "Regenerate Draft",
+        "description": "Pede outra sugestão de resposta. Só enfileira o rascunho; nada é enviado aqui.\n\nComentário sinalizado nunca vai ao LLM (o job também confere). A chave de idempotência é\nnova a cada tentativa: o rascunho anterior só é descartado quando o novo chega.",
+        "operationId": "engagement_regenerate_draft",
+        "parameters": [
+          {
+            "name": "comment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Comment Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
         "responses": {
           "202": {
             "description": "Successful Response",
@@ -13831,7 +13916,7 @@
             "title": "Pending Approvals"
           },
           "spent_month_usd": {
-            "type": "number",
+            "type": "string",
             "title": "Spent Month Usd"
           },
           "budget_pct": {
@@ -14347,6 +14432,10 @@
             "type": "string",
             "title": "External Id"
           },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
           "published_on": {
             "type": "string",
             "format": "date",
@@ -14374,6 +14463,7 @@
           "publication_id",
           "production_id",
           "external_id",
+          "title",
           "published_on",
           "views",
           "avg_view_pct",
@@ -15421,6 +15511,11 @@
       },
       "SceneRowOut": {
         "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
           "position": {
             "type": "integer",
             "title": "Position"
@@ -15453,6 +15548,7 @@
         },
         "type": "object",
         "required": [
+          "id",
           "position",
           "section",
           "narration_text",

@@ -11,10 +11,9 @@ from typing import Annotated
 import structlog
 from fastapi import FastAPI, Query
 from fastapi.routing import APIRoute
-from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from autochannel import __version__
-from autochannel.agent.presence import excluded_while_agent_online
 from autochannel.api.errors import register_error_handlers
 from autochannel.api.events import EventBus
 from autochannel.api.oauth.start import build_flows
@@ -29,10 +28,18 @@ from autochannel.api.v1.router import api_v1
 from autochannel.config import Settings, get_settings
 from autochannel.db.engine import create_engine
 from autochannel.db.session import create_session_factory
+from autochannel.domain.errors import DomainError
 from autochannel.jobs.worker import Worker
 from autochannel.logging import configure_logging
 from autochannel.providers.llm.prompts.loader import seed_prompts
 from autochannel.providers.registry import load_ai_limits
+from autochannel.render.backends.lambda_backend import (
+    LambdaDispatcher,
+    LambdaRenderBackend,
+    LambdaTarget,
+    build_lambda_client,
+)
+from autochannel.render.backends.routing import current_route, excluded_for_route, parse_order
 from autochannel.scheduler.runner import build_scheduler
 from autochannel.secrets.kek import KekProvider, kek_from_env
 from autochannel.secrets.service import verify_kek
@@ -49,6 +56,57 @@ def _operation_id(route: APIRoute) -> str:
     """IDs estáveis `<tag>_<nome>` para gerar o cliente TS (ver api-conventions)."""
     tag = route.tags[0] if route.tags else "api"
     return f"{tag}_{route.name}"
+
+
+def _check_lambda_settings(settings: Settings, order: list[str]) -> None:
+    """Com `lambda` na ordem, o nome da função, a URL do callback e o segredo são obrigatórios."""
+    if "lambda" not in order:
+        return
+    missing = [
+        name
+        for name, value in (
+            ("LAMBDA_FUNCTION_NAME", settings.lambda_function_name),
+            ("LAMBDA_CALLBACK_URL", settings.lambda_callback_url),
+            ("LAMBDA_CALLBACK_SECRET", settings.lambda_callback_secret.get_secret_value()),
+        )
+        if not value
+    ]
+    if missing:
+        raise DomainError(
+            code="render.lambda_not_configured",
+            title="Backend lambda sem configuração",
+            status=500,
+            detail=", ".join(missing),
+        )
+
+
+async def _route_exclusions(
+    session_factory: async_sessionmaker[AsyncSession], order: list[str]
+) -> frozenset[str]:
+    """Tipos que o worker inline deixa para outro backend (F6-T03b, passo 3)."""
+    return excluded_for_route(await current_route(session_factory, order))
+
+
+def _lambda_backend(
+    app_: FastAPI,
+    settings: Settings,
+    session_factory: async_sessionmaker[AsyncSession],
+    kek: KekProvider,
+) -> LambdaRenderBackend:
+    target = LambdaTarget(
+        function_name=settings.lambda_function_name,
+        callback_url=settings.lambda_callback_url,
+        secret_param=settings.lambda_callback_secret_param,
+    )
+    return LambdaRenderBackend(
+        client=build_lambda_client(),
+        target=target,
+        transfer=app_.state.transfer_store,
+        storage_root=Path(settings.storage_root),
+        session_factory=session_factory,
+        event_bus=app_.state.event_bus,
+        kek=kek,
+    )
 
 
 def create_app(
@@ -88,6 +146,8 @@ def create_app(
             structlog.get_logger().info("instance_token", token=cfg.token)
         worker: Worker | None = None
         worker_task: asyncio.Task[None] | None = None
+        dispatcher: LambdaDispatcher | None = None
+        dispatcher_task: asyncio.Task[None] | None = None
         scheduler = None
         if start_worker:
             if settings.deploy_profile == "dev":
@@ -128,14 +188,24 @@ def create_app(
                 allow_fake=settings.deploy_profile == "dev",
                 storage_root=Path(settings.storage_root),
                 excluded_types=(
-                    (lambda: excluded_while_agent_online(session_factory))
+                    (lambda: _route_exclusions(session_factory, app_.state.render_order))
                     if settings.deploy_profile == "hybrid"
                     else None
                 ),
+                fallback_types=frozenset({"render.segment"}),
+                fallback_from="lambda",
             )
             app_.state.worker = worker
             worker_task = asyncio.create_task(worker.run())
             worker_task.add_done_callback(_log_worker_exit)
+            if settings.deploy_profile == "hybrid" and "lambda" in app_.state.render_order:
+                dispatcher = LambdaDispatcher(
+                    _lambda_backend(app_, settings, session_factory, kek),
+                    app_.state.render_order,
+                    session_factory,
+                )
+                dispatcher_task = asyncio.create_task(dispatcher.run())
+                dispatcher_task.add_done_callback(_log_worker_exit)
             scheduler = build_scheduler(session_factory)
             scheduler.start()
         try:
@@ -143,6 +213,9 @@ def create_app(
         finally:
             if scheduler is not None:
                 scheduler.shutdown(wait=False)
+            if dispatcher is not None and dispatcher_task is not None:
+                dispatcher.stop()
+                await dispatcher_task
             if worker is not None and worker_task is not None:
                 await worker.stop(grace_seconds=30)
                 await worker_task
@@ -166,6 +239,11 @@ def create_app(
     app.state.deploy_profile = settings.deploy_profile
     # Falha de configuração (ex.: hybrid sem S3_BUCKET) aparece já no startup (F6-T02).
     app.state.transfer_store = get_transfer_store(settings)
+    # Ordem dos backends de render (F6-T03b). Configuração inválida falha já no startup.
+    app.state.render_order = parse_order(settings.render_backends, settings.deploy_profile)
+    _check_lambda_settings(settings, app.state.render_order)
+    secret = settings.lambda_callback_secret.get_secret_value()
+    app.state.lambda_callback_secret = secret.encode("utf-8") if secret else None
     app.state.event_bus = EventBus()
     app.state.storage_root = Path(settings.storage_root)
     # O redirect do OAuth é o loopback na porta efetiva (o Google exige correspondência exata).

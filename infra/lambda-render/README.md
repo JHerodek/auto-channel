@@ -52,7 +52,16 @@ Sem contêiner, o `handler` foi exercitado com `http_get`/`http_put` reais, cont
 HTTP em loopback, e com o FFmpeg 8.1.3 de `scripts/fetch-ffmpeg`. Essa verificação não cobre a
 imagem nem o emulador.
 
+## Callback assinado (F6-T03b)
+
+O handler termina com um POST para `callback.url`, assinado com `signing.py` (HMAC sobre o
+corpo cru, janela de 300 s). O segredo vem de `LAMBDA_CALLBACK_SECRET` (preenchido pelo OpenTofu
+a partir do SSM). Erro de render gera callback `status=error` e **relança**: por isso a função
+precisa de `maximum_retry_attempts = 0` (F6-T04b), senão o Lambda repete e cobra de novo.
+
+`Dockerfile.dockerignore` (ao lado do Dockerfile) restringe o contexto a esses arquivos.
+
 ## Não faz parte desta tarefa
 
-- Callback assinado e disparo pelo backend: F6-T03b (`# TODO(F6-T03b)` no `handler.py`).
+- Disparo pelo backend e rota de callback: F6-T03b (implementados; ver abaixo).
 - Envio da imagem ao ECR e criação da função: F6-T04b, ação do usuário na conta AWS.

@@ -19,7 +19,13 @@ COOKIE_NAME: Final = "ac_token"
 # A segurança dessa rota é o `state` de uso único e o PKCE (ver api/oauth/youtube.py).
 OAUTH_CALLBACK_PATH: Final = "/api/v1/oauth/youtube/callback"
 TOKEN_EXEMPT_PATHS: Final = frozenset(
-    {"/healthz", "/api/v1/session/bootstrap", OAUTH_CALLBACK_PATH}
+    {
+        "/healthz",
+        "/api/v1/session/bootstrap",
+        OAUTH_CALLBACK_PATH,
+        # Callback do Lambda (F6-T03b): autentica só pelo HMAC com o segredo global.
+        "/api/v1/render/callback",
+    }
 )
 # Callback genérico das redes sem o YouTube (ADR-013, F5-T03): a mesma regra de isenção e de log.
 RELAY_CALLBACK_RE: Final = re.compile(r"^/api/v1/oauth/(?:tiktok|instagram|facebook|x)/callback\Z")

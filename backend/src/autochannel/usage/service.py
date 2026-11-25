@@ -86,3 +86,22 @@ async def daily_cost_usd(
     )
     rows = (await session.execute(statement)).all()
     return {day: Decimal(str(total)).quantize(CENT) for day, total in rows}
+
+
+async def spent_quantity(session: AsyncSession, provider: str, metric: str, month: date) -> Decimal:
+    """Soma a quantidade de uma métrica do provedor no mês, em TODOS os projetos.
+
+    Usado pelo teto de GB-s do Lambda (F6-T03b), que é da instalação inteira, não de um projeto.
+    """
+    start, end = month_bounds(month)
+    total = (
+        await session.execute(
+            select(func.coalesce(func.sum(UsageRecord.quantity), 0)).where(
+                UsageRecord.provider == normalize_provider(provider),
+                UsageRecord.metric == metric,
+                UsageRecord.occurred_on >= start,
+                UsageRecord.occurred_on < end,
+            )
+        )
+    ).scalar_one()
+    return Decimal(str(total))

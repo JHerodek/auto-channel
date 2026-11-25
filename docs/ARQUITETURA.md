@@ -101,6 +101,8 @@ Orçamento de RAM do EC2 (1 GiB + 2 GB de swap): Caddy ~30 MB · processo Auto-C
 
 **Regras fixas do IaC:** nenhum recurso em subnet privada que exija NAT, Lambda sem `vpc_config`, nenhuma função acessa o banco e nenhum KMS CMK.
 
+**Decisões do disparo ao Lambda (F6-T03b):** o segredo do callback (HMAC) é global, vem do ambiente do servidor (`LAMBDA_CALLBACK_SECRET`, preenchido pelo OpenTofu a partir do SSM SecureString) e nunca vai ao banco, à resposta da API nem ao log; o cliente da função não usa `boto3`. A cota mensal `render.lambda_monthly_gb_s` tem padrão 300.000 GB-s, com folga sob o *always free* citado acima, e o preço não foi confirmado online em 25/11/2026 (página da AWS fora da rede permitida). Teto de concorrência `render.lambda_max_concurrency`, padrão 5.
+
 ---
 
 ## 3. Visão geral da arquitetura
