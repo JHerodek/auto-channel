@@ -283,7 +283,7 @@ As ações que dependem de você na F4 (spike de receita, limites do YPP e cota 
 
 ### F5: Omnichannel
 
-Fichas passo a passo: [publishers](plano/F5-1-publishers.md) (T01–T07), [cota, UI e guias](plano/F5-2-quota-ui-e-guias.md) (T08–T13), [correções da revisão de 25/11/2026](plano/F5-3-correcoes-da-revisao.md) (T14–T32).
+Fichas passo a passo: [publishers](plano/F5-1-publishers.md) (T01–T07), [cota, UI e guias](plano/F5-2-quota-ui-e-guias.md) (T08–T13), [correções da revisão de 25/11/2026](plano/F5-3-correcoes-da-revisao.md) (T14–T33).
 
 > **F5-T23 e F5-T26 estão na Etapa final** (dependem de acessar a documentação e as contas das redes). A ficha de cada uma continua em [F5-3](plano/F5-3-correcoes-da-revisao.md).
 
@@ -314,6 +314,7 @@ Fichas passo a passo: [publishers](plano/F5-1-publishers.md) (T01–T07), [cota,
 - [x] **F5-T30** · `status` e `platform` como valores fechados (enum) na API e na tela Publicações · P2 · 0,5d · F5-T24 · `domain/distribution.py`, `frontend/src/features/distribution/`
 - [x] **F5-T31** · "Tentar de novo" reabre a produção já publicada (`reopen_distribution`) · P2 · 0,5d · F5-T19 · `pipeline/distribution_state.py`
 - [x] **F5-T32** · Unificar o código duplicado de Instagram e Facebook (`publishers/meta/common.py`) e validar ids só com dígitos ASCII · P2 · 0,5d · F5-T20 · `publishers/meta/common.py`
+- [ ] **F5-T33** · Escolher a Página do Facebook no app depois do consentimento, em vez de conectar todas · P2 · 1d · F5-T27, F5-T29 · `publishers/meta/flow.py`, `api/oauth/`, `frontend/src/features/publishing/`
 
 ### F6: Nuvem (opcional; exceção ao orçamento zero após o Free Tier)
 

@@ -475,3 +475,17 @@ Peça nova revisão ao `platform-compliance` com acesso às fontes · marque `- 
 **Branch:** `refactor/f5-t32-meta-common` · **Depende de:** F5-T20
 **Feito:** `publishers/meta/common.py` (`require_numeric_id`, `stream_file`, `STREAM_BLOCK_BYTES`) no lugar das cópias em cada publisher; teste direto do módulo.
 **Defeito achado no caminho:** a validação dos ids da Graph usava `\d`, que no Python aceita dígitos Unicode (por exemplo `١٢٣`); agora é `[0-9]`. O mesmo ajuste no `Range` do `temp_url`. Não permitia travessia de caminho, mas contrariava a regra "só dígitos".
+
+---
+
+### F5-T33 · Escolher a Página do Facebook no app
+**Branch:** `feat/f5-t33-facebook-page-choice` · **Depende de:** F5-T27, F5-T29
+**Decisão do usuário (25/11/2026):** em vez de conectar todas as Páginas que a Meta devolve, o app lista as Páginas depois do consentimento e conecta só a escolhida.
+**Problema:** hoje o `FacebookFlow` cria uma conta (com o token da Página) para **cada** Página de `/me/accounts`; todas viram contas publicáveis na matriz e o app guarda o token de todas.
+**Desenho:**
+1. `FacebookFlow.complete` troca o código e lista as Páginas, mas **não cria conta**. Guarda a lista (com o token de cada Página) **cifrada no cofre** como um segredo pendente do projeto, com validade curta (10 min, dentro do payload), e devolve a mensagem "Escolha a Página no app".
+2. `GET /projects/{id}/oauth/facebook/pending-pages` devolve só `{page_id, name}` (nunca token); sem pendência ou expirada, 409 `oauth.no_pending_selection`.
+3. `POST /projects/{id}/oauth/facebook/select-page` com `{page_id}` cria a conta a partir do token daquela Página e **apaga o segredo pendente** (inclusive os tokens das outras Páginas); `page_id` fora da lista, 422. A pendência expirada é apagada.
+4. Frontend: depois de conectar, o cartão do Facebook mostra a lista de Páginas (seleção por rádio) com **Conectar esta Página**; **Cancelar** apaga a pendência. Textos em pt-BR, estados com texto e ícone, acessível.
+**Testes:** o fluxo com a Meta simulada (nenhuma conta criada antes da escolha; escolher cria uma só e apaga o pendente; id fora da lista é recusado; pendência expirada; isolamento por projeto; segredo nunca na resposta nem no log), e o componente (lista, escolha, cancelar, expirada).
+**Limite:** continua sem rede real; o `/me/accounts` e os campos usados são os mesmos já marcados `TODO(F5-T26)`.
