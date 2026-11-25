@@ -286,8 +286,12 @@ async def test_range_render_matches_the_final_render_frame_by_frame(
             "-hide_banner",
             "-loglevel",
             "error",
+            "-reinit_filter",
+            "0",
             "-i",
             str(final_file),
+            "-reinit_filter",
+            "0",
             "-i",
             str(range_file),
             "-filter_complex",
@@ -300,7 +304,8 @@ async def test_range_render_matches_the_final_render_frame_by_frame(
         timeout_s=600,
     )
     values = [
-        float(m) for m in re.findall(r"psnr_avg:([0-9.]+)", stats.read_text(encoding="utf-8"))
+        min(float(m), 100.0)  # quadro idêntico sai como `inf`
+        for m in re.findall(r"psnr_avg:(\S+)", stats.read_text(encoding="utf-8"))
     ]
     assert len(values) == 30, f"esperava 30 quadros comparados, veio {len(values)}"
     assert sum(values) / len(values) >= MIN_PSNR_DB
@@ -372,8 +377,12 @@ async def test_range_across_a_transition_matches_the_final_frame_by_frame(
             "-hide_banner",
             "-loglevel",
             "error",
+            "-reinit_filter",
+            "0",
             "-i",
             str(final_file),
+            "-reinit_filter",
+            "0",
             "-i",
             str(range_file),
             "-filter_complex",
@@ -386,7 +395,8 @@ async def test_range_across_a_transition_matches_the_final_frame_by_frame(
         timeout_s=600,
     )
     values = [
-        float(m) for m in re.findall(r"psnr_avg:([0-9.]+)", stats.read_text(encoding="utf-8"))
+        min(float(m), 100.0)  # quadro idêntico sai como `inf`
+        for m in re.findall(r"psnr_avg:(\S+)", stats.read_text(encoding="utf-8"))
     ]
     assert len(values) == end - start
     assert sum(values) / len(values) >= MIN_PSNR_DB
