@@ -1467,5 +1467,7 @@
   "revenue.video.rpmNoData": "sem visualizações para calcular",
   "revenue.margin.breakeven": "equilíbrio",
   "revenue.margin.empty": "Sem dados mensais no período.",
-  "monetization.progress.subscribersHidden": "Inscritos ocultos: o canal não mostra a contagem. O progresso e a previsão usam só as horas de exibição."
+  "monetization.progress.subscribersHidden": "Inscritos ocultos: o canal não mostra a contagem. O progresso e a previsão usam só as horas de exibição.",
+  "revenue.page.fxUsed": "Valores convertidos a {rate} por US$ 1 (taxa informada por você em Configurações; o app não consulta câmbio).",
+  "revenue.page.fxMissing": "A moeda de exibição é BRL, mas não há taxa de câmbio. Os valores aparecem em US$; informe a taxa em Configurações (namespace revenue)."
 }

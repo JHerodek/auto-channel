@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { ByVideoTable } from './ByVideoTable';
 import { MarginChart } from './MarginChart';
+import { makeMoneyView } from './money';
 import { RevenueChart } from './RevenueChart';
 
 const month = (m: string, margin: string) => ({
@@ -98,5 +99,39 @@ describe('RevenueChart', () => {
       <RevenueChart days={days} keys={['studio_csv', 'manual']} group="source" />,
     );
     expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+describe('moeda de exibição nos gráficos e na tabela', () => {
+  const brl = makeMoneyView('BRL', '5.2');
+
+  it('MarginChart converte a tabela para BRL', () => {
+    render(<MarginChart months={[month('2026-11', '6.00')]} money={brl} />);
+    expect(screen.getByRole('cell', { name: /\+R\$\s31,20/ })).toHaveTextContent('lucro');
+    expect(screen.getAllByRole('cell', { name: /R\$\s52,00/ })).toHaveLength(1);
+  });
+
+  it('RevenueChart converte a tabela sr-only', () => {
+    render(
+      <RevenueChart
+        days={[{ day: '2026-11-05', total_usd: '10.00', values: { manual: '10.00' } }]}
+        keys={['manual']}
+        group="source"
+        money={brl}
+      />,
+    );
+    const table = screen.getByRole('table', { hidden: true });
+    expect(within(table).getAllByText(/R\$\s52,00/).length).toBeGreaterThan(0);
+  });
+
+  it('ByVideoTable converte receita e RPM', () => {
+    render(
+      <ByVideoTable
+        rows={[{ publication_id: 'a', label: 'V', revenue_usd: '10.00', views: 1000, rpm: '2.00' }]}
+        money={brl}
+      />,
+    );
+    expect(screen.getAllByText(/R\$\s52,00/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/R\$\s10,40/).length).toBeGreaterThan(0);
   });
 });

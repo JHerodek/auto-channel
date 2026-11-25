@@ -65,7 +65,7 @@ export function previewUsd(amount: string, rate: string): string | null {
 
 // Exibição em moeda (F4-T10/T12). O padrão é USD (moeda do canal). O número vem do backend como
 // string decimal; a conversão para `Number` serve só para formatar, nunca para somar ou arredondar.
-// Pendência: o backend ainda não expõe `revenue.display_currency`, então as telas usam USD.
+// A moeda e a taxa de exibição vêm das Configurações (`revenue`, F4-T19); ver `makeMoneyView`.
 export type DisplayCurrency = 'USD' | 'BRL';
 
 const FORMATTERS = new Map<string, Intl.NumberFormat>();
@@ -118,3 +118,85 @@ export function formatPct(value: string | null | undefined, signed = false): str
   const formatter = signed ? PERCENT_SIGNED : PERCENT;
   return `${formatter.format(Number(value)).replace('-', '−')}%`;
 }
+
+/** Texto decimal positivo com até 4 casas (formato do backend); `null` se não for. */
+function validRate(raw: unknown): string | null {
+  if (typeof raw !== 'string' && typeof raw !== 'number') return null;
+  const text = String(raw).trim();
+  if (!/^\d+(\.\d{1,4})?$/.test(text)) return null;
+  return toScaled(text) > 0n ? text : null;
+}
+
+/**
+ * `usd * rate` arredondado para 4 casas (meio-par), só para exibição e sem `float`. Aceita valor
+ * negativo (margem). `rate` é quantas unidades da moeda de exibição valem 1 USD.
+ */
+export function convertUsd(usd: string, rate: string): string {
+  const negative = usd.trim().startsWith('-');
+  const unsigned = negative ? usd.trim().slice(1) : usd.trim();
+  const [whole = '0', fraction = ''] = unsigned.split('.');
+  const scaled = BigInt(whole || '0') * SCALE + BigInt(fraction.slice(0, 4).padEnd(4, '0'));
+  const product = scaled * toScaled(rate);
+  let quotient = product / SCALE;
+  const twice = (product % SCALE) * 2n;
+  if (twice > SCALE || (twice === SCALE && quotient % 2n === 1n)) quotient += 1n;
+  const text = `${(quotient / SCALE).toString()}.${(quotient % SCALE).toString().padStart(4, '0')}`;
+  return negative && quotient !== 0n ? `-${text}` : text;
+}
+
+/** Taxa como o usuário digita no campo (`5.2000` vira `5,2`). */
+export function rateToInput(rate: string): string {
+  const [whole = '0', fraction = ''] = rate.split('.');
+  const trimmed = fraction.replace(/0+$/, '');
+  return trimmed === '' ? whole : `${whole},${trimmed}`;
+}
+
+/**
+ * Como o painel mostra o dinheiro. Os valores chegam em USD do backend; a conversão é só de
+ * exibição. Moeda BRL sem taxa válida cai em USD com `missingRate` (a tela avisa).
+ */
+export interface MoneyView {
+  /** Moeda em que os valores aparecem. */
+  currency: DisplayCurrency;
+  /** Taxa usada (unidades da moeda por 1 USD) ou `null` se os valores estão em USD. */
+  rate: string | null;
+  /** A moeda de exibição pedida não é USD, mas falta a taxa. */
+  missingRate: boolean;
+  /** Valor USD do backend convertido, ainda como string decimal (para gráficos). */
+  amount: (usd: string) => string;
+  /** Valor USD do backend, convertido e formatado. `null` vira "sem dados". */
+  format: (usd: string | null | undefined) => string;
+  /** Igual a `format`, com sinal explícito. */
+  formatSigned: (usd: string) => string;
+  /** Formata um valor que já está na moeda de exibição (rótulos de tooltip). */
+  formatDisplay: (value: string) => string;
+  /** Taxa formatada com 4 casas, como `R$ 5,2000`; `null` sem conversão. */
+  rateLabel: string | null;
+}
+
+export function makeMoneyView(displayCurrency: DisplayCurrency, rawRate: unknown): MoneyView {
+  const rate = displayCurrency === 'USD' ? null : validRate(rawRate);
+  const currency: DisplayCurrency = rate === null ? 'USD' : displayCurrency;
+  const amount = (usd: string) => (rate === null ? usd : convertUsd(usd, rate));
+  return {
+    currency,
+    rate,
+    missingRate: displayCurrency !== 'USD' && rate === null,
+    amount,
+    format: (usd) =>
+      usd === null || usd === undefined ? NO_DATA : formatUsd(amount(usd), currency),
+    formatSigned: (usd) => formatSignedUsd(amount(usd), currency),
+    formatDisplay: (value) => formatUsd(value, currency),
+    rateLabel:
+      rate === null
+        ? null
+        : new Intl.NumberFormat('pt-BR', {
+            style: 'currency',
+            currency,
+            minimumFractionDigits: 4,
+            maximumFractionDigits: 4,
+          }).format(Number(rate)),
+  };
+}
+
+export const USD_VIEW: MoneyView = makeMoneyView('USD', null);

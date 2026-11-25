@@ -10,7 +10,13 @@ import type { components } from '@/api/schema';
 import { QueryError } from '@/components/QueryError';
 import { useToast } from '@/components/Toaster';
 import { t } from '@/lib/i18n';
-import { formatUsd, normalizeAmount, parseAmount, previewUsd } from '@/features/revenue/money';
+import {
+  formatUsd,
+  normalizeAmount,
+  parseAmount,
+  previewUsd,
+  rateToInput,
+} from '@/features/revenue/money';
 import { todayIn } from '@/features/revenue/periods';
 
 const ENTRIES_PATH = '/api/v1/projects/{project_id}/revenue/entries';
@@ -114,12 +120,17 @@ function closeDialog(dialog: HTMLDialogElement) {
 export function ManualEntryDialog({
   projectId,
   timezone = Intl.DateTimeFormat().resolvedOptions().timeZone,
+  displayCurrency = 'USD',
+  defaultFxRate,
   onSaved,
   onCancel,
 }: {
   projectId: string;
   /** Fuso do projeto: define o "hoje" que limita a data do lançamento. */
   timezone?: string;
+  /** Moeda de exibição e taxa padrão (Configurações). A taxa pré-preenche o campo, editável. */
+  displayCurrency?: string | undefined;
+  defaultFxRate?: string | null | undefined;
   onSaved: () => void;
   onCancel: () => void;
 }) {
@@ -185,6 +196,15 @@ export function ManualEntryDialog({
   const amount = useWatch({ control: form.control, name: 'amount' });
   const fxRate = useWatch({ control: form.control, name: 'fxRate' });
   const needsRate = currency !== 'USD';
+  // A taxa padrão vale para a moeda de exibição (ex.: BRL); outra moeda (EUR) fica em branco, para
+  // não usar uma taxa de outra moeda. Só preenche enquanto o usuário não editou o campo.
+  const prefillRate =
+    defaultFxRate != null && currency === displayCurrency ? rateToInput(defaultFxRate) : '';
+  const { dirtyFields } = form.formState;
+  const rateDirty = dirtyFields.fxRate === true;
+  useEffect(() => {
+    if (!rateDirty) form.setValue('fxRate', prefillRate);
+  }, [prefillRate, rateDirty, form]);
 
   const normalizedAmount = normalizeAmount(amount);
   const normalizedRate = normalizeAmount(fxRate);

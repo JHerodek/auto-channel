@@ -9,7 +9,18 @@ order: 34
 
 O **painel de Receita** (`/p/<canal>/revenue`) reúne o que o canal ganhou e quanto custou produzi-lo. A receita vem de três fontes, e o app mostra cada uma com seu nome.
 
-Todos os valores aparecem em **dólares americanos (US$)**, que é a moeda de referência do painel.
+Por padrão, os valores aparecem em **dólares americanos (US$)**, a moeda de referência do painel. O app guarda tudo em US$ e, se você quiser, mostra o painel em **reais (R$)**.
+
+### Ver o painel em reais
+
+Nas **Configurações** do canal, no grupo `revenue`, há dois campos:
+
+- **`display_currency`:** `USD` (padrão) ou `BRL`.
+- **`default_fx_rate`:** a taxa padrão, ou seja, quantos reais valem US$ 1 (por exemplo, 5,2).
+
+Com `BRL` e a taxa preenchida, os cartões, os gráficos, a tabela por vídeo e as tabelas para leitor de tela passam a mostrar reais, e o painel informa a taxa usada: "Valores convertidos a R$ 5,2000 por US$ 1". A conversão serve só para **exibição**: os valores guardados continuam em US$.
+
+**A taxa é informada por você.** O app não consulta câmbio, então o painel usa sempre a mesma taxa para todo o período, não a de cada dia. Se escolher `BRL` e deixar a taxa em branco, o painel continua em US$ e mostra um aviso para você informá-la.
 
 ## As três fontes
 
@@ -51,7 +62,7 @@ Clique em **Novo lançamento** para registrar um afiliado, patrocínio, produto 
 1. Escolha o **fluxo**: **Afiliado**, **Patrocínio**, **Produto digital** ou **Associação**.
 2. Informe a **data** e o **valor**.
 3. Escolha a **moeda**: **BRL**, **USD** ou **EUR**. O padrão é BRL.
-4. Se a moeda não for USD, informe a **taxa**: quantas unidades da moeda valem US$ 1 no dia do lançamento. Exemplo: se US$ 1 vale 5,00 reais, a taxa é 5,00.
+4. Se a moeda não for USD, informe a **taxa**: quantas unidades da moeda valem US$ 1 no dia do lançamento. Exemplo: se US$ 1 vale 5,00 reais, a taxa é 5,00. Se você configurou a taxa padrão (veja **Ver o painel em reais**) e a moeda do lançamento é a moeda de exibição, o campo já vem preenchido; você pode trocar o valor.
 5. Opcionalmente, vincule um **vídeo** e, para afiliados, um **link de afiliado** (cadastrado em Estratégia › Monetização). O campo **Tipo de receita** também aceita "Outros". Valores como `1.234` são lidos como 1.234,00 (a tela mostra como o valor foi entendido), e a data não pode ser futura.
 6. Clique em **Salvar lançamento**. A tela mostra o equivalente em dólar antes de salvar.
 
@@ -91,7 +102,7 @@ Para entender o estágio do canal no YPP, veja **Estratégia › Monetização**
 
 ## Limitações atuais
 
-- **Só USD na tela:** a moeda de exibição BRL não está aplicada. Lançamentos em outras moedas são convertidos para USD com a taxa informada.
+- **Moeda e taxa de exibição sem tela própria:** o grupo `revenue` das Configurações ainda não tem uma página dedicada na interface; hoje os dois campos são definidos pelas configurações do app, não por um formulário de Receita.
 - **CPM sem dados:** o app não coleta impressões de anúncio, então o CPM mostra "sem dados".
 - **Sem link na barra lateral:** o painel não aparece no menu. Chegue a ele pela **Visão Geral**, no cartão do canal (**ver painel de receita**), ou pelo endereço `/p/<canal>/revenue`.
 - **Lançamento não se edita nem se apaga pela tela:** a interface desta versão só cria lançamentos. Um lançamento errado não pode ser corrigido pelo app nesta versão.

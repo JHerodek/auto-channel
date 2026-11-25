@@ -12,12 +12,14 @@ import type { components } from '@/api/schema';
 import { t } from '@/lib/i18n';
 
 import { chartAxisLine, chartTick, chartTooltip } from '../charts/chartTheme';
-import { formatSignedUsd, formatUsd } from './money';
+import { USD_VIEW, type MoneyView } from './money';
 
 type MonthRow = components['schemas']['RevenueMonthOut'];
 
 interface MarginChartProps {
   months: MonthRow[];
+  /** Moeda de exibição; os valores chegam em USD. Padrão: USD. */
+  money?: MoneyView;
 }
 
 const NUMBER = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
@@ -32,14 +34,14 @@ function monthLabel(month: string): string {
  * Receita e custo por mês, com a margem em texto: valor com sinal (`+`/`−`) e a palavra
  * lucro ou prejuízo, nunca só a cor.
  */
-export function MarginChart({ months }: MarginChartProps) {
+export function MarginChart({ months, money = USD_VIEW }: MarginChartProps) {
   if (months.length === 0) {
     return <p className="text-sm text-muted">{t('revenue.margin.empty')}</p>;
   }
   const data = months.map((row) => ({
     month: row.month,
-    revenue: Number(row.revenue_usd),
-    cost: Number(row.cost_usd),
+    revenue: Number(money.amount(row.revenue_usd)),
+    cost: Number(money.amount(row.cost_usd)),
   }));
 
   return (
@@ -63,7 +65,7 @@ export function MarginChart({ months }: MarginChartProps) {
               {...chartTooltip}
               labelFormatter={(value) => (typeof value === 'string' ? monthLabel(value) : '')}
               formatter={(value, name) => [
-                formatUsd(String(value)),
+                money.formatDisplay(String(value)),
                 name === 'revenue' ? t('revenue.margin.revenue') : t('revenue.margin.cost'),
               ]}
             />
@@ -115,12 +117,12 @@ export function MarginChart({ months }: MarginChartProps) {
             return (
               <tr key={row.month} className="border-b border-border">
                 <td className="py-2 text-text">{monthLabel(row.month)}</td>
-                <td className="py-2 text-text">{formatUsd(row.revenue_usd)}</td>
-                <td className="py-2 text-text">{formatUsd(row.cost_usd)}</td>
+                <td className="py-2 text-text">{money.format(row.revenue_usd)}</td>
+                <td className="py-2 text-text">{money.format(row.cost_usd)}</td>
                 <td
                   className={`py-2 font-medium ${negative ? 'text-danger-fg' : breakeven ? 'text-text' : 'text-success-fg'}`}
                 >
-                  {formatSignedUsd(row.margin_usd)}{' '}
+                  {money.formatSigned(row.margin_usd)}{' '}
                   <span className="font-normal text-muted">
                     (
                     {negative
