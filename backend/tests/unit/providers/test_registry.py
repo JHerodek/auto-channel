@@ -108,12 +108,15 @@ async def test_gemini_alone_without_fallback_url() -> None:
 
 
 async def test_stock_uses_pexels_when_a_key_exists() -> None:
+    from autochannel.providers.stock.cache import CachedStockProvider
     from autochannel.providers.stock.pexels import PexelsProvider
 
     pexels_id = uuid.uuid4()
     creds: Any = FakeCredentials({"project": [_Cred(pexels_id, "pexels")]}, {pexels_id: "k-0000"})
     provider = await _registry(creds, FakeSettings(AI), allow_fake=False).stock(PROJECT)
-    assert isinstance(provider, PexelsProvider)
+    # a busca vem em cache de 24 h (exigência do Pixabay), por cima do provedor real
+    assert isinstance(provider, CachedStockProvider)
+    assert isinstance(provider.inner, PexelsProvider)
 
 
 async def test_stock_falls_back_to_fake_only_in_dev() -> None:

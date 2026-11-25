@@ -127,22 +127,24 @@ async def test_long_query_is_truncated_to_the_api_limit() -> None:
     assert len(seen[0]) == 100
 
 
-async def test_preview_is_a_thumbnail_url_not_the_picture_id() -> None:
+async def test_preview_is_the_documented_thumbnail_of_a_variant() -> None:
     with_thumb = {
         **HIT,
-        "picture_id": "123456",
         "videos": {
             **HIT["videos"],
-            "medium": {**HIT["videos"]["medium"], "thumbnail": "https://cdn.example/t.jpg"},
+            "small": {**HIT["videos"]["medium"], "thumbnail": "https://cdn.example/small.jpg"},
+            "large": {**HIT["videos"]["medium"], "thumbnail": "https://cdn.example/large.jpg"},
         },
     }
     provider = PixabayProvider("test-key-0000", transport=_transport(body={"hits": [with_thumb]}))
     found = await provider.search("x", min_width=720, orientation="landscape")
-    assert found[0].preview_url == "https://cdn.example/t.jpg"
+    assert found[0].preview_url == "https://cdn.example/small.jpg"  # a menor serve de prévia
 
+
+async def test_preview_is_empty_when_the_api_gives_no_thumbnail() -> None:
+    """`picture_id` não consta na API de vídeos: nada de URL inventada a partir dele."""
     legacy = PixabayProvider(
         "test-key-0000", transport=_transport(body={"hits": [{**HIT, "picture_id": "123456"}]})
     )
     found = await legacy.search("x", min_width=720, orientation="landscape")
-    assert found[0].preview_url.startswith("https://")
-    assert "123456" in found[0].preview_url
+    assert found[0].preview_url == ""

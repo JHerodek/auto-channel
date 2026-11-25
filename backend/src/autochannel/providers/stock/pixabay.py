@@ -24,15 +24,20 @@ VARIANT_ORDER = ("large", "medium", "small", "tiny")
 MAX_QUERY_CHARS = 100  # limite da API: acima disso ela responde 400
 
 
+PREVIEW_ORDER = ("small", "tiny", "medium", "large")  # a prévia não precisa da maior
+
+
 def thumbnail_url(hit: dict[str, Any]) -> str:
-    """Miniatura: o campo `thumbnail` das variantes de `videos`; senão a URL do `picture_id`."""
+    """Miniatura: o campo `thumbnail` das variantes de `videos` (documentado pelo Pixabay).
+
+    Sem esse campo devolve vazio: `picture_id` não consta na resposta de vídeos da API.
+    """
     videos = hit.get("videos") or {}
-    for name in VARIANT_ORDER:
+    for name in PREVIEW_ORDER:
         value = videos.get(name)
         if isinstance(value, dict) and value.get("thumbnail"):
             return str(value["thumbnail"])
-    picture_id = str(hit.get("picture_id") or "")
-    return f"https://i.vimeocdn.com/video/{picture_id}_640x360.jpg" if picture_id else ""
+    return ""
 
 
 def pick_variant(videos: dict[str, Any], min_width: int) -> dict[str, Any] | None:
