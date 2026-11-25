@@ -122,17 +122,46 @@ async def access_token_for(
             transport=transport,
         )
     except RevokedGrantError as error:
-        account.status = "revoked"
-        await session.flush()
-        # Sem acesso, os dados da API do Google não podem ficar. O CSV e os lançamentos manuais
-        # do usuário ficam. Quem chama grava a sessão antes do erro desfazê-la (como a conta).
+        await _revoke_and_purge(session, session_factory, account)
+        raise PermanentError("youtube.token_revoked", str(error)) from error
+
+
+async def _revoke_and_purge(
+    session: AsyncSession | None,
+    session_factory: async_sessionmaker[AsyncSession] | None,
+    account: TokenAccount,
+) -> None:
+    """Marca a conta como revogada e apaga os dados da API do Google.
+
+    Sem acesso, os dados da API não podem ficar; o CSV e os lançamentos manuais do usuário ficam.
+    Com `session_factory` tudo é gravado numa sessão curta própria; sem ela, na sessão de quem
+    chama, que grava antes de o erro desfazê-la.
+    """
+    if session_factory is None:
+        if session is None:
+            raise ValueError("sem session_factory, a sessão de quem chama é obrigatória")
+        row = await session.get(SocialAccount, account.id)
+        if row is not None:
+            row.status = "revoked"
+            await session.flush()
         await purge_account_data(
             session,
             project_id=account.project_id,
             account_id=account.id,
             include_user_imports=False,
         )
-        raise PermanentError("youtube.token_revoked", str(error)) from error
+        return
+    async with session_factory() as short:
+        row = await short.get(SocialAccount, account.id)
+        if row is not None:
+            row.status = "revoked"
+        await purge_account_data(
+            short,
+            project_id=account.project_id,
+            account_id=account.id,
+            include_user_imports=False,
+        )
+        await short.commit()
 
 
 async def mark_revoked(

@@ -489,3 +489,13 @@ Peça nova revisão ao `platform-compliance` com acesso às fontes · marque `- 
 4. Frontend: depois de conectar, o cartão do Facebook mostra a lista de Páginas (seleção por rádio) com **Conectar esta Página**; **Cancelar** apaga a pendência. Textos em pt-BR, estados com texto e ícone, acessível.
 **Testes:** o fluxo com a Meta simulada (nenhuma conta criada antes da escolha; escolher cria uma só e apaga o pendente; id fora da lista é recusado; pendência expirada; isolamento por projeto; segredo nunca na resposta nem no log), e o componente (lista, escolha, cancelar, expirada).
 **Limite:** continua sem rede real; o `/me/accounts` e os campos usados são os mesmos já marcados `TODO(F5-T26)`.
+
+
+---
+
+## Incidente de integração (25/11/2026): duas cabeças de migração em `main`
+
+- **O que aconteceu:** o #95 (F5, `quota_consumed_at`, revisão `e5a1f7c3b9d2`) e o #98 (F4, backfill de `publications.published_at`, revisão `e5a9c3b7d1f2`) criaram migrações **em paralelo** a partir de `d41e8a5c7b92`. Cada uma passou sozinha; juntas deixaram o `main` com **duas cabeças**, e `alembic upgrade head` falha com "Multiple head revisions". Como o app migra o banco ao subir, o `main` não iniciava com um banco novo. O CI desligado (sem cota do Actions) não podia pegar isso.
+- **Correção:** migração de fusão `776d4c5cf4e4` (sem mudança de schema), conferida aplicando todo o histórico do zero até ela.
+- **Prevenção:** `tests/unit/test_single_migration_head.py` falha com a mensagem do comando de fusão se houver mais de uma cabeça (conferido: com a fusão removida, o teste falha).
+- Na mesma integração: `youtube/tokens.py` precisou juntar a revogação com a purga de dados da API do Google do #98 (`_revoke_and_purge`, nos dois modos de sessão), e um teste do #98 tinha um erro de `mypy` (`read.metrics`), corrigido.
