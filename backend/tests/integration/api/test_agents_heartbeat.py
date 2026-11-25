@@ -24,7 +24,9 @@ SECURITY = build_security_settings(8000, deploy_profile="hybrid")
 @pytest.fixture
 def client(tmp_path: Path) -> Any:
     url = migrated_db_url(tmp_path)
-    settings = Settings(deploy_profile="hybrid", database_url=url, run_worker=False)
+    settings = Settings(
+        deploy_profile="hybrid", database_url=url, run_worker=False, s3_bucket="autochannel-test"
+    )
     app = create_app(SECURITY, engine=create_engine(url), run_worker=False, settings=settings)
     test_client = TestClient(app, base_url=LOCAL_BASE_URL)
     test_client.cookies.set("ac_token", SECURITY.token)

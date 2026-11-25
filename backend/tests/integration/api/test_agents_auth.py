@@ -18,7 +18,9 @@ USER_TOKEN = SECURITY.token
 @pytest.fixture
 def hybrid_client(tmp_path: Path) -> TestClient:
     url = migrated_db_url(tmp_path)
-    settings = Settings(deploy_profile="hybrid", database_url=url, run_worker=False)
+    settings = Settings(
+        deploy_profile="hybrid", database_url=url, run_worker=False, s3_bucket="autochannel-test"
+    )
     app = create_app(
         SECURITY,
         engine=create_engine(url),
