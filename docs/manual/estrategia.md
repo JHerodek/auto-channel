@@ -7,7 +7,7 @@ order: 33
 
 # Estratégia
 
-A **Estratégia** reúne as ferramentas que ajudam a escolher **o que** publicar, **quando** e **como** monetizar. Ela tem três telas: **Palavras-chave** (`/p/<canal>/strategy`), **Ganchos e CTAs** (`/p/<canal>/strategy/hooks`) e **Monetização** (`/p/<canal>/strategy/monetization`). Nesta versão não há link entre elas: abra cada uma pelo endereço.
+A **Estratégia** reúne as ferramentas que ajudam a escolher **o que** publicar, **quando** e **como** monetizar. Ela tem quatro abas, com links no topo da página: **Palavras-chave** (`/p/<canal>/strategy`), **Horários** (`/p/<canal>/strategy/posting-times`), **Ganchos e CTAs** (`/p/<canal>/strategy/hooks`) e **Monetização** (`/p/<canal>/strategy/monetization`).
 
 Os **melhores horários** existem como cálculo, mas a tela própria não está ligada (veja **Melhores horários** abaixo).
 

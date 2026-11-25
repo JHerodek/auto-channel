@@ -39,9 +39,10 @@ O YouTube recalcula a receita de cada dia por alguns dias depois de publicá-la.
 - Uma linha por data. Se a mesma data aparecer duas vezes, a importação para com erro e indica a linha.
 - Linhas de **total** são ignoradas.
 
+**Como importar:** no painel de Receita, clique em **Importar CSV** (também aparece no aviso de canal não monetizado), escolha o arquivo e confira a prévia: linhas lidas, novas, atualizadas, sem mudança, colunas ignoradas e avisos. Só **Confirmar importação** grava.
+
 **Prévia e dedupe:** a importação calcula o que seria gravado antes de confirmar. Reimportar o mesmo arquivo não duplica nada: as linhas iguais voltam como "sem mudança". Um vídeo que não existe no canal gera um aviso e fica de fora.
 
-**Limitação atual:** a importação existe no servidor, mas **a interface desta versão não tem botão "Importar CSV"** no painel. Até essa tela existir, o CSV não pode ser importado pelo app. Os dados do Studio que já foram importados continuam valendo.
 
 ## Lançamentos manuais
 
@@ -90,7 +91,6 @@ Para entender o estágio do canal no YPP, veja **Estratégia › Monetização**
 
 ## Limitações atuais
 
-- **Sem botão de importação:** a importação do CSV do Studio existe no servidor, mas a tela não tem o botão "Importar CSV".
 - **Só USD na tela:** a moeda de exibição BRL não está aplicada. Lançamentos em outras moedas são convertidos para USD com a taxa informada.
 - **CPM sem dados:** o app não coleta impressões de anúncio, então o CPM mostra "sem dados".
 - **Sem link na barra lateral:** o painel não aparece no menu. Chegue a ele pela **Visão Geral**, no cartão do canal (**ver painel de receita**), ou pelo endereço `/p/<canal>/revenue`.
