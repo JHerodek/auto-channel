@@ -155,3 +155,36 @@ def test_text_is_kept_through_the_rebase() -> None:
 
     assert conflicts == []
     assert [t["text"] for t in doc["texts"]] == ["Oi"]
+
+
+def test_a_locked_scene_is_never_replaced_by_a_rewritten_one() -> None:
+    """F3-T03/T20: cena travada só casa com ela mesma, intacta (mesmo `content_hash`)."""
+    locked_a = {**OLD[1], "locked": True}
+
+    mapping = match_scenes([OLD[0], locked_a, OLD[2], OLD[3]], NEW)
+
+    assert mapping["A"] is None  # A2 é a narração reescrita: não substitui a cena travada
+    assert mapping["B"] == "B"
+
+
+def test_a_locked_scene_that_came_back_intact_keeps_its_edits() -> None:
+    locked_b = {**OLD[2], "locked": True}
+    assert match_scenes([locked_b], NEW) == {"B": "B"}
+    log = [{"op": "trim", "clip": "c-B", "edge": "end", "delta": -30}]
+
+    doc, conflicts, _ = rebase(OLD_DOC, log, NEW_DOC, MAPPING, locked_scenes=frozenset({"B"}))
+
+    assert conflicts == []
+    assert next(c for c in doc["clips"] if c["id"] == "n-B")["frame_count"] == 60
+
+
+def test_edit_on_a_locked_scene_that_changed_is_an_explicit_conflict() -> None:
+    log = [{"op": "trim", "clip": "c-A", "edge": "end", "delta": -30}]
+    mapping = {**MAPPING, "A": None}
+
+    doc, conflicts, applied = rebase(OLD_DOC, log, NEW_DOC, mapping, locked_scenes=frozenset({"A"}))
+
+    assert conflicts == [{"code": "scene_locked_changed", "op": "trim", "scene": "A"}]
+    assert applied == []
+    # a edição não foi parar noutra cena: o clipe de A2 continua com a duração do render novo
+    assert next(c for c in doc["clips"] if c["id"] == "n-A")["frame_count"] == 150

@@ -186,6 +186,21 @@ def test_publications_are_sorted_by_views(analytics_client: tuple[TestClient, Pa
     assert views == [50, 5]
 
 
+def test_publications_carry_the_production_title(analytics_client: tuple[TestClient, Path]) -> None:
+    client, db_file = analytics_client
+    project_id = _project(client)
+    _publication(project_id, db_file, published=datetime(2026, 11, 20, 9, tzinfo=UTC), views=5)
+
+    response = client.get(
+        f"/api/v1/projects/{project_id}/analytics/publications",
+        params={"from": "2026-11-15", "to": "2026-11-28"},
+    )
+
+    item = response.json()["items"][0]
+    assert item["title"] == "Vídeo"
+    assert item["external_id"].startswith("vid-")
+
+
 def test_empty_range_returns_zeros_and_inverted_range_is_refused(
     analytics_client: tuple[TestClient, Path],
 ) -> None:

@@ -22,8 +22,9 @@ from autochannel.db.models.publication import Publication
 from autochannel.domain.errors import DomainError
 from autochannel.jobs.queue import enqueue
 from autochannel.pipeline.approvals import record_approval
-from autochannel.pipeline.engagement import FLAGGED, SEND_JOB
+from autochannel.pipeline.engagement import DRAFT_JOB, FLAGGED, SEND_JOB
 from autochannel.pipeline.publish import RATE_KEY
+from autochannel.providers.registry import llm_rate_key
 
 router = APIRouter(prefix="/projects/{project_id}/comments", tags=["engagement"])
 
@@ -121,6 +122,7 @@ async def list_comments(
     status: str | None = Query(
         default=None, pattern="^(new|drafted|approved|replied|ignored|flagged)$"
     ),
+    platform: str | None = Query(default=None, pattern="^[a-z0-9_]{1,16}$"),
     limit: int = Query(default=50, ge=1, le=200),
 ) -> list[CommentOut]:
     statement = (
@@ -131,6 +133,8 @@ async def list_comments(
     )
     if status is not None:
         statement = statement.where(Comment.status == status)
+    if platform is not None:
+        statement = statement.where(Comment.platform == platform)
     comments = (await session.scalars(statement)).all()
     replies = await _latest_replies(session, [comment.id for comment in comments])
     return [_comment_out(comment, replies.get(comment.id)) for comment in comments]
@@ -238,6 +242,41 @@ async def approve_reply(
         idempotency_key=f"{SEND_JOB}:{reply.id}",
     )
     return JSONResponse(status_code=202, content={"reply_id": str(reply.id), "job_id": str(job.id)})
+
+
+@router.post("/{comment_id}/actions/regenerate-draft", status_code=202)
+async def regenerate_draft(
+    comment_id: uuid.UUID, session: SessionDep, context: ProjectContextDep
+) -> JSONResponse:
+    """Pede outra sugestão de resposta. Só enfileira o rascunho; nada é enviado aqui.
+
+    Comentário sinalizado nunca vai ao LLM (o job também confere). A chave de idempotência é
+    nova a cada tentativa: o rascunho anterior só é descartado quando o novo chega.
+    """
+    comment = await _comment_or_404(session, context.project_id, comment_id)
+    if comment.status == FLAGGED or comment.risk_flags:
+        raise DomainError(
+            code="comment.flagged_no_draft",
+            title="Comentário sinalizado não tem sugestão da IA: escreva a resposta",
+            status=409,
+        )
+    if comment.status != "drafted":
+        raise DomainError(
+            code="comment.not_drafted",
+            title="Só comentários com rascunho podem ganhar outra sugestão",
+            status=409,
+        )
+    now = utcnow()
+    job = await enqueue(
+        session,
+        DRAFT_JOB,
+        {"comment_id": str(comment.id), "regenerate": True},
+        now=now,
+        project_id=context.project_id,
+        rate_key=await llm_rate_key(session, context.project_id),
+        idempotency_key=f"{DRAFT_JOB}:{comment.id}:regen:{uuid.uuid4()}",
+    )
+    return JSONResponse(status_code=202, content={"job_id": str(job.id)})
 
 
 @router.post("/{comment_id}/actions/ignore", response_model=CommentOut)

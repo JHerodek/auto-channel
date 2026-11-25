@@ -82,7 +82,7 @@ Teste: `split` → `undo` → documento idêntico ao original (comparação prof
 **Verifique:** teste de API: 3 ops, 3 undos → documento original.
 
 **Passo 3 — Versões por autosave (arquivo: `domain/timeline_drafts.py`; ~70 min)**
-Cada **10 operações** ou **30 s** de inatividade desde a última versão (o que vier primeiro, checado na próxima operação — sem *timer* no servidor), a versão atual é congelada (`version + 1`, `is_current=true`; as anteriores ficam). `GET …/timeline/versions` lista; `POST …/versions/{n}/actions/restore` cria nova versão a partir da antiga. `now` por parâmetro nos testes.
+Cada **10 operações** ou **30 s** de inatividade desde a **última operação** (`updated_at`; o que vier primeiro, checado na próxima operação — sem *timer* no servidor), a versão atual é congelada (a pausa congela a versão como estava antes da operação que chega; edição contínua só congela pelo limite de operações) (`version + 1`, `is_current=true`; as anteriores ficam). `GET …/timeline/versions` lista; `POST …/versions/{n}/actions/restore` cria nova versão a partir da antiga. `now` por parâmetro nos testes.
 Teste: 10 ops → versão 2; restaurar v1 → v3 com o conteúdo de v1.
 **Verifique:** `uv run pytest tests/integration/api/test_timeline_versions.py -q` → verde.
 
@@ -138,15 +138,15 @@ Testes em tabela: (102, 111, 15) → `A'=94, J=16, B'=103`, soma 213 = 102+111; 
 **Passo 2 — Comando do segmento de junção (arquivo: `render/ffmpeg/transitions.py`; ~110 min)**
 ```
 ffmpeg -y -i a_tail.mp4 -i b_head.mp4
-  -filter_complex "[0:v][1:v]xfade=transition=fade:duration=0.533333:offset=0,format=yuv420p"
+  -filter_complex "[0:v][1:v]xfade=transition=fade:duration=0.500000:offset=0,<filtros de cor do perfil>"
   -frames:v 16 <normalization_args do perfil>  junction.mp4
 ```
-`a_tail` = A[fim−d/2 : fim+d/2] e `b_head` = B[início−d/2 : início+d/2], cada um com **exatamente `d` quadros** (extraídos já normalizados: `trim=start_frame=…:end_frame=…,setpts=PTS-STARTPTS`, com `tpad` clone quando faltar fonte). `duration = d / fps` (6 casas) e `offset = 0`; o `xfade` de duas entradas de `d` quadros com duração `d` produz `d` quadros (confira com `-frames:v`). Presets (`kind`): `fade`, `fadeblack`, `wipeleft`, `slideleft`, `dissolve` (**só** os que existem no `ffmpeg.lock`; teste que lê `ffmpeg -h filter=xfade`). A normalização rígida é a **mesma** (ADR-004), inclusive para J.
+`a_tail` = A[fim−d/2 : fim+d/2] e `b_head` = B[início−d/2 : início+d/2], cada um com **exatamente `d` quadros** (extraídos já normalizados: `trim=start_frame=…:end_frame=…,setpts=PTS-STARTPTS`, com `tpad` clone quando faltar fonte). `duration = (d − 1) / fps` (6 casas) e `offset = 0`: com `d` quadros em cada entrada, a mistura vai de 0% B no 1º quadro a **100% B no último** (o quadro `d−1`), e a saída tem `d` quadros (`-frames:v d`). Com `d / fps` o último quadro de J ainda teria um resto de A e o corte para B' daria um pulo visível; medido com o FFmpeg do `ffmpeg.lock` (`render/ffmpeg/transitions.py`). Ex.: `d=16` a 30 fps → `duration=0.500000`. Presets (`kind`): `fade`, `fadeblack`, `wipeleft`, `slideleft`, `dissolve` (**só** os que existem no `ffmpeg.lock`; teste que lê `ffmpeg -h filter=xfade`). A normalização rígida é a **mesma** (ADR-004), inclusive para J.
 Golden: `junction_fade_16.json`, `junction_wipeleft_16.json`.
 **Verifique:** `uv run pytest tests/unit/render/test_transition_command.py -q` → verde.
 
 **Passo 3 — `segment_hash` da junção (arquivo: `render/hashing.py`; ~50 min)**
-Para `kind="junction"`: `H(hash do trecho final de A, hash do trecho inicial de B, kind, d, perfil)`. O `scene_id` do plano guarda `from_scene_id`/`to_scene_id`. Testes: mudar o texto de A → muda o hash de A, de J(A−1,A) e de J(A,B), **não** o de B nem o de J(B,C) (conte os hashes alterados: exatamente 3).
+Para `kind="junction"`: `H(clipe de A + ponto da fonte da cauda, clipe de B + ponto da fonte da cabeça, kind, d, perfil)` — só o que entra nos quadros de J. Legendas, textos sobrepostos e movimento não são queimados em J e ficam de fora. Plano (`render/diff.py`) e job (`render.junction`) usam a mesma função (`junction_digest`). O `scene_id` do plano guarda `from_scene_id`/`to_scene_id`. Testes: trocar o clipe ou o ponto de entrada de A → muda o hash de A, de J(A−1,A) e de J(A,B), **não** o de B nem o de J(B,C) (exatamente 3); mudar só a legenda de A → muda só A; paridade plano × job (o 2º build acha J no cache).
 **Verifique:** `uv run pytest tests/unit/render/test_hashing.py -q -k junction` → verde.
 
 **Passo 4 — Planejamento e job (arquivos: `render/diff.py`, `pipeline/render_segments.py`; ~80 min)**
@@ -373,7 +373,7 @@ Gates · revisão do `media-pipeline-expert` e do `ui-reviewer` · marcar `- [x]
 - `trim` com `delta` que excede a **nova** duração → aplica o máximo possível e registra **conflito** `trim_clamped`;
 - operação sobre cena **removida** → descartada com conflito `scene_removed`;
 - texto/transição presos a cena mapeada → mantidos; presos a removida → conflito;
-- cena `locked` (F3-T03) nunca é substituída.
+- cena `locked` (F3-T03) nunca é substituída: casa só pelo mesmo `content_hash`; reescrita, as edições dela viram conflito `scene_locked_changed` (`scene` = id antigo), nunca reaplicadas noutra cena.
 Testes em tabela com o exemplo do passo 1 (trim em A, texto em B, transição entre B e C novo → `transition_orphan`).
 **Verifique:** `uv run pytest tests/unit/domain/test_timeline_rebase.py -q` → verde.
 

@@ -30,6 +30,7 @@ function row(id: string, production: string, views: number) {
     publication_id: id,
     production_id: production,
     external_id: `yt-${id}`,
+    title: `Título ${id}`,
     published_on: '2026-11-20',
     views,
     avg_view_pct: 0.4,
@@ -114,11 +115,11 @@ describe('AnalyticsPage (correções da validação)', () => {
     vi.unstubAllGlobals();
   });
 
-  it('mantém o vídeo da retenção ao reordenar a tabela e mostra o vídeo no título', async () => {
+  it('mantém o vídeo da retenção ao reordenar a tabela e mostra o título do vídeo no cabeçalho', async () => {
     const urls = stub();
     renderPage();
     const heading = await screen.findByRole('heading', {
-      name: /Retenção do vídeo mais visto: yt-b/,
+      name: /Retenção do vídeo mais visto: Título b \(yt-b\)/,
     });
     expect(heading).toBeInTheDocument();
     await userEvent.click(await screen.findByRole('button', { name: /Retenção média/ }));
@@ -126,8 +127,9 @@ describe('AnalyticsPage (correções da validação)', () => {
       expect(urls.some((url) => url.searchParams.get('sort') === 'avg_view_pct')).toBe(true);
     });
     expect(
-      screen.getByRole('heading', { name: /Retenção do vídeo mais visto: yt-b/ }),
+      screen.getByRole('heading', { name: /Retenção do vídeo mais visto: Título b \(yt-b\)/ }),
     ).toBeInTheDocument();
+    expect(screen.getAllByText('Título b').length).toBeGreaterThan(0);
     const retentionCalls = urls.filter((url) => url.pathname.includes('/retention'));
     expect(retentionCalls.every((url) => url.pathname.includes('prod-b'))).toBe(true);
   });

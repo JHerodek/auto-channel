@@ -18,6 +18,8 @@ Os **melhores horários** existem como cálculo, mas a tela própria não está 
 3. Leia as colunas: **Pontuação**, **Popularidade** e **Fontes**. Um termo marcado como **Já existe em um título** aparece no título de algum vídeo encontrado na pesquisa. A **Popularidade** pode aparecer como "—" quando a fonte não a informa.
 4. Para transformar um termo em ideia, clique em **Criar ideia**. A ideia aparece em **Ideias**.
 
+Quando ainda não há pesquisa, a tela mostra **Nenhuma pesquisa ainda** com o botão **Buscar palavras-chave**. Ele faz a mesma busca do botão **Pesquisar**, usando o tema digitado; se o campo estiver vazio ou inválido, a tela avisa e leva o cursor até ele.
+
 Os termos vêm de duas fontes:
 
 - **IA:** sugere termos a partir do tema. Não tem custo de cota.
@@ -75,12 +77,12 @@ Clique em **Coletar agora** para buscar os dados do canal. A coleta entra na fil
 Na mesma tela, em **Links de afiliado**, você cadastra links com:
 
 - **Nome** e **URL** (precisa começar com `https://` e não pode ter usuário ou senha na URL);
-- **Rede** (opcional);
+- **Rede** (opcional) e **Tags**, separadas por vírgula (opcional);
 - **Aviso de divulgação** (obrigatório).
 
 O aviso é obrigatório. Sem ele, o link não é aceito. Os links ativos entram na descrição do vídeo, junto com o aviso, quando a descrição é gerada no SEO. Um link sem URL válida ou sem aviso fica de fora.
 
-**Limitações dos links:** a tela só cria links, que ficam ativos por padrão. Não há botão para editar ou desativar um link. A coluna **Ativo** mostra Sim ou Não.
+Cada linha da lista tem os botões **Editar**, **Desativar** (ou **Ativar**) e **Excluir**. **Editar** abre o mesmo formulário com os dados do link (nome, URL, rede, tags e aviso de divulgação); clique em **Salvar alterações** ou em **Cancelar**. A URL editada também precisa começar com `https://`, e uma URL `http://` mostra um erro sem enviar nada. Links novos ficam ativos por padrão. A coluna **Ativo** mostra Sim ou Não.
 
 ## O que pode dar errado
 
@@ -92,9 +94,7 @@ O aviso é obrigatório. Sem ele, o link não é aceito. Os links ativos entram 
 
 ## Limitações atuais
 
-- **Sem links entre as telas:** Palavras-chave, Ganchos e Monetização não aparecem no menu nem se ligam entre si. Use o endereço de cada uma.
-- **Heatmap de horários sem tela:** os horários aparecem só como sugestão no Estúdio.
 - **Fonte do YouTube em palavras-chave:** a busca do YouTube devolve títulos de vídeos relevantes, não sugestões de busca. Os termos são tirados desses títulos.
 - **Chave de configuração:** a fonte do YouTube em palavras-chave é ligada e desligada pela configuração `strategy.youtube_suggest`. Não há campo para isso na interface.
 - **Conferência do YPP pendente:** os limites padrão ainda **não foram conferidos** na página oficial do YPP (a tela mostra "pendente"). Confirme antes de planejar com base neles. Quando o canal esconde a contagem de inscritos, a tela avisa e o progresso e a previsão usam só as horas de exibição.
-- **Links sem edição:** não é possível editar ou desativar um link de afiliado pela interface.
+- **Insights vazios (em Analytics):** a tela mostra "Ainda não há insights de retenção" e explica que eles aparecem depois que o vídeo completa 7 dias (D+7) e a curva de retenção é coletada. Não há botão: não há nada a fazer além de esperar.

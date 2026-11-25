@@ -51,6 +51,7 @@ class PublicationRow(BaseModel):
     publication_id: uuid.UUID
     production_id: uuid.UUID
     external_id: str
+    title: str
     published_on: date
     views: int
     avg_view_pct: float
@@ -143,6 +144,7 @@ async def publications(
                 publication_id=row.publication_id,
                 production_id=row.production_id,
                 external_id=row.title_hint,
+                title=row.title,
                 published_on=local_date(row.published_at, context.timezone),
                 views=row.snapshot.views,
                 avg_view_pct=row.snapshot.avg_view_pct,

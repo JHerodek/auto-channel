@@ -10,6 +10,13 @@ import { isTerminal, readCandidates, useJob } from '../storyboard/job';
 import type { ClipCandidate } from '../storyboard/job';
 
 const PREVIEW_MS = 3000;
+const IMAGE_URL = /\.(jpe?g|png|webp|gif)(\?|#|$)/i;
+
+/** A prévia é vídeo (Pexels) ou só uma imagem de capa (Pixabay); pode faltar. */
+export function previewKind(url: string): 'none' | 'image' | 'video' {
+  if (url.trim() === '') return 'none';
+  return IMAGE_URL.test(url) ? 'image' : 'video';
+}
 
 interface CandidatePickerProps {
   projectId: string;
@@ -52,19 +59,33 @@ function CandidateCard({
     }, PREVIEW_MS);
   }
 
+  const kind = previewKind(candidate.preview_url);
   return (
     <li className="flex flex-col gap-1 rounded-md border border-border p-2">
-      <video
-        ref={video}
-        src={candidate.preview_url}
-        muted
-        preload="metadata"
-        aria-label={t('scenes.picker.previewLabel')}
-        onFocus={preview}
-        onMouseEnter={preview}
-        tabIndex={-1}
-        className="aspect-video w-full rounded bg-surface-2 object-cover"
-      />
+      {kind === 'video' ? (
+        <video
+          ref={video}
+          src={candidate.preview_url}
+          muted
+          preload="metadata"
+          aria-label={t('scenes.picker.previewLabel')}
+          onFocus={preview}
+          onMouseEnter={preview}
+          tabIndex={-1}
+          className="aspect-video w-full rounded bg-surface-2 object-cover"
+        />
+      ) : kind === 'image' ? (
+        <img
+          src={candidate.preview_url}
+          alt={t('scenes.picker.previewLabel')}
+          loading="lazy"
+          className="aspect-video w-full rounded bg-surface-2 object-cover"
+        />
+      ) : (
+        <p className="flex aspect-video w-full items-center justify-center rounded bg-surface-2 text-xs text-muted">
+          {t('scenes.picker.noPreview')}
+        </p>
+      )}
       <p className="text-xs text-muted">
         {t('scenes.picker.by')
           .replace('{author}', candidate.author)

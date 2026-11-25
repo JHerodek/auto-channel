@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { ConflictsBanner } from './ConflictsBanner';
+import { ConflictsBanner, conflictText } from './ConflictsBanner';
 
 describe('ConflictsBanner', () => {
   it('shows nothing when no edit needs review', () => {
@@ -107,5 +107,14 @@ describe('ConflictsBanner accessibility', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Descartar avisos' }));
 
     expect(order).toEqual(['focus', 'dismiss']);
+  });
+});
+
+describe('conflictText', () => {
+  it('explica o conflito de cena travada em vez da frase genérica', () => {
+    expect(conflictText({ code: 'scene_locked_changed', op: 'trim' })).toContain('cena travada');
+    expect(conflictText({ code: 'inexistente', op: 'trim' })).toBe(
+      'Uma edição não coube no render novo.',
+    );
   });
 });

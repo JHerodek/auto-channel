@@ -39,16 +39,14 @@ export function ScenesTab({ projectId, productionId, onGoToScript }: ScenesTabPr
     );
   }
 
-  // O contrato do roteiro não traz o id da cena: o vínculo é pela posição, não pelo índice da lista.
-  const scriptByPosition = new Map(
-    (script.data?.scenes ?? []).map((item) => [item.position, item] as const),
-  );
+  // O vínculo cena-roteiro é pelo id da cena (posições e índices podem divergir entre as listas).
+  const scriptById = new Map((script.data?.scenes ?? []).map((item) => [item.id, item] as const));
 
   return (
     <div className="flex flex-col gap-4 pb-20">
       <ol className="flex flex-col gap-4">
         {scenes.data.map((scene) => {
-          const source = scriptByPosition.get(scene.position);
+          const source = scriptById.get(scene.id);
           return (
             <li key={scene.id}>
               <SceneRow

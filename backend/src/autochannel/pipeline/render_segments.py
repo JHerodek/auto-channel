@@ -27,7 +27,7 @@ from autochannel.jobs.queue import enqueue
 from autochannel.jobs.registry import JobContext, job_handler
 from autochannel.jobs.types import Capability
 from autochannel.render.captions import Cue, caption_style_from_brand, write_ass
-from autochannel.render.diff import scene_digest
+from autochannel.render.diff import junction_digest
 from autochannel.render.errors import RenderError
 from autochannel.render.ffmpeg.binaries import ffmpeg_path
 from autochannel.render.ffmpeg.run import run_checked
@@ -38,7 +38,7 @@ from autochannel.render.ffmpeg.segment import (
     render_segment,
 )
 from autochannel.render.ffmpeg.transitions import build_handle_args, build_junction_args
-from autochannel.render.hashing import junction_hash, segment_hash
+from autochannel.render.hashing import segment_hash
 from autochannel.render.junctions import JunctionPiece, Piece, ScenePiece, build_montage
 from autochannel.render.overlays import localize
 from autochannel.render.profile import RenderProfile, build_profile
@@ -396,28 +396,11 @@ async def _render_junction(
         profile = await build_profile(RenderSettings.model_validate(render_values), video_settings)
         tl_profile = render.timeline["profile"]
         profile = replace(profile, width=int(tl_profile["width"]), height=int(tl_profile["height"]))
-        vertical_mode = video_settings.vertical_mode if profile.height > profile.width else None
         clip_a_path, clip_a = await _clip_path(session, storage, entry_a.clip.asset_id)
         clip_b_path, clip_b = await _clip_path(session, storage, entry_b.clip.asset_id)
-        kit = await session.scalar(select(BrandKit).where(BrandKit.project_id == project.id))
-        caption_style = caption_style_from_brand(
-            kit.colors if kit else None, kit.fonts if kit else None
-        )
-        digest_a = scene_digest(
-            entry_a,
-            profile,
-            clip_a.sha256,
-            caption_style=caption_style,
-            vertical_mode=vertical_mode,
-        )
-        digest_b = scene_digest(
-            entry_b,
-            profile,
-            clip_b.sha256,
-            caption_style=caption_style,
-            vertical_mode=vertical_mode,
-        )
-        digest = junction_hash(digest_a, digest_b, junction.d, junction.kind, profile)
+        # só o que J mostra (clipes, pontos da fonte, transição, perfil): legenda fora
+        shas = {entry_a.clip.asset_id: clip_a.sha256, entry_b.clip.asset_id: clip_b.sha256}
+        digest = junction_digest(junction, profile, shas)
         project_id = project.id
 
     # 2) cache: a mesma junção já renderizada em outro render do projeto

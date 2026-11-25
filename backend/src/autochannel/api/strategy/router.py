@@ -5,6 +5,8 @@ ideia grava uma `ideas` com `source="trend"`. Nenhuma rota chama provedor de IA 
 """
 
 import hashlib
+import uuid
+from datetime import datetime
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Query, Request
@@ -160,7 +162,7 @@ async def read_posting_times(
     tz = zone.key
     rows = (
         await session.execute(
-            select(Publication.published_at, AnalyticsSnapshot.views)
+            select(Publication.production_id, Publication.published_at, AnalyticsSnapshot.views)
             .join(
                 AnalyticsSnapshot,
                 and_(
@@ -175,10 +177,18 @@ async def read_posting_times(
             )
         )
     ).all()
+    # Uma amostra por produção: a mesma produção publicada em várias contas não pesa várias
+    # vezes. Views = média das publicações; horário = o da primeira publicação.
+    by_production: dict[uuid.UUID, list[tuple[datetime, float]]] = {}
+    for production_id, published_at, views in rows:
+        if published_at is not None:
+            by_production.setdefault(production_id, []).append((as_utc(published_at), float(views)))
     posts = [
-        PostPerf(published_at_utc=as_utc(published_at), views_d7=float(views))
-        for published_at, views in rows
-        if published_at is not None
+        PostPerf(
+            published_at_utc=min(moment for moment, _ in group),
+            views_d7=sum(views for _, views in group) / len(group),
+        )
+        for group in by_production.values()
     ]
     slots = suggest_slots(posts, tz, utcnow(), count=3)
     stats = cell_stats(posts, tz)

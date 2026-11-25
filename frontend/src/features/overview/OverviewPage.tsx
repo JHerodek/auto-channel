@@ -10,7 +10,7 @@ import { StatCard } from '@/components/StatCard';
 import { useEventStream } from '@/hooks/useEventStream';
 import { t } from '@/lib/i18n';
 import { formatBytes } from '@/lib/format';
-import { formatPct, formatSignedUsd, formatUsd } from '@/features/revenue/money';
+import { formatPct, formatSignedUsd, formatUsd, sumDecimals } from '@/features/revenue/money';
 
 import { LoadingBlock } from '../charts/LoadingBlock';
 import { ActivityFeed, type ActivityItem } from './ActivityFeed';
@@ -18,7 +18,6 @@ import { AlertsPanel } from './AlertsPanel';
 import { FirstVideoChecklist } from './FirstVideoChecklist';
 import { overviewRules, type ActivityDraft } from './overviewRules';
 
-const USD = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'USD' });
 const INTEGER = new Intl.NumberFormat('pt-BR');
 const DISK_PERCENT = new Intl.NumberFormat('pt-BR', {
   minimumFractionDigits: 1,
@@ -31,10 +30,8 @@ export default function OverviewPage() {
   const overview = api.useQuery('get', '/api/v1/overview');
   const cards = overview.data?.projects ?? [];
   const first = cards[0]?.project;
-  // Soma em centavos inteiros: evita deriva de ponto flutuante. Só existe após o carregamento.
-  const spentMonth = overview.data
-    ? cards.reduce((sum, card) => sum + Math.round(card.spent_month_usd * 100), 0) / 100
-    : null;
+  // Soma decimal em BigInt (sem float). Só existe após o carregamento.
+  const spentMonth = overview.data ? sumDecimals(cards.map((card) => card.spent_month_usd)) : null;
   const quota = overview.data?.quota;
   const disk = overview.data?.disk;
   const alerts = overview.data?.alerts ?? [];
@@ -62,7 +59,7 @@ export default function OverviewPage() {
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard
             label={t('overview.stats.spent')}
-            value={spentMonth === null ? '—' : USD.format(spentMonth)}
+            value={spentMonth === null ? '—' : formatUsd(spentMonth)}
             hint={t('overview.stats.spentHint')}
           />
           <StatCard
@@ -150,7 +147,7 @@ export default function OverviewPage() {
                   {INTEGER.format(card.pending_approvals)} {t('overview.project.pending')}
                 </p>
                 <p className="text-sm text-muted">
-                  {USD.format(card.spent_month_usd)} {t('overview.project.spent')}
+                  {formatUsd(card.spent_month_usd)} {t('overview.project.spent')}
                 </p>
                 <p className="text-sm text-muted">
                   {formatUsd(card.revenue_month_usd)} {t('overview.project.revenue')}{' '}

@@ -5,7 +5,7 @@ import { t } from '@/lib/i18n';
 
 import { chartAxisLine, chartTick, chartTooltip } from '../charts/chartTheme';
 import { seriesColor, seriesSlot, sourceLabel, streamLabel } from './labels';
-import { formatUsd } from './money';
+import { USD_VIEW, type MoneyView } from './money';
 
 type SeriesDay = components['schemas']['RevenueSeriesDayOut'];
 
@@ -13,6 +13,8 @@ interface RevenueChartProps {
   days: SeriesDay[];
   keys: string[];
   group: 'source' | 'stream';
+  /** Moeda de exibição; os valores chegam em USD. Padrão: USD. */
+  money?: MoneyView;
 }
 
 const NUMBER = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
@@ -65,13 +67,13 @@ function PatternDefs({ keys }: { keys: string[] }) {
  * Receita por dia empilhada por fonte (ou por fluxo). Cor só por token `--chart-N`; a legenda é
  * texto, e a tabela oculta traz os mesmos valores para leitores de tela.
  */
-export function RevenueChart({ days, keys, group }: RevenueChartProps) {
+export function RevenueChart({ days, keys, group, money = USD_VIEW }: RevenueChartProps) {
   if (days.length === 0) {
     return <p className="text-sm text-muted">{t('revenue.chart.empty')}</p>;
   }
   const data = days.map((day) => {
     const row: Record<string, string | number> = { day: day.day };
-    for (const key of keys) row[key] = Number(day.values[key] ?? '0');
+    for (const key of keys) row[key] = Number(money.amount(day.values[key] ?? '0'));
     return row;
   });
   const formatDay = (iso: string) =>
@@ -85,7 +87,11 @@ export function RevenueChart({ days, keys, group }: RevenueChartProps) {
         {/* O gráfico é só visual: a leitura para leitor de tela vem da tabela sr-only abaixo. */}
         <div aria-hidden="true" className="h-full w-full">
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={data} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
+            <BarChart
+              data={data}
+              accessibilityLayer={false}
+              margin={{ top: 8, right: 16, bottom: 0, left: 0 }}
+            >
               <PatternDefs keys={keys} />
               <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" />
               <XAxis
@@ -103,7 +109,7 @@ export function RevenueChart({ days, keys, group }: RevenueChartProps) {
                 {...chartTooltip}
                 labelFormatter={(value) => (typeof value === 'string' ? formatDay(value) : '')}
                 formatter={(value, name) => [
-                  formatUsd(String(value)),
+                  money.formatDisplay(String(value)),
                   labelOf(group, String(name)),
                 ]}
               />
@@ -138,9 +144,9 @@ export function RevenueChart({ days, keys, group }: RevenueChartProps) {
               <tr key={day.day}>
                 <td>{formatDay(day.day)}</td>
                 {keys.map((key) => (
-                  <td key={key}>{formatUsd(day.values[key] ?? '0')}</td>
+                  <td key={key}>{money.format(day.values[key] ?? '0')}</td>
                 ))}
-                <td>{formatUsd(day.total_usd)}</td>
+                <td>{money.format(day.total_usd)}</td>
               </tr>
             ))}
           </tbody>

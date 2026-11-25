@@ -64,4 +64,3 @@ Os roteiros já gerados não mudam. A diretriz vale para os próximos roteiros l
 - **Shorts:** as visualizações de Shorts não são coletadas nesta versão. A tela de Analytics não separa Shorts de vídeos longos.
 - **Janelas na tela:** os totais e as comparações do período usam a janela D+7 de cada vídeo (quando ela ainda não existe, o valor mais recente, e a tela diz quantos vídeos usaram esse recurso). A coleta espera 2 dias depois do fechamento da janela, porque o YouTube atrasa os dados. Os dias seguem o fuso do projeto.
 - **Retenção de um só vídeo:** a curva é só a do vídeo mais visto do período. Não há comparação entre vídeos na mesma tela.
-- **Sem link na barra lateral:** a tela Analytics não aparece no menu. Abra-a pelo endereço `/p/<canal>/analytics`.

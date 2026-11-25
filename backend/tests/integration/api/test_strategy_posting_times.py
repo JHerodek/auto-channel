@@ -113,6 +113,88 @@ def _seed(
     asyncio.run(run())
 
 
+def _seed_two_accounts(db_file: Path, project_id: str, published: datetime, views: int) -> None:
+    """Uma produção publicada em duas contas, com views diferentes por publicação."""
+
+    async def run() -> None:
+        engine = create_engine(f"sqlite+aiosqlite:///{db_file}")
+        factory = async_sessionmaker(engine, expire_on_commit=False)
+        pid = uuid.UUID(project_id)
+        async with factory() as session:
+            production_id = uuid.uuid4()
+            session.add(
+                Production(
+                    id=production_id,
+                    project_id=pid,
+                    working_title="Vídeo",
+                    status="published",
+                    target_duration_s=60.0,
+                    created_at=CAPTURED,
+                    updated_at=CAPTURED,
+                )
+            )
+            await session.flush()
+            for offset in (0, 200):
+                account_id = uuid.uuid4()
+                session.add(
+                    SocialAccount(
+                        id=account_id,
+                        project_id=pid,
+                        platform="youtube",
+                        external_account_id=f"UC-{account_id.hex[:8]}",
+                        status="connected",
+                        connected_at=CAPTURED,
+                        extra={},
+                        created_at=CAPTURED,
+                        updated_at=CAPTURED,
+                    )
+                )
+                await session.flush()
+                publication_id = uuid.uuid4()
+                session.add(
+                    Publication(
+                        id=publication_id,
+                        project_id=pid,
+                        production_id=production_id,
+                        social_account_id=account_id,
+                        format="long",
+                        status="uploaded",
+                        external_id=f"vid-{publication_id.hex[:6]}",
+                        published_at=published,
+                        use_native_schedule=True,
+                        created_at=CAPTURED,
+                        updated_at=CAPTURED,
+                    )
+                )
+                await session.flush()
+                session.add(
+                    AnalyticsSnapshot(
+                        id=uuid.uuid4(),
+                        project_id=pid,
+                        publication_id=publication_id,
+                        window="d7",
+                        captured_at=CAPTURED,
+                        views=views + offset,
+                        watch_time_min=1.0,
+                        avg_view_duration_s=30.0,
+                        avg_view_pct=0.5,
+                        impressions=100,
+                        ctr=0.05,
+                        likes=0,
+                        comments=0,
+                        shares=0,
+                        subs_gained=0,
+                        retention_curve=None,
+                        created_at=CAPTURED,
+                        updated_at=CAPTURED,
+                    )
+                )
+            await session.commit()
+        await engine.dispose()
+
+    asyncio.run(run())
+
+
 def _local(year: int, month: int, day: int, hour: int) -> datetime:
     return datetime(year, month, day, hour, tzinfo=SAO_PAULO).astimezone(UTC)
 
@@ -201,3 +283,16 @@ def test_heatmap_does_not_mix_shorts_with_long_videos(
     assert long_body["sample_size"] == 0
     assert short_body["sample_size"] == 8
     assert api_client.get(url, params={"format": "reels"}).status_code == 422
+
+
+def test_one_production_in_two_accounts_weighs_once_in_the_matrix(
+    api_client: TestClient, tmp_path: Path
+) -> None:
+    project_id = _project(api_client)
+    _seed_two_accounts(tmp_path / "api.db", project_id, _local(2026, 10, 8, 19), 100)
+
+    body = api_client.get(f"/api/v1/projects/{project_id}/strategy/posting-times").json()
+
+    assert body["sample_size"] == 1
+    assert body["counts"][3][19] == 1
+    assert body["mean_views"][3][19] == 200  # média de 100 e 300, não duas amostras

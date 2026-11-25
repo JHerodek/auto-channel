@@ -62,7 +62,9 @@ def _plans(timeline: Timeline, sha: dict[uuid.UUID, str]) -> dict[tuple[str, str
     return keyed
 
 
-def test_editing_a_caption_in_a_changes_a_and_its_two_junctions_only() -> None:
+def test_editing_only_a_caption_in_a_changes_a_and_not_its_junctions() -> None:
+    """Regressão: o hash de J usava o digest completo de A (legendas incluídas), mas J não queima
+    legenda; mexer só na legenda de A re-renderizava as duas junções vizinhas à toa."""
     before_timeline, sha = _timeline([Caption(start_s=0.5, end_s=1.0, text="Primeiro")])
     after_timeline, _ = _timeline([Caption(start_s=0.5, end_s=1.0, text="Primeiro, editado")])
 
@@ -70,8 +72,33 @@ def test_editing_a_caption_in_a_changes_a_and_its_two_junctions_only() -> None:
     after = _plans(after_timeline, sha)
 
     changed = sorted(key for key in before if before[key] != after[key])
-    assert changed == [("junction", "A", "B"), ("junction", "P", "A"), ("scene", "A", "")]
+    assert changed == [("scene", "A", "")]
     assert len(before) == 7  # 4 cenas aparadas + 3 junções
+
+
+def test_changing_the_clip_of_a_changes_a_and_its_two_junctions_only() -> None:
+    timeline, sha = _timeline([Caption(start_s=0.5, end_s=1.0, text="Primeiro")])
+    before = _plans(timeline, sha)
+
+    new_clip = {**sha, uuid.UUID(int=101): "f" * 64}  # outro clipe na cena A
+    after = _plans(timeline, new_clip)
+
+    changed = sorted(key for key in before if before[key] != after[key])
+    assert changed == [("junction", "A", "B"), ("junction", "P", "A"), ("scene", "A", "")]
+
+
+def test_trimming_the_in_point_of_a_changes_a_and_its_two_junctions_only() -> None:
+    timeline, sha = _timeline([Caption(start_s=0.5, end_s=1.0, text="Primeiro")])
+    before = _plans(timeline, sha)
+
+    scenes = list(timeline.scenes)
+    scenes[1] = scenes[1].model_copy(
+        update={"clip": scenes[1].clip.model_copy(update={"in_s": 1.0})}
+    )
+    after = _plans(timeline.model_copy(update={"scenes": scenes}), sha)
+
+    changed = sorted(key for key in before if before[key] != after[key])
+    assert changed == [("junction", "A", "B"), ("junction", "P", "A"), ("scene", "A", "")]
 
 
 def test_split_halves_with_the_same_scene_id_stay_separate_pieces() -> None:

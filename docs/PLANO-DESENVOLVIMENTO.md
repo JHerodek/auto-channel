@@ -247,7 +247,7 @@ Fichas passo a passo: [render incremental](plano/F3-1-render-incremental.md) (T0
 
 ### F4: Inteligência
 
-Fichas passo a passo: [analytics e insights](plano/F4-1-analytics-e-insights.md) (T01–T08), [receita](plano/F4-2-receita.md) (T09–T14).
+Fichas passo a passo: [analytics e insights](plano/F4-1-analytics-e-insights.md) (T01–T08), [receita](plano/F4-2-receita.md) (T09–T14), [fechamento](plano/F4-3-fechamento.md) (T15–T21).
 
 **O que falta fazer na F4:**
 
@@ -260,6 +260,7 @@ Fichas passo a passo: [analytics e insights](plano/F4-1-analytics-e-insights.md)
 - [x] Revisar ou reverter as alterações em `pipeline/engagement.py` e `publishers/youtube/comments.py`, que estão fora do escopo da F4.
 - [x] Achar e corrigir o teste que trava na suíte de integração do backend. Resolvido: não havia travamento; o ambiente não tinha o FFmpeg fixado (`scripts/fetch-ffmpeg`), o que gerava 65 falhas e 3 erros. Com o FFmpeg instalado, a suíte completa roda em cerca de 10 minutos.
 - [x] Escrever o manual (F4-T14) e remover os `TODO(F4-T14)` do código.
+- [x] Validação independente da F4 (8 revisões: código, segurança, conformidade e UI) e correções P0, P1 e P2 (PRs #96, #98 e #100); fechamento nas tarefas F4-T15 a F4-T20 (ficha F4-3). O que continua do usuário está em "Ações do usuário na Fase 4"; a F4-T21 (menu lateral, Configurações da receita e edição de lançamentos) também foi concluída.
 
 As ações que dependem de você na F4 (spike de receita, limites do YPP e cota do Analytics) estão na Etapa final, em "Ações do usuário na Fase 4".
 
@@ -280,6 +281,16 @@ As ações que dependem de você na F4 (spike de receita, limites do YPP e cota 
 - [x] **F4-T12** · Lançamentos manuais e de afiliados/patrocínios/produtos (valor, data, fonte, link de `monetization_links`, vídeo opcional) + conversão de moeda com taxa informada pelo usuário · P1 · 1d · F4-T10, F4-T07 · `api/revenue.py`
 - [x] **F4-T13** · **Painel de Receita** do projeto: cards (receita do mês, RPM, CPM, receita/vídeo), série temporal por fonte, receita × custo (`usage_records`) = margem, tabela por vídeo; visão consolidada na Visão Geral · P1 · 1d · F4-T10, F4-T12, F4-T08 · `frontend/src/features/revenue/`
 - [x] **F4-T14** · Manual: analytics, estratégia e **receita** (fontes, importação do CSV do Studio, lançamentos, estimativas) · P1 · 0,5d · F4-T13, F0-T27 · `docs/manual/`
+
+**Fechamento da validação (F4-T15 a F4-T21):** ficha em [F4-3](plano/F4-3-fechamento.md). Origem: as revisões independentes da Fase 4; o que é do usuário continua em "Ações do usuário na Fase 4".
+
+- [x] **F4-T15** · Verificação completa com FFmpeg fixado (backend, frontend, e2e), e2e da importação do CSV e das abas da Estratégia, e diagnóstico do CI (jobs falham em ~2 s sem log) · P0 · 1d · F4-T14, F2-T09 · `frontend/e2e/f4-receita-estrategia.spec.ts`
+- [x] **F4-T16** · Editar link de afiliado e ações nos estados vazios de Insights e Palavras-chave · P2 · 0,5d · F4-T14 · `frontend/src/features/strategy/`
+- [x] **F4-T17** · Heatmap sem contar a mesma produção duas vezes, `rate_key` do Analytics e fuso do projeto na receita · P1 · 0,5d · F4-T14 · `api/strategy/router.py`, `pipeline/revenue.py`
+- [x] **F4-T18** · Gasto do mês em decimal na Visão Geral e título do vídeo na curva de retenção · P1 · 0,5d · F4-T14 · `api/overview/router.py`, `frontend/src/features/analytics/`
+- [x] **F4-T19** · Painel de Receita na moeda de exibição (USD ou BRL) e taxa padrão pré-preenchida no lançamento · P1 · 1d · F4-T14 · `frontend/src/features/revenue/`
+- [x] **F4-T20** · Fechamento da Fase 4: conferir "Ações do usuário", atualizar plano e manual e entregar o relatório final · P0 · 0,5d · F4-T15, F4-T16, F4-T17, F4-T18, F4-T19 · `docs/PLANO-DESENVOLVIMENTO.md`
+- [x] **F4-T21** · Acabamentos de navegação e configuração: itens de menu lateral para Analytics, Estratégia e Receita, página de Configurações da receita (moeda de exibição e taxa) e editar ou apagar lançamento manual · P2 · 1,5d · F4-T19 · `frontend/src/app/`, `frontend/src/features/revenue/`
 
 ### F5: Omnichannel
 
@@ -362,7 +373,8 @@ O que depende de você para fechar a Fase 4. O código está pronto com fakes; a
 - **Cota do YouTube Analytics:** confirmar no console do Google Cloud o limite diário da API de Analytics (hoje 10.000/dia, provisório) e registrar a data de verificação em `publishers/quota.py` (o `rate_key` do Analytics já é por conta social; confirmar se a cota vale por cliente OAuth ou por projeto do Google Cloud e ajustar se for o caso).
 - **Reconexão com conta real (escopo de receita):** com uma conta do YouTube, conectar, ativar a receita (escopo `yt-analytics-monetary.readonly`) e confirmar que o refresh token anterior não invalida o grant novo. Registrar o resultado no guia de conexão. Depende da autorização incremental da F4 (ded89d9).
 - **Política de dados da API (prazos de retenção):** conferir o texto vigente da política de dados de usuário dos YouTube API Services, sobretudo os prazos de armazenamento de dados de Analytics e de receita, e ajustar a exclusão ao desconectar (ded89d9) e o manual se o prazo exigir. O código já apaga os dados da API ao desconectar e quando a conta é revogada. Falta decidir, com o texto vigente, se é preciso um **job de expiração** (a política costuma exigir atualizar ou apagar dados autorizados com mais de 30 dias e apagar em até 7 dias após a revogação). Se for, abrir tarefa para ele. A revisão de compliance feita nesta sessão não teve acesso online.
-- **Moeda do canal e métricas de anúncio (CPM, impressões de anúncio):** depois do spike F4-T09, com canal no YPP, decidir a moeda real do canal (hoje USD fixo) e se `cpm` e `adImpressions` entram no painel de receita (hoje "sem dados"). O coletor já envia `currency=USD` explicitamente; confirme na documentação do `reports.query` que a moeda do relatório é essa e remova o `TODO(F4-T09)` de `publishers/youtube/revenue.py`. Para a moeda de exibição do painel (BRL), decida se entram as configurações `revenue.display_currency` e `revenue.default_fx_rate` (hoje não existem; o painel mostra USD).
+- **Moeda do canal e métricas de anúncio (CPM, impressões de anúncio):** depois do spike F4-T09, com canal no YPP, decidir a moeda real do canal (hoje USD fixo) e se `cpm` e `adImpressions` entram no painel de receita (hoje "sem dados"). O coletor já envia `currency=USD` explicitamente; confirme na documentação do `reports.query` que a moeda do relatório é essa e remova o `TODO(F4-T09)` de `publishers/youtube/revenue.py`. A moeda de **exibição** do painel (BRL) e a taxa padrão já existem como configurações do namespace `revenue` no backend; ligá-las ao painel é a F4-T19. O que continua sendo seu é confirmar a moeda **real** do canal.
+- **CI do GitHub (jobs falham em ~2 s, sem log):** desde cerca de 14:24 UTC de 25/11/2026 os 4 jobs do `CI` (backend, frontend, docs, desktop) falham em 2 a 4 segundos, sem log (o download devolve 404), na `main` e em todos os PRs; a última execução verde foi a 231 (13:39 UTC). Os mesmos gates passam localmente: backend 2418 testes com cobertura de 86,27%, frontend 825 testes, e2e 16 testes e `check_docs.py`. Parece ser de infraestrutura (runner, faturamento ou cota do Actions): abra a aba Actions e as configurações da conta e reexecute um PR quando voltar ao normal. A sessão de desenvolvimento não vê o log.
 - **Escopos OAuth do YouTube:** hoje a primeira conexão pede upload, `youtube.force-ssl` e `yt-analytics.readonly`. Decidir se vale pedir `force-ssl` e o Analytics só ao ativar comentários, playlists e coleta (autorização incremental, como já é feito para a receita), e conferir o que o formulário de verificação do app OAuth exige para cada escopo sensível ou restrito. Registrar a justificativa de cada escopo em `docs/conformidade/politicas-plataformas.md`.
 - **Divulgação de afiliado e promoção paga:** conferir as regras do YouTube sobre promoção paga (e o campo correspondente em `videos.insert`), as diretrizes da FTC e as do CONAR. O código já exige o aviso na descrição quando há link de afiliado. Decidir se o aviso também deve ser falado ou em tela no vídeo (principalmente em Shorts) e se o app preenche o campo de promoção paga da API. Com a decisão, abrir tarefa.
 - **Decisões de produto da F4:**
@@ -420,6 +432,32 @@ O que depende de você para fechar a Fase 5. Cada item diz em qual passo da fich
 | Testar na VM o atalho na área de trabalho, o início com o Windows e o download de uma voz validada (F2-T15, passos 1, 3 e 5) | F2-T15, passo 7 | Código e testes prontos; a execução no Windows e a rede real não foram feitas |
 | Fluxo de backup e restauração no desktop (IPC, diálogos, parada e reinício do supervisor) e revisão do `security-auditor` (zip slip, destino do arquivo, IPC) | F2-T08, passos 5 e 7 | Backend, API e tela `/settings/backup` prontos e testados; a restauração fica desativada fora do desktop. Depende de `runTool` (F2-T07, passo 4), que ainda não existe |
 | `tofu plan`/`apply`, `docker push` ao ECR, primeira invocação real do Lambda, domínio e primeiro `setup` do painel (**só se a F6 for usada**) | F6-T03b, F6-T04a (passo 7), F6-T04b (passo 6), F6-T05 | IaC validada com `tofu validate`; testes com `moto` e `FakeLambdaClient` |
+
+**Pendências da revisão da Fase 3 (PRs #90, #91 e #99, todos mesclados).** A auditoria da F3 foi corrigida nos P0, P1 e P2. O que sobrou fica aqui, em três grupos. Nada abaixo bloqueia o uso local com fakes.
+
+*Exige conta, chave ou GPU (ação do usuário):*
+
+- **Pixabay com chave real:** gravar cassetes (sem a chave, que vai na query) e conferir o `preview_url` (`videos.<tamanho>.thumbnail`), o cache de 24 h e o limite de 100 requisições por 60 s. O contrato foi conferido na documentação oficial em 25/11/2026, mas nunca contra a API real. Em `providers/stock/pixabay.py` e `providers/stock/cache.py`.
+- **Veo com chave real:** confirmar o teto de 300 MB no download em streaming (só vale quando a SDK devolve URI do host Google Files; senão o teto é checado depois de o arquivo estar na memória) e o custo real contra `usage_records`. Em `providers/video/veo.py`.
+- **YouTube real:** conferir a anti-duplicata de resposta (`comments.list`, 1 unidade de cota) e o custo na cota. Em `pipeline/engagement.py`.
+- **F3-T24 (ComfyUI):** já listada acima; precisa de GPU.
+
+*Código sem conta externa, ainda não feito (backlog; cada item pode virar uma tarefa pequena):*
+
+- **Cenas travadas ao regenerar o roteiro (F3-T03):** `pipeline/script.py` recria todas as cenas, sem preservar as travadas. O rebase do editor já trata cena `locked` (conflito `scene_locked_changed`), mas a regra de não reescrever a cena travada na geração do roteiro ainda falta.
+- **Máscara da URL do Pixabay nos logs:** o download já não cita a URL em erros e a mensagem de erro é sanitizada, mas `docs/conformidade/politicas-plataformas.md` ainda registra que não há máscara da URL (a chave vai na query) nos logs estruturados. Confirmar e fechar o texto.
+- **Cache de buscas de stock sem `project_id`:** a tabela `stock_search_cache` guarda respostas públicas dos bancos de mídia, compartilhadas entre projetos para não gastar cota duas vezes (justificado em `docs/MODELO-DADOS.md`, no molde de `rate_buckets`). Isso foge da regra "toda tabela de domínio tem `project_id`"; decidir se mantém ou separa por projeto.
+- **Crossfade no render direto do roteiro:** só entra em jogo se o roteiro (`Scene` e o schema do LLM) ganhar transições; hoje o vídeo direto sai com cortes secos e o mestre seco bate com ele.
+- **Teste intermitente:** `test_range_e2e::test_range_across_a_transition_matches_the_final_frame_by_frame` falhou uma vez em uma rodada de agente (`assert render is not None`) e não reproduziu (6 de 6 isolado e na suíte completa). Se voltar, investigar a remontagem do áudio em `pipeline/timeline.py` (`_audio_follows`).
+
+*Concluído nesta revisão e removido daqui:* download de Pexels/Pixabay com erros tratados; anti-duplicata do YouTube paginada (a confirmação com a API real segue acima); `allow_remote` do ComfyUI com resolução de DNS; cache de stock persistente; `GET /timeline` sem escrita; autosave por inatividade; mensagem ao mover clipe com transição; cena `locked` no rebase; hash da junção sem legenda; ficha F3-T13 do xfade; `scene_id` no contrato das cenas; restaurar versão do editor e `Button` no Histórico; "Nova sugestão" e filtro de plataforma nos Comentários; prévia vazia do Pixabay no `CandidatePicker`.
+
+*Decisões suas:*
+
+- **Curva do crossfade de áudio:** hoje triangular (`CROSSFADE_CURVE = "tri"`), que pode deixar um vale de volume entre vozes sem relação; potência constante evita isso. Trocar é uma linha e a receita no hash invalida o cache.
+- **Cor dos segmentos:** as primárias são só marcadas, sem conversão de gamute (o `out_primaries` do `scale` passa por `rgba64le`, caro para hardware modesto), e HDR/BT.2020 de origem não é convertido. Decidir se vale o custo. Proxies e mezzanine não foram normalizados (não são segmentos concatenados); o cabeçalho ASS não tem `YCbCr Matrix`.
+- **Prioridade `preferred` do `AutoRules`** (regra automática de vídeo por IA): não foi exposta, pelo risco de mudar a semântica de provedores permitidos.
+- **CI da `main` sem confirmação:** o #99 foi mesclado em 25/11/2026 com o CI do GitHub Actions fora do ar em todo o repositório (jobs morrem em 2 a 4 s, sem passos nem logs, até na `main`). O conteúdo foi validado só localmente (backend 2188 testes, frontend 682, Playwright 12). Quando o Actions voltar (Settings → Billing, githubstatus.com), reexecutar o CI da `main` e conferir que os 4 jobs ficam verdes. A suíte completa do backend não foi repetida depois do último merge da `main` no #99.
 
 ## 6. Estratégia de testes
 

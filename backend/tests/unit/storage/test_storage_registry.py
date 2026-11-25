@@ -9,8 +9,11 @@ from autochannel.storage.s3 import S3Storage
 def _settings(
     *, deploy_profile: str, s3_bucket: str | None = None, storage_backend: str = "local"
 ) -> Settings:
-    return Settings(
-        deploy_profile=deploy_profile, s3_bucket=s3_bucket, storage_backend=storage_backend
+    return Settings(  # type: ignore[call-arg]
+        _env_file=None,
+        deploy_profile=deploy_profile,
+        s3_bucket=s3_bucket,
+        storage_backend=storage_backend,
     )
 
 

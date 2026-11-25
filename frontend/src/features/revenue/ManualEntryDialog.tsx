@@ -1,7 +1,7 @@
 // Formulário de lançamento manual de receita (F4-T12, passo 4): afiliado, patrocínio, produto
 // digital ou associação. Valor em moeda estrangeira exige a taxa informada pelo usuário (USD = 1).
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 
@@ -10,10 +10,19 @@ import type { components } from '@/api/schema';
 import { QueryError } from '@/components/QueryError';
 import { useToast } from '@/components/Toaster';
 import { t } from '@/lib/i18n';
-import { formatUsd, normalizeAmount, parseAmount, previewUsd } from '@/features/revenue/money';
+import { useModalDialog } from '@/lib/useModalDialog';
+import {
+  formatUsd,
+  normalizeAmount,
+  parseAmount,
+  previewUsd,
+  rateToInput,
+  sumDecimals,
+} from '@/features/revenue/money';
 import { todayIn } from '@/features/revenue/periods';
 
 const ENTRIES_PATH = '/api/v1/projects/{project_id}/revenue/entries';
+const ENTRY_PATH = '/api/v1/projects/{project_id}/revenue/entries/{entry_id}';
 const LINKS_PATH = '/api/v1/projects/{project_id}/monetization/links';
 const PUBLICATIONS_PATH = '/api/v1/projects/{project_id}/publications';
 const STREAMS = ['affiliate', 'sponsorship', 'digital_product', 'memberships', 'other'] as const;
@@ -92,79 +101,119 @@ interface Problem {
   errors?: { field?: string; message?: string }[];
 }
 type EntryIn = components['schemas']['EntryIn'];
+type EntryOut = components['schemas']['EntryOut'];
+type EntryPatch = components['schemas']['EntryPatch'];
 type LinkOut = components['schemas']['LinkOut'];
 
-/**
- * Abre o `<dialog>` como modal nativo (foco preso, Esc fecha). Sem `showModal` (jsdom), liga só o
- * atributo `open`; o navegador real sempre usa a API nativa.
- */
-function openDialog(dialog: HTMLDialogElement) {
-  if (typeof dialog.showModal === 'function') dialog.showModal();
-  else dialog.setAttribute('open', '');
+/** Valores iniciais do formulário a partir de um lançamento existente (modo edição). */
+function valuesFromEntry(entry: EntryOut): FormValues {
+  const currency = (CURRENCIES as readonly string[]).includes(entry.currency)
+    ? (entry.currency as FormValues['currency'])
+    : 'BRL';
+  const stream = (STREAMS as readonly string[]).includes(entry.stream)
+    ? (entry.stream as FormValues['stream'])
+    : 'affiliate';
+  return {
+    stream,
+    occurredOn: entry.occurred_on,
+    amount: rateToInput(entry.amount),
+    currency,
+    fxRate: currency === 'USD' || entry.fx_rate === null ? '' : rateToInput(entry.fx_rate),
+    linkId: entry.monetization_link_id ?? '',
+    publicationId: entry.publication_id ?? '',
+    note: entry.note,
+  };
 }
 
-function closeDialog(dialog: HTMLDialogElement) {
-  if (typeof dialog.close === 'function') {
-    if (dialog.open) dialog.close();
-  } else {
-    dialog.removeAttribute('open');
+function toBody(values: FormValues): EntryIn {
+  return {
+    stream: values.stream,
+    occurred_on: values.occurredOn,
+    amount: normalizeAmount(values.amount) ?? values.amount,
+    currency: values.currency,
+    fx_rate: values.currency === 'USD' ? null : (normalizeAmount(values.fxRate) ?? null),
+    monetization_link_id: values.linkId || null,
+    publication_id: values.publicationId || null,
+    note: values.note,
+  };
+}
+
+/** Compara dois decimais pelo valor (`250` = `250.0000`), sem `float`. */
+function sameDecimal(a: string | number | null | undefined, b: string | number | null | undefined) {
+  if (a == null || b == null) return a == b;
+  const left = normalizeAmount(String(a));
+  const right = normalizeAmount(String(b));
+  if (left === null || right === null) return a === b;
+  return sumDecimals([left]) === sumDecimals([right]);
+}
+
+/** Só os campos que mudaram em relação ao lançamento original (corpo do PATCH). */
+function changedFields(original: EntryIn, next: EntryIn): EntryPatch {
+  const patch: EntryPatch = {};
+  if (original.stream !== next.stream) patch.stream = next.stream;
+  if (original.occurred_on !== next.occurred_on) patch.occurred_on = next.occurred_on;
+  if (!sameDecimal(original.amount, next.amount)) patch.amount = next.amount;
+  if (original.currency !== next.currency) patch.currency = next.currency;
+  if (!sameDecimal(original.fx_rate, next.fx_rate)) patch.fx_rate = next.fx_rate ?? null;
+  if ((original.monetization_link_id ?? null) !== (next.monetization_link_id ?? null)) {
+    patch.monetization_link_id = next.monetization_link_id ?? null;
   }
+  if ((original.publication_id ?? null) !== (next.publication_id ?? null)) {
+    patch.publication_id = next.publication_id ?? null;
+  }
+  if (original.note !== next.note) patch.note = next.note;
+  return patch;
 }
 
 export function ManualEntryDialog({
   projectId,
+  entry,
   timezone = Intl.DateTimeFormat().resolvedOptions().timeZone,
+  displayCurrency = 'USD',
+  defaultFxRate,
   onSaved,
   onCancel,
 }: {
   projectId: string;
+  /** Lançamento a editar; sem ele, o diálogo cria um novo. */
+  entry?: EntryOut | undefined;
   /** Fuso do projeto: define o "hoje" que limita a data do lançamento. */
   timezone?: string;
+  /** Moeda de exibição e taxa padrão (Configurações). A taxa pré-preenche o campo, editável. */
+  displayCurrency?: string | undefined;
+  defaultFxRate?: string | null | undefined;
   onSaved: () => void;
   onCancel: () => void;
 }) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  // Guardado em ref: o pai passa uma função nova a cada render e não deve reabrir/devolver o foco.
-  const onCancelRef = useRef(onCancel);
-  useEffect(() => {
-    onCancelRef.current = onCancel;
-  });
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    // O gatilho é o elemento focado no momento de abrir; ao fechar, o foco volta para ele.
-    const opener = document.activeElement as HTMLElement | null;
-    // Esc (ou o fechamento nativo) avisa o pai, que desmonta o diálogo.
-    const handleClose = () => {
-      onCancelRef.current();
-    };
-    dialog.addEventListener('close', handleClose);
-    openDialog(dialog);
-    return () => {
-      // Remove o ouvinte antes de fechar, para o fechamento do desmonte não chamar onCancel de novo.
-      dialog.removeEventListener('close', handleClose);
-      closeDialog(dialog);
-      opener?.focus();
-    };
-  }, []);
+  const dialogRef = useModalDialog(onCancel);
 
   const toast = useToast();
   const today = todayIn(timezone);
   const schema = useMemo(() => buildSchema(today), [today]);
   const create = api.useMutation('post', ENTRIES_PATH);
+  const update = api.useMutation('patch', ENTRY_PATH);
+  const editing = entry !== undefined;
+  const initialValues = useMemo<FormValues>(
+    () =>
+      entry
+        ? valuesFromEntry(entry)
+        : {
+            stream: 'affiliate',
+            occurredOn: today,
+            amount: '',
+            currency: 'BRL',
+            fxRate: '',
+            linkId: '',
+            publicationId: '',
+            note: '',
+          },
+    // O lançamento em edição não muda enquanto o diálogo está aberto.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
-    defaultValues: {
-      stream: 'affiliate',
-      occurredOn: today,
-      amount: '',
-      currency: 'BRL',
-      fxRate: '',
-      linkId: '',
-      publicationId: '',
-      note: '',
-    },
+    defaultValues: initialValues,
   });
   const stream = useWatch({ control: form.control, name: 'stream' });
   const isAffiliate = stream === 'affiliate';
@@ -185,6 +234,15 @@ export function ManualEntryDialog({
   const amount = useWatch({ control: form.control, name: 'amount' });
   const fxRate = useWatch({ control: form.control, name: 'fxRate' });
   const needsRate = currency !== 'USD';
+  // A taxa padrão vale para a moeda de exibição (ex.: BRL); outra moeda (EUR) fica em branco, para
+  // não usar uma taxa de outra moeda. Só preenche enquanto o usuário não editou o campo.
+  const prefillRate =
+    defaultFxRate != null && currency === displayCurrency ? rateToInput(defaultFxRate) : '';
+  const { dirtyFields } = form.formState;
+  const rateDirty = dirtyFields.fxRate === true;
+  useEffect(() => {
+    if (!rateDirty && !editing) form.setValue('fxRate', prefillRate);
+  }, [prefillRate, rateDirty, editing, form]);
 
   const normalizedAmount = normalizeAmount(amount);
   const normalizedRate = normalizeAmount(fxRate);
@@ -219,19 +277,23 @@ export function ManualEntryDialog({
   }
 
   async function onSubmit(values: FormValues) {
-    const body: EntryIn = {
-      stream: values.stream,
-      occurred_on: values.occurredOn,
-      amount: normalizeAmount(values.amount) ?? values.amount,
-      currency: values.currency,
-      fx_rate: values.currency === 'USD' ? null : (normalizeAmount(values.fxRate) ?? null),
-      monetization_link_id: values.linkId || null,
-      publication_id: values.publicationId || null,
-      note: values.note,
-    };
+    const body = toBody(values);
     setUnmappedProblem(null);
     try {
-      await create.mutateAsync({ params: { path: { project_id: projectId } }, body });
+      if (entry) {
+        const patch = changedFields(toBody(initialValues), body);
+        // Nada mudou: não há o que enviar.
+        if (Object.keys(patch).length === 0) {
+          onCancel();
+          return;
+        }
+        await update.mutateAsync({
+          params: { path: { project_id: projectId, entry_id: entry.id } },
+          body: patch,
+        });
+      } else {
+        await create.mutateAsync({ params: { path: { project_id: projectId } }, body });
+      }
     } catch (error) {
       const problem = error as Problem;
       if (!applyServerErrors(problem)) setUnmappedProblem(problem);
@@ -249,7 +311,7 @@ export function ManualEntryDialog({
       className="m-auto flex max-h-[calc(100dvh-2rem)] w-[min(42rem,calc(100vw-2rem))] flex-col gap-3 overflow-y-auto rounded-[var(--radius-card)] border border-border bg-surface p-4 text-text backdrop:bg-scrim"
     >
       <h2 id="revenue-entry-title" className="text-base font-semibold text-text">
-        {t('revenue.entry.title')}
+        {editing ? t('revenue.entry.editTitle') : t('revenue.entry.title')}
       </h2>
       <form
         onSubmit={(event) => void form.handleSubmit(onSubmit)(event)}
@@ -423,7 +485,7 @@ export function ManualEntryDialog({
               type="submit"
               disabled={saving}
               aria-busy={saving}
-              className="rounded-[var(--radius-control)] bg-accent px-3 py-2 text-sm font-medium text-accent-fg disabled:opacity-50"
+              className="rounded-[var(--radius-control)] bg-accent px-3 py-2 text-sm font-medium text-on-accent disabled:opacity-50"
             >
               {saving ? t('revenue.entry.saving') : t('revenue.entry.save')}
             </button>

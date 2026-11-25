@@ -69,7 +69,12 @@ function stubApi(entryStatus = 201, entryProblem: Record<string, unknown> = {}, 
   return calls;
 }
 
-function renderDialog(onSaved = vi.fn(), onCancel = vi.fn(), timezone = 'America/Sao_Paulo') {
+function renderDialog(
+  onSaved = vi.fn(),
+  onCancel = vi.fn(),
+  timezone = 'America/Sao_Paulo',
+  rate: { displayCurrency?: string; defaultFxRate?: string | null } = {},
+) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const view = render(
     <QueryClientProvider client={client}>
@@ -77,6 +82,8 @@ function renderDialog(onSaved = vi.fn(), onCancel = vi.fn(), timezone = 'America
         <ManualEntryDialog
           projectId={PROJECT_ID}
           timezone={timezone}
+          displayCurrency={rate.displayCurrency}
+          defaultFxRate={rate.defaultFxRate}
           onSaved={onSaved}
           onCancel={onCancel}
         />
@@ -166,6 +173,40 @@ describe('ManualEntryDialog', () => {
     await user.type(screen.getByLabelText('Valor'), '50');
     await user.type(screen.getByLabelText(/Taxa/), '5');
     expect(await screen.findByText(/≈\s*US\$\s?10,00/)).toBeInTheDocument();
+  });
+
+  it('BRL abre com a taxa padrão preenchida; trocar a taxa envia a nova', async () => {
+    const calls = stubApi();
+    renderDialog(vi.fn(), vi.fn(), 'America/Sao_Paulo', {
+      displayCurrency: 'BRL',
+      defaultFxRate: '5.2000',
+    });
+    const user = userEvent.setup();
+    const rate = screen.getByLabelText(/Taxa/);
+    expect(rate).toHaveValue('5,2');
+    await user.type(screen.getByLabelText('Valor'), '52');
+    expect(await screen.findByText(/≈\s*US\$\s?10,00/)).toBeInTheDocument();
+    await user.clear(rate);
+    await user.type(rate, '5,5');
+    expect(rate).toHaveValue('5,5');
+    await user.click(screen.getByRole('button', { name: 'Salvar lançamento' }));
+    await waitFor(() => {
+      expect(calls.some((call) => call.method === 'POST')).toBe(true);
+    });
+    const post = calls.find((call) => call.method === 'POST' && call.path === ENTRIES);
+    expect(post?.body).toMatchObject({ currency: 'BRL', fx_rate: '5.5' });
+  });
+
+  it('sem taxa padrão, ou com outra moeda, o campo da taxa fica em branco', async () => {
+    stubApi();
+    renderDialog();
+    expect(screen.getByLabelText(/Taxa/)).toHaveValue('');
+    renderDialog(vi.fn(), vi.fn(), 'America/Sao_Paulo', {
+      displayCurrency: 'BRL',
+      defaultFxRate: '5.2',
+    });
+    await userEvent.selectOptions(screen.getAllByLabelText('Moeda')[1] as HTMLElement, 'EUR');
+    expect(screen.getAllByLabelText(/Taxa/)[1]).toHaveValue('');
   });
 
   it('sem taxa para moeda estrangeira: o botão nasce habilitado e o submit mostra o alerta', async () => {

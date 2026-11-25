@@ -1,29 +1,17 @@
 // Importação do CSV do YouTube Studio (F4-T11/T13): escolhe o arquivo, mostra a prévia (dry_run) e
 // só grava depois da confirmação. Erros do servidor (problem+json) aparecem com a causa.
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 
 import type { components } from '@/api/schema';
 import { useToast } from '@/components/Toaster';
 import { uploadFile } from '@/features/production/scenes/UploadClip';
 import { t } from '@/lib/i18n';
 import { ProblemError } from '@/lib/problem';
+import { useModalDialog } from '@/lib/useModalDialog';
 
 type ImportOut = components['schemas']['RevenueImportOut'];
 
 export const MAX_CSV_BYTES = 5 * 1024 * 1024;
-
-function openDialog(dialog: HTMLDialogElement) {
-  if (typeof dialog.showModal === 'function') dialog.showModal();
-  else dialog.setAttribute('open', '');
-}
-
-function closeDialog(dialog: HTMLDialogElement) {
-  if (typeof dialog.close === 'function') {
-    if (dialog.open) dialog.close();
-  } else {
-    dialog.removeAttribute('open');
-  }
-}
 
 function problemText(error: unknown): string {
   if (error instanceof ProblemError) {
@@ -42,33 +30,13 @@ export function ImportCsvDialog({
   onImported: () => void;
   onCancel: () => void;
 }) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const onCancelRef = useRef(onCancel);
-  useEffect(() => {
-    onCancelRef.current = onCancel;
-  });
+  const dialogRef = useModalDialog(onCancel);
   const toast = useToast();
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<ImportOut | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const path = `/api/v1/projects/${projectId}/revenue/imports`;
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    const opener = document.activeElement as HTMLElement | null;
-    const handleClose = () => {
-      onCancelRef.current();
-    };
-    dialog.addEventListener('close', handleClose);
-    openDialog(dialog);
-    return () => {
-      dialog.removeEventListener('close', handleClose);
-      closeDialog(dialog);
-      opener?.focus();
-    };
-  }, []);
 
   async function choose(picked: File | undefined) {
     setPreview(null);
@@ -189,7 +157,7 @@ export function ImportCsvDialog({
           onClick={() => {
             void confirm();
           }}
-          className="rounded-[var(--radius-control)] bg-accent px-3 py-1 text-sm text-accent-fg disabled:opacity-50"
+          className="rounded-[var(--radius-control)] bg-accent px-3 py-1 text-sm text-on-accent disabled:opacity-50"
         >
           {t('revenue.import.confirm')}
         </button>
