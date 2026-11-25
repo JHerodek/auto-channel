@@ -82,8 +82,12 @@ def test_undo_entry_is_a_small_delta_not_the_whole_document() -> None:
 
 
 def test_patch_keeps_value_types_and_order() -> None:
-    src = {"a": 1, "items": [{"id": "x", "v": 1}, {"id": "y", "v": 2}], "f": [1, 2]}
-    dst = {"a": 1.0, "items": [{"id": "y", "v": 2}, {"id": "z", "v": 3}], "g": True}
+    src: dict[str, Any] = {"a": 1, "items": [{"id": "x", "v": 1}, {"id": "y", "v": 2}], "f": [1, 2]}
+    dst: dict[str, Any] = {
+        "a": 1.0,
+        "items": [{"id": "y", "v": 2}, {"id": "z", "v": 3}],
+        "g": True,
+    }
 
     out = apply_patch(src, make_patch(src, dst))
 

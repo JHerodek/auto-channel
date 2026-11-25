@@ -1,5 +1,7 @@
 """Operação `edit_text`: troca texto/preset no lugar, com desfazer e *rebase*."""
 
+from typing import Any
+
 import pytest
 
 from autochannel.domain.errors import DomainError
@@ -60,7 +62,7 @@ def test_edit_text_validates(op: dict[str, object], code: str) -> None:
 def test_rebase_replays_add_then_edit_on_the_new_render() -> None:
     old = _doc()
     old["texts"] = []
-    log = [
+    log: list[dict[str, Any]] = [
         {"op": "add_text", "start_frame": 0, "frame_count": 30, "text": "A", "preset": "title"},
         {"op": "edit_text", "id": "t1", "text": "B"},
     ]
