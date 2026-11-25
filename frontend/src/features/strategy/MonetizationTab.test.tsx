@@ -58,7 +58,7 @@ interface Call {
 }
 
 /** fetch falso: devolve o estágio e registra cada chamada feita pela tela (sem rede). */
-function stubApi(linkStatus = 201) {
+function stubApi(linkStatus = 201, report: unknown = REPORT) {
   const calls: Call[] = [];
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const raw =
@@ -74,7 +74,7 @@ function stubApi(linkStatus = 201) {
     const body: unknown = raw === '' ? undefined : (JSON.parse(raw) as unknown);
     calls.push({ method, path, body });
     if (path === '/api/v1/projects') return json({ items: [PROJECT], next_cursor: null });
-    if (path === '/api/v1/projects/p1/monetization' && method === 'GET') return json(REPORT);
+    if (path === '/api/v1/projects/p1/monetization' && method === 'GET') return json(report);
     if (path === '/api/v1/projects/p1/monetization/links' && method === 'POST') {
       return linkStatus === 201 ? json(LINK, 201) : json({ code: 'validation' }, linkStatus);
     }
@@ -119,6 +119,19 @@ describe('MonetizationTab', () => {
     const hours = screen.getByRole('progressbar', { name: 'Horas de exibição pública' });
     expect(hours).toHaveAttribute('aria-valuenow', '48');
     expect(screen.getByText(/392 dias/)).toBeInTheDocument();
+  });
+
+  it('explains hidden subscribers instead of showing a 0% bar', async () => {
+    stubApi(201, {
+      ...REPORT,
+      subscribers: null,
+      progress: { ...REPORT.progress, pct_subscribers: null, subscribers_hidden: true },
+    });
+    renderTab();
+
+    expect(await screen.findByText(/Inscritos ocultos/)).toBeInTheDocument();
+    expect(screen.queryByRole('progressbar', { name: 'Inscritos' })).not.toBeInTheDocument();
+    expect(screen.getByRole('progressbar', { name: 'Horas de exibição pública' })).toBeVisible();
   });
 
   it('says Shorts were not collected and shows the pending verification', async () => {

@@ -1405,5 +1405,6 @@
   "revenue.card.perVideoNoData": "nenhum vídeo publicado no período",
   "revenue.video.rpmNoData": "sem visualizações para calcular",
   "revenue.margin.breakeven": "equilíbrio",
-  "revenue.margin.empty": "Sem dados mensais no período."
+  "revenue.margin.empty": "Sem dados mensais no período.",
+  "monetization.progress.subscribersHidden": "Inscritos ocultos: o canal não mostra a contagem. O progresso e a previsão usam só as horas de exibição."
 }

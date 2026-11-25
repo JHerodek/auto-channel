@@ -77,15 +77,19 @@ function StageSection({ data }: { data: MonetizationReport }) {
   const hoursValue = hours ?? 0;
   return (
     <div className="flex flex-col gap-4">
-      <ProgressRow
-        label={t('monetization.progress.subscribers')}
-        percent={progress.pct_subscribers}
-        valueText={fill(t('monetization.progress.value'), {
-          percent: NUMBER.format(progress.pct_subscribers),
-          value: INTEGER.format(subsValue),
-          target: INTEGER.format(thresholds.subscribers),
-        })}
-      />
+      {progress.pct_subscribers === null ? (
+        <p className="text-sm text-muted">{t('monetization.progress.subscribersHidden')}</p>
+      ) : (
+        <ProgressRow
+          label={t('monetization.progress.subscribers')}
+          percent={progress.pct_subscribers}
+          valueText={fill(t('monetization.progress.value'), {
+            percent: NUMBER.format(progress.pct_subscribers),
+            value: INTEGER.format(subsValue),
+            target: INTEGER.format(thresholds.subscribers),
+          })}
+        />
+      )}
       <ProgressRow
         label={t('monetization.progress.hours')}
         percent={progress.pct_hours}

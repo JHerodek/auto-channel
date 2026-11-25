@@ -6321,7 +6321,7 @@
       "get": {
         "tags": ["strategy"],
         "summary": "Read Posting Times",
-        "description": "Heatmap 7x24 e próximos horários sugeridos, a partir das views em D+7 do projeto.",
+        "description": "Heatmap 7x24 e próximos horários sugeridos, a partir das views em D+7 do projeto.\n\n`?format=long|short` (padrão `long`): Shorts e vídeos longos têm público e alcance\ndiferentes, então cada formato tem o seu heatmap e a sua sugestão, sem misturar.",
         "operationId": "strategy_read_posting_times",
         "parameters": [
           {
@@ -6332,6 +6332,17 @@
               "type": "string",
               "format": "uuid",
               "title": "Project Id"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": ["long", "short"],
+              "type": "string",
+              "default": "long",
+              "title": "Format"
             }
           }
         ],
@@ -6797,6 +6808,7 @@
       "get": {
         "tags": ["revenue"],
         "summary": "List Entries",
+        "description": "Mais recentes primeiro; empate no dia por `created_at` e `id` (ordem estável).",
         "operationId": "revenue_list_entries",
         "parameters": [
           {
@@ -6825,6 +6837,34 @@
               ],
               "title": "Source"
             }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
           }
         ],
         "responses": {
@@ -6833,11 +6873,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/EntryOut"
-                  },
-                  "title": "Response Revenue List Entries"
+                  "$ref": "#/components/schemas/Page_EntryOut_"
                 }
               }
             }
@@ -9851,6 +9887,21 @@
             "type": "string",
             "contentMediaType": "application/octet-stream",
             "title": "File"
+          },
+          "fx_rate": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fx Rate"
           }
         },
         "type": "object",
@@ -11772,6 +11823,17 @@
             ],
             "title": "Popularity"
           },
+          "popularity_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Popularity Source"
+          },
           "in_titles": {
             "type": "boolean",
             "title": "In Titles"
@@ -11896,7 +11958,8 @@
           },
           "tags": {
             "items": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 40
             },
             "type": "array",
             "maxItems": 20,
@@ -12028,7 +12091,8 @@
             "anyOf": [
               {
                 "items": {
-                  "type": "string"
+                  "type": "string",
+                  "maxLength": 40
                 },
                 "type": "array",
                 "maxItems": 20
@@ -12428,6 +12492,31 @@
         "type": "object",
         "required": ["items", "next_cursor"],
         "title": "Page[AuditLogOut]"
+      },
+      "Page_EntryOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/EntryOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "type": "object",
+        "required": ["items", "next_cursor"],
+        "title": "Page[EntryOut]"
       },
       "Page_HistoryItemOut_": {
         "properties": {
@@ -12854,8 +12943,20 @@
       "ProgressOut": {
         "properties": {
           "pct_subscribers": {
-            "type": "number",
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Pct Subscribers"
+          },
+          "subscribers_hidden": {
+            "type": "boolean",
+            "title": "Subscribers Hidden",
+            "default": false
           },
           "pct_hours": {
             "type": "number",
@@ -15274,6 +15375,16 @@
             "type": "boolean",
             "title": "Estimated",
             "default": true
+          },
+          "window": {
+            "type": "string",
+            "title": "Window",
+            "default": "d7"
+          },
+          "fallback_publications": {
+            "type": "integer",
+            "title": "Fallback Publications",
+            "default": 0
           },
           "from_date": {
             "type": "string",

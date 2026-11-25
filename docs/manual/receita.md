@@ -52,7 +52,7 @@ Clique em **Novo lançamento** para registrar um afiliado, patrocínio, produto 
 2. Informe a **data** e o **valor**.
 3. Escolha a **moeda**: **BRL**, **USD** ou **EUR**. O padrão é BRL.
 4. Se a moeda não for USD, informe a **taxa**: quantas unidades da moeda valem US$ 1 no dia do lançamento. Exemplo: se US$ 1 vale 5,00 reais, a taxa é 5,00.
-5. Opcionalmente, vincule um **link de afiliado** (cadastrado em Estratégia › Monetização) e um **vídeo**.
+5. Opcionalmente, vincule um **vídeo** e, para afiliados, um **link de afiliado** (cadastrado em Estratégia › Monetização). O campo **Tipo de receita** também aceita "Outros". Valores como `1.234` são lidos como 1.234,00 (a tela mostra como o valor foi entendido), e a data não pode ser futura.
 6. Clique em **Salvar lançamento**. A tela mostra o equivalente em dólar antes de salvar.
 
 **Regras:**
