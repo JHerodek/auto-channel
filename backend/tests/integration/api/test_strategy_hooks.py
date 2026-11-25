@@ -277,3 +277,95 @@ def test_apply_directive_rejects_unknown_hook_type(api_client: TestClient) -> No
         json={"hook_type": "pergunta-livre"},
     )
     assert response.status_code == 422
+
+
+def _publish_elsewhere(db_file: Path, project_id: str, *, platform: str, avg_pct: float) -> None:
+    """Republica a primeira produção do projeto em outra conta, com o seu snapshot d7."""
+
+    async def run() -> None:
+        from sqlalchemy import select
+
+        engine = create_engine(f"sqlite+aiosqlite:///{db_file}")
+        factory = async_sessionmaker(engine, expire_on_commit=False)
+        pid = uuid.UUID(project_id)
+        async with factory() as session:
+            first = (
+                await session.scalars(select(Publication).where(Publication.project_id == pid))
+            ).first()
+            assert first is not None
+            account_id = uuid.uuid4()
+            session.add(
+                SocialAccount(
+                    id=account_id,
+                    project_id=pid,
+                    platform=platform,
+                    external_account_id=f"X-{account_id.hex[:8]}",
+                    status="connected",
+                    connected_at=CAPTURED,
+                    extra={},
+                    created_at=CAPTURED,
+                    updated_at=CAPTURED,
+                )
+            )
+            await session.flush()
+            publication_id = uuid.uuid4()
+            session.add(
+                Publication(
+                    id=publication_id,
+                    project_id=pid,
+                    production_id=first.production_id,
+                    social_account_id=account_id,
+                    platform=platform,
+                    format="long",
+                    status="uploaded",
+                    external_id=f"dup-{publication_id.hex[:6]}",
+                    published_at=CAPTURED,
+                    use_native_schedule=True,
+                    created_at=CAPTURED,
+                    updated_at=CAPTURED,
+                )
+            )
+            await session.flush()
+            session.add(
+                AnalyticsSnapshot(
+                    id=uuid.uuid4(),
+                    project_id=pid,
+                    publication_id=publication_id,
+                    window="d7",
+                    captured_at=CAPTURED,
+                    views=100,
+                    watch_time_min=1.0,
+                    avg_view_duration_s=30.0,
+                    avg_view_pct=avg_pct,
+                    impressions=100,
+                    ctr=0.05,
+                    likes=0,
+                    comments=0,
+                    shares=0,
+                    subs_gained=0,
+                    retention_curve=None,
+                    created_at=CAPTURED,
+                    updated_at=CAPTURED,
+                )
+            )
+            await session.commit()
+        await engine.dispose()
+
+    asyncio.run(run())
+
+
+def test_production_in_two_youtube_accounts_counts_once(
+    api_client: TestClient, tmp_path: Path
+) -> None:
+    project_id = _project(api_client, "Canal Ganchos Dup")
+    db_file = tmp_path / "api.db"
+    _seed(db_file, project_id, [(QUESTION, 0.40, CURVE)])
+    _publish_elsewhere(db_file, project_id, platform="youtube", avg_pct=0.60)
+    _publish_elsewhere(db_file, project_id, platform="tiktok", avg_pct=0.99)
+
+    body = api_client.get(f"/api/v1/projects/{project_id}/strategy/hooks").json()
+
+    assert body["sample_size"] == 1  # uma produção, não três publicações
+    question = {t["hook_type"]: t for t in body["types"]}["question"]
+    assert question["sample_size"] == 1
+    assert body["examples"][0]["avg_view_pct"] == pytest.approx(0.50)  # média das 2 do YouTube
