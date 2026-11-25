@@ -122,17 +122,37 @@ async def access_token_for(
             transport=transport,
         )
     except RevokedGrantError as error:
-        account.status = "revoked"
-        await session.flush()
-        # Sem acesso, os dados da API do Google não podem ficar. O CSV e os lançamentos manuais
-        # do usuário ficam. Quem chama grava a sessão antes do erro desfazê-la (como a conta).
+        await mark_revoked(session, session_factory, account.id)
+        await _purge_revoked_data(session, session_factory, account)
+        raise PermanentError("youtube.token_revoked", str(error)) from error
+
+
+async def _purge_revoked_data(
+    session: AsyncSession | None,
+    session_factory: async_sessionmaker[AsyncSession] | None,
+    account: TokenAccount,
+) -> None:
+    """Sem acesso, os dados da API do Google não podem ficar. O CSV e os lançamentos manuais do
+    usuário ficam. Na sessão de quem chama, ela é gravada junto com a conta; com `session_factory`,
+    numa sessão curta própria, para não segurar o lock de escrita durante a rede."""
+    if session_factory is None:
+        if session is None:
+            raise ValueError("sem session_factory, a sessão de quem chama é obrigatória")
         await purge_account_data(
             session,
             project_id=account.project_id,
             account_id=account.id,
             include_user_imports=False,
         )
-        raise PermanentError("youtube.token_revoked", str(error)) from error
+        return
+    async with session_factory() as short:
+        await purge_account_data(
+            short,
+            project_id=account.project_id,
+            account_id=account.id,
+            include_user_imports=False,
+        )
+        await short.commit()
 
 
 async def mark_revoked(
