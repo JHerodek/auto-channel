@@ -2,6 +2,9 @@ from fastapi import APIRouter, Depends
 
 from autochannel.api import calendar
 from autochannel.api import timeline as timeline_api
+from autochannel.api.agents.jobs import router as agents_jobs
+from autochannel.api.agents.lease import router as agents_lease
+from autochannel.api.agents.router import router as agents
 from autochannel.api.analytics import router as analytics
 from autochannel.api.approvals import router as approvals
 from autochannel.api.assets import router as assets
@@ -78,6 +81,9 @@ api_v1.include_router(scenes.router)
 api_v1.include_router(voice_profiles.router)
 api_v1.include_router(compliance.router)
 api_v1.include_router(engagement.router)
+api_v1.include_router(agents)
+api_v1.include_router(agents_lease)
+api_v1.include_router(agents_jobs)
 api_v1.include_router(analytics.router)
 api_v1.include_router(insights.router)
 api_v1.include_router(strategy.router)
