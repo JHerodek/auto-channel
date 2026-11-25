@@ -44,7 +44,12 @@ from autochannel.pipeline.strategy.hooks import (
     top_examples,
     type_stats,
 )
-from autochannel.pipeline.strategy.keywords import SEARCH_JOB, latest_report, trend_idea
+from autochannel.pipeline.strategy.keywords import (
+    SEARCH_JOB,
+    latest_report,
+    popularity_source,
+    trend_idea,
+)
 from autochannel.pipeline.strategy.posting_times import (
     PostPerf,
     cell_stats,
@@ -103,6 +108,10 @@ async def read_keywords(session: SessionDep, context: ProjectContextDep) -> Keyw
             score=float(item["score"]),
             sources=[str(source) for source in item.get("sources", [])],
             popularity=None if item.get("popularity") is None else float(item["popularity"]),
+            popularity_source=popularity_source(
+                [str(source) for source in item.get("sources", [])],
+                None if item.get("popularity") is None else float(item["popularity"]),
+            ),
             in_titles=bool(item.get("in_titles", False)),
         )
         for item in content.get("items", [])

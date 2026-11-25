@@ -94,6 +94,7 @@ def test_read_returns_latest_report_items(api_client: TestClient, tmp_path: Path
     assert body["warnings"] == ["youtube.not_connected"]
     assert body["items"][0]["term"] == "como dormir melhor"
     assert body["items"][0]["score"] == 0.82
+    assert body["items"][0]["popularity_source"] == "llm_estimate"  # a IA só estima
 
 
 def test_create_idea_from_keyword_uses_trend_source(api_client: TestClient, tmp_path: Path) -> None:

@@ -18,6 +18,9 @@ class KeywordItemOut(BaseModel):
     score: float
     sources: list[str]
     popularity: float | None
+    # De onde vem `popularity`: estimativa do LLM ("llm_estimate": não é volume de busca medido)
+    # ou posição no ranking do YouTube ("youtube_rank"). None quando não há popularidade.
+    popularity_source: str | None = None
     in_titles: bool
 
 
