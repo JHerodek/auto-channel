@@ -20,6 +20,8 @@ Para conectar o TikTok, o Instagram ou o Facebook:
 3. No navegador, entre na sua conta, confira o que o app pede e autorize. Depois volte ao Auto-Channel.
 4. A tela confere sozinha o estado da conta (o cartão mostra **Conectando…**). Quando a conta for conectada, o estado muda para **Conectada**. Se a conexão não terminar em 5 minutos, aparece um aviso e **Tentar de novo**; **Cancelar** interrompe a espera.
 
+**Facebook: escolha a Página.** Depois de autorizar, o cartão do Facebook mostra a lista das Páginas que a Meta liberou. Marque **uma** e use **Conectar esta Página**: só ela vira conta do projeto, e o app descarta o acesso às outras. **Cancelar** descarta a lista sem conectar nada. A escolha vale por 10 minutos; se aparecer **A escolha expirou; conecte de novo**, use **Conectar o Facebook** outra vez.
+
 O app nunca mostra senhas, chaves nem tokens: só o estado da conta. Se a conta estiver **Expirando**, **Revogada** ou **Com erro**, o cartão oferece **Reconectar**.
 
 Se aparecer o aviso de que **falta configurar o relay do OAuth**, a conexão não pode começar: veja a seção abaixo. Se aparecer que as **credenciais do app** da rede não foram cadastradas, use o link **Ir para as credenciais**.
