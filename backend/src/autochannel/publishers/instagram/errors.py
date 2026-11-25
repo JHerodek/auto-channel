@@ -17,16 +17,9 @@ def user_message(body: dict[str, Any]) -> str:
         return "o app precisa de revisão da Meta para publicar Reels"
     if code in RATE_CODES:
         return "a Meta limitou as publicações agora: a publicação será tentada de novo"
-    message = str(error.get("message") or "")
-    if message:
-        return f"a Meta recusou a publicação: {message[:200]}"
     return "a Meta recusou a publicação"
 
 
 def status_error_message(body: dict[str, Any]) -> str:
-    detail = str(body.get("status") or "")
-    return (
-        f"o processamento do vídeo falhou: {detail}"
-        if detail
-        else "o processamento do vídeo falhou"
-    )
+    """O detalhe cru do processamento vai só ao log (no publicador), nunca à tela."""
+    return "o processamento do vídeo falhou na Meta: confira o formato e tente de novo"

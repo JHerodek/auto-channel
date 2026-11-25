@@ -34,12 +34,12 @@ def _meta(events: list[str], final_status: str, sent: list[dict[str, Any]]) -> h
         if request.method == "POST" and request.url.path.endswith("/media"):
             events.append("media")
             sent.append(dict(httpx.QueryParams(request.content.decode())))
-            return httpx.Response(200, json={"id": "cont-7"})
+            return httpx.Response(200, json={"id": "777"})
         if request.method == "GET":
             events.append("status")
             return httpx.Response(200, json={"status_code": final_status})
         events.append("publish")
-        return httpx.Response(200, json={"id": "media-7"})
+        return httpx.Response(200, json={"id": "7777"})
 
     return httpx.MockTransport(handler)
 
@@ -64,12 +64,12 @@ async def test_the_tunnel_opens_before_the_container_and_closes_after_publishing
         transport=_meta(events, "FINISHED", sent),
     )
     publisher = InstagramPublisher(
-        login_type=LOGIN, ig_user_id="ig-1", poll_interval_s=0, tunnel=tunnel
+        login_type=LOGIN, ig_user_id="1784", poll_interval_s=0, tunnel=tunnel
     )
 
     result = await publisher.upload(_pub(tmp_path / "reel.mp4"), ctx)
 
-    assert result.external_id == "media-7"
+    assert result.external_id == "7777"
     assert events == ["open", "media", "status", "publish", "close"]
     assert sent[0]["video_url"].startswith("https://example.invalid/")
     assert sent[0]["video_url"].endswith("/reel.mp4")
@@ -84,7 +84,7 @@ async def test_the_tunnel_still_closes_when_processing_fails(tmp_path: Path) -> 
         transport=_meta(events, "ERROR", []),
     )
     publisher = InstagramPublisher(
-        login_type=LOGIN, ig_user_id="ig-1", poll_interval_s=0, tunnel=tunnel
+        login_type=LOGIN, ig_user_id="1784", poll_interval_s=0, tunnel=tunnel
     )
 
     with pytest.raises(PermanentError):
