@@ -278,6 +278,7 @@ Acrescente `project_id` nas consultas que hoje confiam na validação anterior (
 ---
 
 ### F5-T23 · TikTok: `creator_info`, privacidade e estado de auditoria na API
+**Etapa final:** esta tarefa foi para a Etapa final do plano (depende da T26, que exige acesso à documentação das redes).
 **Branch:** `feat/f5-t23-tiktok-creator-info` · **Tempo:** ~4 h (4 passos) · **Depende de:** F5-T15
 **Leia antes:** `publishers/tiktok/publisher.py:31,117`, `pipeline/publish.py:59,128,393-404`, `api/distribution/router.py` (`AccountOut`), `docs/plano/F5-1-publishers.md` T04 passo 3. **O endpoint e os campos oficiais não foram verificados** (T26): implemente atrás do fake e deixe `# TODO(F5-T26)`.
 
