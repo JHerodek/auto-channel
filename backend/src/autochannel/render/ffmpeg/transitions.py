@@ -49,7 +49,8 @@ def build_junction_args(
         raise ValueError(f"transição sem suporte no FFmpeg fixado: {kind}")
     # `(d-1)/fps` fecha a transição em 100% B e mantém d quadros (medido com o FFmpeg fixado).
     duration = f"{(d - 1) / profile.fps:.6f}"
-    graph = f"[0:v][1:v]xfade=transition={kind}:duration={duration}:offset=0,format=yuv420p[vout]"
+    graph = f"[0:v][1:v]xfade=transition={kind}:duration={duration}:offset=0,"
+    graph += f"{profile.color_filters()}[vout]"
     return [
         "-y",
         "-hide_banner",
@@ -93,7 +94,7 @@ def build_handle_args(
     ]
     if is_image:
         args = [*base, "-loop", "1", "-i", clip]
-        filters = [*scale, f"fps={fps}", "setsar=1", "format=yuv420p"]
+        filters = [*scale, f"fps={fps}", "setsar=1", profile.color_filters()]
     else:
         # Tolerância de ponto flutuante: 4,0000000001 quadros é 4, não 5.
         lead = max(0, math.ceil(-from_s * fps - 1e-6))  # quadros repetidos antes da fonte
@@ -113,7 +114,7 @@ def build_handle_args(
             *scale,
             f"fps={fps}",
             "setsar=1",
-            "format=yuv420p",
+            profile.color_filters(),
             *loop_trim,
             f"tpad=start_mode=clone:start={lead}:stop_mode=clone:stop={count}",
         ]

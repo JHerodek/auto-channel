@@ -84,3 +84,47 @@ def tone_1s(media_dir: Path) -> Path:
     path = media_dir / "tone_1s.wav"
     _ffmpeg("-f", "lavfi", "-i", "sine=frequency=440:duration=1", "-ac", "1", str(path))
     return path
+
+
+def _tagged_clip(path: Path, convert: str, pix_fmt: str) -> Path:
+    """Clipe de 1 s cujos pixels e tags seguem `convert` (matriz, faixa e tags de cor)."""
+    _ffmpeg(
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc2=size=640x360:rate=30:duration=1",
+        "-vf",
+        convert,
+        "-pix_fmt",
+        pix_fmt,
+        str(path),
+    )
+    return path
+
+
+@pytest.fixture(scope="session")
+def clip_bt601_tv(media_dir: Path) -> Path:
+    """BT.601 (bt470bg) com faixa limitada: o caso da fonte que deixava as tags no segmento."""
+    return _tagged_clip(
+        media_dir / "clip_bt601_tv.mp4",
+        "scale=out_color_matrix=bt470bg:out_range=tv,format=yuv420p,"
+        "setparams=colorspace=bt470bg:color_primaries=bt470bg:color_trc=smpte170m:range=tv",
+        "yuv420p",
+    )
+
+
+@pytest.fixture(scope="session")
+def clip_bt709_pc(media_dir: Path) -> Path:
+    """BT.709 com faixa completa (pc), como uma captura de tela."""
+    return _tagged_clip(
+        media_dir / "clip_bt709_pc.mp4",
+        "scale=out_color_matrix=bt709:out_range=pc,format=yuvj420p,"
+        "setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=pc",
+        "yuvj420p",
+    )
+
+
+@pytest.fixture(scope="session")
+def clip_untagged(media_dir: Path) -> Path:
+    """Sem nenhuma tag de cor (o FFmpeg assume BT.601 ao converter)."""
+    return _tagged_clip(media_dir / "clip_untagged.mp4", "format=yuv420p", "yuv420p")

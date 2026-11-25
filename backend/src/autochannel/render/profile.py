@@ -21,6 +21,11 @@ RESOLUTIONS: dict[str, tuple[int, int]] = {"720p": (1280, 720), "1080p": (1920, 
 HARDWARE_ENCODERS = frozenset({"h264_nvenc", "h264_qsv", "h264_amf"})
 SUPPORTED_ENCODERS = frozenset({"libx264"}) | HARDWARE_ENCODERS
 
+# Versão da receita de cor (matriz, faixa e tags de todo segmento e junção). Entra no hash do
+# perfil: mudou o filtro de cor, sobe aqui e o cache antigo é refeito uma vez.
+# 1 = conversão explícita para BT.709/faixa limitada (tv) com tags gravadas no encode.
+COLOR_RECIPE_VERSION = 1
+
 
 @dataclass(frozen=True)
 class RenderProfile:
@@ -35,6 +40,28 @@ class RenderProfile:
     h264_profile: str = "high"
     h264_level: str = "4.1"
     timescale: int = 90000
+    # Cor de saída de todo segmento (ADR-004): BT.709 com faixa limitada, seja qual for a fonte.
+    color_space: str = "bt709"
+    color_primaries: str = "bt709"
+    color_trc: str = "bt709"
+    color_range: str = "tv"
+
+    def color_filters(self) -> str:
+        """Fim de todo grafo de segmento/junção: converte matriz e faixa e grava as tags.
+
+        O `scale` lê a matriz e a faixa de cada quadro (sem tag, assume BT.601, como o FFmpeg) e
+        converte para BT.709/tv; o `setparams` grava primárias e transferência. As primárias não
+        são convertidas (só marcadas): BT.601 e BT.709 têm gamute quase igual e a conversão de
+        gamute do swscale passa por RGBA de 16 bits, cara demais para hardware limitado.
+        Sem isso, uma fonte com outras tags deixaria o segmento diferente dos vizinhos e o
+        filtergraph seria reiniciado na troca de segmento.
+        """
+        return (
+            f"scale=out_color_matrix={self.color_space}:out_range={self.color_range},"
+            f"format={self.pix_fmt},"
+            f"setparams=colorspace={self.color_space}:color_primaries={self.color_primaries}:"
+            f"color_trc={self.color_trc}:range={self.color_range}"
+        )
 
     def normalization_args(self) -> list[str]:
         """Argumentos de codificação de um segmento de vídeo. Sem áudio (`-an`)."""
@@ -43,6 +70,14 @@ class RenderProfile:
             self.encoder,
             "-pix_fmt",
             self.pix_fmt,
+            "-colorspace",
+            self.color_space,
+            "-color_primaries",
+            self.color_primaries,
+            "-color_trc",
+            self.color_trc,
+            "-color_range",
+            self.color_range,
             "-profile:v",
             self.h264_profile,
             "-level",
@@ -79,9 +114,13 @@ class RenderProfile:
         raise ValueError(f"encoder sem parâmetros: {self.encoder}")
 
     def hash(self) -> str:
-        """Identidade do perfil para cache: os campos e a versão do FFmpeg fixado."""
+        """Identidade do perfil para cache: os campos, a receita de cor e o FFmpeg fixado."""
         payload = json.dumps(
-            {"profile": asdict(self), "ffmpeg": ffmpeg_version()},
+            {
+                "profile": asdict(self),
+                "color_recipe": COLOR_RECIPE_VERSION,
+                "ffmpeg": ffmpeg_version(),
+            },
             sort_keys=True,
             separators=(",", ":"),
         )
