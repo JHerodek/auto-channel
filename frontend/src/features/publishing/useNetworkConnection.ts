@@ -28,6 +28,9 @@ export const INSTAGRAM_LOGIN_TYPES: readonly InstagramLoginType[] = [
 export const PLATFORMS_PATH = '/api/v1/projects/{project_id}/platforms';
 const START_PATH = '/api/v1/projects/{project_id}/oauth/{platform}/start';
 const DISCONNECT_PATH = '/api/v1/projects/{project_id}/oauth/{platform}/actions/disconnect';
+const PENDING_PATH = '/api/v1/projects/{project_id}/oauth/facebook/pending-pages';
+const SELECT_PATH = '/api/v1/projects/{project_id}/oauth/facebook/select-page';
+const CANCEL_PATH = '/api/v1/projects/{project_id}/oauth/facebook/cancel-selection';
 
 export const NETWORK_POLL_MS = 2000;
 export const NETWORK_CONNECT_TIMEOUT_MS = 5 * 60_000;
@@ -87,6 +90,7 @@ export function usePlatformAccounts(projectId: string, refetchInterval: Interval
 type Phase = 'idle' | 'connecting' | 'timeout';
 export type StartError = 'relay' | 'appMissing' | 'loginType' | 'generic';
 export type DisconnectError = 'notConnected' | 'generic';
+export type SelectError = 'expired' | 'generic';
 
 function errorCode(error: unknown): string | null {
   const code = (error as { code?: unknown } | null)?.code;
@@ -119,6 +123,42 @@ export function useNetworkConnection(projectId: string, platform: ConnectablePla
   const accounts = usePlatformAccounts(projectId, (data) =>
     phase === 'connecting' && stateOf(data, platform) !== 'connected' ? NETWORK_POLL_MS : false,
   );
+  const [since, setSince] = useState(0);
+  const [dismissed, setDismissed] = useState(false);
+  const isFacebook = platform === 'facebook';
+  // Facebook (F5-T33): depois do consentimento o app guarda as Páginas e o usuário escolhe uma.
+  // A consulta roda uma vez ao abrir a tela e, durante a espera, a cada poucos segundos até chegar.
+  const pending = api.useQuery(
+    'get',
+    PENDING_PATH,
+    { params: { path: { project_id: projectId } } },
+    {
+      enabled: isFacebook && projectId !== '' && !dismissed,
+      retry: false,
+      refetchInterval: (query) =>
+        phase === 'connecting' && query.state.dataUpdatedAt < since ? NETWORK_POLL_MS : false,
+    },
+  );
+  const pages =
+    isFacebook && !dismissed && pending.data && pending.dataUpdatedAt >= since
+      ? pending.data.pages
+      : [];
+  const choosing = pages.length > 0;
+  const [pageId, setPageId] = useState('');
+  const [selectError, setSelectError] = useState<SelectError | null>(null);
+  const finishChoice = () => {
+    setDismissed(true);
+    setPageId('');
+    void queryClient.invalidateQueries({ queryKey: ['get', PLATFORMS_PATH] });
+  };
+  const select = api.useMutation('post', SELECT_PATH, {
+    onSuccess: finishChoice,
+    onError: (error) => {
+      setSelectError(errorCode(error) === 'oauth.no_pending_selection' ? 'expired' : 'generic');
+      if (errorCode(error) === 'oauth.no_pending_selection') finishChoice();
+    },
+  });
+  const cancelChoice = api.useMutation('post', CANCEL_PATH, { onSuccess: finishChoice });
   const start = api.useMutation('post', START_PATH);
   const disconnect = api.useMutation('post', DISCONNECT_PATH, {
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['get', PLATFORMS_PATH] }),
@@ -126,7 +166,7 @@ export function useNetworkConnection(projectId: string, platform: ConnectablePla
 
   const state = stateOf(accounts.data, platform);
   // Conectou durante a espera: o polling para e a tela avisa, sem setState em efeito.
-  const waiting = phase === 'connecting' && state !== 'connected';
+  const waiting = phase === 'connecting' && state !== 'connected' && !choosing;
   const justConnected = phase === 'connecting' && state === 'connected';
 
   // Limite de tempo da espera.
@@ -142,6 +182,9 @@ export function useNetworkConnection(projectId: string, platform: ConnectablePla
 
   const connect = () => {
     setBadUrl(false);
+    setSelectError(null);
+    setDismissed(false);
+    setSince(Date.now());
     setJustDisconnected(false);
     if (platform === 'instagram' && loginType === '') {
       setLoginTypeMissing(true);
@@ -171,6 +214,12 @@ export function useNetworkConnection(projectId: string, platform: ConnectablePla
   const cancel = () => {
     setPhase('idle');
     setAuthorizeUrl(null);
+  };
+
+  const choosePage = () => {
+    if (pageId === '') return;
+    setSelectError(null);
+    select.mutate({ params: { path: { project_id: projectId } }, body: { page_id: pageId } });
   };
 
   const confirmDisconnect = () => {
@@ -214,5 +263,20 @@ export function useNetworkConnection(projectId: string, platform: ConnectablePla
     disconnecting: disconnect.isPending,
     disconnectError,
     confirmDisconnect,
+    choice: {
+      pages,
+      active: choosing,
+      pageId,
+      setPageId,
+      choose: choosePage,
+      choosing: select.isPending,
+      cancel: () => {
+        setSelectError(null);
+        cancelChoice.mutate({ params: { path: { project_id: projectId } } });
+      },
+      cancelling: cancelChoice.isPending,
+      error: selectError,
+      cancelFailed: cancelChoice.isError,
+    },
   };
 }

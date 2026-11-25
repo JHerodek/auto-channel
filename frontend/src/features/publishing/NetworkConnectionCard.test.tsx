@@ -33,6 +33,9 @@ interface World {
   authorizeUrl: string | null;
   startResponse: (() => Response) | null;
   disconnectResponse: (() => Response) | null;
+  pendingPages: { page_id: string; name: string }[] | null;
+  selectResponse: (() => Response) | null;
+  cancelResponse: (() => Response) | null;
   calls: string[];
   bodies: unknown[];
 }
@@ -43,6 +46,9 @@ function makeWorld(platform: ConnectablePlatform, patch: Partial<World> = {}): W
     authorizeUrl: null,
     startResponse: null,
     disconnectResponse: null,
+    pendingPages: null,
+    selectResponse: null,
+    cancelResponse: null,
     calls: [],
     bodies: [],
     ...patch,
@@ -83,6 +89,31 @@ function makeWorld(platform: ConnectablePlatform, patch: Partial<World> = {}): W
       if (world.disconnectResponse) return world.disconnectResponse();
       world.status = null;
       return json({ status: 'disconnected', disconnected_accounts: 1 });
+    }
+    const facebook = '/api/v1/projects/p1/oauth/facebook';
+    if (path === `${facebook}/pending-pages`) {
+      if (world.pendingPages === null) {
+        return json({ title: 'x', status: 409, code: 'oauth.no_pending_selection' }, 409);
+      }
+      return json({ pages: world.pendingPages, expires_at: '2026-11-25T12:10:00Z' });
+    }
+    if (path === `${facebook}/select-page` && method === 'POST') {
+      const text =
+        input instanceof Request
+          ? await input.clone().text()
+          : typeof init?.body === 'string'
+            ? init.body
+            : '';
+      world.bodies.push(text ? JSON.parse(text) : null);
+      if (world.selectResponse) return world.selectResponse();
+      world.pendingPages = null;
+      world.status = 'connected';
+      return json({ status: 'connected', page_id: 'p2', name: 'Página 2' });
+    }
+    if (path === `${facebook}/cancel-selection` && method === 'POST') {
+      if (world.cancelResponse) return world.cancelResponse();
+      world.pendingPages = null;
+      return json({ status: 'cancelled' });
     }
     return json({ code: 'not_found' }, 404);
   });
@@ -383,6 +414,102 @@ describe('NetworkConnectionCard (instagram)', () => {
     makeWorld('instagram');
     const { container } = renderCard('instagram');
     await screen.findByRole('group', { name: 'Tipo de login' });
+    expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+describe('NetworkConnectionCard (escolha da Página do Facebook)', () => {
+  const PAGES = [
+    { page_id: 'p1', name: 'Página 1' },
+    { page_id: 'p2', name: 'Página 2' },
+  ];
+
+  it('lists the pending pages as a radio group and connects only the chosen one', async () => {
+    const world = makeWorld('facebook', { pendingPages: PAGES });
+    renderCard('facebook');
+    const group = await screen.findByRole('group', { name: 'Escolha a Página do Facebook' });
+    expect(within(group).getAllByRole('radio')).toHaveLength(2);
+    const connect = within(group).getByRole('button', { name: 'Conectar esta Página' });
+    expect((connect as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.click(within(group).getByRole('radio', { name: 'Página 2' }));
+    await userEvent.click(connect);
+    await waitFor(() => {
+      expect(world.bodies).toEqual([{ page_id: 'p2' }]);
+    });
+    expect(await screen.findByText('Conectada')).toBeTruthy();
+    expect(screen.queryByRole('group', { name: 'Escolha a Página do Facebook' })).toBeNull();
+    expect(world.calls.filter((call) => call === `GET ${PLATFORMS}`).length).toBeGreaterThan(1);
+  });
+
+  it('cancels the choice and goes back to the connect button', async () => {
+    const world = makeWorld('facebook', { pendingPages: PAGES });
+    renderCard('facebook');
+    const group = await screen.findByRole('group', { name: 'Escolha a Página do Facebook' });
+    await userEvent.click(within(group).getByRole('button', { name: 'Cancelar' }));
+    await waitFor(() => {
+      expect(world.calls).toContain('POST /api/v1/projects/p1/oauth/facebook/cancel-selection');
+    });
+    expect(await screen.findByRole('button', { name: 'Conectar o Facebook' })).toBeTruthy();
+    expect(screen.queryByRole('group', { name: 'Escolha a Página do Facebook' })).toBeNull();
+    expect(world.calls).not.toContain('POST /api/v1/projects/p1/oauth/facebook/select-page');
+  });
+
+  it('says the choice expired when the server has no pending selection', async () => {
+    makeWorld('facebook', {
+      pendingPages: PAGES,
+      selectResponse: () =>
+        json({ title: 'x', status: 409, code: 'oauth.no_pending_selection' }, 409),
+    });
+    renderCard('facebook');
+    await userEvent.click(await screen.findByRole('radio', { name: 'Página 1' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Conectar esta Página' }));
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'A escolha expirou; conecte de novo',
+    );
+    expect(screen.queryByRole('group', { name: 'Escolha a Página do Facebook' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Conectar o Facebook' })).toBeTruthy();
+  });
+
+  it('keeps the list and shows an error when choosing fails', async () => {
+    makeWorld('facebook', {
+      pendingPages: PAGES,
+      selectResponse: () => json({ title: 'x', status: 500 }, 500),
+    });
+    renderCard('facebook');
+    await userEvent.click(await screen.findByRole('radio', { name: 'Página 1' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Conectar esta Página' }));
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'Não foi possível conectar esta Página',
+    );
+    expect(screen.getByRole('group', { name: 'Escolha a Página do Facebook' })).toBeTruthy();
+  });
+
+  it('picks up the pages by polling after the consent and stops waiting', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const world = makeWorld('facebook');
+    renderCard('facebook');
+    await screen.findByText('Desconectada');
+    await userEvent.click(screen.getByRole('button', { name: 'Conectar o Facebook' }));
+    await screen.findByText('Conectando…');
+    world.pendingPages = PAGES;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2100);
+    });
+    expect(await screen.findByRole('group', { name: 'Escolha a Página do Facebook' })).toBeTruthy();
+    expect(screen.queryByText('Conectando…')).toBeNull();
+    const count = () => world.calls.filter((call) => call.endsWith('/pending-pages')).length;
+    const before = count();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(count()).toBe(before);
+  });
+
+  it('never shows a token and has no accessibility violations', async () => {
+    makeWorld('facebook', { pendingPages: PAGES });
+    const { container } = renderCard('facebook');
+    await screen.findByRole('group', { name: 'Escolha a Página do Facebook' });
+    expect(container.textContent).not.toMatch(/access_token|test-/);
     expect(await axe(container)).toHaveNoViolations();
   });
 });

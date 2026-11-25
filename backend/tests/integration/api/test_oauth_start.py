@@ -452,9 +452,10 @@ def test_instagram_full_flow(
     assert "code_verifier" not in first  # Meta sem PKCE (ADR-013)
 
 
-def test_facebook_full_flow_connects_the_pages_with_non_expiring_tokens(
+def test_facebook_full_flow_waits_for_the_page_choice_then_connects_one_page(
     client: TestClient, tmp_path: Path
 ) -> None:
+    """O retorno não conecta Páginas (F5-T33): guarda a lista e o app escolhe UMA."""
     project_id = _project(client)
     _meta_app(tmp_path, project_id)
     state = _state_of(_begin(client, project_id, "facebook"))
@@ -463,11 +464,19 @@ def test_facebook_full_flow_connects_the_pages_with_non_expiring_tokens(
     response = _return(client, "facebook", state)
 
     assert response.status_code == 200, response.text
+    assert "Escolha a Página" in response.text
     _no_leak(response.text)
-    accounts = sorted(_rows(tmp_path, SocialAccount), key=lambda a: a.external_account_id)
-    assert [a.external_account_id for a in accounts] == ["p1", "p2"]
-    assert all(a.platform == "facebook" and a.status == "connected" for a in accounts)
-    payload = json.loads(_reveal(tmp_path, accounts[0].credential_id))
+    assert _rows(tmp_path, SocialAccount) == []
+
+    chosen = client.post(
+        f"/api/v1/projects/{project_id}/oauth/facebook/select-page", json={"page_id": "p1"}
+    )
+
+    assert chosen.status_code == 200, chosen.text
+    (account,) = _rows(tmp_path, SocialAccount)
+    assert (account.platform, account.external_account_id) == ("facebook", "p1")
+    assert account.status == "connected"
+    payload = json.loads(_reveal(tmp_path, account.credential_id))
     assert payload == {"access_token": PAGE_TOKEN, "expires_at": None}
 
 

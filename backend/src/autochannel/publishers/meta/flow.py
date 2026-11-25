@@ -31,6 +31,7 @@ from autochannel.publishers.instagram.auth import (
     MetaRevokedError,
     exchange_long_lived,
 )
+from autochannel.publishers.meta.pending_pages import store_pending
 from autochannel.publishers.meta_tokens import (
     FACEBOOK_LOGIN,
     dump_token_payload,
@@ -259,19 +260,8 @@ class FacebookFlow:
             raise _failure(
                 "Nenhuma Página do Facebook foi liberada para o app.", "oauth.no_facebook_page"
             )
-        vault = CredentialService(session, self._kek)
-        # Conecta as Páginas que a Meta devolveu (as liberadas no consentimento).
+        # Nenhuma conta é criada aqui: a lista fica cifrada no cofre e o usuário escolhe UMA
+        # Página no app (F5-T33). A conta nasce em `select-page`.
         # TODO(F5-T26): confirmar que o diálogo restringe `/me/accounts` às Páginas escolhidas.
-        for page in pages:
-            await connect_account(
-                session,
-                vault,
-                project_id=project_id,
-                platform="facebook",
-                external_account_id=page.page_id,
-                display_name=page.name,
-                # Token da Página derivado de token de usuário de longa duração: não vence.
-                secret=dump_token_payload(page.access_token, None),
-                scopes=[],
-            )
-        return f"{len(pages)} Página(s) do Facebook conectada(s)."
+        await store_pending(CredentialService(session, self._kek), project_id, pages)
+        return "Escolha a Página do Facebook no app para concluir a conexão."

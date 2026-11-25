@@ -7860,6 +7860,142 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/oauth/facebook/pending-pages": {
+      "get": {
+        "tags": ["oauth"],
+        "summary": "Facebook Pending Pages",
+        "description": "Páginas liberadas no consentimento, à espera da escolha. Nunca devolve token.",
+        "operationId": "oauth_facebook_pending_pages",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingPagesOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/oauth/facebook/select-page": {
+      "post": {
+        "tags": ["oauth"],
+        "summary": "Facebook Select Page",
+        "description": "Conecta só a Página escolhida e apaga a pendência (com os tokens das outras).",
+        "operationId": "oauth_facebook_select_page",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SelectPageIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SelectPageOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/oauth/facebook/cancel-selection": {
+      "post": {
+        "tags": ["oauth"],
+        "summary": "Facebook Cancel Selection",
+        "description": "Descarta as Páginas pendentes (idempotente).",
+        "operationId": "oauth_facebook_cancel_selection",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CancelSelectionOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/oauth/{platform}/callback": {
       "get": {
         "tags": ["oauth"],
@@ -10333,6 +10469,17 @@
         "required": ["items", "suggested_windows"],
         "title": "CalendarOut"
       },
+      "CancelSelectionOut": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": ["status"],
+        "title": "CancelSelectionOut"
+      },
       "CatalogOut": {
         "properties": {
           "items": {
@@ -12790,6 +12937,41 @@
         "required": ["password"],
         "title": "PasswordIn"
       },
+      "PendingPageOut": {
+        "properties": {
+          "page_id": {
+            "type": "string",
+            "title": "Page Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": ["page_id", "name"],
+        "title": "PendingPageOut",
+        "description": "Página à espera da escolha: só id e nome, nunca o token."
+      },
+      "PendingPagesOut": {
+        "properties": {
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/PendingPageOut"
+            },
+            "type": "array",
+            "title": "Pages"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          }
+        },
+        "type": "object",
+        "required": ["pages", "expires_at"],
+        "title": "PendingPagesOut"
+      },
       "PickIn": {
         "properties": {
           "query": {
@@ -14915,6 +15097,38 @@
         "type": "object",
         "required": ["query"],
         "title": "SearchIn"
+      },
+      "SelectPageIn": {
+        "properties": {
+          "page_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Page Id"
+          }
+        },
+        "type": "object",
+        "required": ["page_id"],
+        "title": "SelectPageIn"
+      },
+      "SelectPageOut": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "page_id": {
+            "type": "string",
+            "title": "Page Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": ["status", "page_id", "name"],
+        "title": "SelectPageOut"
       },
       "SeoCheckOut": {
         "properties": {

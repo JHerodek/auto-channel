@@ -121,6 +121,60 @@ export function NetworkConnectionCard({
         </fieldset>
       ) : null}
 
+      {conn.choice.active ? (
+        <fieldset className="flex flex-col gap-2">
+          <legend className="text-sm font-medium text-text">{t('accounts.facebook.choose')}</legend>
+          <p className="text-sm text-muted">{t('accounts.facebook.chooseHint')}</p>
+          {conn.choice.pages.map((page) => (
+            <label key={page.page_id} className="flex items-center gap-2 text-sm text-text">
+              <input
+                type="radio"
+                name="facebook-page"
+                value={page.page_id}
+                checked={conn.choice.pageId === page.page_id}
+                onChange={() => {
+                  conn.choice.setPageId(page.page_id);
+                }}
+                className={FOCUS_RING}
+              />
+              <span className="font-medium">{page.name || page.page_id}</span>
+            </label>
+          ))}
+          <div className="flex flex-wrap gap-3">
+            <button
+              type="button"
+              disabled={conn.choice.pageId === '' || conn.choice.choosing}
+              onClick={conn.choice.choose}
+              className={PRIMARY}
+            >
+              {conn.choice.choosing
+                ? t('accounts.facebook.choosing')
+                : t('accounts.facebook.connectPage')}
+            </button>
+            <button
+              type="button"
+              disabled={conn.choice.cancelling || conn.choice.choosing}
+              onClick={conn.choice.cancel}
+              className={SECONDARY}
+            >
+              {t('accounts.network.cancel')}
+            </button>
+          </div>
+        </fieldset>
+      ) : null}
+      {conn.choice.error ? (
+        <p role="alert" className="text-sm text-danger-fg">
+          <span aria-hidden="true">✕ </span>
+          {t(`accounts.facebook.choose.${conn.choice.error}`)}
+        </p>
+      ) : null}
+      {conn.choice.cancelFailed ? (
+        <p role="alert" className="text-sm text-danger-fg">
+          <span aria-hidden="true">✕ </span>
+          {t('accounts.facebook.choose.cancelFailed')}
+        </p>
+      ) : null}
+
       {conn.waiting ? (
         <div className="flex flex-col gap-2">
           <p className="text-sm text-muted">{withName(t('accounts.network.waiting'), name)}</p>
@@ -192,7 +246,7 @@ export function NetworkConnectionCard({
         </p>
       ) : null}
 
-      {ready && needsConnect && idle ? (
+      {ready && needsConnect && idle && !conn.choice.active ? (
         <button
           type="button"
           disabled={conn.starting}
