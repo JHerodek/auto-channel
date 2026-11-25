@@ -36,7 +36,7 @@ def test_text_outside_the_clip_produces_nothing() -> None:
 def test_braces_and_backslashes_are_escaped_in_ass() -> None:
     cues = localize([_text(0, 30, text="a{b}c\\d")], 0, 102, 30)
     ass = write_ass([], RenderProfile(), overlays=cues)
-    assert "a\\{b\\}c\\\\d" in ass
+    assert "a\\{b\\}c\\\u2060d" in ass
 
 
 def test_overlay_dialogue_uses_a_preset_style_and_fade() -> None:

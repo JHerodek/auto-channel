@@ -11,6 +11,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
+from autochannel.render.overlays import OverlayCue
 from autochannel.render.profile import RenderProfile
 
 # Versão do estilo entra no hash do segmento, junto com o estilo efetivo (cor e fonte do brand kit):
@@ -187,8 +188,24 @@ def chunk_cues(
     ]
 
 
+# Caracteres de controle (C0, DEL e C1), menos o `\n`, que vira quebra de linha ASS. Um `\r` ou
+# outro controle no meio do texto quebraria a linha `Dialogue:` ou viraria lixo no quadro.
+_CONTROL_CHARS = re.compile(r"[\x00-\x09\x0b-\x1f\x7f-\x9f]")
+# O libass não tem escape para a barra invertida: `\\N` ainda vira quebra de linha. Um *word
+# joiner* (U+2060, invisível e sem largura) logo depois da barra impede que ela forme um comando
+# (`\N`, `\n`, `\h`, `\{`) com o caractere seguinte; a barra continua visível.
+_BACKSLASH_GUARD = "\\\u2060"
+
+
 def _escape(text: str) -> str:
-    return text.replace("\\", "\\\\").replace("{", "\\{").replace("}", "\\}").replace("\n", "\\N")
+    """Texto do usuário como texto literal no evento ASS (sem tags, comandos nem linhas novas)."""
+    clean = _CONTROL_CHARS.sub("", text)
+    return (
+        clean.replace("\\", _BACKSLASH_GUARD)
+        .replace("{", "\\{")
+        .replace("}", "\\}")
+        .replace("\n", "\\N")
+    )
 
 
 OVERLAY_FADE_FRAMES = 8  # fade-in e fade-out de 8 quadros (F3-T12)
@@ -208,7 +225,7 @@ def write_ass(
     cues: Sequence[Cue],
     profile: RenderProfile,
     style: CaptionStyle = CAPTION_STYLE,
-    overlays: Sequence[Any] = (),
+    overlays: Sequence[OverlayCue] = (),
 ) -> str:
     """Arquivo ASS com `PlayRes` igual à resolução do perfil e uma linha de evento por cue.
 
@@ -224,12 +241,13 @@ def write_ass(
         "",
         "[V4+ Styles]",
         "Format: Name, Fontname, Fontsize, PrimaryColour, OutlineColour, BackColour, Bold, "
-        "Outline, Shadow, Alignment, MarginV",
+        "BorderStyle, Outline, Shadow, Alignment, MarginV",
+        # BorderStyle 1 (contorno) é o padrão do libass: a legenda sai igual à de antes
         f"Style: Default,{style.font_name},{font_size},{style.primary_colour},"
-        f"{style.outline_colour},{style.back_colour},1,{style.outline},0,2,{margin_v}",
+        f"{style.outline_colour},{style.back_colour},1,1,{style.outline},0,2,{margin_v}",
     ]
     if overlays:
-        header.extend(_overlay_style_lines(profile, style))
+        header.extend(_overlay_style_lines(profile, style, margin_v))
     header.extend(
         [
             "",
@@ -247,20 +265,33 @@ def write_ass(
         events.append(
             f"Dialogue: 1,{ass_time(overlay.start_s)},{ass_time(overlay.end_s)},"
             f"{overlay_style_name(overlay.preset)},,0,0,0,,"
-            f"{{\\fad({fade_ms},{fade_ms})}}{_escape(overlay.text)}"
+            f"{_fade_tag(overlay, fade_ms)}{_escape(overlay.text)}"
         )
     return "\n".join([*header, *events]) + "\n"
 
 
-def _overlay_style_lines(profile: RenderProfile, style: CaptionStyle) -> list[str]:
+def _fade_tag(overlay: OverlayCue, fade_ms: int) -> str:
+    """Fade só nas bordas reais do texto: o pedaço de um texto cortado na emenda entre clipes
+    não pisca no meio (o `\\fad` de cada pedaço só entra onde o texto começa ou termina)."""
+    fade_in = fade_ms if overlay.fade_in else 0
+    fade_out = fade_ms if overlay.fade_out else 0
+    if not fade_in and not fade_out:
+        return ""
+    return f"{{\\fad({fade_in},{fade_out})}}"
+
+
+def _overlay_style_lines(profile: RenderProfile, style: CaptionStyle, margin_v: int) -> list[str]:
+    """Estilos dos presets. `lower_third` usa caixa opaca (BorderStyle 3): no libass a caixa tem a
+    cor do contorno, então o contorno recebe a cor semitransparente da faixa."""
     lines: list[str] = []
     for preset, (ratio, alignment, bold, box) in OVERLAY_PRESETS.items():
         size = round(profile.height * ratio)
+        outline_colour = style.back_colour if box else style.outline_colour
         back = style.back_colour if box else "&H00000000"
         border_style = 3 if box else 1
         lines.append(
             f"Style: {overlay_style_name(preset)},{style.font_name},{size},"
-            f"{style.primary_colour},{style.outline_colour},{back},{bold},{style.outline},0,"
-            f"{alignment},{border_style}0"
+            f"{style.primary_colour},{outline_colour},{back},{bold},{border_style},"
+            f"{style.outline},0,{alignment},{margin_v}"
         )
     return lines

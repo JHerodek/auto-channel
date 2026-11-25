@@ -16,6 +16,9 @@ from autochannel.render.scene_spec import SceneSpec
 # antigo de imagens não pode ser servido. 2 = pré-escala cortada na proporção do vídeo.
 KEN_BURNS_RECIPE_VERSION = 2
 
+# Versão da receita dos textos sobrepostos (estilos, fade e escape do ASS). Mudou, sobe aqui.
+OVERLAY_RECIPE_VERSION = 2
+
 # Versão da receita da junção (F3-T13): sobras com tpad + xfade. Mudou a receita, sobe aqui.
 JUNCTION_RECIPE_VERSION = 1
 
@@ -48,8 +51,13 @@ def segment_hash(
         extra["vertical_mode"] = vertical_mode
     if scene.overlays:  # textos sobrepostos entram só quando existem (F3-T12)
         extra["overlays"] = {
-            "version": 1,
-            "items": [[o.start_s, o.end_s, o.text, o.preset] for o in scene.overlays],
+            # 2 = BorderStyle no Format (faixa do lower_third), fade só nas bordas reais do texto
+            # e escape de controles/barra invertida: o cache da versão 1 é refeito uma vez
+            "version": OVERLAY_RECIPE_VERSION,
+            "items": [
+                [o.start_s, o.end_s, o.text, o.preset, o.fade_in, o.fade_out]
+                for o in scene.overlays
+            ],
         }
     return sha256_json(
         {
