@@ -6,13 +6,20 @@ mestre deixam de ter a mesma duração (ADR-004). Cada clipe vira uma *peça* do
 fim da narração vira silêncio, então a peça tem sempre exatamente `frame_count` quadros e o
 invariante vídeo = áudio (±1 quadro) vale por construção.
 
-`editor_mix` resume tudo o que o documento decide sobre o mestre (ajustes de mixagem, volumes e
-peças). O job `audio.master` grava esse resumo em `audio_masters.mix_params["edit"]`; comparar os
-dois diz se o mestre já segue o documento.
+Transição de vídeo entre dois clipes (xfade) vira *crossfade* de áudio com a mesma duração,
+centrado na fronteira como a junção do vídeo (`render.junctions`): a peça de saída continua `d/2`
+quadros além do seu fim (narração da cena ou silêncio) e a de entrada começa `d/2` antes (idem),
+e as duas se sobrepõem em `d` quadros. A soma das peças não muda: o mestre continua com os quadros
+da timeline. Corte sem transição continua seco.
+
+`editor_mix` resume tudo o que o documento decide sobre o mestre (ajustes de mixagem, volumes,
+peças e crossfades). O job `audio.master` grava esse resumo em
+`audio_masters.mix_params["edit"]`; comparar os dois diz se o mestre já segue o documento.
 """
 
 import hashlib
 import json
+from dataclasses import dataclass
 from typing import Any
 
 from autochannel.domain.errors import DomainError
@@ -45,6 +52,21 @@ def audio_pieces(doc: Doc) -> list[dict[str, Any]]:
     ]
 
 
+def audio_crossfades(doc: Doc) -> list[int]:
+    """Quadros de crossfade em cada junção (entre o clipe `i` e o `i + 1`); 0 é corte seco.
+
+    A duração é a da transição de vídeo do documento (sempre par, F3-T13)."""
+    clips = doc.get("clips", [])
+    by_pair = {
+        (str(item["from_clip"]), str(item["to_clip"])): int(item["frame_count"])
+        for item in doc.get("transitions", [])
+    }
+    return [
+        by_pair.get((str(clips[index]["id"]), str(clips[index + 1]["id"])), 0)
+        for index in range(len(clips) - 1)
+    ]
+
+
 def _is_identity(pieces: list[dict[str, Any]], base: BaseScenes) -> bool:
     """As peças são a narração base inteira, na ordem original: o mestre base serve."""
     if len(pieces) != len(base):
@@ -62,10 +84,13 @@ def editor_mix(doc: Doc, base: BaseScenes) -> dict[str, Any]:
 
     `pieces` é `None` quando o documento não mudou duração nem ordem (o mestre segue a narração
     base); aí o volume por clipe vai por cena, como antes. Senão, cada peça leva o seu volume.
+    Com transição, o mestre é sempre por peças e `crossfades` traz os quadros de cada junção; sem
+    transição a chave não aparece (o resumo é o mesmo de antes e nada é remixado à toa).
     """
     tuning = {key: value for key, value in (doc.get("audio") or {}).items() if key in AUDIO_FIELDS}
     pieces = audio_pieces(doc)
-    if _is_identity(pieces, base):
+    crossfades = audio_crossfades(doc)
+    if not any(crossfades) and _is_identity(pieces, base):
         return {
             "tuning": tuning,
             "scene_volumes": {
@@ -73,7 +98,7 @@ def editor_mix(doc: Doc, base: BaseScenes) -> dict[str, Any]:
             },
             "pieces": None,
         }
-    return {
+    mix: dict[str, Any] = {
         "tuning": tuning,
         "scene_volumes": {},
         "pieces": [
@@ -81,6 +106,9 @@ def editor_mix(doc: Doc, base: BaseScenes) -> dict[str, Any]:
             for piece in pieces
         ],
     }
+    if any(crossfades):
+        mix["crossfades"] = crossfades
+    return mix
 
 
 def neutral_mix(music_volume: float = DEFAULT_MUSIC_VOLUME) -> dict[str, Any]:
@@ -144,3 +172,59 @@ def piece_sample_ranges(
         cursor += int(piece["frame_count"])
         out.append((samples(int(piece["offset_frames"])), samples(cursor) - samples(start)))
     return out
+
+
+@dataclass(frozen=True)
+class PieceCut:
+    """Corte de uma peça na narração da sua cena, com as sobras dos crossfades.
+
+    `source_start` pode ser negativo (o crossfade de entrada começa antes da narração: silêncio).
+    O arquivo da peça tem `samples` amostras: `head` de entrada, a peça e `tail` de saída.
+    """
+
+    source_start: int
+    samples: int
+    head: int
+    tail: int
+
+    @property
+    def nominal(self) -> int:
+        """Amostras que a peça ocupa no mestre (sem as sobras)."""
+        return self.samples - self.head - self.tail
+
+
+def piece_cuts(
+    pieces: list[dict[str, Any]], crossfades: list[int], fps: int, sample_rate: int
+) -> list[PieceCut]:
+    """Plano das peças com crossfade centrado em cada junção com transição.
+
+    Na junção no quadro `F` com transição de `d` quadros, a janela é `[F - d/2, F + d/2)` da grade
+    cumulativa: a peça de saída ganha `tail = S(F + d/2) - S(F)` amostras além do fim e a de
+    entrada `head = S(F) - S(F - d/2)` antes do início. A sobreposição na junção é `tail + head`,
+    então `soma(samples) - soma(sobreposições) = soma(nominal)`: o total do mestre não muda.
+    """
+    if len(crossfades) != max(len(pieces) - 1, 0):
+        raise ValueError("um crossfade por junção")
+
+    def samples(frames: int) -> int:  # a mesma grade de `piece_sample_ranges`
+        return (2 * frames * sample_rate + fps) // (2 * fps)
+
+    ranges = piece_sample_ranges(pieces, fps, sample_rate)
+    heads = [0] * len(pieces)
+    tails = [0] * len(pieces)
+    boundary = 0
+    for index, piece in enumerate(pieces[:-1]):
+        boundary += int(piece["frame_count"])
+        half = crossfades[index] // 2
+        if half:
+            tails[index] = samples(boundary + half) - samples(boundary)
+            heads[index + 1] = samples(boundary) - samples(boundary - half)
+    return [
+        PieceCut(
+            source_start=offset - head,
+            samples=head + total + tail,
+            head=head,
+            tail=tail,
+        )
+        for (offset, total), head, tail in zip(ranges, heads, tails, strict=True)
+    ]
