@@ -13,14 +13,14 @@ Por padrão, os valores aparecem em **dólares americanos (US$)**, a moeda de re
 
 ### Ver o painel em reais
 
-Nas **Configurações** do canal, no grupo `revenue`, há dois campos:
+Em **Configurações do canal → Receita** (`/p/<canal>/settings/revenue`), há dois campos:
 
-- **`display_currency`:** `USD` (padrão) ou `BRL`.
-- **`default_fx_rate`:** a taxa padrão, ou seja, quantos reais valem US$ 1 (por exemplo, 5,2).
+- **Moeda de exibição:** `USD` (padrão) ou `BRL`.
+- **Taxa de câmbio:** a taxa padrão, ou seja, quantos reais valem US$ 1 (por exemplo, 5,2; a vírgula vale, com até 4 casas decimais). Precisa ser maior que zero.
 
 Com `BRL` e a taxa preenchida, os cartões, os gráficos, a tabela por vídeo e as tabelas para leitor de tela passam a mostrar reais, e o painel informa a taxa usada: "Valores convertidos a R$ 5,2000 por US$ 1". A conversão serve só para **exibição**: os valores guardados continuam em US$.
 
-**A taxa é informada por você.** O app não consulta câmbio, então o painel usa sempre a mesma taxa para todo o período, não a de cada dia. Se escolher `BRL` e deixar a taxa em branco, o painel continua em US$ e mostra um aviso para você informá-la.
+**A taxa é informada por você.** O app não consulta câmbio, então o painel usa sempre a mesma taxa para todo o período, não a de cada dia. Se escolher `BRL` e deixar a taxa em branco, a tela avisa e o painel continua em US$ até você informá-la. Com `USD`, a taxa pode ficar em branco. Ao salvar, o painel de Receita já passa a usar a nova moeda.
 
 ## As três fontes
 
@@ -54,7 +54,6 @@ O YouTube recalcula a receita de cada dia por alguns dias depois de publicá-la.
 
 **Prévia e dedupe:** a importação calcula o que seria gravado antes de confirmar. Reimportar o mesmo arquivo não duplica nada: as linhas iguais voltam como "sem mudança". Um vídeo que não existe no canal gera um aviso e fica de fora.
 
-
 ## Lançamentos manuais
 
 Clique em **Novo lançamento** para registrar um afiliado, patrocínio, produto digital ou associação.
@@ -73,6 +72,8 @@ Clique em **Novo lançamento** para registrar um afiliado, patrocínio, produto 
 - **A taxa é sua.** O app não consulta câmbio. Use a taxa do dia do lançamento.
 
 **Lançamento sem taxa:** se a moeda não é USD e a taxa não foi informada, o lançamento não entra nos totais. O painel avisa: "Há lançamentos sem valor em USD (falta a taxa de câmbio)."
+
+**Editar ou apagar um lançamento:** logo abaixo dos gráficos, a lista **Lançamentos manuais** mostra o valor na moeda original, a data, o tipo e, quando houver, o link e o vídeo. Clique em **Editar** para abrir o mesmo formulário já preenchido, mude o que precisar e clique em **Salvar lançamento**. Clique em **Excluir** e confirme para apagar o lançamento; essa ação não pode ser desfeita. O painel e a Visão Geral se atualizam em seguida. A lista traz só os lançamentos manuais: a receita que veio do YouTube (API ou CSV do Studio) não se edita nem se apaga aqui, e o app recusa a tentativa.
 
 ## Como ler o painel
 
@@ -102,7 +103,4 @@ Para entender o estágio do canal no YPP, veja **Estratégia › Monetização**
 
 ## Limitações atuais
 
-- **Moeda e taxa de exibição sem tela própria:** o grupo `revenue` das Configurações ainda não tem uma página dedicada na interface; hoje os dois campos são definidos pelas configurações do app, não por um formulário de Receita.
 - **CPM sem dados:** o app não coleta impressões de anúncio, então o CPM mostra "sem dados".
-- **Sem link na barra lateral:** o painel não aparece no menu. Chegue a ele pela **Visão Geral**, no cartão do canal (**ver painel de receita**), ou pelo endereço `/p/<canal>/revenue`.
-- **Lançamento não se edita nem se apaga pela tela:** a interface desta versão só cria lançamentos. Um lançamento errado não pode ser corrigido pelo app nesta versão.

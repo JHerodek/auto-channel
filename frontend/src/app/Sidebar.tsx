@@ -7,9 +7,21 @@ const ITEMS = [
   { key: 'nav.ideas', path: 'ideas', icon: '✎' },
   { key: 'nav.calendar', path: 'calendar', icon: '▤' },
   { key: 'nav.engagement', path: 'engagement', icon: '✉' },
+  { key: 'nav.analytics', path: 'analytics', icon: '↗' },
+  { key: 'nav.revenue', path: 'revenue', icon: '$' },
+  { key: 'nav.strategy', path: 'strategy', icon: '◎' },
   { key: 'nav.queue', path: '/queue', icon: '≡', global: true },
   { key: 'nav.settings', path: '/settings', icon: '⚙', global: true },
 ] as const;
+
+/** Itens da barra inferior (celular): os cinco primeiros do menu original. */
+const BOTTOM_KEYS: readonly string[] = [
+  'nav.pipeline',
+  'nav.ideas',
+  'nav.calendar',
+  'nav.engagement',
+  'nav.queue',
+];
 
 function linkFor(item: (typeof ITEMS)[number], slug: string | undefined): string {
   if ('global' in item) return item.path;
@@ -49,7 +61,7 @@ export function Sidebar() {
         aria-label={t('nav.bottom')}
         className="fixed inset-x-0 bottom-0 z-40 flex justify-around border-t border-border bg-surface p-2 md:hidden"
       >
-        {ITEMS.slice(0, 5).map((item) => (
+        {ITEMS.filter((item) => BOTTOM_KEYS.includes(item.key)).map((item) => (
           <NavLink
             key={item.key}
             to={linkFor(item, slug)}
