@@ -78,3 +78,9 @@ def test_fill_keeps_input_and_output_raw() -> None:
 def test_both_import_paths_expose_the_same_functions() -> None:
     assert validate.validate_ffmpeg_args is argcheck.validate_ffmpeg_args
     assert validate.fill_placeholders is argcheck.fill_placeholders
+
+
+def test_input_name_outside_input_n_is_refused_even_unused() -> None:
+    """Nome de insumo vira caminho na pasta de trabalho: `../x` não pode ser baixado."""
+    with pytest.raises(ArgCheckError, match="nome de insumo inválido"):
+        validate_ffmpeg_args(["-i", "{input0}", "{output}"], ["input0", "../x"])

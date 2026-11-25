@@ -1,19 +1,26 @@
 """`complete` e `fail` assinados do agente (F6-T01b, passo 4), sobre S3 falso (moto)."""
 
+import asyncio
 import hashlib
+import json
+import time
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import httpx
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from autochannel.agent.signing import SIGNATURE_HEADER, TIMESTAMP_HEADER, sign
 from autochannel.db.models.asset import Asset
 from autochannel.db.models.job import Job
 from autochannel.db.models.render_segment import RenderSegment
+from tests.conftest import LOCAL_BASE_URL
 from tests.integration.agent.support import (
     AGENT_BUCKET,
+    SECURITY,
     app_state,
     call,
     create_agent,
@@ -255,3 +262,39 @@ def test_segment_hash_from_the_wrong_render_is_422(tmp_path: Path, agent_s3: Any
         )
         assert response.status_code == 422
         assert response.json()["code"] == "agent.segment_mismatch"
+
+
+async def _complete_concurrently(client: Any, ctx: dict[str, Any]) -> list[str]:
+    """Dois `complete` assinados do mesmo job, no mesmo loop, sem ordem entre eles."""
+    raw = json.dumps(ctx["body"], separators=(",", ":"), sort_keys=True).encode()
+    ts = int(time.time())
+    headers = {
+        "Authorization": f"Bearer {ctx['token']}",
+        "Content-Type": "application/json",
+        TIMESTAMP_HEADER: str(ts),
+        SIGNATURE_HEADER: sign(ctx["key"], ts=ts, job_id=ctx["job_id"], body=raw),
+    }
+    url = f"/api/v1/agents/jobs/{ctx['job_id']}/complete"
+    transport = httpx.ASGITransport(app=client.app)
+    async with httpx.AsyncClient(
+        transport=transport, base_url=LOCAL_BASE_URL, cookies={"ac_token": SECURITY.token}
+    ) as http:
+        responses = await asyncio.gather(
+            http.post(url, content=raw, headers=headers),
+            http.post(url, content=raw, headers=headers),
+        )
+    for response in responses:
+        assert response.status_code == 200, response.text
+    return [str(response.json()["status"]) for response in responses]
+
+
+def test_concurrent_completes_ingest_the_segment_once(tmp_path: Path, agent_s3: Any) -> None:
+    with hybrid_client(tmp_path, agent_s3) as client:
+        ctx = _produce(client, tmp_path, _leased(client, tmp_path))
+        _upload(agent_s3, ctx)
+        statuses = call(client, _complete_concurrently, client, ctx)
+        # Um conclui de verdade; o outro vê o job `succeeded` sob a trava e não faz nada.
+        assert sorted(statuses) == ["already_completed", "completed"]
+        assert call(client, _counts, app_state(client).session_factory) == (1, 1)
+        state = call(client, _job_state, app_state(client).session_factory, ctx["job_id"])
+        assert state["status"] == "succeeded"

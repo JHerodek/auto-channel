@@ -51,13 +51,18 @@ def _check_placeholders(args: list[str], input_names: set[str]) -> None:
     fixed = {"output", "fonts"}
     for arg in args:
         for name in PLACEHOLDER_RE.findall(arg):
-            if name in fixed or (name in input_names and INPUT_NAME_RE.match(name)):
+            if name in fixed or (name in input_names and INPUT_NAME_RE.fullmatch(name)):
                 continue
             raise ArgCheckError(f"placeholder não declarado: {{{name}}}")
 
 
 def validate_ffmpeg_args(args: list[str], input_names: list[str]) -> None:
     """Recusa o que faria o FFmpeg ler fora dos insumos ou executar filtro perigoso."""
+    # Todo insumo declarado vira arquivo com esse nome na pasta de trabalho: nome fora de `inputN`
+    # (ex.: `../x`) é recusado mesmo sem placeholder que o use.
+    for name in input_names:
+        if not INPUT_NAME_RE.fullmatch(name):
+            raise ArgCheckError(f"nome de insumo inválido: {name!r}")
     names = set(input_names)
     _check_placeholders(args, names)
     if not args or args[-1] != "{output}" or sum(a.count("{output}") for a in args) != 1:
