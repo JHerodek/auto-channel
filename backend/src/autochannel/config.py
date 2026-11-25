@@ -24,6 +24,10 @@ class Settings(BaseSettings):
     # Pasta do build do frontend. Quando definida, o backend serve a SPA (desktop, F2-T04).
     static_dir: str = Field(default="", validation_alias="AUTOCHANNEL_STATIC_DIR")
 
+    # Raiz do site do relay HTTPS do OAuth (ADR-013), ex.: https://<usuario>.github.io/<repo>.
+    # O `redirect_uri` de TikTok, Instagram e Facebook é `<raiz>/oauth/<rede>/`. Vazio: sem relay.
+    oauth_relay_url: str = Field(default="", validation_alias="AUTOCHANNEL_OAUTH_RELAY_URL")
+
     @model_validator(mode="after")
     def _derive_from_data_dir(self) -> "Settings":
         if not self.data_dir:
