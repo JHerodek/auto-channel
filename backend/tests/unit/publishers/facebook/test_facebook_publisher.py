@@ -9,7 +9,7 @@ import pytest
 
 from autochannel.jobs.errors import PermanentError, RetryableError
 from autochannel.publishers.base import PublicationInput, UploadContext, VideoInfo
-from autochannel.publishers.facebook.publisher import FacebookPublisher
+from autochannel.publishers.facebook.publisher import MIN_SCHEDULE_AHEAD, FacebookPublisher
 
 STUB_TOKEN = "test-token-0000"  # noqa: S105 (valor inventado)
 PAGE_ID = "123456"
@@ -175,7 +175,7 @@ async def test_validate_checks_duration_orientation_and_schedule(tmp_path: Path)
         "aspect_not_vertical"
     ]
     too_soon = _pub(tmp_path / "d.mp4", publish_at=NOW + timedelta(minutes=5))
-    assert await publisher.validate(too_soon) == ["schedule_out_of_range"]
+    assert await publisher.validate(too_soon) == []  # sobe até o mínimo da Meta no envio
     too_far = _pub(tmp_path / "e.mp4", publish_at=NOW + timedelta(days=90))
     assert await publisher.validate(too_far) == ["schedule_out_of_range"]
     in_window = _pub(tmp_path / "f.mp4", publish_at=NOW + timedelta(days=1))
@@ -219,13 +219,31 @@ async def test_naive_schedule_is_refused(tmp_path: Path) -> None:
     assert problems == ["schedule_out_of_range"]
 
 
-async def test_out_of_window_schedule_stops_before_uploading(tmp_path: Path) -> None:
+async def test_too_far_schedule_stops_before_uploading(tmp_path: Path) -> None:
     meta = FakeMeta()
-    pub = _pub(tmp_path / "a.mp4", publish_at=NOW + timedelta(minutes=5))
+    pub = _pub(tmp_path / "a.mp4", publish_at=NOW + timedelta(days=90))
     with pytest.raises(PermanentError) as info:
         await _publisher().upload(pub, _ctx(meta, []))
     assert info.value.code == "facebook.schedule_out_of_range"
     assert meta.calls == []  # nada foi enviado nem criado
+
+
+async def test_schedule_closer_than_the_minimum_moves_up_instead_of_failing(
+    tmp_path: Path,
+) -> None:
+    # Um job atrasado ou um retry caiu a 5 min do horário: antes perdia o agendamento de vez.
+    meta = FakeMeta()
+    pub = _pub(tmp_path / "a.mp4", publish_at=NOW + timedelta(minutes=5))
+
+    await _publisher().upload(pub, _ctx(meta, []))
+
+    finish = meta.forms[1]
+    assert finish["video_state"] == "SCHEDULED"
+    sent = int(finish["scheduled_publish_time"])
+    earliest = NOW + MIN_SCHEDULE_AHEAD
+    assert sent >= int(earliest.timestamp())  # dentro da janela da Meta
+    assert sent <= int((earliest + timedelta(minutes=2)).timestamp())  # perto do pedido
+    assert sent > int((NOW + timedelta(minutes=5)).timestamp())  # nunca antes do pedido
 
 
 async def test_only_meta_hosts_are_contacted(tmp_path: Path) -> None:

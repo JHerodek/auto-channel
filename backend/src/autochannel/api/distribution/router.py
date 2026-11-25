@@ -6,12 +6,13 @@ passa pelo despacho por plataforma de `pipeline.publish`.
 """
 
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel
 from sqlalchemy import and_, func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from autochannel.api.deps import ProjectContextDep, SessionDep
@@ -40,18 +41,18 @@ from autochannel.domain.distribution import (
 from autochannel.domain.errors import DomainError
 from autochannel.jobs.queue import enqueue
 from autochannel.jobs.types import JobStatus
+from autochannel.pipeline import distribution_state
 from autochannel.pipeline.compliance import blocking_error, compliance_report, latest_seo
 from autochannel.pipeline.seo_rules import validate_seo
 from autochannel.publishers.quota import (
     ACCOUNT_RULES,
-    CALENDAR_DAY,
     YOUTUBE,
     account_uses,
-    local_day,
     next_reset,
+    usage_snapshot,
     used_today,
 )
-from autochannel.publishers.registry import default_registry
+from autochannel.publishers.registry import default_registry, upload_rate_key
 
 router = APIRouter(
     prefix="/projects/{project_id}/productions/{production_id}", tags=["distribution"]
@@ -106,7 +107,10 @@ async def get_distribution(
     await get_production_or_404(session, context.project_id, production_id)
     plans, accounts = await _plans(session, context.project_id, production_id)
     rows = await session.scalars(
-        select(Publication).where(Publication.production_id == production_id)
+        select(Publication).where(
+            Publication.project_id == context.project_id,
+            Publication.production_id == production_id,
+        )
     )
     existing = {(row.social_account_id, row.format): row for row in rows.all()}
     items: list[dict[str, Any]] = []
@@ -180,6 +184,10 @@ async def schedule_distribution(
                 else None,
             }
         )
+    # F5-T19: a produção passa a "publicando" no mesmo commit que enfileira os envios.
+    await distribution_state.start_distribution(
+        session, project_id=context.project_id, production=production, now=now
+    )
     await session.commit()
     return created
 
@@ -205,6 +213,7 @@ async def _create_publication(
 ) -> Publication:
     existing = await session.scalar(
         select(Publication).where(
+            Publication.project_id == project_id,
             Publication.production_id == production.id,
             Publication.social_account_id == plan.social_account_id,
             Publication.format == plan.format,
@@ -247,7 +256,7 @@ async def _create_publication(
         raise DomainError(
             code="publication.schedule_in_past", title="O horário já passou", status=422
         )
-    native = default_registry().get(plan.platform).capabilities.native_schedule
+    native = default_registry().capabilities(plan.platform).native_schedule
     publication = Publication(
         project_id=project_id,
         production_id=production.id,
@@ -260,8 +269,7 @@ async def _create_publication(
         created_at=now,
         updated_at=now,
     )
-    session.add(publication)
-    await session.flush()
+    await insert_publication(session, publication)
     # Sem agendamento nativo, o próprio app espera o horário (ARQUITETURA §5.5).
     run_after = scheduled_at if scheduled_at is not None and not native else None
     await enqueue(
@@ -271,9 +279,28 @@ async def _create_publication(
         now=now,
         project_id=project_id,
         run_after=run_after,
+        rate_key=upload_rate_key(publication.platform, publication.social_account_id),
         idempotency_key=f"publish-upload:{publication.id}",
     )
     return publication
+
+
+async def insert_publication(session: AsyncSession, publication: Publication) -> None:
+    """Grava a publicação; o UNIQUE (produção, conta, formato) vira 409 em vez de 500.
+
+    O pré-check de `_create_publication` cobre o caso comum. Um clique duplo concorrente passa
+    por ele e bate no índice, então o savepoint garante a mesma resposta nos dois casos.
+    """
+    try:
+        async with session.begin_nested():
+            session.add(publication)
+    except IntegrityError as error:
+        raise DomainError(
+            code="publication.exists",
+            title="Essa publicação já existe",
+            status=409,
+            detail="cada conta e formato aparece uma vez por produção",
+        ) from error
 
 
 # --- Tela Publicações (F5-T11): listagem, contas com cota e ações ---------------------------
@@ -377,16 +404,9 @@ async def _quota(session: AsyncSession, account: SocialAccount, now: datetime) -
     rule = ACCOUNT_RULES.get(account.platform)
     if rule is None:
         return None
-    uses = [_as_utc(moment) for moment in await account_uses(session, account.id, NO_PUBLICATION)]
-    if rule.window == CALENDAR_DAY:
-        today = local_day(now, rule)
-        used = sum(1 for moment in uses if local_day(moment, rule) == today)
-        resets_at: datetime | None = next_reset(rule, now)
-    else:  # janela móvel: o uso mais antigo que ainda conta libera a vaga em 24 h
-        live = sorted(moment for moment in uses if moment > now - timedelta(hours=24))
-        used = len(live)
-        resets_at = live[0] + timedelta(hours=24) if live else None
-    return QuotaOut(used=used, limit=rule.daily_limit, resets_at=resets_at)
+    uses = await account_uses(session, account.id, NO_PUBLICATION)
+    snapshot = usage_snapshot(rule, uses, now)  # mesma regra de janela da decisão de agendar
+    return QuotaOut(used=snapshot.used, limit=snapshot.limit, resets_at=snapshot.resets_at)
 
 
 @publications_router.get("/publications", response_model=Page[PublicationRowOut])
@@ -450,7 +470,7 @@ async def list_platforms(session: SessionDep, context: ProjectContextDep) -> Pla
         )
         for account in accounts
     ]
-    # Rede com regra na matriz mas sem adaptador ativo (X, Instagram): bloqueada, nunca "pronta".
+    # Rede com regra na matriz mas sem adaptador ativo (hoje só o X): bloqueada, nunca "pronta".
     active = set(default_registry().platforms())
     unavailable = [
         UnavailableOut(platform=platform, reason=f"o adaptador de {platform} não está ativo")
@@ -519,6 +539,13 @@ async def cancel_publication(
         project_id=context.project_id,
         after={"status": "failed"},
     )
+    # Cancelar a última publicação aberta pode fechar a produção (as outras já terminaram).
+    await distribution_state.close_if_done(
+        session,
+        project_id=context.project_id,
+        production_id=publication.production_id,
+        now=now,
+    )
     await session.commit()
     request.app.state.event_bus.publish(
         "publication.updated",
@@ -561,6 +588,7 @@ async def retry_publication(
         now=now,
         project_id=context.project_id,
         run_after=run_after,
+        rate_key=upload_rate_key(publication.platform, publication.social_account_id),
         idempotency_key=f"publish-upload:{publication.id}:retry:{now.isoformat()}",
     )
     await audit_request(

@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { ToastProvider } from '@/components/Toaster';
 import { urlOf } from '@/lib/text';
 
 import PublicationsPage from './PublicationsPage';
@@ -43,7 +44,7 @@ function row(overrides: Partial<Row> & Pick<Row, 'id' | 'title' | 'platform' | '
 }
 
 /** Servidor falso: filtra por plataforma e status como a API, e atualiza a linha em cancelar. */
-function stubServer(rows: Row[]) {
+function stubServer(rows: Row[], unavailable: { platform: string; reason: string }[] = []) {
   const posts: string[] = [];
   vi.stubGlobal(
     'fetch',
@@ -61,7 +62,7 @@ function stubServer(rows: Row[]) {
         );
       }
       if (target.pathname === '/api/v1/projects/p1/platforms') {
-        return Promise.resolve(json({ accounts: [], unavailable: [] }));
+        return Promise.resolve(json({ accounts: [], unavailable: unavailable }));
       }
       if (target.pathname === '/api/v1/projects/p1/publications' && method === 'GET') {
         const platform = target.searchParams.get('platform');
@@ -70,7 +71,11 @@ function stubServer(rows: Row[]) {
           (item) =>
             (!platform || item.platform === platform) && (!status || item.status === status),
         );
-        return Promise.resolve(json({ items, next_cursor: null }));
+        const start = Number(target.searchParams.get('cursor') ?? 0);
+        const size = Number(target.searchParams.get('limit') ?? 50);
+        const page = items.slice(start, start + size);
+        const next = start + size < items.length ? String(start + size) : null;
+        return Promise.resolve(json({ items: page, next_cursor: next }));
       }
       const cancel = /\/publications\/([^/]+)\/actions\/cancel$/.exec(target.pathname);
       if (cancel && method === 'POST') {
@@ -92,12 +97,14 @@ function renderAt(path: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[path]}>
-        <Routes>
-          <Route path="/p/:slug/distribution" element={<PublicationsPage />} />
-          <Route path="/p/:slug/pipeline" element={<p>esteira</p>} />
-        </Routes>
-      </MemoryRouter>
+      <ToastProvider>
+        <MemoryRouter initialEntries={[path]}>
+          <Routes>
+            <Route path="/p/:slug/distribution" element={<PublicationsPage />} />
+            <Route path="/p/:slug/pipeline" element={<p>esteira</p>} />
+          </Routes>
+        </MemoryRouter>
+      </ToastProvider>
     </QueryClientProvider>,
   );
 }
@@ -182,5 +189,63 @@ describe('PublicationsPage', () => {
         'Só dá para cancelar aqui antes do envio. Se a publicação já está agendada na rede, cancele pelo painel da própria rede.',
       ),
     ).toBeInTheDocument();
+  });
+
+  it('pagina: com 120 publicações o último item fica alcançável por "Carregar mais"', async () => {
+    const user = userEvent.setup();
+    const many = Array.from({ length: 120 }, (_, index) =>
+      row({
+        id: `r${String(index)}`,
+        title: `Item ${String(index)}`,
+        platform: 'youtube',
+        status: 'uploaded',
+      }),
+    );
+    stubServer(many);
+    renderAt('/p/canal/distribution');
+
+    const inTable = within(await tableEl());
+    expect(await inTable.findByText('Item 0')).toBeInTheDocument();
+    expect(inTable.queryByText('Item 119')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Carregar mais' }));
+    await user.click(await screen.findByRole('button', { name: 'Carregar mais' }));
+    expect(await within(await tableEl()).findByText('Item 119')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Carregar mais' })).not.toBeInTheDocument();
+  });
+
+  it('mostra o esqueleto enquanto carrega a lista', async () => {
+    stubServer(ROWS);
+    renderAt('/p/canal/distribution');
+    expect(await screen.findByRole('status', { name: 'Carregando publicações' })).toBeVisible();
+    await tableEl();
+  });
+
+  it('sem resultado com filtro, mostra texto próprio e "Limpar filtros" volta à lista', async () => {
+    const user = userEvent.setup();
+    stubServer(ROWS);
+    renderAt('/p/canal/distribution?platform=x');
+
+    expect(await screen.findByText('Nenhuma publicação com esses filtros')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Limpar filtros' }));
+    expect(await within(await tableEl()).findByText('Vídeo publicado')).toBeInTheDocument();
+  });
+
+  it('mostra o motivo de uma rede indisponível', async () => {
+    stubServer(ROWS, [{ platform: 'x', reason: 'o adaptador de x não está ativo' }]);
+    renderAt('/p/canal/distribution');
+    expect(await screen.findByText('o adaptador de x não está ativo')).toBeInTheDocument();
+  });
+
+  it('avisa com um toast de sucesso ao cancelar', async () => {
+    const user = userEvent.setup();
+    stubServer([row({ id: 'q', title: 'Vídeo na fila', platform: 'tiktok', status: 'queued' })]);
+    renderAt('/p/canal/distribution');
+
+    const line = (await within(await tableEl()).findByText('Vídeo na fila')).closest(
+      'tr',
+    ) as HTMLElement;
+    await user.click(within(line).getByRole('button', { name: 'Cancelar' }));
+    await user.click(await screen.findByRole('button', { name: 'Cancelar publicação' }));
+    expect(await screen.findByText('Publicação cancelada.')).toBeInTheDocument();
   });
 });
