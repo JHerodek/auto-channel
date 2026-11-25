@@ -9,6 +9,8 @@ order: 30
 
 A tela **Publicações** mostra tudo o que está agendado ou foi enviado para as redes do projeto, em uma só lista. Cada linha é uma publicação: uma produção, em uma conta, em um formato.
 
+A lista mostra 50 publicações por vez: use **Carregar mais** para ver as mais antigas. Se os filtros de plataforma e status não encontrarem nada, **Limpar filtros** volta à lista completa. Ao cancelar ou tentar de novo, um aviso confirma a ação. Nos botões desativados, passe o mouse para ver o motivo.
+
 ## O que é a matriz de distribuição
 
 Uma produção pode ir para várias redes ao mesmo tempo. O app cria **uma publicação por conta e por formato**. Por exemplo, uma produção com render vertical (9:16) pode ir para o TikTok e para o Instagram, cada um com a sua legenda.

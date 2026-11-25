@@ -7,7 +7,7 @@ import { DataTable } from '@/components/DataTable';
 import { t } from '@/lib/i18n';
 
 import { PublicationActions } from './PublicationActions';
-import { formatDateTime, platformBadge, platformName } from './shared';
+import { FOCUS_RING, formatDateTime, platformBadge, platformName } from './shared';
 
 export type PublicationRow = components['schemas']['PublicationRowOut'];
 
@@ -86,7 +86,7 @@ export function PublicationsTable({
             href={row.url}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-accent-fg underline focus-visible:outline focus-visible:outline-2"
+            className={`text-accent-fg underline ${FOCUS_RING}`}
           >
             {t('distribution.openLink')}
           </a>
