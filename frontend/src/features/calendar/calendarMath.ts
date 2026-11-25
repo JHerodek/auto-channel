@@ -76,3 +76,14 @@ export function rescheduleTo(iso: string, targetDay: string, timeZone: string): 
 export function yearMonthOf(day: string): { year: number; month: number } {
   return { year: Number(day.slice(0, 4)), month: Number(day.slice(5, 7)) };
 }
+
+/** Janela de horário do dia (`HH:mm`), no fuso do projeto. */
+export interface TimeWindow {
+  start: string;
+  end: string;
+}
+
+/** O horário `HH:mm` cai numa das janelas? Início inclusivo, fim exclusivo. */
+export function inWindow(time: string, windows: TimeWindow[]): boolean {
+  return windows.some((slot) => time >= slot.start && time < slot.end);
+}
