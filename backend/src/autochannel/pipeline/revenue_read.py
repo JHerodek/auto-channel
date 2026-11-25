@@ -100,14 +100,17 @@ async def videos_published(
 
 
 async def views_by_publication(
-    session: AsyncSession, publication_ids: set[uuid.UUID]
+    session: AsyncSession, project_id: uuid.UUID, publication_ids: set[uuid.UUID]
 ) -> dict[uuid.UUID, int]:
     """Visualizações do snapshot mais recente de cada vídeo (qualquer data de publicação)."""
     if not publication_ids:
         return {}
     rows = (
         await session.scalars(
-            select(AnalyticsSnapshot).where(AnalyticsSnapshot.publication_id.in_(publication_ids))
+            select(AnalyticsSnapshot).where(
+                AnalyticsSnapshot.project_id == project_id,
+                AnalyticsSnapshot.publication_id.in_(publication_ids),
+            )
         )
     ).all()
     latest: dict[uuid.UUID, AnalyticsSnapshot] = {}
@@ -119,13 +122,15 @@ async def views_by_publication(
 
 
 async def publication_labels(
-    session: AsyncSession, publication_ids: set[uuid.UUID]
+    session: AsyncSession, project_id: uuid.UUID, publication_ids: set[uuid.UUID]
 ) -> dict[uuid.UUID, str]:
     """Rótulo do vídeo: o id externo do YouTube, como nas telas de Analytics."""
     if not publication_ids:
         return {}
     rows = await session.execute(
-        select(Publication.id, Publication.external_id).where(Publication.id.in_(publication_ids))
+        select(Publication.id, Publication.external_id).where(
+            Publication.project_id == project_id, Publication.id.in_(publication_ids)
+        )
     )
     return {pid: external or str(pid) for pid, external in rows.all()}
 
