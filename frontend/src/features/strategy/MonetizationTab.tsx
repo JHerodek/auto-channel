@@ -1,12 +1,20 @@
 // Aba Monetização (F4-T07, rota /p/:slug/strategy/monetization): estágio frente ao YPP com aviso
 // de estimativa, plano por regra e links de afiliado (aviso de divulgação obrigatório).
 import { useState, type FormEvent } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useParams } from 'react-router-dom';
 
 import { api } from '@/api/client';
 import type { components } from '@/api/schema';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { QueryError } from '@/components/QueryError';
+import { useToast } from '@/components/Toaster';
+import { fill, formatIsoDate } from '@/lib/format';
 import { t } from '@/lib/i18n';
+import { problemMessage } from '@/lib/problem';
+
+import { LoadingBlock } from '../charts/LoadingBlock';
+import { useProjectBySlug } from '../charts/useProjectBySlug';
 
 const MONETIZATION_PATH = '/api/v1/projects/{project_id}/monetization';
 const LINKS_PATH = `${MONETIZATION_PATH}/links`;
@@ -18,12 +26,15 @@ type LinkOut = components['schemas']['LinkOut'];
 const NUMBER = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });
 const INTEGER = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 });
 
-/** Substitui `{nome}` pelos valores do texto de i18n. */
-export function fill(template: string, values: Record<string, string | number>): string {
-  return Object.entries(values).reduce(
-    (text, [name, value]) => text.replace(`{${name}}`, String(value)),
-    template,
-  );
+const LINK_PATH = `${MONETIZATION_PATH}/links/{link_id}`;
+const REQUIRED_HINT_ID = 'monetization-link-hint';
+const SAVE_ERROR_ID = 'monetization-link-error';
+
+/** Data conferida em pt-BR; `null`/"pendente" (ainda sem conferência) vira texto próprio. */
+export function verifiedDate(raw: string | null | undefined): string {
+  return raw && /^\d{4}-\d{2}-\d{2}/.test(raw)
+    ? formatIsoDate(raw)
+    : t('strategy.monetization.notVerified');
 }
 
 function ProgressRow({
@@ -99,16 +110,17 @@ function StageSection({ data }: { data: MonetizationReport }) {
 }
 
 function LinkForm({ projectId, onSaved }: { projectId: string; onSaved: () => void }) {
+  const toast = useToast();
   const [name, setName] = useState('');
   const [url, setUrl] = useState('');
   const [network, setNetwork] = useState('');
   const [disclosure, setDisclosure] = useState('');
-  const [failed, setFailed] = useState(false);
+  const [failure, setFailure] = useState<{ cause: string | null } | null>(null);
   const create = api.useMutation('post', LINKS_PATH);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setFailed(false);
+    setFailure(null);
     create.mutate(
       {
         params: { path: { project_id: projectId } },
@@ -120,10 +132,11 @@ function LinkForm({ projectId, onSaved }: { projectId: string; onSaved: () => vo
           setUrl('');
           setNetwork('');
           setDisclosure('');
+          toast.show(t('strategy.monetization.links.saved'), 'success');
           onSaved();
         },
-        onError: () => {
-          setFailed(true);
+        onError: (error) => {
+          setFailure({ cause: problemMessage(error) });
         },
       },
     );
@@ -135,12 +148,16 @@ function LinkForm({ projectId, onSaved }: { projectId: string; onSaved: () => vo
       className="flex flex-col gap-3"
       aria-label={t('monetization.links.add')}
     >
-      <p className="text-xs text-muted">{t('monetization.links.hint')}</p>
+      <p id={REQUIRED_HINT_ID} className="text-xs text-muted">
+        {t('monetization.links.hint')}
+      </p>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="flex flex-col gap-1 text-sm text-text">
           {t('monetization.links.name')}
           <input
             required
+            aria-required="true"
+            aria-describedby={failure ? `${REQUIRED_HINT_ID} ${SAVE_ERROR_ID}` : REQUIRED_HINT_ID}
             value={name}
             onChange={(event) => {
               setName(event.target.value);
@@ -152,6 +169,8 @@ function LinkForm({ projectId, onSaved }: { projectId: string; onSaved: () => vo
           {t('monetization.links.url')}
           <input
             required
+            aria-required="true"
+            aria-describedby={failure ? `${REQUIRED_HINT_ID} ${SAVE_ERROR_ID}` : REQUIRED_HINT_ID}
             type="url"
             value={url}
             onChange={(event) => {
@@ -174,6 +193,8 @@ function LinkForm({ projectId, onSaved }: { projectId: string; onSaved: () => vo
           {t('monetization.links.disclosure')}
           <input
             required
+            aria-required="true"
+            aria-describedby={failure ? `${REQUIRED_HINT_ID} ${SAVE_ERROR_ID}` : REQUIRED_HINT_ID}
             value={disclosure}
             onChange={(event) => {
               setDisclosure(event.target.value);
@@ -191,21 +212,93 @@ function LinkForm({ projectId, onSaved }: { projectId: string; onSaved: () => vo
           {t('monetization.links.save')}
         </button>
       </div>
-      {failed ? (
-        <p role="alert" className="text-sm text-danger-fg">
+      {failure ? (
+        <p id={SAVE_ERROR_ID} role="alert" className="text-sm text-danger-fg">
           {t('monetization.links.saveError')}
+          {failure.cause ? ` ${failure.cause}` : ''}
         </p>
       ) : null}
     </form>
   );
 }
 
-function LinksTable({ links }: { links: LinkOut[] }) {
+function toggleLabel(link: LinkOut): string {
+  return link.is_active
+    ? t('strategy.monetization.links.deactivate')
+    : t('strategy.monetization.links.activate');
+}
+
+function LinksTable({
+  projectId,
+  links,
+  onChanged,
+}: {
+  projectId: string;
+  links: LinkOut[];
+  onChanged: () => void;
+}) {
+  const toast = useToast();
+  const update = api.useMutation('patch', LINK_PATH);
+  const remove = api.useMutation('delete', LINK_PATH);
+  const [toDelete, setToDelete] = useState<LinkOut | null>(null);
+  const [failure, setFailure] = useState<{ name: string; cause: string | null } | null>(null);
+  const busy = update.isPending || remove.isPending;
+
+  function toggle(link: LinkOut) {
+    setFailure(null);
+    update.mutate(
+      {
+        params: { path: { project_id: projectId, link_id: link.id } },
+        body: { is_active: !link.is_active },
+      },
+      {
+        onSuccess: () => {
+          toast.show(
+            link.is_active
+              ? t('strategy.monetization.links.deactivated')
+              : t('strategy.monetization.links.activated'),
+            'success',
+          );
+          onChanged();
+        },
+        onError: (error) => {
+          setFailure({ name: link.name, cause: problemMessage(error) });
+        },
+      },
+    );
+  }
+
+  function confirmDelete() {
+    if (toDelete === null) return;
+    const link = toDelete;
+    setFailure(null);
+    remove.mutate(
+      { params: { path: { project_id: projectId, link_id: link.id } } },
+      {
+        onSuccess: () => {
+          setToDelete(null);
+          toast.show(t('strategy.monetization.links.deleted'), 'success');
+          onChanged();
+        },
+        onError: (error) => {
+          setToDelete(null);
+          setFailure({ name: link.name, cause: problemMessage(error) });
+        },
+      },
+    );
+  }
+
   if (links.length === 0) {
     return <p className="text-sm text-muted">{t('monetization.links.empty')}</p>;
   }
   return (
     <div className="overflow-x-auto">
+      {failure ? (
+        <p role="alert" className="pb-2 text-sm text-danger-fg">
+          {fill(t('strategy.monetization.links.actionError'), { name: failure.name })}
+          {failure.cause ? ` ${failure.cause}` : ''}
+        </p>
+      ) : null}
       <table className="w-full text-left text-sm">
         <thead className="text-muted">
           <tr>
@@ -220,6 +313,9 @@ function LinksTable({ links }: { links: LinkOut[] }) {
             </th>
             <th scope="col" className="py-2 pr-3 font-medium">
               {t('monetization.links.col.active')}
+            </th>
+            <th scope="col" className="py-2 pr-3 font-medium">
+              {t('strategy.monetization.links.col.actions')}
             </th>
           </tr>
         </thead>
@@ -236,18 +332,59 @@ function LinksTable({ links }: { links: LinkOut[] }) {
               <td className="py-2 pr-3">
                 {link.is_active ? t('monetization.links.yes') : t('monetization.links.no')}
               </td>
+              <td className="flex flex-wrap gap-2 py-2 pr-3">
+                <button
+                  type="button"
+                  disabled={busy}
+                  aria-label={`${toggleLabel(link)}: ${link.name}`}
+                  onClick={() => {
+                    toggle(link);
+                  }}
+                  className="rounded-[var(--radius-control)] border border-border px-2 py-1 text-text hover:bg-surface-2 disabled:opacity-50"
+                >
+                  {toggleLabel(link)}
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  aria-label={`${t('strategy.monetization.links.delete')}: ${link.name}`}
+                  onClick={() => {
+                    setToDelete(link);
+                  }}
+                  className="rounded-[var(--radius-control)] border border-border px-2 py-1 text-danger-fg hover:bg-surface-2 disabled:opacity-50"
+                >
+                  {t('strategy.monetization.links.delete')}
+                </button>
+              </td>
             </tr>
           ))}
         </tbody>
       </table>
+      <ConfirmDialog
+        open={toDelete !== null}
+        title={t('strategy.monetization.links.deleteTitle')}
+        description={
+          toDelete
+            ? fill(t('strategy.monetization.links.deleteDescription'), { name: toDelete.name })
+            : ''
+        }
+        confirmLabel={t('strategy.monetization.links.delete')}
+        danger
+        confirmDisabled={remove.isPending}
+        onConfirm={confirmDelete}
+        onCancel={() => {
+          setToDelete(null);
+        }}
+      />
     </div>
   );
 }
 
 export default function MonetizationTab() {
   const { slug = '' } = useParams();
-  const projects = api.useQuery('get', '/api/v1/projects', { params: { query: { limit: 100 } } });
-  const projectId = projects.data?.items.find((item) => item.slug === slug)?.id ?? '';
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const { projects, projectId, notFound } = useProjectBySlug(slug);
 
   const query = api.useQuery(
     'get',
@@ -256,8 +393,25 @@ export default function MonetizationTab() {
     { enabled: projectId !== '' },
   );
   const collect = api.useMutation('post', COLLECT_PATH);
-  const [collectState, setCollectState] = useState<'idle' | 'queued' | 'failed'>('idle');
+  const [collectFailure, setCollectFailure] = useState<{ cause: string | null } | null>(null);
 
+  if (projects.isError) {
+    return (
+      <QueryError
+        message={t('monetization.error')}
+        onRetry={() => {
+          void projects.refetch();
+        }}
+      />
+    );
+  }
+  if (notFound) {
+    return (
+      <p role="status" className="text-sm text-muted">
+        {t('strategy.posting.projectNotFound')}
+      </p>
+    );
+  }
   if (query.isError) {
     return (
       <QueryError
@@ -268,26 +422,25 @@ export default function MonetizationTab() {
       />
     );
   }
-  if (!query.data) {
-    return (
-      <p role="status" className="text-sm text-muted">
-        {t('monetization.loading')}
-      </p>
-    );
-  }
+  if (!query.data) return <LoadingBlock className="h-40" label={t('monetization.loading')} />;
 
   const data: MonetizationReport = query.data;
 
+  function refreshReport() {
+    void queryClient.invalidateQueries({ queryKey: ['get', MONETIZATION_PATH] });
+  }
+
   function startCollect() {
-    setCollectState('idle');
+    setCollectFailure(null);
     collect.mutate(
       { params: { path: { project_id: projectId } } },
       {
         onSuccess: () => {
-          setCollectState('queued');
+          refreshReport();
+          toast.show(t('monetization.collecting'), 'success');
         },
-        onError: () => {
-          setCollectState('failed');
+        onError: (error) => {
+          setCollectFailure({ cause: problemMessage(error) });
         },
       },
     );
@@ -310,7 +463,7 @@ export default function MonetizationTab() {
           subs: INTEGER.format(data.thresholds.subscribers),
           hours: INTEGER.format(data.thresholds.watch_hours_12m),
           shorts: INTEGER.format(data.thresholds.shorts_views_90d),
-          date: data.thresholds.verified_on,
+          date: verifiedDate(data.thresholds.verified_on),
         })}
       </p>
 
@@ -324,14 +477,10 @@ export default function MonetizationTab() {
           {t('monetization.collect')}
         </button>
       </div>
-      {collectState === 'queued' ? (
-        <p role="status" className="text-sm text-success-fg">
-          {t('monetization.collecting')}
-        </p>
-      ) : null}
-      {collectState === 'failed' ? (
+      {collectFailure ? (
         <p role="alert" className="text-sm text-danger-fg">
           {t('monetization.collectError')}
+          {collectFailure.cause ? ` ${collectFailure.cause}` : ''}
         </p>
       ) : null}
 
@@ -344,13 +493,8 @@ export default function MonetizationTab() {
 
       <div className="flex flex-col gap-3">
         <h3 className="text-sm font-medium text-text">{t('monetization.links.title')}</h3>
-        <LinksTable links={data.links} />
-        <LinkForm
-          projectId={projectId}
-          onSaved={() => {
-            void query.refetch();
-          }}
-        />
+        <LinksTable projectId={projectId} links={data.links} onChanged={refreshReport} />
+        <LinkForm projectId={projectId} onSaved={refreshReport} />
       </div>
     </section>
   );

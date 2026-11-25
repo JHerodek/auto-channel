@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ToastProvider } from '@/components/Toaster';
 import MonetizationTab from '@/features/strategy/MonetizationTab';
 
 const PROJECT = { id: 'p1', name: 'Canal', slug: 'canal' };
@@ -89,11 +90,13 @@ function renderTab() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={['/p/canal/strategy/monetization']}>
-        <Routes>
-          <Route path="/p/:slug/strategy/monetization" element={<MonetizationTab />} />
-        </Routes>
-      </MemoryRouter>
+      <ToastProvider>
+        <MemoryRouter initialEntries={['/p/canal/strategy/monetization']}>
+          <Routes>
+            <Route path="/p/:slug/strategy/monetization" element={<MonetizationTab />} />
+          </Routes>
+        </MemoryRouter>
+      </ToastProvider>
     </QueryClientProvider>,
   );
 }

@@ -1,12 +1,20 @@
 // Aba Ganchos e CTAs (F4-T06, rota /p/:slug/strategy/hooks): desempenho por tipo de gancho,
 // melhores exemplos reais e "Usar como diretriz" (reaproveita apply_insight, F4-T03).
 import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useParams } from 'react-router-dom';
 
 import { api } from '@/api/client';
 import type { components } from '@/api/schema';
 import { QueryError } from '@/components/QueryError';
+import { useToast } from '@/components/Toaster';
+import { fill } from '@/lib/format';
 import { t } from '@/lib/i18n';
+import { problemMessage } from '@/lib/problem';
+
+import { LoadingBlock } from '../charts/LoadingBlock';
+import { useProjectBySlug } from '../charts/useProjectBySlug';
+import { INSIGHTS_PATH } from '../analytics/InsightsPanel';
 
 const HOOKS_PATH = '/api/v1/projects/{project_id}/strategy/hooks';
 const APPLY_PATH = `${HOOKS_PATH}/actions/apply-directive`;
@@ -16,22 +24,15 @@ type HookType = components['schemas']['HookTypeOut']['hook_type'];
 
 const PERCENT = new Intl.NumberFormat('pt-BR', { style: 'percent', maximumFractionDigits: 1 });
 
-/** Substitui `{nome}` pelos valores do texto de i18n. */
-export function fill(template: string, values: Record<string, string | number>): string {
-  return Object.entries(values).reduce(
-    (text, [name, value]) => text.replace(`{${name}}`, String(value)),
-    template,
-  );
-}
-
 export function formatPercent(value: number | null): string {
   return value === null ? t('strategy.hooks.noValue') : PERCENT.format(value);
 }
 
 export default function HooksTab() {
   const { slug = '' } = useParams();
-  const projects = api.useQuery('get', '/api/v1/projects', { params: { query: { limit: 100 } } });
-  const projectId = projects.data?.items.find((item) => item.slug === slug)?.id ?? '';
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const { projects, projectId, notFound } = useProjectBySlug(slug);
 
   const query = api.useQuery(
     'get',
@@ -40,9 +41,28 @@ export default function HooksTab() {
     { enabled: projectId !== '' },
   );
   const apply = api.useMutation('post', APPLY_PATH);
-  const [appliedType, setAppliedType] = useState<HookType | null>(null);
-  const [applyFailed, setApplyFailed] = useState(false);
+  const [applyFailure, setApplyFailure] = useState<{
+    type: HookType;
+    cause: string | null;
+  } | null>(null);
 
+  if (projects.isError) {
+    return (
+      <QueryError
+        message={t('strategy.hooks.error')}
+        onRetry={() => {
+          void projects.refetch();
+        }}
+      />
+    );
+  }
+  if (notFound) {
+    return (
+      <p role="status" className="text-sm text-muted">
+        {t('strategy.posting.projectNotFound')}
+      </p>
+    );
+  }
   if (query.isError) {
     return (
       <QueryError
@@ -53,27 +73,30 @@ export default function HooksTab() {
       />
     );
   }
-  if (!query.data) {
-    return (
-      <p role="status" className="text-sm text-muted">
-        {t('strategy.hooks.loading')}
-      </p>
-    );
-  }
+  if (!query.data) return <LoadingBlock className="h-40" label={t('strategy.hooks.loading')} />;
 
   const data: HooksReport = query.data;
 
   function applyDirective(hookType: HookType) {
-    setAppliedType(null);
-    setApplyFailed(false);
+    setApplyFailure(null);
     apply.mutate(
       { params: { path: { project_id: projectId } }, body: { hook_type: hookType } },
       {
         onSuccess: () => {
-          setAppliedType(hookType);
+          // A diretriz vira um insight aplicado e uma nova versão do prompt do roteiro.
+          void queryClient.invalidateQueries({ queryKey: ['get', INSIGHTS_PATH] });
+          void queryClient.invalidateQueries({
+            predicate: (item) => JSON.stringify(item.queryKey).includes('prompt'),
+          });
+          toast.show(
+            fill(t('strategy.hooks.applied'), {
+              type: t(`strategy.hooks.type.${hookType}`).toLowerCase(),
+            }),
+            'success',
+          );
         },
-        onError: () => {
-          setApplyFailed(true);
+        onError: (error) => {
+          setApplyFailure({ type: hookType, cause: problemMessage(error) });
         },
       },
     );
@@ -144,6 +167,7 @@ export default function HooksTab() {
                   <button
                     type="button"
                     disabled={!stat.enough_data || apply.isPending}
+                    aria-label={`${t('strategy.hooks.apply')}: ${t(`strategy.hooks.type.${stat.hook_type}`)}`}
                     title={stat.enough_data ? t('strategy.hooks.applyHint') : undefined}
                     onClick={() => {
                       applyDirective(stat.hook_type);
@@ -159,16 +183,12 @@ export default function HooksTab() {
         </table>
       </div>
 
-      {appliedType !== null ? (
-        <p role="status" className="text-sm text-success-fg">
-          {fill(t('strategy.hooks.applied'), {
-            type: t(`strategy.hooks.type.${appliedType}`).toLowerCase(),
-          })}
-        </p>
-      ) : null}
-      {applyFailed ? (
+      {applyFailure ? (
         <p role="alert" className="text-sm text-danger-fg">
-          {t('strategy.hooks.applyError')}
+          {fill(t('strategy.hooks.applyErrorFor'), {
+            type: t(`strategy.hooks.type.${applyFailure.type}`).toLowerCase(),
+          })}
+          {applyFailure.cause ? ` ${applyFailure.cause}` : ''}
         </p>
       ) : null}
 
