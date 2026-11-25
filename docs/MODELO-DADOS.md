@@ -160,6 +160,8 @@ Arquivar = estado `ARCHIVED` (reversível). Excluir = remoção física, permiti
 
 **rate_buckets**: `rate_key` (PK), `limits JSON` (`rpm`, `tpm`, `rpd`, `concurrency`), `tokens_minute NUMERIC`, `refilled_at`, `day_used INT`, `day_resets_at`, `penalty_until NULL` (backoff adaptativo após 429). Persistido para o RPD sobreviver a reinícios (ARQUITETURA §4.3).
 
+**stock_search_cache**: `cache_key` (PK, sha256 de provedor + termo normalizado + largura mínima + orientação + `per_page`), `provider`, `results JSON` (lista de candidatos de stock), `created_at`, `expires_at` (24 h depois, exigência da API do Pixabay), índice `ix_stock_search_cache_expires_at`. Tabela de infraestrutura como `rate_buckets`: guarda respostas públicas dos bancos de mídia, **compartilhadas entre projetos** (o mesmo termo não gasta cota duas vezes), sem conteúdo nem credencial de projeto, por isso **sem `project_id`**. Linhas vencidas são apagadas a cada gravação; se o banco falhar, a busca segue sem cache. Migração `a9c4e7f1d3b2`. Fica fora do limitador (`CachedStockProvider` envolve o provedor já limitado).
+
 **render_agents**: `name`, `token_hash`, `capabilities TEXT[]`, `slots`, `version`, `os`, `gpu`, `last_seen_at`, `status` (`online`/`offline`/`revoked`), `signing_key_enc BYTEA`, `signing_key_dek BYTEA` (chave HMAC de assinatura de `complete`/`fail`, cifrada em envelope; F6-T01b).
 
 **usage_records**: `project_id`, `provider`, `metric` (`tokens_in`, `tokens_out`, `tts_chars`, `quota_units`, `lambda_gb_s`, `storage_gb_day`, `api_calls`), `quantity NUMERIC`, `cost_usd NUMERIC`, `job_id`, `occurred_on DATE`. Agregada por dia para os painéis e para o freio de orçamento.

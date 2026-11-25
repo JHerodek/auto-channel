@@ -245,7 +245,9 @@ class ProviderRegistry:
                 provider = ThrottledStockProvider(
                     provider, STOCK_PROVIDER_RATE_KEYS[name], session_factory, clock=utcnow
                 )
-            providers.append(CachedStockProvider(provider, clock=utcnow))
+            providers.append(
+                CachedStockProvider(provider, clock=utcnow, session_factory=session_factory)
+            )
         if len(providers) > 1:
             return MultiStockProvider(providers)
         if providers:
