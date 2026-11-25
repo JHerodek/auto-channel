@@ -203,6 +203,31 @@ def test_undo_redo_back_to_a_mix_already_made_remakes_the_master(
     assert jobs[-1].status == "queued"
 
 
+def test_adding_changing_and_removing_a_transition_remakes_the_master(
+    api_client: TestClient, tmp_path: Path
+) -> None:
+    """Regressão: a transição não entrava na mixagem do mestre, então a narração cortava seco
+    sob o xfade e mudar a transição não remontava o áudio (crossfade, ADR-019)."""
+    base, _, production_id = _open(api_client, tmp_path)
+    _master_runs(tmp_path, production_id)
+    pair = {"op": "set_transition", "from_clip": "c1", "to_clip": "c2"}
+    for change in (
+        {"kind": "fade", "frame_count": 10},
+        {"kind": "fade", "frame_count": 14},
+        {"kind": "none", "frame_count": 0},
+    ):
+        response = api_client.post(
+            f"{base}/ops", json={"base_version": 1, "op": {**pair, **change}}
+        )
+        assert response.status_code == 200, response.text
+        _master_runs(tmp_path, production_id)
+
+    jobs = _jobs(tmp_path, "audio.master")
+    assert len(jobs) == 3
+    assert all(job.payload["build"] is False for job in jobs)
+    assert _jobs(tmp_path, "render.segment") == []
+
+
 def test_op_that_the_master_cannot_follow_is_refused_before_saving(
     api_client: TestClient, tmp_path: Path
 ) -> None:
