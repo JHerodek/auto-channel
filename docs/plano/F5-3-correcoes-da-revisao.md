@@ -101,7 +101,13 @@ Propriedade `ai_label_field` em `Capabilities`; o publisher envia o campo quando
 **Passo 5 — Guardrails dos prompts (arquivos: `seo_tiktok.json`, `seo_instagram.json`, `seo_facebook.json`; ~35 min)**
 Acrescente o guardrail de saúde ("sem promessas de cura") hoje só presente no YouTube, e reveja o pedido de "pergunta para comentários" do Instagram. Confirme que `pipeline/guardrails.py` roda sobre estas legendas.
 **Verifique:** `uv run pytest tests/unit/pipeline -q` → verde.
-**Fechamento:** gate de backend · revisão do `platform-compliance` · commit: `fix(seo): rótulo de IA e legendas completas nas redes`.
+**Resultado da execução (25/11/2026):**
+- Feito: `assemble_caption` (aviso do nicho, atribuição, aviso de afiliado e hashtags dentro do limite da rede; blocos obrigatórios nunca cortados, hashtags saem primeiro e não se repetem se já estão no texto); `with_ai_notice` e `ai_notice` (aviso de IA no idioma do projeto, idempotente); `publish.py` lê a declaração de IA da versão atual das respostas de conformidade e acrescenta o aviso à legenda das redes sem YouTube. Testes: `test_seo_caption.py` e um caso novo em `test_publish_tiktok_private.py` (mutação conferida).
+- **Decisão:** o rótulo vai como **texto na legenda**, no fim, porque o campo nativo de divulgação de IA de cada rede **não foi verificado** (F5-T26). Quando a T26 confirmar os campos, o publisher passa a enviá-los além do texto. Um aviso no fim da legenda pode ficar abaixo da dobra no TikTok; avalie na T26.
+- Passo 2 (padrão `False`): **achado mitigado, sem mudança no gate.** A rota de agendamento já bloqueia sem `synthetic_reviewed` (`compliance_report`, `router.py:144`; regra em `domain/compliance.py:152`). Mudei a fonte da declaração no envio, de "SEO da rede, possivelmente velho" para "respostas de conformidade atuais".
+- Passo 5 (guardrails): **achado falso.** Os prompts de TikTok, Instagram e Facebook já dizem "Não prometa cura, resultado garantido nem diagnóstico". O pedido de "pergunta para comentários" do Instagram ficou como está, a avaliar na T26 contra a política da Meta.
+- Pendente: `validate()` de cada rede não recusa por falta de campo nativo (não há campo conferido). Um caso de legenda grande demais com o aviso já é recusado pelo limite de tamanho existente.
+**Fechamento:** gate de backend · commit: `fix(seo): rótulo de IA e legendas completas nas redes`.
 
 ---
 

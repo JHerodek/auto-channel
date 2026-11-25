@@ -42,6 +42,7 @@ from autochannel.jobs.queue import enqueue
 from autochannel.jobs.registry import JobContext, job_handler
 from autochannel.pipeline import productions as production_service
 from autochannel.pipeline.compliance import compliance_report, latest_seo
+from autochannel.pipeline.seo import with_ai_notice
 from autochannel.publishers import meta_tokens, quota
 from autochannel.publishers.base import PublicationInput, Publisher, UploadContext, VideoInfo
 from autochannel.publishers.registry import default_registry
@@ -307,6 +308,16 @@ async def upload_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[s
         resume_state = dict(publication.upload_state or {}) or None
         # O token vem antes da cota: se o acesso foi revogado, nada é reservado.
         token = await _access_token(session, ctx, account)
+        # A declaração vem das respostas de conformidade (versão atual do YouTube), não do SEO da
+        # rede, que pode ter sido gerado antes de o usuário mudar a resposta (F5-T16).
+        answers = await latest_seo(session, production.id)
+        synthetic = bool((answers or seo).synthetic_content)
+        # Nas redes sem campo de divulgação conferido, o aviso de IA vai na legenda.
+        caption = (
+            seo.description
+            if platform == PLATFORM
+            else with_ai_notice(seo.description, synthetic, seo.language)
+        )
         pub_input = PublicationInput(
             video_path=storage.local_path(video.storage_key),
             video_info=await _video_info(storage.local_path(video.storage_key), platform),
@@ -317,9 +328,9 @@ async def upload_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[s
             thumbnail_path=thumbnail,
             language=seo.language,
             made_for_kids=seo.made_for_kids,
-            synthetic_content=seo.synthetic_content,
+            synthetic_content=synthetic,
             publish_at=publish_at,
-            caption=seo.description,
+            caption=caption,
         )
         problems = await publisher.validate(pub_input)
         if problems:
