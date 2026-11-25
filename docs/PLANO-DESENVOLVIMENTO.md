@@ -247,7 +247,7 @@ Fichas passo a passo: [render incremental](plano/F3-1-render-incremental.md) (T0
 
 ### F4: Inteligência
 
-Fichas passo a passo: [analytics e insights](plano/F4-1-analytics-e-insights.md) (T01–T08), [receita](plano/F4-2-receita.md) (T09–T14).
+Fichas passo a passo: [analytics e insights](plano/F4-1-analytics-e-insights.md) (T01–T08), [receita](plano/F4-2-receita.md) (T09–T14), [fechamento](plano/F4-3-fechamento.md) (T15–T20).
 
 **O que falta fazer na F4:**
 
@@ -280,6 +280,15 @@ As ações que dependem de você na F4 (spike de receita, limites do YPP e cota 
 - [x] **F4-T12** · Lançamentos manuais e de afiliados/patrocínios/produtos (valor, data, fonte, link de `monetization_links`, vídeo opcional) + conversão de moeda com taxa informada pelo usuário · P1 · 1d · F4-T10, F4-T07 · `api/revenue.py`
 - [x] **F4-T13** · **Painel de Receita** do projeto: cards (receita do mês, RPM, CPM, receita/vídeo), série temporal por fonte, receita × custo (`usage_records`) = margem, tabela por vídeo; visão consolidada na Visão Geral · P1 · 1d · F4-T10, F4-T12, F4-T08 · `frontend/src/features/revenue/`
 - [x] **F4-T14** · Manual: analytics, estratégia e **receita** (fontes, importação do CSV do Studio, lançamentos, estimativas) · P1 · 0,5d · F4-T13, F0-T27 · `docs/manual/`
+
+**Fechamento da validação (F4-T15 a F4-T20):** ficha em [F4-3](plano/F4-3-fechamento.md). Origem: as revisões independentes da Fase 4; o que é do usuário continua em "Ações do usuário na Fase 4".
+
+- [ ] **F4-T15** · Verificação completa com FFmpeg fixado (backend, frontend, e2e), e2e da importação do CSV e das abas da Estratégia, e diagnóstico do CI (jobs falham em ~2 s sem log) · P0 · 1d · F4-T14, F2-T09 · `frontend/e2e/f4-receita-estrategia.spec.ts`
+- [ ] **F4-T16** · Editar link de afiliado e ações nos estados vazios de Insights e Palavras-chave · P2 · 0,5d · F4-T14 · `frontend/src/features/strategy/`
+- [ ] **F4-T17** · Heatmap sem contar a mesma produção duas vezes, `rate_key` do Analytics e fuso do projeto na receita · P1 · 0,5d · F4-T14 · `api/strategy/router.py`, `pipeline/revenue.py`
+- [ ] **F4-T18** · Gasto do mês em decimal na Visão Geral e título do vídeo na curva de retenção · P1 · 0,5d · F4-T14 · `api/overview/router.py`, `frontend/src/features/analytics/`
+- [ ] **F4-T19** · Painel de Receita na moeda de exibição (USD ou BRL) e taxa padrão pré-preenchida no lançamento · P1 · 1d · F4-T14 · `frontend/src/features/revenue/`
+- [ ] **F4-T20** · Fechamento da Fase 4: conferir "Ações do usuário", atualizar plano e manual e entregar o relatório final · P0 · 0,5d · F4-T15, F4-T16, F4-T17, F4-T18, F4-T19 · `docs/PLANO-DESENVOLVIMENTO.md`
 
 ### F5: Omnichannel
 
@@ -358,7 +367,7 @@ O que depende de você para fechar a Fase 4. O código está pronto com fakes; a
 - **Cota do YouTube Analytics:** confirmar no console do Google Cloud o limite diário da API de Analytics (hoje 10.000/dia, provisório) e registrar a data de verificação em `publishers/quota.py` (o `rate_key` do Analytics já é por conta social; confirmar se a cota vale por cliente OAuth ou por projeto do Google Cloud e ajustar se for o caso).
 - **Reconexão com conta real (escopo de receita):** com uma conta do YouTube, conectar, ativar a receita (escopo `yt-analytics-monetary.readonly`) e confirmar que o refresh token anterior não invalida o grant novo. Registrar o resultado no guia de conexão. Depende da autorização incremental da F4 (ded89d9).
 - **Política de dados da API (prazos de retenção):** conferir o texto vigente da política de dados de usuário dos YouTube API Services, sobretudo os prazos de armazenamento de dados de Analytics e de receita, e ajustar a exclusão ao desconectar (ded89d9) e o manual se o prazo exigir. O código já apaga os dados da API ao desconectar e quando a conta é revogada. Falta decidir, com o texto vigente, se é preciso um **job de expiração** (a política costuma exigir atualizar ou apagar dados autorizados com mais de 30 dias e apagar em até 7 dias após a revogação). Se for, abrir tarefa para ele. A revisão de compliance feita nesta sessão não teve acesso online.
-- **Moeda do canal e métricas de anúncio (CPM, impressões de anúncio):** depois do spike F4-T09, com canal no YPP, decidir a moeda real do canal (hoje USD fixo) e se `cpm` e `adImpressions` entram no painel de receita (hoje "sem dados"). O coletor já envia `currency=USD` explicitamente; confirme na documentação do `reports.query` que a moeda do relatório é essa e remova o `TODO(F4-T09)` de `publishers/youtube/revenue.py`. Para a moeda de exibição do painel (BRL), decida se entram as configurações `revenue.display_currency` e `revenue.default_fx_rate` (hoje não existem; o painel mostra USD).
+- **Moeda do canal e métricas de anúncio (CPM, impressões de anúncio):** depois do spike F4-T09, com canal no YPP, decidir a moeda real do canal (hoje USD fixo) e se `cpm` e `adImpressions` entram no painel de receita (hoje "sem dados"). O coletor já envia `currency=USD` explicitamente; confirme na documentação do `reports.query` que a moeda do relatório é essa e remova o `TODO(F4-T09)` de `publishers/youtube/revenue.py`. A moeda de **exibição** do painel (BRL) e a taxa padrão já existem como configurações do namespace `revenue` no backend; ligá-las ao painel é a F4-T19. O que continua sendo seu é confirmar a moeda **real** do canal.
 - **Escopos OAuth do YouTube:** hoje a primeira conexão pede upload, `youtube.force-ssl` e `yt-analytics.readonly`. Decidir se vale pedir `force-ssl` e o Analytics só ao ativar comentários, playlists e coleta (autorização incremental, como já é feito para a receita), e conferir o que o formulário de verificação do app OAuth exige para cada escopo sensível ou restrito. Registrar a justificativa de cada escopo em `docs/conformidade/politicas-plataformas.md`.
 - **Divulgação de afiliado e promoção paga:** conferir as regras do YouTube sobre promoção paga (e o campo correspondente em `videos.insert`), as diretrizes da FTC e as do CONAR. O código já exige o aviso na descrição quando há link de afiliado. Decidir se o aviso também deve ser falado ou em tela no vídeo (principalmente em Shorts) e se o app preenche o campo de promoção paga da API. Com a decisão, abrir tarefa.
 - **Decisões de produto da F4:**
