@@ -285,7 +285,7 @@ As ações que dependem de você na F4 (spike de receita, limites do YPP e cota 
 
 - [ ] **F4-T15** · Verificação completa com FFmpeg fixado (backend, frontend, e2e), e2e da importação do CSV e das abas da Estratégia, e diagnóstico do CI (jobs falham em ~2 s sem log) · P0 · 1d · F4-T14, F2-T09 · `frontend/e2e/f4-receita-estrategia.spec.ts`
 - [x] **F4-T16** · Editar link de afiliado e ações nos estados vazios de Insights e Palavras-chave · P2 · 0,5d · F4-T14 · `frontend/src/features/strategy/`
-- [ ] **F4-T17** · Heatmap sem contar a mesma produção duas vezes, `rate_key` do Analytics e fuso do projeto na receita · P1 · 0,5d · F4-T14 · `api/strategy/router.py`, `pipeline/revenue.py`
+- [x] **F4-T17** · Heatmap sem contar a mesma produção duas vezes, `rate_key` do Analytics e fuso do projeto na receita · P1 · 0,5d · F4-T14 · `api/strategy/router.py`, `pipeline/revenue.py`
 - [ ] **F4-T18** · Gasto do mês em decimal na Visão Geral e título do vídeo na curva de retenção · P1 · 0,5d · F4-T14 · `api/overview/router.py`, `frontend/src/features/analytics/`
 - [ ] **F4-T19** · Painel de Receita na moeda de exibição (USD ou BRL) e taxa padrão pré-preenchida no lançamento · P1 · 1d · F4-T14 · `frontend/src/features/revenue/`
 - [ ] **F4-T20** · Fechamento da Fase 4: conferir "Ações do usuário", atualizar plano e manual e entregar o relatório final · P0 · 0,5d · F4-T15, F4-T16, F4-T17, F4-T18, F4-T19 · `docs/PLANO-DESENVOLVIMENTO.md`
