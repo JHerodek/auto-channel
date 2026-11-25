@@ -32,11 +32,12 @@ function json(body: unknown, status = 200): Response {
 let patches: unknown[] = [];
 
 function installFetch(toRender: number) {
-  const fake = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
-    const url = new URL(urlOf(input), 'http://localhost').pathname;
-    const method = (init?.method ?? 'GET').toUpperCase();
+  const fake = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = input instanceof Request ? input : null;
+    const url = new URL(request?.url ?? urlOf(input), 'http://localhost').pathname;
+    const method = (request?.method ?? init?.method ?? 'GET').toUpperCase();
     if (method === 'PATCH' && url.endsWith('/scenes/s1')) {
-      patches.push(JSON.parse(typeof init?.body === 'string' ? init.body : '{}'));
+      patches.push(JSON.parse(request ? await request.text() : '{}'));
       return json({ ...SCENES[0], locked: true });
     }
     if (url.endsWith('/scenes')) return json(SCENES);

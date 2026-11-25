@@ -62,7 +62,12 @@ export function ScenesTab({ projectId, productionId, onGoToScript }: ScenesTabPr
           );
         })}
       </ol>
-      <RerenderBar projectId={projectId} productionId={productionId} changedCount={changed.size} />
+      <RerenderBar
+        projectId={projectId}
+        productionId={productionId}
+        changedCount={changed.size}
+        anchorSceneId={scenes.data[0]?.id ?? ''}
+      />
     </div>
   );
 }

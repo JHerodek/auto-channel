@@ -2,9 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 
-import { apiRequest } from '@/api/pending';
-import type { JobAccepted } from './api';
-import { scenesKey } from './api';
+import { scenesKey, usePickSceneClip, useSearchSceneClip } from './api';
 import { t } from '@/lib/i18n';
 
 import { isTerminal, readCandidates, useJob } from '../storyboard/job';
@@ -94,6 +92,8 @@ export function CandidatePicker({
   onPicked,
 }: CandidatePickerProps) {
   const queryClient = useQueryClient();
+  const searchClip = useSearchSceneClip(projectId, productionId);
+  const pickClip = usePickSceneClip(projectId, productionId);
   const [query, setQuery] = useState(initialQuery);
   const [submitted, setSubmitted] = useState('');
   const [searchJobId, setSearchJobId] = useState<string | null>(null);
@@ -124,42 +124,44 @@ export function CandidatePicker({
     }
   }, [pickStatus, projectId, productionId, queryClient]);
 
-  async function search(event: FormEvent<HTMLFormElement>) {
+  function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const term = query.trim();
     if (term === '') return;
     setError(null);
     setSubmitted(term);
     setPickJobId(null);
-    try {
-      const accepted = await apiRequest<JobAccepted>(
-        'POST',
-        `/api/v1/projects/${projectId}/productions/${productionId}/scenes/${sceneId}/actions/search`,
-        { body: { query: term } },
-      );
-      setSearchJobId(accepted.job_id);
-    } catch {
-      setError(t('scenes.picker.failed'));
-    }
+    searchClip.mutate(
+      { sceneId, query: term },
+      {
+        onSuccess: (accepted) => {
+          setSearchJobId(accepted.job_id);
+        },
+        onError: () => {
+          setError(t('scenes.picker.failed'));
+        },
+      },
+    );
   }
 
-  async function pick(externalId: string) {
+  function pick(externalId: string) {
     setError(null);
-    try {
-      const accepted = await apiRequest<JobAccepted>(
-        'POST',
-        `/api/v1/projects/${projectId}/productions/${productionId}/scenes/${sceneId}/actions/pick`,
-        { body: { query: submitted, external_id: externalId } },
-      );
-      setPickJobId(accepted.job_id);
-    } catch {
-      setError(t('scenes.picker.failed'));
-    }
+    pickClip.mutate(
+      { sceneId, query: submitted, externalId },
+      {
+        onSuccess: (accepted) => {
+          setPickJobId(accepted.job_id);
+        },
+        onError: () => {
+          setError(t('scenes.picker.failed'));
+        },
+      },
+    );
   }
 
   return (
     <section aria-label={t('scenes.picker.title')} className="flex flex-col gap-3">
-      <form onSubmit={(event) => void search(event)} className="flex gap-2">
+      <form onSubmit={search} className="flex gap-2">
         <label className="flex-1">
           <span className="sr-only">{t('scenes.term.label')}</span>
           <input
@@ -194,7 +196,7 @@ export function CandidatePicker({
               candidate={candidate}
               disabled={picking}
               onUse={() => {
-                void pick(candidate.external_id);
+                pick(candidate.external_id);
               }}
             />
           ))}
