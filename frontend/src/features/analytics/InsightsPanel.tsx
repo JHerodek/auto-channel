@@ -98,7 +98,7 @@ export function InsightsPanel({ projectId }: InsightsPanelProps) {
     );
   } else if (rows.length === 0) {
     body = (
-      <EmptyState title={t('insights.empty.title')} description={t('insights.empty.description')} />
+      <EmptyState title={t('insights.empty.title')} description={t('insights.empty.whenArrive')} />
     );
   } else {
     body = (

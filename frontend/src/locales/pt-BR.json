@@ -1467,5 +1467,15 @@
   "revenue.video.rpmNoData": "sem visualizações para calcular",
   "revenue.margin.breakeven": "equilíbrio",
   "revenue.margin.empty": "Sem dados mensais no período.",
-  "monetization.progress.subscribersHidden": "Inscritos ocultos: o canal não mostra a contagem. O progresso e a previsão usam só as horas de exibição."
+  "monetization.progress.subscribersHidden": "Inscritos ocultos: o canal não mostra a contagem. O progresso e a previsão usam só as horas de exibição.",
+  "strategy.monetization.links.edit": "Editar",
+  "strategy.monetization.links.editTitle": "Editar o link \"{name}\"",
+  "strategy.monetization.links.editForm": "Editar link de afiliado",
+  "strategy.monetization.links.saveEdit": "Salvar alterações",
+  "strategy.monetization.links.cancelEdit": "Cancelar",
+  "strategy.monetization.links.urlHttps": "URL (somente https)",
+  "strategy.monetization.links.urlHttpsError": "A URL precisa começar com https://.",
+  "strategy.monetization.links.tags": "Tags (separadas por vírgula)",
+  "strategy.keywords.empty.action": "Buscar palavras-chave",
+  "insights.empty.whenArrive": "Os insights aparecem depois que o vídeo completa 7 dias (D+7) e a curva de retenção é coletada. Enquanto isso, acompanhe a retenção de cada vídeo na curva de retenção."
 }
