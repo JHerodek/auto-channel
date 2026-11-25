@@ -247,7 +247,7 @@ Fichas passo a passo: [render incremental](plano/F3-1-render-incremental.md) (T0
 
 ### F4: Inteligência
 
-Fichas passo a passo: [analytics e insights](plano/F4-1-analytics-e-insights.md) (T01–T08), [receita](plano/F4-2-receita.md) (T09–T14), [fechamento](plano/F4-3-fechamento.md) (T15–T20).
+Fichas passo a passo: [analytics e insights](plano/F4-1-analytics-e-insights.md) (T01–T08), [receita](plano/F4-2-receita.md) (T09–T14), [fechamento](plano/F4-3-fechamento.md) (T15–T21).
 
 **O que falta fazer na F4:**
 
@@ -260,6 +260,7 @@ Fichas passo a passo: [analytics e insights](plano/F4-1-analytics-e-insights.md)
 - [x] Revisar ou reverter as alterações em `pipeline/engagement.py` e `publishers/youtube/comments.py`, que estão fora do escopo da F4.
 - [x] Achar e corrigir o teste que trava na suíte de integração do backend. Resolvido: não havia travamento; o ambiente não tinha o FFmpeg fixado (`scripts/fetch-ffmpeg`), o que gerava 65 falhas e 3 erros. Com o FFmpeg instalado, a suíte completa roda em cerca de 10 minutos.
 - [x] Escrever o manual (F4-T14) e remover os `TODO(F4-T14)` do código.
+- [x] Validação independente da F4 (8 revisões: código, segurança, conformidade e UI) e correções P0, P1 e P2 (PRs #96, #98 e #100); fechamento nas tarefas F4-T15 a F4-T20 (ficha F4-3). O que continua do usuário está em "Ações do usuário na Fase 4"; a F4-T21 reúne acabamentos opcionais (P2).
 
 As ações que dependem de você na F4 (spike de receita, limites do YPP e cota do Analytics) estão na Etapa final, em "Ações do usuário na Fase 4".
 
@@ -281,7 +282,7 @@ As ações que dependem de você na F4 (spike de receita, limites do YPP e cota 
 - [x] **F4-T13** · **Painel de Receita** do projeto: cards (receita do mês, RPM, CPM, receita/vídeo), série temporal por fonte, receita × custo (`usage_records`) = margem, tabela por vídeo; visão consolidada na Visão Geral · P1 · 1d · F4-T10, F4-T12, F4-T08 · `frontend/src/features/revenue/`
 - [x] **F4-T14** · Manual: analytics, estratégia e **receita** (fontes, importação do CSV do Studio, lançamentos, estimativas) · P1 · 0,5d · F4-T13, F0-T27 · `docs/manual/`
 
-**Fechamento da validação (F4-T15 a F4-T20):** ficha em [F4-3](plano/F4-3-fechamento.md). Origem: as revisões independentes da Fase 4; o que é do usuário continua em "Ações do usuário na Fase 4".
+**Fechamento da validação (F4-T15 a F4-T21):** ficha em [F4-3](plano/F4-3-fechamento.md). Origem: as revisões independentes da Fase 4; o que é do usuário continua em "Ações do usuário na Fase 4".
 
 - [ ] **F4-T15** · Verificação completa com FFmpeg fixado (backend, frontend, e2e), e2e da importação do CSV e das abas da Estratégia, e diagnóstico do CI (jobs falham em ~2 s sem log) · P0 · 1d · F4-T14, F2-T09 · `frontend/e2e/f4-receita-estrategia.spec.ts`
 - [x] **F4-T16** · Editar link de afiliado e ações nos estados vazios de Insights e Palavras-chave · P2 · 0,5d · F4-T14 · `frontend/src/features/strategy/`
@@ -289,6 +290,7 @@ As ações que dependem de você na F4 (spike de receita, limites do YPP e cota 
 - [x] **F4-T18** · Gasto do mês em decimal na Visão Geral e título do vídeo na curva de retenção · P1 · 0,5d · F4-T14 · `api/overview/router.py`, `frontend/src/features/analytics/`
 - [x] **F4-T19** · Painel de Receita na moeda de exibição (USD ou BRL) e taxa padrão pré-preenchida no lançamento · P1 · 1d · F4-T14 · `frontend/src/features/revenue/`
 - [ ] **F4-T20** · Fechamento da Fase 4: conferir "Ações do usuário", atualizar plano e manual e entregar o relatório final · P0 · 0,5d · F4-T15, F4-T16, F4-T17, F4-T18, F4-T19 · `docs/PLANO-DESENVOLVIMENTO.md`
+- [ ] **F4-T21** · Acabamentos de navegação e configuração: itens de menu lateral para Analytics, Estratégia e Receita, página de Configurações da receita (moeda de exibição e taxa) e editar ou apagar lançamento manual · P2 · 1,5d · F4-T19 · `frontend/src/app/`, `frontend/src/features/revenue/`
 
 ### F5: Omnichannel
 

@@ -1113,7 +1113,7 @@
   "monetization.links.network": "Rede (opcional)",
   "monetization.links.disclosure": "Aviso de divulgação (obrigatório)",
   "monetization.links.save": "Salvar link",
-  "monetization.links.saveError": "Confira os campos: a URL precisa começar com http:// ou https:// e o aviso de divulgação é obrigatório.",
+  "monetization.links.saveError": "Confira os campos: a URL precisa começar com https:// e o aviso de divulgação é obrigatório.",
   "monetization.links.col.name": "Nome",
   "monetization.links.col.network": "Rede",
   "monetization.links.col.disclosure": "Aviso",
