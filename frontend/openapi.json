@@ -2342,8 +2342,8 @@
             "schema": {
               "anyOf": [
                 {
-                  "type": "string",
-                  "maxLength": 16
+                  "enum": ["youtube", "tiktok", "instagram", "facebook", "x"],
+                  "type": "string"
                 },
                 {
                   "type": "null"
@@ -2359,8 +2359,15 @@
             "schema": {
               "anyOf": [
                 {
-                  "type": "string",
-                  "maxLength": 24
+                  "enum": [
+                    "queued",
+                    "uploading",
+                    "scheduled_remote",
+                    "private_unaudited",
+                    "uploaded",
+                    "failed"
+                  ],
+                  "type": "string"
                 },
                 {
                   "type": "null"
@@ -6388,7 +6395,7 @@
       "get": {
         "tags": ["strategy"],
         "summary": "Read Posting Times",
-        "description": "Heatmap 7x24 e próximos horários sugeridos, a partir das views em D+7 do projeto.",
+        "description": "Heatmap 7x24 e próximos horários sugeridos, a partir das views em D+7 do projeto.\n\n`?format=long|short` (padrão `long`): Shorts e vídeos longos têm público e alcance\ndiferentes, então cada formato tem o seu heatmap e a sua sugestão, sem misturar.",
         "operationId": "strategy_read_posting_times",
         "parameters": [
           {
@@ -6399,6 +6406,17 @@
               "type": "string",
               "format": "uuid",
               "title": "Project Id"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": ["long", "short"],
+              "type": "string",
+              "default": "long",
+              "title": "Format"
             }
           }
         ],
@@ -6864,6 +6882,7 @@
       "get": {
         "tags": ["revenue"],
         "summary": "List Entries",
+        "description": "Mais recentes primeiro; empate no dia por `created_at` e `id` (ordem estável).",
         "operationId": "revenue_list_entries",
         "parameters": [
           {
@@ -6892,6 +6911,34 @@
               ],
               "title": "Source"
             }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
           }
         ],
         "responses": {
@@ -6900,11 +6947,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/EntryOut"
-                  },
-                  "title": "Response Revenue List Entries"
+                  "$ref": "#/components/schemas/Page_EntryOut_"
                 }
               }
             }
@@ -7682,7 +7725,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DisconnectOut"
+                  "$ref": "#/components/schemas/autochannel__api__oauth__youtube__DisconnectOut"
                 }
               }
             }
@@ -7747,6 +7790,262 @@
               "text/html": {
                 "schema": {
                   "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/oauth/{platform}/start": {
+      "post": {
+        "tags": ["oauth"],
+        "summary": "Start Network",
+        "operationId": "oauth_start_network",
+        "parameters": [
+          {
+            "name": "platform",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Platform"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/StartIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Oauth Start Network"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/oauth/{platform}/actions/disconnect": {
+      "post": {
+        "tags": ["oauth"],
+        "summary": "Disconnect Network",
+        "description": "Desconecta a rede do projeto: apaga o segredo do cofre e marca a conta como `disconnected`.\n\nA linha da conta fica (as publicações apontam para ela). Não há revogação remota: nenhum\nendpoint de revogação foi verificado. TODO(F5-T26): revogar o token na rede.",
+        "operationId": "oauth_disconnect_network",
+        "parameters": [
+          {
+            "name": "platform",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Platform"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/autochannel__api__oauth__start__DisconnectOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/oauth/facebook/pending-pages": {
+      "get": {
+        "tags": ["oauth"],
+        "summary": "Facebook Pending Pages",
+        "description": "Páginas liberadas no consentimento, à espera da escolha. Nunca devolve token.",
+        "operationId": "oauth_facebook_pending_pages",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingPagesOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/oauth/facebook/select-page": {
+      "post": {
+        "tags": ["oauth"],
+        "summary": "Facebook Select Page",
+        "description": "Conecta só a Página escolhida e apaga a pendência (com os tokens das outras).",
+        "operationId": "oauth_facebook_select_page",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SelectPageIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SelectPageOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/oauth/facebook/cancel-selection": {
+      "post": {
+        "tags": ["oauth"],
+        "summary": "Facebook Cancel Selection",
+        "description": "Descarta as Páginas pendentes (idempotente).",
+        "operationId": "oauth_facebook_cancel_selection",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CancelSelectionOut"
                 }
               }
             }
@@ -9521,6 +9820,7 @@
           },
           "platform": {
             "type": "string",
+            "enum": ["youtube", "tiktok", "instagram", "facebook", "x"],
             "title": "Platform"
           },
           "label": {
@@ -9529,6 +9829,7 @@
           },
           "status": {
             "type": "string",
+            "enum": ["connected", "expiring", "error", "revoked", "disconnected"],
             "title": "Status"
           },
           "capabilities": {
@@ -9918,6 +10219,21 @@
             "type": "string",
             "contentMediaType": "application/octet-stream",
             "title": "File"
+          },
+          "fx_rate": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fx Rate"
           }
         },
         "type": "object",
@@ -10219,6 +10535,17 @@
         "type": "object",
         "required": ["items", "suggested_windows"],
         "title": "CalendarOut"
+      },
+      "CancelSelectionOut": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": ["status"],
+        "title": "CancelSelectionOut"
       },
       "CatalogOut": {
         "properties": {
@@ -10742,26 +11069,6 @@
         "type": "object",
         "required": ["steps"],
         "title": "DiagnosticsOut"
-      },
-      "DisconnectOut": {
-        "properties": {
-          "status": {
-            "type": "string",
-            "title": "Status"
-          },
-          "disconnected_accounts": {
-            "type": "integer",
-            "title": "Disconnected Accounts"
-          },
-          "remote_revoked": {
-            "type": "boolean",
-            "title": "Remote Revoked"
-          }
-        },
-        "type": "object",
-        "required": ["status", "disconnected_accounts", "remote_revoked"],
-        "title": "DisconnectOut",
-        "description": "Resultado da desconexão: nunca devolve segredo, só o estado."
       },
       "DiskOut": {
         "properties": {
@@ -11839,6 +12146,17 @@
             ],
             "title": "Popularity"
           },
+          "popularity_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Popularity Source"
+          },
           "in_titles": {
             "type": "boolean",
             "title": "In Titles"
@@ -11963,7 +12281,8 @@
           },
           "tags": {
             "items": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 40
             },
             "type": "array",
             "maxItems": 20,
@@ -12095,7 +12414,8 @@
             "anyOf": [
               {
                 "items": {
-                  "type": "string"
+                  "type": "string",
+                  "maxLength": 40
                 },
                 "type": "array",
                 "maxItems": 20
@@ -12496,6 +12816,31 @@
         "required": ["items", "next_cursor"],
         "title": "Page[AuditLogOut]"
       },
+      "Page_EntryOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/EntryOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "type": "object",
+        "required": ["items", "next_cursor"],
+        "title": "Page[EntryOut]"
+      },
       "Page_HistoryItemOut_": {
         "properties": {
           "items": {
@@ -12658,6 +13003,41 @@
         "type": "object",
         "required": ["password"],
         "title": "PasswordIn"
+      },
+      "PendingPageOut": {
+        "properties": {
+          "page_id": {
+            "type": "string",
+            "title": "Page Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": ["page_id", "name"],
+        "title": "PendingPageOut",
+        "description": "Página à espera da escolha: só id e nome, nunca o token."
+      },
+      "PendingPagesOut": {
+        "properties": {
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/PendingPageOut"
+            },
+            "type": "array",
+            "title": "Pages"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          }
+        },
+        "type": "object",
+        "required": ["pages", "expires_at"],
+        "title": "PendingPagesOut"
       },
       "PickIn": {
         "properties": {
@@ -12921,8 +13301,20 @@
       "ProgressOut": {
         "properties": {
           "pct_subscribers": {
-            "type": "number",
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Pct Subscribers"
+          },
+          "subscribers_hidden": {
+            "type": "boolean",
+            "title": "Subscribers Hidden",
+            "default": false
           },
           "pct_hours": {
             "type": "number",
@@ -13568,6 +13960,7 @@
           },
           "platform": {
             "type": "string",
+            "enum": ["youtube", "tiktok", "instagram", "facebook", "x"],
             "title": "Platform"
           },
           "format": {
@@ -13576,6 +13969,14 @@
           },
           "status": {
             "type": "string",
+            "enum": [
+              "queued",
+              "uploading",
+              "scheduled_remote",
+              "private_unaudited",
+              "uploaded",
+              "failed"
+            ],
             "title": "Status"
           },
           "scheduled_at": {
@@ -14770,6 +15171,38 @@
         "required": ["query"],
         "title": "SearchIn"
       },
+      "SelectPageIn": {
+        "properties": {
+          "page_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Page Id"
+          }
+        },
+        "type": "object",
+        "required": ["page_id"],
+        "title": "SelectPageIn"
+      },
+      "SelectPageOut": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "page_id": {
+            "type": "string",
+            "title": "Page Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": ["status", "page_id", "name"],
+        "title": "SelectPageOut"
+      },
       "SeoCheckOut": {
         "properties": {
           "problems": {
@@ -15172,6 +15605,24 @@
         "required": ["can_generate_script", "script", "render", "vertical_mode"],
         "title": "ShortsOut"
       },
+      "StartIn": {
+        "properties": {
+          "login_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Login Type"
+          }
+        },
+        "type": "object",
+        "title": "StartIn",
+        "description": "Corpo opcional do início. `login_type` só vale (e é obrigatório) para o Instagram."
+      },
       "StatusOut": {
         "properties": {
           "credentials_need_reconnect": {
@@ -15347,6 +15798,16 @@
             "type": "boolean",
             "title": "Estimated",
             "default": true
+          },
+          "window": {
+            "type": "string",
+            "title": "Window",
+            "default": "d7"
+          },
+          "fallback_publications": {
+            "type": "integer",
+            "title": "Fallback Publications",
+            "default": 0
           },
           "from_date": {
             "type": "string",
@@ -15525,6 +15986,7 @@
         "properties": {
           "platform": {
             "type": "string",
+            "enum": ["youtube", "tiktok", "instagram", "facebook", "x"],
             "title": "Platform"
           },
           "reason": {
@@ -15926,6 +16388,42 @@
         "type": "object",
         "required": ["used", "limit", "resets_at"],
         "title": "QuotaOut"
+      },
+      "autochannel__api__oauth__start__DisconnectOut": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "disconnected_accounts": {
+            "type": "integer",
+            "title": "Disconnected Accounts"
+          }
+        },
+        "type": "object",
+        "required": ["status", "disconnected_accounts"],
+        "title": "DisconnectOut",
+        "description": "Resultado da desconexão: nunca devolve segredo, só o estado."
+      },
+      "autochannel__api__oauth__youtube__DisconnectOut": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "disconnected_accounts": {
+            "type": "integer",
+            "title": "Disconnected Accounts"
+          },
+          "remote_revoked": {
+            "type": "boolean",
+            "title": "Remote Revoked"
+          }
+        },
+        "type": "object",
+        "required": ["status", "disconnected_accounts", "remote_revoked"],
+        "title": "DisconnectOut",
+        "description": "Resultado da desconexão: nunca devolve segredo, só o estado."
       },
       "autochannel__api__overview__router__QuotaOut": {
         "properties": {

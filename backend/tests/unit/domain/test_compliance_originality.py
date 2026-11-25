@@ -42,3 +42,12 @@ def test_disclosure_must_come_before_the_fold() -> None:
     assert disclosed_first(f"{AFFILIATE_DISCLOSURE}. Detalhes abaixo.")
     late = "x" * 400 + AFFILIATE_DISCLOSURE
     assert not disclosed_first(late)
+
+
+def test_mentions_link_ignores_case_and_trailing_slash() -> None:
+    from autochannel.domain.compliance import mentions_link
+
+    urls = ["https://Loja.example/Produto/"]
+    assert mentions_link("veja https://loja.example/produto agora", urls)
+    assert not mentions_link("veja https://outra.example", urls)
+    assert not mentions_link("qualquer", [" ", ""])

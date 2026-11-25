@@ -8,7 +8,7 @@ import {
   usePublishingStatus,
   useYoutubeDisconnect,
 } from '@/features/publishing/useYoutubeConnection';
-import { formatSlot } from '@/features/strategy/PostingTimesTab';
+import { formatSlot } from '@/lib/format';
 import { usePostingTimes } from '@/features/strategy/usePostingTimes';
 import { t } from '@/lib/i18n';
 

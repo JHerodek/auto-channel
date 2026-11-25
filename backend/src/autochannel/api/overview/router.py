@@ -22,6 +22,7 @@ from autochannel.db.models.production import Production
 from autochannel.db.models.project import Project
 from autochannel.db.models.social_account import SocialAccount
 from autochannel.domain.production import ProductionStatus as S
+from autochannel.domain.timezones import local_date
 from autochannel.jobs.registry import today_in
 from autochannel.pipeline import analytics_read as read
 from autochannel.pipeline import revenue_metrics as revenue_math
@@ -132,12 +133,20 @@ async def get_overview(session: SessionDep) -> OverviewOut:
     revenue_total = Decimal(0)
     cost_total = Decimal(0)
     for project in projects:
-        context = ProjectContext(project_id=project.id, slug=project.slug)
+        context = ProjectContext(
+            project_id=project.id, slug=project.slug, timezone=project.timezone
+        )
         summary = await usage_summary(context, session)
         # Teto do projeto inteiro: `provider=""` só casa com orçamentos sem provedor.
         decision = await check_budget(session, project.id, "", Decimal(0), today=today)
+        local_today = local_date(now, project.timezone)
         snapshots = await read.latest_snapshots(
-            session, project.id, today - timedelta(days=VIEWS_WINDOW_DAYS - 1), today
+            session,
+            project.id,
+            local_today - timedelta(days=VIEWS_WINDOW_DAYS - 1),
+            local_today,
+            tz=project.timezone,
+            window=read.SUMMARY_WINDOW,
         )
         by_status = statuses.get(project.id, {})
         revenue_usd, revenue_cost = await _month_revenue(session, project, now)

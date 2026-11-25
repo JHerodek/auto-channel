@@ -190,7 +190,7 @@ def test_delete_manual_entry_and_audit_trail(api_client: TestClient, tmp_path: P
     assert api_client.delete(url).status_code == 204
     assert api_client.delete(url).status_code == 404
     listed = api_client.get(BASE.format(project_id=project_id)).json()
-    assert listed == []
+    assert listed == {"items": [], "next_cursor": None}
 
     async def actions(session: Any) -> list[str]:
         rows = await session.scalars(
@@ -199,3 +199,21 @@ def test_delete_manual_entry_and_audit_trail(api_client: TestClient, tmp_path: P
         return sorted(rows.all())
 
     assert _run_db(tmp_path / "api.db", actions) == ["revenue.entry_create", "revenue.entry_delete"]
+
+
+def test_entries_are_paginated_by_cursor(api_client: TestClient) -> None:
+    project_id = _project(api_client, "Canal Paginado")
+    for offset in range(5):
+        day = f"2026-11-0{offset + 1}"
+        assert _post(api_client, project_id, _entry(occurred_on=day)).status_code == 201
+    url = BASE.format(project_id=project_id)
+
+    first = api_client.get(url, params={"limit": 2}).json()
+    second = api_client.get(url, params={"limit": 2, "cursor": first["next_cursor"]}).json()
+    third = api_client.get(url, params={"limit": 2, "cursor": second["next_cursor"]}).json()
+
+    days = [item["occurred_on"] for page in (first, second, third) for item in page["items"]]
+    assert days == [f"2026-11-0{n}" for n in (5, 4, 3, 2, 1)]
+    assert third["next_cursor"] is None
+    assert api_client.get(url, params={"limit": 201}).status_code == 422
+    assert api_client.get(url, params={"cursor": "lixo"}).status_code == 400

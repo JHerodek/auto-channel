@@ -7,9 +7,9 @@ passa pelo despacho por plataforma de `pipeline.publish`.
 
 import uuid
 from datetime import UTC, datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, cast
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.exc import IntegrityError
@@ -35,7 +35,10 @@ from autochannel.db.models.social_account import SocialAccount
 from autochannel.domain.distribution import (
     PLATFORMS_WITH_RULES,
     AccountRef,
+    AccountStatus,
+    NetworkPlatform,
     PublicationPlan,
+    PublicationStatus,
     plan_distribution,
 )
 from autochannel.domain.errors import DomainError
@@ -318,9 +321,9 @@ class PublicationRowOut(BaseModel):
     production_id: uuid.UUID
     social_account_id: uuid.UUID
     title: str
-    platform: str
+    platform: NetworkPlatform
     format: str
-    status: str
+    status: PublicationStatus
     scheduled_at: datetime | None
     url: str
     last_error: str
@@ -335,15 +338,15 @@ class QuotaOut(BaseModel):
 
 class AccountOut(BaseModel):
     id: uuid.UUID
-    platform: str
+    platform: NetworkPlatform
     label: str
-    status: str
+    status: AccountStatus
     capabilities: dict[str, Any]
     quota: QuotaOut | None
 
 
 class UnavailableOut(BaseModel):
-    platform: str
+    platform: NetworkPlatform
     reason: str
 
 
@@ -366,9 +369,9 @@ def _row(publication: Publication, title: str) -> PublicationRowOut:
         production_id=publication.production_id,
         social_account_id=publication.social_account_id,
         title=title,
-        platform=publication.platform,
+        platform=cast(NetworkPlatform, publication.platform),
         format=publication.format,
-        status=publication.status,
+        status=cast(PublicationStatus, publication.status),
         scheduled_at=_as_utc(publication.scheduled_at) if publication.scheduled_at else None,
         url=publication.url,
         last_error=publication.last_error,
@@ -414,8 +417,8 @@ async def list_publications(
     session: SessionDep,
     context: ProjectContextDep,
     page: Annotated[PageParams, Depends(get_page_params)],
-    platform: Annotated[str | None, Query(max_length=16)] = None,
-    status: Annotated[str | None, Query(max_length=24)] = None,
+    platform: NetworkPlatform | None = None,
+    status: PublicationStatus | None = None,
 ) -> Page[PublicationRowOut]:
     statement = (
         select(Publication, Production.working_title)
@@ -462,9 +465,9 @@ async def list_platforms(session: SessionDep, context: ProjectContextDep) -> Pla
     items = [
         AccountOut(
             id=account.id,
-            platform=account.platform,
+            platform=cast(NetworkPlatform, account.platform),
             label=account.display_name or account.handle,
-            status=account.status,
+            status=cast(AccountStatus, account.status),
             capabilities=dict(account.capabilities or {}),
             quota=await _quota(session, account, now),
         )
@@ -473,7 +476,10 @@ async def list_platforms(session: SessionDep, context: ProjectContextDep) -> Pla
     # Rede com regra na matriz mas sem adaptador ativo (hoje só o X): bloqueada, nunca "pronta".
     active = set(default_registry().platforms())
     unavailable = [
-        UnavailableOut(platform=platform, reason=f"o adaptador de {platform} não está ativo")
+        UnavailableOut(
+            platform=cast(NetworkPlatform, platform),
+            reason=f"o adaptador de {platform} não está ativo",
+        )
         for platform in sorted(PLATFORMS_WITH_RULES)
         if platform not in active
     ]
@@ -576,6 +582,10 @@ async def retry_publication(
     publication.status = "queued"
     publication.last_error = ""
     publication.updated_at = now
+    # Se a produção já tinha fechado como publicada, volta a "publicando" até este envio terminar.
+    await distribution_state.reopen_if_closed(
+        session, project_id=context.project_id, production_id=publication.production_id, now=now
+    )
     # A chave antiga pode já estar concluída; a nova usa o instante, para não reaproveitar o job.
     scheduled = _as_utc(publication.scheduled_at) if publication.scheduled_at else None
     run_after = (

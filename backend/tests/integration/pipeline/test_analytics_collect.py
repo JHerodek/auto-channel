@@ -114,7 +114,10 @@ async def test_schedule_enqueues_each_due_window_once(
     assert total == 3
     async with factory() as session:
         keys = set(await session.scalars(select(Job.rate_key).where(Job.type == analytics.COLLECT)))
-    assert keys == {YOUTUBE_ANALYTICS_RATE_KEY}
+        account_id = await session.scalar(select(SocialAccount.id))
+    # chave por conta (F4-T01), no padrão <plataforma>:<id>; o limite vem do prefixo
+    assert keys == {f"youtube_analytics:{account_id}"}
+    assert YOUTUBE_ANALYTICS_RATE_KEY not in keys
 
 
 async def test_schedule_waits_two_days_after_the_window_closes(
@@ -454,3 +457,83 @@ async def test_retry_after_failed_second_query_does_not_count_quota_twice(
     state["fail_second"] = False
     await analytics.collect_analytics(ctx, payload)
     assert await used() == 4
+
+
+async def test_schedule_requeues_a_window_whose_job_died(
+    engine: AsyncEngine,
+    fixed_clock: None,
+) -> None:
+    """Job `dead` libera a chave: a próxima passada enfileira a janela de novo."""
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, _ = await _seed(factory, published_at=NOW - timedelta(days=31))
+    await analytics.schedule_analytics(_ctx(factory, project_id), {})
+    async with factory() as session:
+        for job in await session.scalars(select(Job).where(Job.type == analytics.COLLECT)):
+            job.status = "dead"
+        await session.commit()
+
+    result = await analytics.schedule_analytics(_ctx(factory, project_id), {})
+
+    assert result["enqueued"] == 3
+    async with factory() as session:
+        queued = await session.scalar(
+            select(func.count()).select_from(Job).where(Job.status == "queued")
+        )
+    assert queued == 3
+
+
+async def test_revoked_token_keeps_the_revoked_mark_after_the_job_fails(
+    engine: AsyncEngine,
+    fixed_clock: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from autochannel.jobs.errors import PermanentError
+
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, publication_id = await _seed(factory, published_at=NOW - timedelta(days=8))
+
+    async def revoking(session: AsyncSession, kek: Any, account: SocialAccount) -> str:
+        account.status = "revoked"  # o que `access_token_for` faz antes de levantar
+        await session.flush()
+        raise PermanentError("youtube.token_revoked", "revogado")
+
+    monkeypatch.setattr(analytics, "access_token_for", revoking)
+    ctx = JobContext(
+        uuid.uuid4(),
+        analytics.COLLECT,
+        "test",
+        factory,
+        project_id=project_id,
+        kek=object(),  # type: ignore[arg-type]
+    )
+    with pytest.raises(PermanentError):
+        await analytics.collect_analytics(
+            ctx, {"publication_id": str(publication_id), "window": "d7"}
+        )
+
+    async with factory() as session:
+        status = await session.scalar(select(SocialAccount.status))
+    assert status == "revoked"
+
+    # e a conta revogada é barrada antes de tentar o token
+    with pytest.raises(PermanentError) as info:
+        await analytics.collect_analytics(
+            ctx, {"publication_id": str(publication_id), "window": "d7"}
+        )
+    assert info.value.code == "analytics.account_disconnected"
+
+
+async def test_collect_ignores_a_publication_of_another_project(
+    engine: AsyncEngine,
+    fixed_clock: None,
+) -> None:
+    from autochannel.jobs.errors import PermanentError
+
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    _, publication_id = await _seed(factory, published_at=NOW - timedelta(days=8))
+    ctx = JobContext(uuid.uuid4(), analytics.COLLECT, "test", factory, project_id=uuid.uuid4())
+    with pytest.raises(PermanentError) as info:
+        await analytics.collect_analytics(
+            ctx, {"publication_id": str(publication_id), "window": "d7"}
+        )
+    assert info.value.code == "analytics.not_published"

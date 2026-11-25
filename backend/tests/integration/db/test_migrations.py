@@ -66,3 +66,34 @@ def test_monetization_links_table_appears_and_is_dropped(db_file: Path) -> None:
 _TABLE_EXISTS_SQL = (
     "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='monetization_links'"
 )
+
+
+def test_published_at_backfill_covers_live_publications_only(db_file: Path) -> None:
+    cfg = _alembic_config()
+    command.upgrade(cfg, "d41e8a5c7b92")
+    rows = [
+        ("uploaded", None, "vid-1"),
+        ("scheduled_remote", "2026-05-01 10:00:00", "vid-2"),
+        ("private_unaudited", None, "vid-3"),
+        ("uploaded", None, None),
+    ]
+    with closing(sqlite3.connect(db_file)) as conn:
+        for index, (status, scheduled_at, external_id) in enumerate(rows):
+            conn.execute(
+                "INSERT INTO publications (id, project_id, production_id, social_account_id,"
+                " platform, format, status, scheduled_at, use_native_schedule, external_id, url,"
+                " last_error, quota_units_used, comments_disabled, created_at, updated_at)"
+                " VALUES (?, 'p', ?, 'a', 'youtube', 'long', ?, ?, 1, ?, '', '', 0, 0,"
+                " '2026-04-01 00:00:00', '2026-04-02 00:00:00')",
+                (f"id-{index}", f"prod-{index}", status, scheduled_at, external_id),
+            )
+        conn.commit()
+
+    command.upgrade(cfg, "head")
+
+    with closing(sqlite3.connect(db_file)) as conn:
+        found = dict(conn.execute("SELECT id, published_at FROM publications").fetchall())
+    assert found["id-0"] == "2026-04-02 00:00:00"
+    assert found["id-1"] == "2026-05-01 10:00:00"
+    assert found["id-2"] is None  # private_unaudited: sem promoção automática
+    assert found["id-3"] is None  # sem external_id não há vídeo

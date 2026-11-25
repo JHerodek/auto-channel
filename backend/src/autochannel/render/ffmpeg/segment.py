@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 
 from autochannel.render.errors import RenderError
+from autochannel.render.ffmpeg.argcheck import escape_filter_path
 from autochannel.render.ffmpeg.binaries import ffmpeg_path, ffprobe_path
 from autochannel.render.ffmpeg.run import run_checked
 from autochannel.render.profile import RenderProfile
@@ -20,18 +21,6 @@ PROBE_TIMEOUT_S = 60
 KEN_BURNS_ZOOM_END = 1.12
 KEN_BURNS_PRESCALE_WIDTH = 2560
 _QUIET = ["-y", "-hide_banner", "-loglevel", "error"]
-
-
-def escape_filter_path(path: str) -> str:
-    """Caminho dentro de um filtro `-vf`, com os dois níveis de escape do FFmpeg.
-
-    Barras invertidas viram `/` (caminhos do Windows). Nível 1 (opção do filtro): `'`, `:` e `=`.
-    Nível 2 (grafo): `\\`, `'`, `[`, `]`, `,` e `;`. Assim `:` vira `\\:` e `'` vira `\\\'`.
-    """
-    level1 = path.replace("\\", "/")
-    for char in ("'", ":", "="):
-        level1 = level1.replace(char, "\\" + char)
-    return "".join("\\" + c if c in "\\'[],;" else c for c in level1)
 
 
 def _seconds(value: float) -> str:

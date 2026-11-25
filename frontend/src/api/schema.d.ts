@@ -1962,6 +1962,9 @@ export interface paths {
     /**
      * Read Posting Times
      * @description Heatmap 7x24 e próximos horários sugeridos, a partir das views em D+7 do projeto.
+     *
+     *     `?format=long|short` (padrão `long`): Shorts e vídeos longos têm público e alcance
+     *     diferentes, então cada formato tem o seu heatmap e a sua sugestão, sem misturar.
      */
     get: operations['strategy_read_posting_times'];
     put?: never;
@@ -2106,7 +2109,10 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** List Entries */
+    /**
+     * List Entries
+     * @description Mais recentes primeiro; empate no dia por `created_at` e `id` (ordem estável).
+     */
     get: operations['revenue_list_entries'];
     put?: never;
     /** Create Entry */
@@ -2344,6 +2350,106 @@ export interface paths {
     get: operations['oauth_callback'];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/oauth/{platform}/start': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Start Network */
+    post: operations['oauth_start_network'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/oauth/{platform}/actions/disconnect': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Disconnect Network
+     * @description Desconecta a rede do projeto: apaga o segredo do cofre e marca a conta como `disconnected`.
+     *
+     *     A linha da conta fica (as publicações apontam para ela). Não há revogação remota: nenhum
+     *     endpoint de revogação foi verificado. TODO(F5-T26): revogar o token na rede.
+     */
+    post: operations['oauth_disconnect_network'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/oauth/facebook/pending-pages': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Facebook Pending Pages
+     * @description Páginas liberadas no consentimento, à espera da escolha. Nunca devolve token.
+     */
+    get: operations['oauth_facebook_pending_pages'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/oauth/facebook/select-page': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Facebook Select Page
+     * @description Conecta só a Página escolhida e apaga a pendência (com os tokens das outras).
+     */
+    post: operations['oauth_facebook_select_page'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/oauth/facebook/cancel-selection': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Facebook Cancel Selection
+     * @description Descarta as Páginas pendentes (idempotente).
+     */
+    post: operations['oauth_facebook_cancel_selection'];
     delete?: never;
     options?: never;
     head?: never;
@@ -2867,12 +2973,18 @@ export interface components {
        * Format: uuid
        */
       id: string;
-      /** Platform */
-      platform: string;
+      /**
+       * Platform
+       * @enum {string}
+       */
+      platform: 'youtube' | 'tiktok' | 'instagram' | 'facebook' | 'x';
       /** Label */
       label: string;
-      /** Status */
-      status: string;
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: 'connected' | 'expiring' | 'error' | 'revoked' | 'disconnected';
       /** Capabilities */
       capabilities: {
         [key: string]: unknown;
@@ -3030,6 +3142,8 @@ export interface components {
     Body_revenue_import_revenue_csv: {
       /** File */
       file: string;
+      /** Fx Rate */
+      fx_rate?: number | string | null;
     };
     /** Body_scenes_upload_scene_clip */
     Body_scenes_upload_scene_clip: {
@@ -3161,6 +3275,11 @@ export interface components {
       suggested_windows: {
         [key: string]: string;
       }[];
+    };
+    /** CancelSelectionOut */
+    CancelSelectionOut: {
+      /** Status */
+      status: string;
     };
     /** CatalogOut */
     CatalogOut: {
@@ -3394,18 +3513,6 @@ export interface components {
     DiagnosticsOut: {
       /** Steps */
       steps: components['schemas']['DiagnosticStep'][];
-    };
-    /**
-     * DisconnectOut
-     * @description Resultado da desconexão: nunca devolve segredo, só o estado.
-     */
-    DisconnectOut: {
-      /** Status */
-      status: string;
-      /** Disconnected Accounts */
-      disconnected_accounts: number;
-      /** Remote Revoked */
-      remote_revoked: boolean;
     };
     /** DiskOut */
     DiskOut: {
@@ -3823,6 +3930,8 @@ export interface components {
       sources: string[];
       /** Popularity */
       popularity: number | null;
+      /** Popularity Source */
+      popularity_source?: string | null;
       /** In Titles */
       in_titles: boolean;
     };
@@ -4041,6 +4150,13 @@ export interface components {
       /** Next Cursor */
       next_cursor: string | null;
     };
+    /** Page[EntryOut] */
+    Page_EntryOut_: {
+      /** Items */
+      items: components['schemas']['EntryOut'][];
+      /** Next Cursor */
+      next_cursor: string | null;
+    };
     /** Page[HistoryItemOut] */
     Page_HistoryItemOut_: {
       /** Items */
@@ -4087,6 +4203,26 @@ export interface components {
     PasswordIn: {
       /** Password */
       password: string;
+    };
+    /**
+     * PendingPageOut
+     * @description Página à espera da escolha: só id e nome, nunca o token.
+     */
+    PendingPageOut: {
+      /** Page Id */
+      page_id: string;
+      /** Name */
+      name: string;
+    };
+    /** PendingPagesOut */
+    PendingPagesOut: {
+      /** Pages */
+      pages: components['schemas']['PendingPageOut'][];
+      /**
+       * Expires At
+       * Format: date-time
+       */
+      expires_at: string;
     };
     /** PickIn */
     PickIn: {
@@ -4179,7 +4315,12 @@ export interface components {
     /** ProgressOut */
     ProgressOut: {
       /** Pct Subscribers */
-      pct_subscribers: number;
+      pct_subscribers: number | null;
+      /**
+       * Subscribers Hidden
+       * @default false
+       */
+      subscribers_hidden: boolean;
       /** Pct Hours */
       pct_hours: number;
       /** Pct Shorts */
@@ -4403,12 +4544,19 @@ export interface components {
       social_account_id: string;
       /** Title */
       title: string;
-      /** Platform */
-      platform: string;
+      /**
+       * Platform
+       * @enum {string}
+       */
+      platform: 'youtube' | 'tiktok' | 'instagram' | 'facebook' | 'x';
       /** Format */
       format: string;
-      /** Status */
-      status: string;
+      /**
+       * Status
+       * @enum {string}
+       */
+      status:
+        'queued' | 'uploading' | 'scheduled_remote' | 'private_unaudited' | 'uploaded' | 'failed';
       /** Scheduled At */
       scheduled_at: string | null;
       /** Url */
@@ -4866,6 +5014,20 @@ export interface components {
       /** Query */
       query: string;
     };
+    /** SelectPageIn */
+    SelectPageIn: {
+      /** Page Id */
+      page_id: string;
+    };
+    /** SelectPageOut */
+    SelectPageOut: {
+      /** Status */
+      status: string;
+      /** Page Id */
+      page_id: string;
+      /** Name */
+      name: string;
+    };
     /** SeoCheckOut */
     SeoCheckOut: {
       /** Problems */
@@ -5034,6 +5196,14 @@ export interface components {
        */
       vertical_mode: 'blur_bg' | 'crop_center';
     };
+    /**
+     * StartIn
+     * @description Corpo opcional do início. `login_type` só vale (e é obrigatório) para o Instagram.
+     */
+    StartIn: {
+      /** Login Type */
+      login_type?: string | null;
+    };
     /** StatusOut */
     StatusOut: {
       /** Credentials Need Reconnect */
@@ -5097,6 +5267,16 @@ export interface components {
        * @default true
        */
       estimated: boolean;
+      /**
+       * Window
+       * @default d7
+       */
+      window: string;
+      /**
+       * Fallback Publications
+       * @default 0
+       */
+      fallback_publications: number;
       /**
        * From Date
        * Format: date
@@ -5170,8 +5350,11 @@ export interface components {
     };
     /** UnavailableOut */
     UnavailableOut: {
-      /** Platform */
-      platform: string;
+      /**
+       * Platform
+       * @enum {string}
+       */
+      platform: 'youtube' | 'tiktok' | 'instagram' | 'facebook' | 'x';
       /** Reason */
       reason: string;
     };
@@ -5317,6 +5500,28 @@ export interface components {
       limit: number;
       /** Resets At */
       resets_at: string | null;
+    };
+    /**
+     * DisconnectOut
+     * @description Resultado da desconexão: nunca devolve segredo, só o estado.
+     */
+    autochannel__api__oauth__start__DisconnectOut: {
+      /** Status */
+      status: string;
+      /** Disconnected Accounts */
+      disconnected_accounts: number;
+    };
+    /**
+     * DisconnectOut
+     * @description Resultado da desconexão: nunca devolve segredo, só o estado.
+     */
+    autochannel__api__oauth__youtube__DisconnectOut: {
+      /** Status */
+      status: string;
+      /** Disconnected Accounts */
+      disconnected_accounts: number;
+      /** Remote Revoked */
+      remote_revoked: boolean;
     };
     /** QuotaOut */
     autochannel__api__overview__router__QuotaOut: {
@@ -6905,8 +7110,17 @@ export interface operations {
   distribution_list_publications: {
     parameters: {
       query?: {
-        platform?: string | null;
-        status?: string | null;
+        platform?: ('youtube' | 'tiktok' | 'instagram' | 'facebook' | 'x') | null;
+        status?:
+          | (
+              | 'queued'
+              | 'uploading'
+              | 'scheduled_remote'
+              | 'private_unaudited'
+              | 'uploaded'
+              | 'failed'
+            )
+          | null;
         limit?: number;
         cursor?: string | null;
       };
@@ -9221,7 +9435,9 @@ export interface operations {
   };
   strategy_read_posting_times: {
     parameters: {
-      query?: never;
+      query?: {
+        format?: 'long' | 'short';
+      };
       header?: never;
       path: {
         project_id: string;
@@ -9551,6 +9767,8 @@ export interface operations {
     parameters: {
       query?: {
         source?: string | null;
+        limit?: number;
+        cursor?: string | null;
       };
       header?: never;
       path: {
@@ -9566,7 +9784,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['EntryOut'][];
+          'application/json': components['schemas']['Page_EntryOut_'];
         };
       };
       /** @description Validation Error */
@@ -10020,7 +10238,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['DisconnectOut'];
+          'application/json': components['schemas']['autochannel__api__oauth__youtube__DisconnectOut'];
         };
       };
       /** @description Validation Error */
@@ -10054,6 +10272,173 @@ export interface operations {
         };
         content: {
           'text/html': string;
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  oauth_start_network: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        platform: string;
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': components['schemas']['StartIn'] | null;
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  oauth_disconnect_network: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        platform: string;
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['autochannel__api__oauth__start__DisconnectOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  oauth_facebook_pending_pages: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PendingPagesOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  oauth_facebook_select_page: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SelectPageIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SelectPageOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  oauth_facebook_cancel_selection: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CancelSelectionOut'];
         };
       };
       /** @description Validation Error */

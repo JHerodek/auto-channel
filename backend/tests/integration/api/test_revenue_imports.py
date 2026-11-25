@@ -7,6 +7,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -19,6 +20,12 @@ from tests.integration.pipeline.test_analytics_collect import _seed as _seed_pub
 FIXTURES = Path(__file__).resolve().parents[2] / "fixtures"
 NOW = datetime(2026, 12, 10, 12, 0, tzinfo=UTC)
 IMPORT_CSV = "/api/v1/projects/{project_id}/revenue/imports"
+
+
+@pytest.fixture(autouse=True)
+def _frozen_now(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Os fixtures têm datas de dezembro de 2026: o "hoje" do import fica depois delas.
+    monkeypatch.setattr("autochannel.api.revenue.imports.utcnow", lambda: NOW)
 
 
 def _csv(name: str) -> bytes:
@@ -194,3 +201,68 @@ def test_audit_row_is_written_only_on_real_import(api_client: TestClient, tmp_pa
     assert _run_db(tmp_path / "api.db", count_audit) == 0
     _upload(api_client, project_id, _csv("studio_revenue_en.csv"))
     assert _run_db(tmp_path / "api.db", count_audit) == 1
+
+
+BRL_CSV = (
+    "Data,Receita estimada (BRL),Receita estimada de anúncios (BRL)\n2026-12-07,10.00,8.00\n"
+).encode()
+
+
+def _entries(db_file: Path, project_id: str) -> list[RevenueEntry]:
+    async def work(session: AsyncSession) -> list[RevenueEntry]:
+        rows = await session.scalars(
+            select(RevenueEntry).where(RevenueEntry.project_id == uuid.UUID(project_id))
+        )
+        return list(rows)
+
+    return list(_run_db(db_file, work))
+
+
+def test_foreign_currency_without_rate_warns(api_client: TestClient, tmp_path: Path) -> None:
+    project_id = _project(api_client, "Canal Brl Sem Taxa")
+    response = _upload(api_client, project_id, BRL_CSV)
+    assert response.status_code == 200, response.text
+    assert any("BRL" in warning and "taxa" in warning for warning in response.json()["warnings"])
+    assert all(row.amount_usd is None for row in _entries(tmp_path / "api.db", project_id))
+
+
+def test_foreign_currency_with_fx_rate_is_converted(api_client: TestClient, tmp_path: Path) -> None:
+    project_id = _project(api_client, "Canal Brl Taxa")
+    url = IMPORT_CSV.format(project_id=project_id)
+    response = api_client.post(
+        url, files={"file": ("s.csv", BRL_CSV, "text/csv")}, data={"fx_rate": "5"}
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["warnings"] == []
+    by_stream = {r.stream: r for r in _entries(tmp_path / "api.db", project_id)}
+    assert by_stream["ads"].amount_usd == Decimal("1.6000")
+    assert by_stream["ads"].fx_rate == Decimal("5")
+
+
+def test_foreign_currency_uses_the_default_rate_from_settings(api_client: TestClient) -> None:
+    project_id = _project(api_client, "Canal Brl Padrao")
+    put = api_client.put(
+        "/api/v1/settings/revenue", json={"display_currency": "BRL", "default_fx_rate": "4"}
+    )
+    assert put.status_code == 200, put.text
+    response = _upload(api_client, project_id, BRL_CSV)
+    assert response.status_code == 200, response.text
+    assert any("taxa padrão" in warning for warning in response.json()["warnings"])
+
+
+def test_content_length_over_the_limit_is_refused_before_reading(api_client: TestClient) -> None:
+    project_id = _project(api_client, "Canal Cabecalho")
+    url = IMPORT_CSV.format(project_id=project_id)
+    response = api_client.post(
+        url,
+        content=b"x",
+        headers={"content-length": str(8 * 1024 * 1024), "content-type": "multipart/form-data"},
+    )
+    assert response.status_code == 413
+    assert "import.file_too_large" in response.text
+
+
+def test_csv_with_a_negative_value_is_422(api_client: TestClient) -> None:
+    project_id = _project(api_client, "Canal Negativo")
+    response = _upload(api_client, project_id, b"Data,Receita estimada (USD)\n2026-12-07,-1.00\n")
+    assert response.status_code == 422
