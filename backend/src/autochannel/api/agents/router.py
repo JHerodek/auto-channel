@@ -7,7 +7,12 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
-from autochannel.agent.auth import new_agent_token
+from autochannel.agent.auth import (
+    new_agent_token,
+    new_signing_key,
+    seal_signing_key,
+    signing_key_b64,
+)
 from autochannel.agent.presence import agent_status
 from autochannel.api.deps import SessionDep
 from autochannel.db.base import utcnow
@@ -50,10 +55,11 @@ class AgentCreated(BaseModel):
     id: uuid.UUID
     name: str
     token: str  # mostrado uma única vez
+    signing_key: str  # base64, também uma única vez (F6-T01b)
 
 
 @router.post("", status_code=201, response_model=AgentCreated)
-async def create_agent(body: AgentCreate, session: SessionDep) -> AgentCreated:
+async def create_agent(body: AgentCreate, request: Request, session: SessionDep) -> AgentCreated:
     unknown = set(body.capabilities) - AGENT_CAPABILITIES
     if unknown:
         raise DomainError(
@@ -63,16 +69,27 @@ async def create_agent(body: AgentCreate, session: SessionDep) -> AgentCreated:
             detail=", ".join(sorted(unknown)),
         )
     token, token_hash = new_agent_token()
+    agent_id = uuid.uuid4()
+    signing_key = new_signing_key()
+    sealed = seal_signing_key(signing_key, agent_id, request.app.state.kek)
     agent = RenderAgent(
+        id=agent_id,
         name=body.name,
         token_hash=token_hash,
         capabilities=sorted(set(body.capabilities)),
         slots=body.slots,
         status="offline",
+        signing_key_enc=sealed.encrypted_payload,
+        signing_key_dek=sealed.encrypted_dek,
     )
     session.add(agent)
     await session.flush()
-    return AgentCreated(id=agent.id, name=agent.name, token=token)
+    return AgentCreated(
+        id=agent.id,
+        name=agent.name,
+        token=token,
+        signing_key=signing_key_b64(signing_key),
+    )
 
 
 @router.get("", response_model=list[AgentOut])

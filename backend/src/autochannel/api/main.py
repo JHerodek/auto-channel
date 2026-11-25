@@ -36,6 +36,7 @@ from autochannel.providers.registry import load_ai_limits
 from autochannel.scheduler.runner import build_scheduler
 from autochannel.secrets.kek import KekProvider, kek_from_env
 from autochannel.secrets.service import verify_kek
+from autochannel.storage.registry import get_transfer_store
 
 
 def _log_worker_exit(task: "asyncio.Task[None]") -> None:
@@ -163,6 +164,8 @@ def create_app(
     app.state.kek = kek
     app.state.session_factory = session_factory
     app.state.deploy_profile = settings.deploy_profile
+    # Falha de configuração (ex.: hybrid sem S3_BUCKET) aparece já no startup (F6-T02).
+    app.state.transfer_store = get_transfer_store(settings)
     app.state.event_bus = EventBus()
     app.state.storage_root = Path(settings.storage_root)
     # O redirect do OAuth é o loopback na porta efetiva (o Google exige correspondência exata).

@@ -13,7 +13,10 @@ from autochannel.db.base import utcnow
 from autochannel.db.engine import create_engine
 from autochannel.jobs.queue import enqueue
 from autochannel.jobs.types import Capability
+from autochannel.secrets.kek import StaticKekProvider
 from tests.conftest import LOCAL_BASE_URL, migrated_db_url
+
+TEST_KEK = StaticKekProvider(b"k" * 32)
 
 SECURITY = build_security_settings(8000, deploy_profile="hybrid")
 
@@ -21,8 +24,16 @@ SECURITY = build_security_settings(8000, deploy_profile="hybrid")
 @pytest.fixture
 def client(tmp_path: Path) -> TestClient:
     url = migrated_db_url(tmp_path)
-    settings = Settings(deploy_profile="hybrid", database_url=url, run_worker=False)
-    app = create_app(SECURITY, engine=create_engine(url), run_worker=False, settings=settings)
+    settings = Settings(
+        deploy_profile="hybrid", database_url=url, run_worker=False, s3_bucket="autochannel-test"
+    )
+    app = create_app(
+        SECURITY,
+        kek_provider=TEST_KEK,
+        engine=create_engine(url),
+        run_worker=False,
+        settings=settings,
+    )
     test_client = TestClient(app, base_url=LOCAL_BASE_URL)
     test_client.cookies.set("ac_token", SECURITY.token)
     with test_client:
@@ -129,7 +140,13 @@ def test_lease_is_404_outside_hybrid(tmp_path: Path) -> None:
     url = migrated_db_url(tmp_path)
     settings = Settings(deploy_profile="dev", database_url=url, run_worker=False)
     security = build_security_settings(8000, deploy_profile="dev")
-    app = create_app(security, engine=create_engine(url), run_worker=False, settings=settings)
+    app = create_app(
+        security,
+        kek_provider=TEST_KEK,
+        engine=create_engine(url),
+        run_worker=False,
+        settings=settings,
+    )
     client = TestClient(app, base_url=LOCAL_BASE_URL)
     client.cookies.set("ac_token", security.token)
     response = client.post(
