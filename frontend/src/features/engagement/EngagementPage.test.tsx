@@ -9,6 +9,7 @@ import { urlOf } from '@/lib/text';
 import EngagementPage from './EngagementPage';
 
 const COMMENTS = '/api/v1/projects/p1/comments';
+const REGENERATE = '/api/v1/projects/p1/comments/c1/actions/regenerate-draft';
 const APPROVE = '/api/v1/projects/p1/comments/c1/actions/approve-reply';
 
 function json(body: unknown, status = 200): Response {
@@ -46,9 +47,14 @@ function renderPage() {
   );
 }
 
+let regenerations: string[] = [];
+let listQueries: string[] = [];
+
 /** Stub do fetch: devolve `items` na listagem e registra as chamadas de aprovação. */
 function stubApi(items: unknown[]) {
   const approvals: unknown[] = [];
+  regenerations = [];
+  listQueries = [];
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -58,7 +64,14 @@ function stubApi(items: unknown[]) {
       if (path === '/api/v1/projects') {
         return json({ items: [{ id: 'p1', slug: 'canal' }], next_cursor: null });
       }
-      if (path === COMMENTS && method === 'GET') return json(items);
+      if (path === COMMENTS && method === 'GET') {
+        listQueries.push(new URL(request?.url ?? urlOf(input), 'http://localhost').search);
+        return json(items);
+      }
+      if (path === REGENERATE && method === 'POST') {
+        regenerations.push(path);
+        return json({ job_id: 'j1' }, 202);
+      }
       if (path === APPROVE && method === 'POST') {
         const text = request ? await request.text() : ((init?.body as string | undefined) ?? '{}');
         approvals.push(JSON.parse(text));
@@ -227,6 +240,39 @@ describe('EngagementPage', () => {
 
     await waitFor(() => {
       expect(projectCalls).toBe(2);
+    });
+  });
+
+  it('asks for a new suggestion without sending anything', async () => {
+    const approvals = stubApi([comment({})]);
+    renderPage();
+
+    await userEvent.click(await screen.findByRole('button', { name: /Nova sugestão/ }));
+
+    await waitFor(() => {
+      expect(regenerations).toHaveLength(1);
+    });
+    expect(approvals).toEqual([]);
+  });
+
+  it('offers no new suggestion for flagged comments', async () => {
+    stubApi([comment({ risk_flags: ['crisis'], status: 'flagged', reply: null })]);
+    renderPage();
+
+    await screen.findByRole('button', { name: 'Aprovar e enviar' });
+    expect(screen.queryByRole('button', { name: /Nova sugestão/ })).toBeNull();
+  });
+
+  it('filters by platform through the query string', async () => {
+    stubApi([comment({})]);
+    renderPage();
+    await screen.findByRole('article');
+    expect(listQueries.at(-1)).not.toContain('platform');
+
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Plataforma' }), 'tiktok');
+
+    await waitFor(() => {
+      expect(listQueries.at(-1)).toContain('platform=tiktok');
     });
   });
 });

@@ -21,7 +21,7 @@ Comentário sinalizado **não tem rascunho da IA**. Você escreve a resposta.
 
 ## Filtros
 
-Os filtros são botões que você liga e desliga (o ativo fica marcado); só um fica ativo por vez. A lista ainda não filtra por plataforma: hoje só há comentários do YouTube.
+Os filtros são botões que você liga e desliga (o ativo fica marcado); só um fica ativo por vez. O seletor **Plataforma**, à direita, restringe a lista a uma rede (YouTube, TikTok, Instagram ou X); **Todas** mostra tudo. Hoje a varredura só traz comentários do YouTube.
 
 - **Novos**: comentários que chegaram agora.
 - **Rascunhados**: comentários com sugestão pronta para aprovar.
@@ -32,7 +32,7 @@ Os filtros são botões que você liga e desliga (o ativo fica marcado); só um 
 
 1. Abra **Comentários** e escolha o filtro **Rascunhados**.
 2. Leia o comentário e a sugestão. Edite o texto se quiser. Se a IA gerar outra sugestão para o mesmo comentário, o campo passa a mostrar a nova sugestão (o texto que você tinha começado a editar é substituído).
-3. Clique em **Aprovar e enviar**. A resposta é enviada para publicação no YouTube e a tela mostra um aviso de que deu certo. Com o cartão em foco, a tecla **A** faz o mesmo caminho, mas antes abre uma **confirmação** com o texto da resposta: o envio é público, então o atalho nunca envia direto. Confirme no diálogo, ou cancele com **Esc**.
+3. Se não gostou da sugestão, clique em **Nova sugestão**: a IA gera outro rascunho (o anterior é descartado) e você clica em **Atualizar** (ao lado do seletor de plataforma) para vê-lo. Nada é enviado por isso, e comentários sinalizados não têm esse botão. Quando estiver bom, clique em **Aprovar e enviar**. A resposta é enviada para publicação no YouTube e a tela mostra um aviso de que deu certo. Com o cartão em foco, a tecla **A** faz o mesmo caminho, mas antes abre uma **confirmação** com o texto da resposta: o envio é público, então o atalho nunca envia direto. Confirme no diálogo, ou cancele com **Esc**.
 4. Para não responder, clique em **Ignorar**. A tela avisa que o comentário foi ignorado.
 5. Para um comentário **sinalizado**, escreva a sua resposta, marque a caixa de confirmação ("Confirmo que esta resposta é minha...") e clique em **Aprovar e enviar**.
 

@@ -15,9 +15,13 @@ import { t } from '@/lib/i18n';
 
 const COMMENTS_PATH = '/api/v1/projects/{project_id}/comments';
 const APPROVE_PATH = '/api/v1/projects/{project_id}/comments/{comment_id}/actions/approve-reply';
+const REGENERATE_PATH =
+  '/api/v1/projects/{project_id}/comments/{comment_id}/actions/regenerate-draft';
 const IGNORE_PATH = '/api/v1/projects/{project_id}/comments/{comment_id}/actions/ignore';
 
 type Filter = 'new' | 'drafted' | 'flagged' | 'replied';
+
+const PLATFORMS = ['youtube', 'tiktok', 'instagram', 'x'] as const;
 
 const FILTERS: Array<{ value: Filter; labelKey: string }> = [
   { value: 'new', labelKey: 'engagement.filter.new' },
@@ -34,13 +38,23 @@ const FILTERS: Array<{ value: Filter; labelKey: string }> = [
 export default function EngagementPage() {
   const { slug = '' } = useParams();
   const [filter, setFilter] = useState<Filter>('drafted');
+  const [platform, setPlatform] = useState<string>('all');
   const projects = api.useQuery('get', '/api/v1/projects', { params: { query: { limit: 100 } } });
   const project = projects.data?.items.find((item) => item.slug === slug);
   const projectId = project?.id ?? '';
   const comments = api.useQuery(
     'get',
     COMMENTS_PATH,
-    { params: { path: { project_id: projectId }, query: { status: filter, limit: 50 } } },
+    {
+      params: {
+        path: { project_id: projectId },
+        query: {
+          status: filter,
+          limit: 50,
+          ...(platform === 'all' ? {} : { platform }),
+        },
+      },
+    },
     { enabled: projectId !== '' },
   );
 
@@ -81,6 +95,26 @@ export default function EngagementPage() {
             {t(item.labelKey)}
           </button>
         ))}
+        <Button onClick={() => void comments.refetch()} className="ml-auto">
+          {t('engagement.empty.refresh')}
+        </Button>
+        <label className="flex items-center gap-2 text-sm text-muted">
+          {t('engagement.platform')}
+          <select
+            value={platform}
+            onChange={(event) => {
+              setPlatform(event.target.value);
+            }}
+            className="rounded-md border border-border bg-surface px-2 py-1 text-text"
+          >
+            <option value="all">{t('engagement.platform.all')}</option>
+            {PLATFORMS.map((item) => (
+              <option key={item} value={item}>
+                {t(`distribution.platform.${item}`)}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
 
       {comments.data === undefined ? (
@@ -133,6 +167,12 @@ function CommentCard({ projectId, comment }: { projectId: string; comment: Comme
   const approve = api.useMutation('post', APPROVE_PATH, {
     onSuccess: () => {
       toast.show(t('engagement.approved'), 'success');
+      void invalidate();
+    },
+  });
+  const regenerate = api.useMutation('post', REGENERATE_PATH, {
+    onSuccess: () => {
+      toast.show(t('engagement.regenerating'), 'success');
       void invalidate();
     },
   });
@@ -225,6 +265,19 @@ function CommentCard({ projectId, comment }: { projectId: string; comment: Comme
           <Button variant="primary" onClick={submitApprove} disabled={!canApprove}>
             {t('engagement.action.approve')}
           </Button>
+          {!flagged && comment.status === 'drafted' ? (
+            <Button
+              onClick={() => {
+                regenerate.mutate({
+                  params: { path: { project_id: projectId, comment_id: comment.id } },
+                });
+              }}
+              disabled={regenerate.isPending}
+            >
+              <span aria-hidden="true">↻ </span>
+              {t('engagement.action.regenerate')}
+            </Button>
+          ) : null}
           <Button
             onClick={() => {
               ignore.mutate({
@@ -238,7 +291,7 @@ function CommentCard({ projectId, comment }: { projectId: string; comment: Comme
         </div>
       ) : null}
 
-      {approve.isError || ignore.isError ? (
+      {approve.isError || ignore.isError || regenerate.isError ? (
         <p role="alert" className="text-sm text-danger-fg">
           {t('engagement.actionFailed')}
         </p>
