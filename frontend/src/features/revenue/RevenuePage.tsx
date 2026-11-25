@@ -8,6 +8,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { api } from '@/api/client';
 import { EmptyState } from '@/components/EmptyState';
 import { QueryError } from '@/components/QueryError';
+import { Skeleton } from '@/components/Skeleton';
 import { StatCard } from '@/components/StatCard';
 import { useEventStream } from '@/hooks/useEventStream';
 import type { InvalidationRule } from '@/hooks/useEventStream';
@@ -37,6 +38,22 @@ const REVENUE_RULES: readonly InvalidationRule[] = [
   { event: 'revenue.updated', queryKey: ['get', `${BASE}/monthly`] },
   { event: 'revenue.updated', queryKey: ['get', `${BASE}/by-video`] },
 ];
+
+/** Cartão com o selo "estimativa" (valor derivado de estimativas do YouTube). */
+function EstimateCard({ label, value, hint }: { label: string; value: string; hint: string }) {
+  return (
+    <div className="relative">
+      <StatCard label={label} value={value} hint={hint} />
+      <span
+        role="note"
+        aria-label={t('revenue.card.estimateBadgeLabel')}
+        className="absolute right-3 top-9 rounded-[var(--radius-control)] border border-border px-1.5 text-xs text-muted"
+      >
+        {t('revenue.card.estimateBadge')}
+      </span>
+    </div>
+  );
+}
 
 const REFRESH_PREFIXES = ['summary', 'series', 'monthly', 'by-video'] as const;
 
@@ -97,6 +114,14 @@ export default function RevenuePage() {
     );
   }
 
+  if (projects.data !== undefined && project === undefined) {
+    return (
+      <p role="alert" className="text-sm text-danger-fg">
+        {t('revenue.page.projectNotFound')}
+      </p>
+    );
+  }
+
   const setPeriod = (next: PeriodKey) => {
     const copy = new URLSearchParams(params);
     copy.set('periodo', next);
@@ -112,9 +137,17 @@ export default function RevenuePage() {
   };
 
   const s = summary.data;
+  const loading = projects.isPending || summary.isPending;
   const monetized = s?.monetized ?? true;
   const hasRevenue = s !== undefined && Number(s.revenue_usd) > 0;
   const estimatedShare = s?.estimated_share_pct ?? null;
+  // Se uma consulta falhou, mostra as seções (com o erro e o retry) em vez de "sem dados".
+  const showSections =
+    hasRevenue ||
+    (series.data?.days.length ?? 0) > 0 ||
+    series.isError ||
+    monthly.isError ||
+    byVideo.isError;
 
   return (
     <div className="flex flex-col gap-6">
@@ -178,6 +211,15 @@ export default function RevenuePage() {
             className="text-accent underline"
           >
             {t('revenue.page.import')}
+          </button>{' '}
+          <button
+            type="button"
+            onClick={() => {
+              setEntryOpen(true);
+            }}
+            className="text-accent underline"
+          >
+            {t('revenue.page.newEntry')}
           </button>
         </p>
       ) : null}
@@ -187,73 +229,110 @@ export default function RevenuePage() {
         </p>
       ) : null}
 
-      <section
-        aria-label={t('revenue.page.title')}
-        className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
-      >
-        <StatCard
-          label={t('revenue.card.revenue')}
-          value={formatUsd(s?.revenue_usd)}
-          hint={
-            estimatedShare !== null && Number(estimatedShare) > 0
-              ? `${t('revenue.card.estimatedHint')}: ${formatPct(estimatedShare)}`
-              : ''
-          }
-        />
-        {monetized ? (
+      {loading ? (
+        <Skeleton rows={3} label={t('revenue.page.loading')} />
+      ) : (
+        <section
+          aria-label={t('revenue.page.title')}
+          className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+        >
           <StatCard
-            label={t('revenue.card.rpm')}
-            value={formatUsd(s?.rpm)}
-            hint={t('revenue.card.rpmHint')}
+            label={t('revenue.card.revenue')}
+            value={formatUsd(s?.revenue_usd)}
+            hint={
+              estimatedShare !== null && Number(estimatedShare) > 0
+                ? `${t('revenue.card.estimatedHint')}: ${formatPct(estimatedShare)}`
+                : ''
+            }
           />
-        ) : null}
-        {monetized ? (
+          {monetized ? (
+            <EstimateCard
+              label={t('revenue.card.rpm')}
+              value={formatUsd(s?.rpm)}
+              hint={s?.rpm ? t('revenue.card.rpmHint') : t('revenue.card.rpmNoData')}
+            />
+          ) : null}
+          {monetized ? (
+            <EstimateCard
+              label={t('revenue.card.cpm')}
+              value={formatUsd(s?.cpm_avg)}
+              hint={s?.cpm_avg ? t('revenue.card.cpmHint') : t('revenue.card.cpmNoData')}
+            />
+          ) : null}
           <StatCard
-            label={t('revenue.card.cpm')}
-            value={s?.cpm_avg ? formatUsd(s.cpm_avg) : t('revenue.card.noData')}
-            hint={s?.cpm_avg ? t('revenue.card.cpmHint') : t('revenue.card.cpmNoData')}
+            label={t('revenue.card.perVideo')}
+            value={formatUsd(s?.revenue_per_video_usd)}
+            hint={
+              s?.revenue_per_video_usd
+                ? t('revenue.card.perVideoHint')
+                : t('revenue.card.perVideoNoData')
+            }
           />
-        ) : null}
-        <StatCard
-          label={t('revenue.card.perVideo')}
-          value={formatUsd(s?.revenue_per_video_usd)}
-          hint={t('revenue.card.perVideoHint')}
-        />
-        <StatCard
-          label={t('revenue.card.cost')}
-          value={formatUsd(s?.cost_usd)}
-          hint={t('revenue.card.costHint')}
-        />
-        <StatCard
-          label={t('revenue.card.margin')}
-          value={s ? formatSignedUsd(s.margin_usd) : '—'}
-          hint={`${t('revenue.card.marginHint')}${s?.margin_pct ? ` · ${formatPct(s.margin_pct, true)}` : ''}`}
-        />
-      </section>
+          <StatCard
+            label={t('revenue.card.cost')}
+            value={formatUsd(s?.cost_usd)}
+            hint={t('revenue.card.costHint')}
+          />
+          <EstimateCard
+            label={t('revenue.card.margin')}
+            value={s ? formatSignedUsd(s.margin_usd) : formatUsd(null)}
+            hint={`${t('revenue.card.marginHint')}${s?.margin_pct ? ` · ${formatPct(s.margin_pct, true)}` : ''}`}
+          />
+        </section>
+      )}
 
-      {hasRevenue || (series.data?.days.length ?? 0) > 0 ? (
+      {loading ? null : showSections ? (
         <>
           <section aria-labelledby="revenue-chart-title" className="flex flex-col gap-2">
             <h2 id="revenue-chart-title" className="text-lg font-medium text-text">
               {t('revenue.chart.title')}
             </h2>
-            <RevenueChart
-              days={series.data?.days ?? []}
-              keys={series.data?.keys ?? []}
-              group="source"
-            />
+            {series.isPending ? (
+              <Skeleton rows={2} />
+            ) : series.isError ? (
+              <QueryError
+                message={t('revenue.page.error.chart')}
+                onRetry={() => {
+                  void series.refetch();
+                }}
+              />
+            ) : (
+              <RevenueChart days={series.data.days} keys={series.data.keys} group="source" />
+            )}
           </section>
           <section aria-labelledby="margin-title" className="flex flex-col gap-2">
             <h2 id="margin-title" className="text-lg font-medium text-text">
               {t('revenue.margin.title')}
             </h2>
-            <MarginChart months={monthly.data?.months ?? []} />
+            {monthly.isPending ? (
+              <Skeleton rows={2} />
+            ) : monthly.isError ? (
+              <QueryError
+                message={t('revenue.page.error.monthly')}
+                onRetry={() => {
+                  void monthly.refetch();
+                }}
+              />
+            ) : (
+              <MarginChart months={monthly.data.months} />
+            )}
           </section>
           <section aria-labelledby="video-title" className="flex flex-col gap-2">
             <h2 id="video-title" className="text-lg font-medium text-text">
               {t('revenue.video.title')}
             </h2>
-            <ByVideoTable rows={byVideo.data?.items ?? []} />
+            {byVideo.isPending ? (
+              <Skeleton rows={2} />
+            ) : byVideo.isError ? (
+              <QueryError
+                message={t('revenue.page.error.byVideo')}
+                onRetry={() => {
+                  void byVideo.refetch();
+                }}
+              />
+            ) : (
+              <ByVideoTable rows={byVideo.data.items} />
+            )}
           </section>
         </>
       ) : (
@@ -284,6 +363,7 @@ export default function RevenuePage() {
       {entryOpen ? (
         <ManualEntryDialog
           projectId={projectId}
+          timezone={project?.timezone ?? 'UTC'}
           onSaved={() => {
             setEntryOpen(false);
             refresh();

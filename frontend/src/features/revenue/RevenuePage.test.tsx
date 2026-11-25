@@ -1,10 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { axe } from 'jest-axe';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { ToastProvider } from '@/components/Toaster';
 import { urlOf } from '@/lib/text';
 
 import RevenuePage from './RevenuePage';
@@ -48,9 +49,9 @@ const BY_VIDEO = {
   ],
 };
 
-function json(body: unknown): Response {
+function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
-    status: 200,
+    status,
     headers: { 'content-type': 'application/json' },
   });
 }
@@ -60,34 +61,57 @@ interface Data {
   series?: unknown;
   monthly?: unknown;
   byVideo?: unknown;
+  projects?: unknown;
+  /** Rotas (`summary`, `series`, `monthly`, `by-video`) que respondem 500. */
+  failing?: string[];
+  /** Rotas que nunca respondem (estado de carregamento). */
+  hanging?: string[];
 }
+
+const urls: string[] = [];
 
 /** fetch falso com as respostas do painel; o SSE não é usado nestes testes. */
 function stubRevenue(data: Data = {}) {
+  urls.length = 0;
   vi.stubGlobal(
     'fetch',
-    vi.fn((input: RequestInfo | URL) => {
-      const path = new URL(urlOf(input), 'http://localhost').pathname;
-      if (path === '/api/v1/projects') return json({ items: [PROJECT], next_cursor: null });
+    vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(urlOf(input), 'http://localhost');
+      const path = url.pathname;
+      const method = (
+        input instanceof Request ? input.method : (init?.method ?? 'GET')
+      ).toUpperCase();
+      urls.push(`${method} ${path}${url.search}`);
+      const last = path.split('/').pop() ?? '';
+      if (data.hanging?.includes(last)) return new Promise<Response>(() => undefined);
+      if (data.failing?.includes(last)) {
+        return json({ title: 'falhou', code: 'internal.error' }, 500);
+      }
+      if (path === '/api/v1/projects') {
+        return json(data.projects ?? { items: [PROJECT], next_cursor: null });
+      }
       if (path.endsWith('/revenue/summary')) return json(data.summary ?? SUMMARY);
       if (path.endsWith('/revenue/series')) return json(data.series ?? SERIES);
       if (path.endsWith('/revenue/monthly')) return json(data.monthly ?? MONTHLY);
       if (path.endsWith('/revenue/by-video')) return json(data.byVideo ?? BY_VIDEO);
+      if (path.endsWith('/revenue/entries') && method === 'POST') return json({ id: 'e1' }, 201);
       if (path.endsWith('/monetization/links')) return json([]);
       return json({ items: [], next_cursor: null });
     }),
   );
 }
 
-function renderPage() {
+function renderPage(entry = '/p/canal/revenue') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const tree = (
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={['/p/canal/revenue']}>
-        <Routes>
-          <Route path="/p/:slug/revenue" element={<RevenuePage />} />
-        </Routes>
-      </MemoryRouter>
+      <ToastProvider>
+        <MemoryRouter initialEntries={[entry]}>
+          <Routes>
+            <Route path="/p/:slug/revenue" element={<RevenuePage />} />
+          </Routes>
+        </MemoryRouter>
+      </ToastProvider>
     </QueryClientProvider>
   );
   return render(tree);
@@ -150,6 +174,131 @@ describe('RevenuePage', () => {
     stubRevenue();
     const { container } = renderPage();
     await screen.findByText(/parte estimada pelo YouTube/);
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it('mostra esqueleto enquanto carrega, sem o texto de "sem dados"', async () => {
+    stubRevenue({ hanging: ['summary'] });
+    renderPage();
+    expect(
+      await screen.findByRole('status', { name: 'Carregando a receita…' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Sem dados de receita ainda')).not.toBeInTheDocument();
+  });
+
+  it('projeto inexistente mostra "Projeto não encontrado" em vez de página vazia', async () => {
+    stubRevenue({ projects: { items: [], next_cursor: null } });
+    renderPage();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Projeto não encontrado.');
+  });
+
+  it('falha em uma consulta mostra erro só naquela seção, com retry, e mantém o resto', async () => {
+    stubRevenue({ failing: ['series'] });
+    renderPage();
+    expect(
+      await screen.findByText('Não foi possível carregar o gráfico de receita por dia.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Nenhuma receita no período/)).not.toBeInTheDocument();
+    // as outras seções continuam
+    expect(screen.getByRole('cell', { name: /Canal \(sem vídeo\)/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Tentar de novo' })).toBeInTheDocument();
+  });
+
+  it('falha em por-vídeo e mensal não vira "Nenhuma receita"', async () => {
+    stubRevenue({ failing: ['by-video', 'monthly'] });
+    renderPage();
+    expect(await screen.findByText('Não foi possível carregar a receita por vídeo.')).toBeVisible();
+    expect(
+      screen.getByText('Não foi possível carregar a receita e o custo por mês.'),
+    ).toBeVisible();
+    expect(screen.queryByText('Nenhuma receita por vídeo no período.')).not.toBeInTheDocument();
+  });
+
+  it('falha no resumo mostra o erro da página', async () => {
+    stubRevenue({ failing: ['summary'] });
+    renderPage();
+    expect(await screen.findByText('Não foi possível carregar a receita.')).toBeInTheDocument();
+  });
+
+  it('o período vem da URL e a troca atualiza a seleção e as consultas', async () => {
+    stubRevenue();
+    renderPage('/p/canal/revenue?periodo=year');
+    await screen.findByText(/parte estimada pelo YouTube/);
+    expect(screen.getByRole('button', { name: '12 meses' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await userEvent.click(screen.getByRole('button', { name: '90 dias' }));
+    expect(screen.getByRole('button', { name: '90 dias' })).toHaveAttribute('aria-pressed', 'true');
+    await waitFor(() => {
+      const summaryCalls = urls.filter((u) => u.includes('/revenue/summary'));
+      expect(summaryCalls.length).toBeGreaterThanOrEqual(2);
+      expect(new Set(summaryCalls).size).toBe(summaryCalls.length);
+    });
+  });
+
+  it('RPM nulo explica "sem dados"; zero real continua US$ 0,00', async () => {
+    stubRevenue({
+      summary: { ...SUMMARY, rpm: null, cost_usd: '0.00', revenue_per_video_usd: null },
+      byVideo: {
+        items: [
+          { publication_id: 'a', label: 'Vídeo zero', revenue_usd: '0.00', views: 0, rpm: null },
+        ],
+      },
+    });
+    renderPage();
+    expect(await screen.findByText('sem visualizações no período')).toBeInTheDocument();
+    expect(screen.getByText('nenhum vídeo publicado no período')).toBeInTheDocument();
+    expect(screen.getAllByText(/US\$\s0,00/).length).toBeGreaterThan(0);
+    // views = 0 aparece como 0, não como travessão
+    expect(screen.getByRole('cell', { name: '0' })).toBeInTheDocument();
+  });
+
+  it('marca RPM, CPM e margem com o selo "estimativa"', async () => {
+    stubRevenue();
+    renderPage();
+    await screen.findByText(/parte estimada pelo YouTube/);
+    const badges = screen.getAllByRole('note', { name: /Valor estimado/ });
+    expect(badges).toHaveLength(3);
+    expect(badges[0]).toHaveTextContent('estimativa');
+  });
+
+  it('não monetizado oferece Importar CSV e Novo lançamento', async () => {
+    stubRevenue({ summary: { ...SUMMARY, monetized: false } });
+    renderPage();
+    const status = (await screen.findByText(/Canal ainda não monetizado/)).closest(
+      'p',
+    ) as HTMLElement;
+    expect(status).toHaveTextContent(/Canal ainda não monetizado/);
+    expect(within(status).getByRole('button', { name: 'Importar CSV' })).toBeInTheDocument();
+    await userEvent.click(within(status).getByRole('button', { name: 'Novo lançamento' }));
+    expect(await screen.findByRole('button', { name: 'Salvar lançamento' })).toBeInTheDocument();
+  });
+
+  it('ao salvar um lançamento, mostra o toast e refaz as consultas (inclusive a Visão Geral)', async () => {
+    stubRevenue();
+    renderPage();
+    await screen.findByText(/parte estimada pelo YouTube/);
+    const before = urls.filter((u) => u.includes('/revenue/summary')).length;
+    await userEvent.click(screen.getByRole('button', { name: 'Novo lançamento' }));
+    await userEvent.selectOptions(await screen.findByLabelText('Moeda'), 'USD');
+    await userEvent.type(screen.getByLabelText('Valor'), '10');
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar lançamento' }));
+    expect(await screen.findByText('Lançamento salvo.')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(urls.filter((u) => u.includes('/revenue/summary')).length).toBeGreaterThan(before);
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Salvar lançamento' })).not.toBeInTheDocument();
+    });
+  });
+
+  it('não tem violações de acessibilidade com o diálogo aberto', async () => {
+    stubRevenue();
+    const { container } = renderPage();
+    await screen.findByText(/parte estimada pelo YouTube/);
+    await userEvent.click(screen.getByRole('button', { name: 'Novo lançamento' }));
+    await screen.findByRole('button', { name: 'Salvar lançamento' });
     expect(await axe(container)).toHaveNoViolations();
   });
 });
