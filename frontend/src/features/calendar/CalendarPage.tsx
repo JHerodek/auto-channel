@@ -1,7 +1,7 @@
 import { DndContext, useDraggable, useDroppable } from '@dnd-kit/core';
 import type { DragEndEvent } from '@dnd-kit/core';
 import { useQueryClient } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import type { FormEvent, KeyboardEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
@@ -18,6 +18,7 @@ import { zonedToUtc } from '@/lib/zoned';
 import {
   dayKey,
   inWindow,
+  isInPast,
   monthGrid,
   monthRange,
   rescheduleTo,
@@ -291,27 +292,15 @@ export default function CalendarPage() {
     },
   });
 
-  const allItems = useMemo(() => (calendar.data?.items ?? []) as CalendarItem[], [calendar.data]);
-  const platforms = useMemo(
-    () => Array.from(new Set(allItems.map((item) => item.platform))).sort(),
-    [allItems],
-  );
-  const visibleItems = useMemo(
-    () => allItems.filter((item) => !hiddenPlatforms.has(item.platform)),
-    [allItems, hiddenPlatforms],
-  );
-  const itemsByDay = useMemo(() => {
-    const map = new Map<string, CalendarItem[]>();
-    for (const item of visibleItems) {
-      const key = dayKey(item.scheduled_at, timeZone);
-      map.set(key, [...(map.get(key) ?? []), item]);
-    }
-    return map;
-  }, [visibleItems, timeZone]);
-  const sortedItems = useMemo(
-    () => [...visibleItems].sort((a, b) => a.scheduled_at.localeCompare(b.scheduled_at)),
-    [visibleItems],
-  );
+  // O React Compiler memoiza estes cálculos; nada de useMemo manual.
+  const allItems = (calendar.data?.items ?? []) as CalendarItem[];
+  const platforms = Array.from(new Set(allItems.map((item) => item.platform))).sort();
+  const visibleItems = allItems.filter((item) => !hiddenPlatforms.has(item.platform));
+  const itemsByDay = new Map<string, CalendarItem[]>();
+  for (const item of visibleItems) {
+    const key = dayKey(item.scheduled_at, timeZone);
+    itemsByDay.set(key, [...(itemsByDay.get(key) ?? []), item]);
+  }
 
   if (projects.isError || calendar.isError) {
     return (
@@ -328,6 +317,9 @@ export default function CalendarPage() {
     );
   }
 
+  const sortedItems = [...visibleItems].sort((a, b) =>
+    a.scheduled_at.localeCompare(b.scheduled_at),
+  );
   const days = monthGrid(year, month);
   const weeks = Array.from({ length: 6 }, (_, index) => days.slice(index * 7, index * 7 + 7));
   // Vista Semana: a semana do dia selecionado (ou de hoje), com as janelas sugeridas acima.
@@ -368,7 +360,7 @@ export default function CalendarPage() {
 
   function askMove(item: CalendarItem, targetIso: string, targetDay: string) {
     setFailure(null);
-    if (new Date(targetIso).getTime() <= Date.now()) {
+    if (isInPast(targetIso)) {
       setFailure(t('calendar.pastDate'));
       return;
     }

@@ -87,3 +87,8 @@ export interface TimeWindow {
 export function inWindow(time: string, windows: TimeWindow[]): boolean {
   return windows.some((slot) => time >= slot.start && time < slot.end);
 }
+
+/** O instante já passou? (Fora do componente: `Date.now` é impuro.) */
+export function isInPast(iso: string): boolean {
+  return new Date(iso).getTime() <= Date.now();
+}
