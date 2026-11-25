@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { api } from '@/api/client';
+import { Button } from '@/components/Button';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { EmptyState } from '@/components/EmptyState';
 import { QueryError } from '@/components/QueryError';
@@ -16,6 +17,8 @@ const RESTORE_PATH =
 const PRODUCTION_PATH = '/api/v1/projects/{project_id}/productions/{production_id}';
 const TIMELINE_VERSIONS_PATH =
   '/api/v1/projects/{project_id}/productions/{production_id}/timeline/versions';
+const TIMELINE_PATH = '/api/v1/projects/{project_id}/productions/{production_id}/timeline';
+const TIMELINE_RESTORE_PATH = `${TIMELINE_VERSIONS_PATH}/{version}/actions/restore` as const;
 const COMPARE_PATH = '/api/v1/projects/{project_id}/productions/{production_id}/scripts/compare';
 const RENDER_LOGS_PATH =
   '/api/v1/projects/{project_id}/productions/{production_id}/renders/{render_id}/logs';
@@ -192,15 +195,14 @@ export function HistoryTab({ projectId, productionId }: HistoryTabProps) {
                   />
                 ) : null}
                 {version !== undefined ? (
-                  <button
-                    type="button"
+                  <Button
                     disabled={restore.isPending}
                     onClick={() => {
                       setRestoreTarget({ refId: item.ref_id });
                     }}
                   >
                     {t('history.restore')}
-                  </button>
+                  </Button>
                 ) : null}
               </li>
             );
@@ -210,24 +212,22 @@ export function HistoryTab({ projectId, productionId }: HistoryTabProps) {
 
       <div className="flex gap-2">
         {cursors.length > 1 ? (
-          <button
-            type="button"
+          <Button
             onClick={() => {
               setCursors((prev) => prev.slice(0, -1));
             }}
           >
             {t('history.newer')}
-          </button>
+          </Button>
         ) : null}
         {page.next_cursor ? (
-          <button
-            type="button"
+          <Button
             onClick={() => {
               setCursors((prev) => [...prev, page.next_cursor ?? null]);
             }}
           >
             {t('history.older')}
-          </button>
+          </Button>
         ) : null}
       </div>
 
@@ -408,18 +408,17 @@ function RenderLogs({ projectId, productionId, renderId, label }: RenderLogsProp
 
   return (
     <div className="flex w-full flex-col gap-2">
-      <button
-        type="button"
+      <Button
         aria-expanded={open}
         aria-controls={panelId}
         aria-label={`${open ? t('history.logs.hide') : t('history.logs.show')}: ${label}`}
         onClick={() => {
           setOpen((value) => !value);
         }}
-        className="w-fit text-sm"
+        className="w-fit"
       >
         {open ? t('history.logs.hide') : t('history.logs.show')}
-      </button>
+      </Button>
       {open ? (
         <div id={panelId} className="flex flex-col gap-1 rounded-md border border-border p-2">
           {logs.isPending ? <Skeleton rows={2} label={t('history.logs.loading')} /> : null}
@@ -455,8 +454,30 @@ function RenderLogs({ projectId, productionId, renderId, label }: RenderLogsProp
   );
 }
 
-/** Versões do editor de timeline (congeladas pelo autosave); só leitura, a restauração é no editor. */
+/** Versões do editor de timeline (congeladas pelo autosave); restaurar cria uma versão nova. */
 function EditorVersions({ projectId, productionId }: { projectId: string; productionId: string }) {
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const [target, setTarget] = useState<number | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const path = { project_id: projectId, production_id: productionId };
+  const enabled = projectId !== '' && productionId !== '';
+  const draft = api.useQuery('get', TIMELINE_PATH, { params: { path } }, { enabled });
+  const restore = api.useMutation('post', TIMELINE_RESTORE_PATH, {
+    onSuccess: () => {
+      toast.show(t('history.editor.restored'), 'success');
+      setTarget(null);
+      void queryClient.invalidateQueries({ queryKey: ['get', TIMELINE_PATH] });
+      void queryClient.invalidateQueries({ queryKey: ['get', TIMELINE_VERSIONS_PATH] });
+      void queryClient.invalidateQueries({ queryKey: ['get', HISTORY_PATH] });
+    },
+    onError: (error) => {
+      setTarget(null);
+      setFailure(errorTitle(error));
+      // A versão do editor pode ter mudado: recarrega para a próxima tentativa.
+      void queryClient.invalidateQueries({ queryKey: ['get', TIMELINE_PATH] });
+    },
+  });
   const versions = api.useQuery(
     'get',
     TIMELINE_VERSIONS_PATH,
@@ -471,6 +492,11 @@ function EditorVersions({ projectId, productionId }: { projectId: string; produc
         {t('history.editor.title')}
       </h3>
       <p className="text-xs text-muted">{t('history.editor.hint')}</p>
+      {failure ? (
+        <p role="alert" className="text-sm text-danger-fg">
+          {failure}
+        </p>
+      ) : null}
       <ol className="flex flex-col gap-2">
         {[...versions.data]
           .sort((x, y) => y.version - x.version)
@@ -493,9 +519,40 @@ function EditorVersions({ projectId, productionId }: { projectId: string; produc
               <time dateTime={item.created_at} className="text-sm text-muted">
                 {new Date(item.created_at).toLocaleString('pt-BR')}
               </time>
+              {item.is_current ? null : (
+                <Button
+                  disabled={restore.isPending || draft.data === undefined}
+                  aria-label={t('history.editor.restoreAria').replace(
+                    '{version}',
+                    String(item.version),
+                  )}
+                  onClick={() => {
+                    setTarget(item.version);
+                  }}
+                >
+                  {t('history.restore')}
+                </Button>
+              )}
             </li>
           ))}
       </ol>
+      <ConfirmDialog
+        open={target !== null}
+        title={t('history.restore.title')}
+        description={t('history.restore.description')}
+        confirmLabel={t('history.restore.confirm')}
+        onCancel={() => {
+          setTarget(null);
+        }}
+        onConfirm={() => {
+          if (target === null || draft.data === undefined) return;
+          setFailure(null);
+          restore.mutate({
+            params: { path: { ...path, version: target } },
+            body: { base_version: draft.data.version },
+          });
+        }}
+      />
     </section>
   );
 }

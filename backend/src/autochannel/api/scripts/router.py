@@ -28,6 +28,7 @@ EDITABLE_STATUS = "SCRIPT_REVIEW"
 
 
 class SceneRowOut(BaseModel):
+    id: uuid.UUID
     position: int
     section: Literal["hook", "summary", "body", "cta"]
     narration_text: str
@@ -63,6 +64,7 @@ async def _scene_rows(session: SessionDep, script_id: uuid.UUID) -> list[dict[st
     )
     return [
         {
+            "id": scene.id,
             "position": scene.position,
             "section": scene.section,
             "narration_text": scene.narration_text,

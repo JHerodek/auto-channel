@@ -532,3 +532,84 @@ async def test_comment_is_wrapped_in_a_random_delimiter_per_call(
         assert delimiter in call.system
         delimiters.append(delimiter)
     assert delimiters[0] != delimiters[1]
+
+
+async def test_regenerate_replaces_the_draft_but_never_reaches_the_llm_for_flagged(
+    engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, publication_id = await _seed(factory)
+    now = utcnow()
+    async with factory() as session:
+        drafted = Comment(
+            project_id=project_id,
+            publication_id=publication_id,
+            external_id="regen-1",
+            author_name="Fã",
+            text="Adorei o vídeo",
+            published_at=now,
+            risk_flags=[],
+            status="drafted",
+            created_at=now,
+            updated_at=now,
+        )
+        risky = Comment(
+            project_id=project_id,
+            publication_id=publication_id,
+            external_id="regen-2",
+            author_name="Pessoa",
+            text="quero morrer",
+            published_at=now,
+            risk_flags=["crisis"],
+            status="flagged",
+            created_at=now,
+            updated_at=now,
+        )
+        session.add_all([drafted, risky])
+        await session.flush()
+        session.add(
+            CommentReply(
+                project_id=project_id,
+                comment_id=drafted.id,
+                draft_text="Primeira sugestão.",
+                model="fake",
+                status="draft",
+                created_at=now,
+                updated_at=now,
+            )
+        )
+        await session.commit()
+        drafted_id, risky_id = drafted.id, risky.id
+
+    fake = FakeLLMProvider([{"reply_text": "Outra sugestão!"}])
+
+    async def llm(session: AsyncSession, ctx: JobContext, _project_id: uuid.UUID) -> Any:
+        return fake
+
+    monkeypatch.setattr(engagement, "_llm_provider", llm)
+    ctx = _ctx(factory, project_id, engagement.DRAFT_JOB)
+
+    # sem `regenerate`, um comentário já rascunhado continua sendo ignorado
+    plain = await engagement.draft_reply(ctx, {"comment_id": str(drafted_id)})
+    assert plain == {"skipped": "drafted"}
+    flagged = await engagement.draft_reply(ctx, {"comment_id": str(risky_id), "regenerate": True})
+    assert flagged == {"skipped": "risk"}
+    assert fake.calls == []
+
+    await engagement.draft_reply(ctx, {"comment_id": str(drafted_id), "regenerate": True})
+
+    async with factory() as session:
+        replies = (
+            await session.scalars(
+                select(CommentReply)
+                .where(CommentReply.comment_id == drafted_id)
+                .order_by(CommentReply.created_at)
+            )
+        ).all()
+        comment = await session.get(Comment, drafted_id)
+    assert [(r.draft_text, r.status) for r in replies] == [
+        ("Primeira sugestão.", "discarded"),
+        ("Outra sugestão!", "draft"),
+    ]
+    assert comment is not None
+    assert comment.status == "drafted"
