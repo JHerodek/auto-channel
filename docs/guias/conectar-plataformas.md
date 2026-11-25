@@ -136,6 +136,22 @@ Roteiro do spike (feito pelo usuário, com a **própria** conta como testador, B
 
 **Como reabrir a decisão.** Quando as cinco respostas estiverem registradas e a decisão for "Implementar", o adaptador é ativado (F5-T09). Se a decisão for "Não implementar", o X continua desativado e a seção ganha a data e o motivo.
 
+## Como o app inicia a conexão (TikTok, Instagram e Facebook)
+
+Implementado **só com testes simulados**: nenhuma rede real foi chamada. O X segue de fora (F5-T08).
+
+1. **Configure o relay.** Defina `AUTOCHANNEL_OAUTH_RELAY_URL` com a raiz HTTPS do site do relay (ex.: `https://<usuário>.github.io/<repo>`). O `redirect_uri` registrado no console de cada rede é `<raiz>/oauth/<rede>/` (`tiktok`, `instagram` ou `facebook`), exato e com a barra final. Sem a variável (ou com `http://`), o início responde 409 `oauth.relay_not_configured`.
+2. **Cadastre o app da rede** em Configurações, em Credenciais: `tiktok_app` (`client_key` e `client_secret`) ou `meta_app` (`app_id` e `app_secret`). Sem ele, o início responde 409.
+3. **Início:** `POST /api/v1/projects/{id}/oauth/{rede}/start` devolve `authorize_url` e `expires_in_s` (10 minutos). O Instagram exige o corpo `{"login_type": "facebook_login_for_business"}` ou `{"login_type": "business_login_for_instagram"}` (a escolha do spike F5-T05). O `state` é `<porta>.<nonce de 256 bits>`, de uso único.
+4. **Retorno:** a rede volta ao relay, que repassa `code` e `state` ao app (`/api/v1/oauth/{rede}/callback`). O app troca o código, guarda o segredo cifrado no cofre e cria ou reativa a conta.
+5. **Desconexão:** `POST /api/v1/projects/{id}/oauth/{rede}/actions/disconnect` apaga o segredo e marca a conta como `disconnected`. **Não revoga no lado da rede** (nenhum endpoint de revogação foi verificado; F5-T26).
+
+**O que cada rede guarda no cofre.** TikTok: o refresh token (o access token é renovado a cada publicação). Instagram: JSON com o token de longa duração e a validade; a conta guarda o `login_type`. Facebook: JSON com o token da Página, sem validade.
+
+**Escolha de Páginas e perfis.** O app conecta **todas** as Páginas (Facebook) ou perfis profissionais ligados às Páginas (Instagram, no login pelo Facebook) que a Meta devolver. Se a Meta devolver Páginas demais, desconecte as que não quiser. **SPIKE (F5-T26):** confirmar que o diálogo da Meta restringe a lista às Páginas escolhidas pelo usuário.
+
+**Não verificado (marcado `TODO(F5-T26)` no código):** o endpoint de troca do código do Business Login for Instagram (`api.instagram.com/oauth/access_token`), o formato da resposta dele, o campo `instagram_business_account` de `/me/accounts`, o nome do perfil do TikTok (a conta aparece como "Conta TikTok") e a revogação remota.
+
 ## Quadro-resumo
 
 | Plataforma | Upload | Agendamento nativo | Exige auditoria ou revisão | Cota diária (teto do app) | Formato aceito |
