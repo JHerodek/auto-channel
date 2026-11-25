@@ -62,6 +62,8 @@ interface Data {
   monthly?: unknown;
   byVideo?: unknown;
   projects?: unknown;
+  /** Valores resolvidos do namespace `revenue`. */
+  settings?: Record<string, unknown>;
   /** Rotas (`summary`, `series`, `monthly`, `by-video`) que respondem 500. */
   failing?: string[];
   /** Rotas que nunca respondem (estado de carregamento). */
@@ -89,6 +91,13 @@ function stubRevenue(data: Data = {}) {
       }
       if (path === '/api/v1/projects') {
         return json(data.projects ?? { items: [PROJECT], next_cursor: null });
+      }
+      if (path.endsWith('/settings/revenue')) {
+        return json({
+          namespace: 'revenue',
+          values: data.settings ?? { display_currency: 'USD', default_fx_rate: null },
+          origins: {},
+        });
       }
       if (path.endsWith('/revenue/summary')) return json(data.summary ?? SUMMARY);
       if (path.endsWith('/revenue/series')) return json(data.series ?? SERIES);
@@ -300,5 +309,31 @@ describe('RevenuePage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Novo lançamento' }));
     await screen.findByRole('button', { name: 'Salvar lançamento' });
     expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it('BRL com taxa converte os valores e mostra a taxa usada', async () => {
+    stubRevenue({ settings: { display_currency: 'BRL', default_fx_rate: '5.2000' } });
+    renderPage();
+    expect(await screen.findByText(/convertidos a R\$\s5,2000 por US\$ 1/)).toBeInTheDocument();
+    // 51,10 USD x 5,2 = 265,72 BRL
+    expect((await screen.findAllByText(/R\$\s265,72/)).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/US\$\s51,10/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/não há taxa de câmbio/)).not.toBeInTheDocument();
+  });
+
+  it('BRL sem taxa mostra USD com o aviso', async () => {
+    stubRevenue({ settings: { display_currency: 'BRL', default_fx_rate: null } });
+    renderPage();
+    expect(await screen.findByText(/não há taxa de câmbio/)).toBeInTheDocument();
+    expect((await screen.findAllByText(/US\$\s51,10/)).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/convertidos a/)).not.toBeInTheDocument();
+  });
+
+  it('USD não muda e não mostra avisos de taxa', async () => {
+    stubRevenue();
+    renderPage();
+    expect((await screen.findAllByText(/US\$\s51,10/)).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/convertidos a/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/não há taxa de câmbio/)).not.toBeInTheDocument();
   });
 });

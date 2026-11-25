@@ -1,5 +1,5 @@
-// Painel de Receita (F4-T13, UI-UX §4.7.1, rota /p/:slug/revenue). Valores em USD (moeda do
-// canal). A receita do YouTube é estimativa e pode ser revisada por alguns dias; o aviso fica sempre
+// Painel de Receita (F4-T13, UI-UX §4.7.1, rota /p/:slug/revenue). Os valores chegam em USD e são
+// convertidos só para exibição (moeda e taxa das Configurações, F4-T19). A receita do YouTube é estimativa e pode ser revisada por alguns dias; o aviso fica sempre
 // visível e cada valor estimado diz isso no texto.
 import { useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
@@ -21,7 +21,8 @@ import { ImportCsvDialog } from './ImportCsvDialog';
 import { ManualEntryDialog } from './ManualEntryDialog';
 import { MarginChart } from './MarginChart';
 import { RevenueChart } from './RevenueChart';
-import { formatPct, formatSignedUsd, formatUsd } from './money';
+import { formatPct } from './money';
+import { useRevenueSettings } from './useRevenueSettings';
 import { PERIOD_KEYS, periodFor, todayIn, type PeriodKey } from './periods';
 
 const BASE = '/api/v1/projects/{project_id}/revenue';
@@ -75,6 +76,7 @@ export default function RevenuePage() {
   const projectId = project?.id ?? '';
   const { from, to } = periodFor(period, todayIn(project?.timezone ?? 'UTC'));
   const enabled = projectId !== '';
+  const { defaultFxRate, displayCurrency, money } = useRevenueSettings(projectId);
   const path = { project_id: projectId };
 
   const summary = api.useQuery(
@@ -223,6 +225,16 @@ export default function RevenuePage() {
           </button>
         </p>
       ) : null}
+      {money.rateLabel !== null ? (
+        <p role="note" className="text-sm text-muted">
+          {t('revenue.page.fxUsed').replace('{rate}', money.rateLabel)}
+        </p>
+      ) : null}
+      {money.missingRate ? (
+        <p role="status" className="text-sm text-warning-fg">
+          {t('revenue.page.fxMissing')}
+        </p>
+      ) : null}
       {s?.unconverted_count ? (
         <p role="status" className="text-sm text-warning-fg">
           {t('revenue.page.unconverted')}
@@ -238,7 +250,7 @@ export default function RevenuePage() {
         >
           <StatCard
             label={t('revenue.card.revenue')}
-            value={formatUsd(s?.revenue_usd)}
+            value={money.format(s?.revenue_usd)}
             hint={
               estimatedShare !== null && Number(estimatedShare) > 0
                 ? `${t('revenue.card.estimatedHint')}: ${formatPct(estimatedShare)}`
@@ -248,20 +260,20 @@ export default function RevenuePage() {
           {monetized ? (
             <EstimateCard
               label={t('revenue.card.rpm')}
-              value={formatUsd(s?.rpm)}
+              value={money.format(s?.rpm)}
               hint={s?.rpm ? t('revenue.card.rpmHint') : t('revenue.card.rpmNoData')}
             />
           ) : null}
           {monetized ? (
             <EstimateCard
               label={t('revenue.card.cpm')}
-              value={formatUsd(s?.cpm_avg)}
+              value={money.format(s?.cpm_avg)}
               hint={s?.cpm_avg ? t('revenue.card.cpmHint') : t('revenue.card.cpmNoData')}
             />
           ) : null}
           <StatCard
             label={t('revenue.card.perVideo')}
-            value={formatUsd(s?.revenue_per_video_usd)}
+            value={money.format(s?.revenue_per_video_usd)}
             hint={
               s?.revenue_per_video_usd
                 ? t('revenue.card.perVideoHint')
@@ -270,12 +282,12 @@ export default function RevenuePage() {
           />
           <StatCard
             label={t('revenue.card.cost')}
-            value={formatUsd(s?.cost_usd)}
+            value={money.format(s?.cost_usd)}
             hint={t('revenue.card.costHint')}
           />
           <EstimateCard
             label={t('revenue.card.margin')}
-            value={s ? formatSignedUsd(s.margin_usd) : formatUsd(null)}
+            value={s ? money.formatSigned(s.margin_usd) : money.format(null)}
             hint={`${t('revenue.card.marginHint')}${s?.margin_pct ? ` · ${formatPct(s.margin_pct, true)}` : ''}`}
           />
         </section>
@@ -297,7 +309,12 @@ export default function RevenuePage() {
                 }}
               />
             ) : (
-              <RevenueChart days={series.data.days} keys={series.data.keys} group="source" />
+              <RevenueChart
+                days={series.data.days}
+                keys={series.data.keys}
+                group="source"
+                money={money}
+              />
             )}
           </section>
           <section aria-labelledby="margin-title" className="flex flex-col gap-2">
@@ -314,7 +331,7 @@ export default function RevenuePage() {
                 }}
               />
             ) : (
-              <MarginChart months={monthly.data.months} />
+              <MarginChart months={monthly.data.months} money={money} />
             )}
           </section>
           <section aria-labelledby="video-title" className="flex flex-col gap-2">
@@ -331,7 +348,7 @@ export default function RevenuePage() {
                 }}
               />
             ) : (
-              <ByVideoTable rows={byVideo.data.items} />
+              <ByVideoTable rows={byVideo.data.items} money={money} />
             )}
           </section>
         </>
@@ -364,6 +381,8 @@ export default function RevenuePage() {
         <ManualEntryDialog
           projectId={projectId}
           timezone={project?.timezone ?? 'UTC'}
+          displayCurrency={displayCurrency}
+          defaultFxRate={defaultFxRate}
           onSaved={() => {
             setEntryOpen(false);
             refresh();
