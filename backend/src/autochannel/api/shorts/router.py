@@ -2,7 +2,8 @@
 o modo vertical (fundo borrado ou corte central).
 
 O Short tem roteiro próprio. Gerar o roteiro enfileira `script.generate` (kind=short); gerar o vídeo
-enfileira a narração do Short, que segue para o áudio mestre 9:16 e a timeline curta (F3-T01).
+enfileira a resolução dos clipes do Short, que segue para a narração, o alinhamento das palavras, o
+áudio mestre 9:16 e a timeline curta (F3-T01).
 """
 
 import uuid
@@ -122,13 +123,15 @@ async def render_short(
         )
     job = await enqueue(
         session,
-        "voice.synthesize",
+        "assets.resolve",
         {"production_id": str(production_id), "kind": "short"},
         now=utcnow(),
         project_id=context.project_id,
     )
     await session.commit()
-    return JSONResponse(status_code=202, content={"job_id": str(job.id)})
+    # Roteiro curto desatualizado (o longo mudou depois dele): renderiza mesmo assim, mas avisa.
+    warnings = ["script.short_stale"] if (script.content or {}).get("stale") else []
+    return JSONResponse(status_code=202, content={"job_id": str(job.id), "warnings": warnings})
 
 
 @router.put("/vertical-mode", response_model=ShortsOut)

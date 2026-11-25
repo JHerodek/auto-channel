@@ -5,6 +5,7 @@ marca de conteúdo sintético; o uso fica em `usage_records` com o custo por ima
 """
 
 import asyncio
+import hashlib
 import shutil
 import tempfile
 import uuid
@@ -12,7 +13,10 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from autochannel.db.base import utcnow
+from autochannel.db.models.job import Job
 from autochannel.db.models.production import Production
 from autochannel.db.models.project import Project
 from autochannel.db.models.scene import Scene
@@ -30,6 +34,26 @@ from autochannel.storage.local import LocalStorage
 from autochannel.usage.service import record_usage
 
 AI_IMAGE_RATE_KEY = "gemini-image:default"
+
+
+async def enqueue_image_job(
+    session: AsyncSession, project_id: uuid.UUID, production_id: uuid.UUID, scene: Scene
+) -> Job:
+    """Enfileira `assets.generate_image` da cena, com o limite `gemini-image`. A chave junta a cena
+    e o hash do que define a imagem (hash da cena e prompt), então pedir de novo sem mudar nada
+    não gera (nem cobra) outra imagem."""
+    digest = hashlib.sha256(
+        f"{scene.content_hash}|{scene.visual_prompt or scene.visual_query_en}".encode()
+    ).hexdigest()[:16]
+    return await enqueue(
+        session,
+        "assets.generate_image",
+        {"production_id": str(production_id), "scene_id": str(scene.id)},
+        now=utcnow(),
+        project_id=project_id,
+        rate_key=AI_IMAGE_RATE_KEY,
+        idempotency_key=f"assets.generate_image:{scene.id}:{digest}",
+    )
 
 
 @job_handler("assets.generate_image")
@@ -90,7 +114,8 @@ async def generate_scene_image(ctx: JobContext, payload: dict[str, Any]) -> dict
                 height=result.height,
             )
             scene = await session.get(Scene, scene_id)
-            if scene is not None:
+            # outra geração pode ter preenchido a cena enquanto esta rodava: não sobrescreve
+            if scene is not None and scene.resolved_asset_id is None:
                 scene.resolved_asset_id = asset.id
                 scene.updated_at = utcnow()
             if result.provider == "gemini":
@@ -110,6 +135,7 @@ async def generate_scene_image(ctx: JobContext, payload: dict[str, Any]) -> dict
                 {"production_id": str(production_id)},
                 now=utcnow(),
                 project_id=project_id,
+                idempotency_key=f"storyboard.build:{production_id}:{asset.id}",
             )
             await session.commit()
     finally:

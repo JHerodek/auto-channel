@@ -12,6 +12,7 @@ from autochannel.db.base import Base
 from autochannel.db.engine import create_engine
 from autochannel.db.models.budget import Budget
 from autochannel.db.repositories import projects
+from autochannel.usage import budget as budget_module
 from autochannel.usage.budget import check_budget
 from autochannel.usage.service import record_usage, spent_usd
 
@@ -135,13 +136,64 @@ async def test_zero_cost_operation_is_always_allowed(
 
 
 async def test_notify_only_never_blocks_but_alerts(
-    engine: AsyncEngine, project_id: uuid.UUID
+    engine: AsyncEngine, project_id: uuid.UUID, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     await _seed_budget(engine, project_id, on_exceed="notify_only")
     factory = async_sessionmaker(engine, expire_on_commit=False)
+
+    async def wide_cap(*_args: object) -> Decimal:
+        return Decimal(1000)  # o teto efetivo do Veo (Configurações) bloquearia; sai do caminho
+
+    monkeypatch.setattr(budget_module, "effective_cap_usd", wide_cap)
 
     async with factory() as session:
         decision = await check_budget(session, project_id, "veo", Decimal("1.00"), today=NOV)
 
     assert decision.allowed is True
     assert decision.alert is True
+
+
+async def test_paid_provider_without_an_effective_cap_is_refused(
+    engine: AsyncEngine, project_id: uuid.UUID, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Fail-closed: provedor pago sem teto efetivo não gasta."""
+
+    async def no_cap(*_args: object) -> None:
+        return None
+
+    monkeypatch.setattr(budget_module, "effective_cap_usd", no_cap)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+
+    async with factory() as session:
+        decision = await check_budget(session, project_id, "veo", Decimal("0.25"), today=NOV)
+
+    assert decision.allowed is False
+    assert decision.reason == "budget.no_cap"
+
+
+async def test_the_project_cap_wins_over_the_global_one_at_check_time(
+    engine: AsyncEngine, project_id: uuid.UUID
+) -> None:
+    from autochannel.settings.registry import Scope
+    from autochannel.settings.service import SettingsService
+
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    async with factory() as session:
+        service = SettingsService(session)
+        await service.put_layer(Scope.GLOBAL, None, "video_gen", {"veo": {"monthly_cap_usd": 100}})
+        await service.put_layer(
+            Scope.PROJECT, project_id, "video_gen", {"veo": {"monthly_cap_usd": 0.5}}
+        )
+        await session.commit()
+    async with factory() as session:
+        # o global mudou depois: não pode afrouxar o teto próprio do projeto
+        await SettingsService(session).put_layer(
+            Scope.GLOBAL, None, "video_gen", {"veo": {"monthly_cap_usd": 200}}
+        )
+        await session.commit()
+
+    async with factory() as session:
+        decision = await check_budget(session, project_id, "veo", Decimal("0.75"), today=NOV)
+
+    assert decision.allowed is False
+    assert decision.reason == "budget.exceeded"

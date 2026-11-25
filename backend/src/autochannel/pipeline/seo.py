@@ -32,6 +32,7 @@ from autochannel.providers.llm.usage import record_llm_usage
 from autochannel.providers.registry import ProviderRegistry, provider_rate_key
 from autochannel.secrets.kek import kek_from_env
 from autochannel.secrets.service import CredentialService
+from autochannel.settings.schemas import VideoSettings
 from autochannel.settings.service import SettingsService
 
 MAX_ATTEMPTS = 2
@@ -41,8 +42,9 @@ PLATFORM = "youtube"
 PROVIDER_LABELS = {"pexels": "Pexels"}
 
 
-def build_attribution_block(credits: list[tuple[str, str]]) -> str:
-    """Créditos de stock: `(autor, provedor)` → "Vídeos: A, B (Pexels)", sem repetir autor."""
+def build_attribution_block(credits: list[tuple[str, str]], music_credit: str = "") -> str:
+    """Créditos de stock: `(autor, provedor)` → "Vídeos: A, B (Pexels)", sem repetir autor.
+    O crédito da trilha, se houver, vem em "Música: ..."."""
     by_provider: dict[str, list[str]] = {}
     for author, provider in credits:
         names = by_provider.setdefault(provider, [])
@@ -53,7 +55,40 @@ def build_attribution_block(credits: list[tuple[str, str]]) -> str:
         for provider, names in by_provider.items()
         if names
     ]
+    if music_credit.strip():
+        lines.append(f"Música: {music_credit.strip()}")
     return "\n".join(lines)
+
+
+async def music_credit(session: AsyncSession, project_id: uuid.UUID) -> str:
+    """Crédito da trilha escolhida nas Configurações de vídeo (autor e licença), quando a licença
+    exige atribuição. Vazio se não há trilha ou o crédito não é exigido."""
+    video = VideoSettings.model_validate(
+        (await SettingsService(session).resolve_for("video", project_id)).values
+    )
+    if not video.music_asset_id:
+        return ""
+    asset = await session.get(Asset, uuid.UUID(video.music_asset_id))
+    source = (asset.source if asset is not None else None) or {}
+    author = str(source.get("author", "")).strip()
+    if not (author and source.get("attribution_required")):
+        return ""
+    license_text = str(source.get("license", "")).strip()
+    return f"{author} ({license_text})" if license_text else author
+
+
+def split_affiliate_block(links: list[tuple[str, str, str]]) -> tuple[str, str]:
+    """Avisos de divulgação (vão antes da introdução) e a lista de links (depois dela)."""
+    usable = [
+        (name.strip(), url.strip(), disclosure.strip())
+        for name, url, disclosure in links
+        if disclosure.strip() and url.strip().startswith(("http://", "https://"))
+    ]
+    if not usable:
+        return "", ""
+    disclosures = list(dict.fromkeys(disclosure for _, _, disclosure in usable))
+    lines = [f"{name}: {url}" for name, url, _ in usable]
+    return "\n".join(disclosures), "\n".join(["Links de afiliado:", *lines])
 
 
 def build_affiliate_block(links: list[tuple[str, str, str]]) -> str:
@@ -79,10 +114,13 @@ def assemble_description(
     hashtags: list[str],
     attribution: str = "",
     affiliate: str = "",
+    affiliate_disclosure: str = "",
 ) -> str:
     chapters = build_chapters(sections, total_s) if sections else ""
-    # O aviso de afiliado fica logo após a introdução, na parte visível antes da dobra.
+    # O aviso de divulgação de afiliado abre a descrição, antes da introdução (parte visível antes
+    # da dobra); os links ficam depois dela.
     parts = [
+        affiliate_disclosure.strip(),
         intro.strip(),
         affiliate,
         chapters,
@@ -125,6 +163,8 @@ def _build_draft(
     disclaimer: str,
     credits: list[tuple[str, str]],
     affiliate: str = "",
+    affiliate_disclosure: str = "",
+    music: str = "",
 ) -> _Draft:
     """YouTube: título, descrição com capítulos e tags. Outras redes: só a legenda."""
     if platform == PLATFORM:
@@ -134,8 +174,9 @@ def _build_draft(
             total_s,
             disclaimer,
             out.hashtags,
-            build_attribution_block(credits),
+            build_attribution_block(credits, music),
             affiliate,
+            affiliate_disclosure,
         )
         return _Draft(out.title, description, list(out.tags), list(out.hashtags), out.category_hint)
     caption = str(out.caption).strip()
@@ -201,9 +242,10 @@ async def generate_seo(ctx: JobContext, payload: dict[str, Any]) -> dict[str, An
                 MonetizationLink.is_active.is_(True),
             )
         )
-        affiliate = build_affiliate_block(
+        affiliate_disclosure, affiliate = split_affiliate_block(
             [(link.name, link.url, link.disclosure_text) for link in active_links]
         )
+        music = await music_credit(session, project.id)
         # Conformidade já respondida no YouTube: as outras redes herdam, sem perguntar de novo.
         answers = await _compliance_answers(session, production_id)
         answer_flags = (
@@ -234,7 +276,15 @@ async def generate_seo(ctx: JobContext, payload: dict[str, Any]) -> dict[str, An
             ),
         )
         draft = _build_draft(
-            platform, result.parsed, sections, total_s, disclaimer, credits, affiliate
+            platform,
+            result.parsed,
+            sections,
+            total_s,
+            disclaimer,
+            credits,
+            affiliate,
+            affiliate_disclosure,
+            music,
         )
         problems = validate_seo(
             platform,

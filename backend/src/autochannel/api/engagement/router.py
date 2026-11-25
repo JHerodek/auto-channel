@@ -151,6 +151,13 @@ async def approve_reply(
         raise DomainError(
             code="publication.not_found", title="Publicação do comentário sumiu", status=409
         )
+    if comment.status in ("approved", "replied"):
+        # sem isto, um segundo clique criaria outra resposta e outro envio ao YouTube
+        raise DomainError(
+            code="comment.already_answered",
+            title="Este comentário já foi aprovado ou respondido",
+            status=409,
+        )
     text = (body.text or "").strip()
     now = utcnow()
 
