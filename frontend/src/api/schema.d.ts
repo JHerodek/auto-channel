@@ -349,6 +349,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/render/transitions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Transitions
+     * @description Lê `ffmpeg -h filter=xfade` (uma vez por processo) e devolve só os presets suportados.
+     */
+    get: operations['render_list_transitions'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/projects': {
     parameters: {
       query?: never;
@@ -5115,6 +5135,11 @@ export interface components {
       /** Pending */
       pending: boolean;
     };
+    /** TransitionsOut */
+    TransitionsOut: {
+      /** Kinds */
+      kinds: string[];
+    };
     /** UnavailableOut */
     UnavailableOut: {
       /** Platform */
@@ -5786,6 +5811,26 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  render_list_transitions: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TransitionsOut'];
         };
       };
     };

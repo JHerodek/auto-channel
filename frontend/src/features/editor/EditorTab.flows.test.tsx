@@ -254,7 +254,7 @@ describe('EditorTab texts', () => {
     });
   });
 
-  it('edits an existing text by replacing it in the same place', async () => {
+  it('edits an existing text with a single edit_text operation', async () => {
     const calls = stubServer({ doc: WITH_TEXT });
     renderTab();
     const user = userEvent.setup();
@@ -266,16 +266,9 @@ describe('EditorTab texts', () => {
 
     await waitFor(() => {
       expect(opsOf(calls)).toEqual([
-        { base_version: 1, op: { op: 'delete', clip: 't1', ripple: true } },
         {
-          base_version: 2, // a segunda operação usa a versão devolvida pela primeira
-          op: {
-            op: 'add_text',
-            start_frame: 10,
-            frame_count: 60,
-            text: 'Olá',
-            preset: 'lower_third',
-          },
+          base_version: 1,
+          op: { op: 'edit_text', id: 't1', text: 'Olá', preset: 'lower_third' },
         },
       ]);
     });

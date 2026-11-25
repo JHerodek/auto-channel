@@ -27,7 +27,7 @@ import {
   clipAttachments,
   clipTrimReason,
   deleteOp,
-  editTextOps,
+  editTextOp,
   moveOp,
   moveTextOp,
   splitOp,
@@ -391,14 +391,14 @@ export function EditorTab({ projectId, productionId }: EditorTabProps) {
           text={selectedText}
           fps={doc.fps}
           onApply={(changes) => {
-            const ops = editTextOps(selectedText, changes);
-            if (ops === null) {
+            const op = editTextOp(selectedText, changes);
+            if (op === null) {
               setNotice(t('editor.notice.invalid'));
               return;
             }
             setNotice(null);
             setSelectedTextId(null);
-            void timeline.submitAll(ops);
+            submitOp(op);
           }}
           onDelete={() => {
             submitOp(deleteOp(selectedText.id));

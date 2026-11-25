@@ -40,7 +40,6 @@ export interface TimelineState {
   /** Enfileira a operação; resolve `true` se o servidor a aceitou. */
   submit: (op: TimelineOp) => Promise<boolean>;
   /** Enfileira várias operações em ordem; para na primeira recusada. */
-  submitAll: (ops: TimelineOp[]) => Promise<boolean>;
   dismissConflicts: () => void;
   applyConflict: (index: number) => void;
   undo: () => void;
@@ -118,13 +117,6 @@ export function useTimeline(projectId: string, productionId: string): TimelineSt
     );
   }
 
-  async function submitAll(ops: TimelineOp[]): Promise<boolean> {
-    for (const op of ops) {
-      if (!(await submit(op))) return false;
-    }
-    return true;
-  }
-
   const data = query.data;
   const doc = useMemo(() => (data ? parseDoc(data.document) : null), [data]);
 
@@ -139,7 +131,6 @@ export function useTimeline(projectId: string, productionId: string): TimelineSt
     isSaving: pending > 0,
     errorMessage: failure,
     submit,
-    submitAll,
     dismissConflicts: () => {
       void run((version) =>
         dismissMutation.mutateAsync({ params: { path }, body: { base_version: version } }),

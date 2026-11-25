@@ -14,6 +14,7 @@ export type TimelineOp =
   | { op: 'delete'; clip: string; ripple: true }
   | { op: 'set_volume'; clip: string; volume: number }
   | { op: 'add_text'; start_frame: number; frame_count: number; text: string; preset: TextPreset }
+  | { op: 'edit_text'; id: string; text: string; preset: TextPreset }
   | { op: 'set_transition'; from_clip: string; to_clip: string; kind: string; frame_count: number }
   | {
       op: 'set_audio';
@@ -157,26 +158,21 @@ export function addTextOp(
 }
 
 /**
- * Editar um texto existente. O servidor ainda não tem uma operação de edição de texto
- * (TODO(F3-T17): `edit_text`), então o cliente troca o item: exclui o antigo e cria o novo
- * na mesma posição e duração, como duas operações seguidas (desfazer vale por operação).
+ * Editar um texto existente: uma única operação `edit_text`, que mantém a posição e a duração.
+ * Texto vazio não é enviado (o servidor também recusa).
  */
-export function editTextOps(
+export function editTextOp(
   item: TimelineText,
   changes: { text: string; preset: TextPreset },
-): TimelineOp[] | null {
+): TimelineOp | null {
   const trimmed = changes.text.trim();
   if (trimmed === '') return null;
-  return [
-    { op: 'delete', clip: item.id, ripple: true },
-    {
-      op: 'add_text',
-      start_frame: item.start_frame,
-      frame_count: item.frame_count,
-      text: trimmed.slice(0, TEXT_MAX_LENGTH),
-      preset: changes.preset,
-    },
-  ];
+  return {
+    op: 'edit_text',
+    id: item.id,
+    text: trimmed.slice(0, TEXT_MAX_LENGTH),
+    preset: changes.preset,
+  };
 }
 
 /** Máximo de quadros de uma transição entre dois clipes: metade do menor (regra do compilador). */

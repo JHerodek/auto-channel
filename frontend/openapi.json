@@ -581,6 +581,26 @@
         }
       }
     },
+    "/api/v1/render/transitions": {
+      "get": {
+        "tags": ["render"],
+        "summary": "List Transitions",
+        "description": "Lê `ffmpeg -h filter=xfade` (uma vez por processo) e devolve só os presets suportados.",
+        "operationId": "render_list_transitions",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransitionsOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects": {
       "post": {
         "tags": ["projects"],
@@ -15413,6 +15433,20 @@
         "type": "object",
         "required": ["clips", "waveform_asset_id", "pending"],
         "title": "TimelineMediaOut"
+      },
+      "TransitionsOut": {
+        "properties": {
+          "kinds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Kinds"
+          }
+        },
+        "type": "object",
+        "required": ["kinds"],
+        "title": "TransitionsOut"
       },
       "UnavailableOut": {
         "properties": {
