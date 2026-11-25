@@ -19,7 +19,7 @@ from autochannel.domain.errors import DomainError
 from autochannel.domain.timeline_doc import Doc
 from autochannel.domain.timeline_ops import AUDIO_FIELDS
 
-# Ajuste de trilha que o documento recebe ao nascer de um render (`api/timeline.py`).
+# Volume de trilha quando nem o mestre nem o projeto dizem outro (`video.music_volume`).
 DEFAULT_MUSIC_VOLUME = 0.25
 
 # Cena da narração base, na ordem do roteiro: `[scene_id, quadros]`.
@@ -83,9 +83,10 @@ def editor_mix(doc: Doc, base: BaseScenes) -> dict[str, Any]:
     }
 
 
-def neutral_mix() -> dict[str, Any]:
-    """O que um mestre feito sem rascunho equivale para o editor (documento recém-aberto)."""
-    return {"tuning": {"music_volume": DEFAULT_MUSIC_VOLUME}, "scene_volumes": {}, "pieces": None}
+def neutral_mix(music_volume: float = DEFAULT_MUSIC_VOLUME) -> dict[str, Any]:
+    """O que um mestre feito sem rascunho equivale para o editor (documento recém-aberto, que
+    nasce com o volume de trilha que o mestre aplica)."""
+    return {"tuning": {"music_volume": music_volume}, "scene_volumes": {}, "pieces": None}
 
 
 def mix_digest(mix: dict[str, Any]) -> str:

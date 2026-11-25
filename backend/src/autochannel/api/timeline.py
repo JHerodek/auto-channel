@@ -25,7 +25,7 @@ from autochannel.db.models.render import Render
 from autochannel.db.models.scene import Scene
 from autochannel.db.models.timeline_draft import TimelineDraft
 from autochannel.domain.errors import DomainError
-from autochannel.domain.timeline_audio import check_audio_plan
+from autochannel.domain.timeline_audio import DEFAULT_MUSIC_VOLUME, check_audio_plan
 from autochannel.domain.timeline_doc import Doc, validate_doc
 from autochannel.domain.timeline_drafts import should_freeze
 from autochannel.domain.timeline_history import (
@@ -48,6 +48,8 @@ from autochannel.pipeline.timeline_mix import (
     sync_master_with_draft,
 )
 from autochannel.render.range import slice_timeline
+from autochannel.settings.schemas import VideoSettings
+from autochannel.settings.service import SettingsService
 
 router = APIRouter(
     prefix="/projects/{project_id}/productions/{production_id}/timeline", tags=["timeline"]
@@ -82,7 +84,9 @@ class VersionOut(BaseModel):
     created_at: datetime
 
 
-def _doc_from_render(render: Render, durations: dict[uuid.UUID, float]) -> Doc:
+def _doc_from_render(
+    render: Render, durations: dict[uuid.UUID, float], music_volume: float = DEFAULT_MUSIC_VOLUME
+) -> Doc:
     """Converte a timeline congelada do render no documento editável (quadros inteiros)."""
     timeline = render.timeline
     fps = int(timeline["profile"]["fps"])
@@ -121,7 +125,7 @@ def _doc_from_render(render: Render, durations: dict[uuid.UUID, float]) -> Doc:
         "clips": clips,
         "texts": [],
         "transitions": [],
-        "audio": {"master_asset_id": str(audio.get("asset_id", "")), "music_volume": 0.25},
+        "audio": {"master_asset_id": str(audio.get("asset_id", "")), "music_volume": music_volume},
         # narração de onde o rascunho nasceu (cena e quadros, na ordem): se o áudio mestre passar
         # a ter outra, o rascunho está velho e espera o rebase (ADR-019)
         "base_scenes": [[str(s["scene_id"]), int(s["frame_count"])] for s in timeline["scenes"]],
@@ -141,6 +145,18 @@ async def _current(
     return draft
 
 
+async def _music_volume(session: AsyncSession, render: Render) -> float:
+    """Volume da trilha que o documento recém-aberto mostra: o que o áudio mestre da variante já
+    aplica (`mix_params`) ou, sem mestre, o do projeto (`video.music_volume`). Assim abrir o editor
+    e editar não muda a trilha sem o usuário pedir."""
+    master = await master_of(session, render.production_id, render.variant)
+    applied = (master.mix_params or {}).get("music_volume") if master is not None else None
+    if applied is not None:
+        return float(applied)
+    values = (await SettingsService(session).resolve_for("video", render.project_id)).values
+    return VideoSettings.model_validate(values).music_volume
+
+
 async def _render_document(session: AsyncSession, render: Render) -> Doc:
     """Documento editável do render (com a marca da origem), validado."""
     asset_ids = [uuid.UUID(str(s["clip"]["asset_id"])) for s in render.timeline["scenes"]]
@@ -154,7 +170,7 @@ async def _render_document(session: AsyncSession, render: Render) -> Doc:
             detail="Um clipe de vídeo não tem duração medida; refaça o render.",
         )
     durations = {asset.id: float(asset.duration_s or 0) for asset in rows}
-    document = _doc_from_render(render, durations)
+    document = _doc_from_render(render, durations, await _music_volume(session, render))
     document["source_render_id"] = str(render.id)
     validate_doc(document)
     return document
