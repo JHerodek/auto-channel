@@ -283,7 +283,7 @@ As ações que dependem de você na F4 (spike de receita, limites do YPP e cota 
 
 ### F5: Omnichannel
 
-Fichas passo a passo: [publishers](plano/F5-1-publishers.md) (T01–T07), [cota, UI e guias](plano/F5-2-quota-ui-e-guias.md) (T08–T13).
+Fichas passo a passo: [publishers](plano/F5-1-publishers.md) (T01–T07), [cota, UI e guias](plano/F5-2-quota-ui-e-guias.md) (T08–T13), [correções da revisão de 25/11/2026](plano/F5-3-correcoes-da-revisao.md) (T14–T26).
 
 - [x] **F5-T01** · Porta `Publisher` generalizada + matriz de distribuição + `publications` por plataforma · P0 · 1d · F1-T24b · `publishers/base.py`
 - [x] **F5-T02** · SEO por plataforma · P0 · 1d · F5-T01 · `pipeline/seo.py`
@@ -295,6 +295,18 @@ Fichas passo a passo: [publishers](plano/F5-1-publishers.md) (T01–T07), [cota,
 - [x] **F5-T11** · Tela Publicações · P1 · 1d · F5-T01 · `frontend/src/features/distribution/`
 - [x] **F5-T12** · Guia de conexão por plataforma · P1 · 1d · F5-T04, F5-T05 · `docs/guias/conectar-plataformas.md`
 - [x] **F5-T13** · Manual: conectar e publicar em cada plataforma (resume o guia técnico F5-T12 em linguagem de usuário) · P1 · 0,5d · F5-T12, F0-T27 · `docs/manual/`
+- [ ] **F5-T14** · Correção P0: ligar Instagram e Facebook ao pipeline (registro, fábrica de contexto por conta, `FORMAT` por plataforma) · P0 · 1d · F5-T05, F5-T07 · `pipeline/publish.py`, `publishers/registry.py`
+- [ ] **F5-T15** · Correção P0: `rate_key` em todo `publish.upload` + job `publish.poll` que chama `status()` · P0 · 1d · F5-T10, F5-T14 · `pipeline/publish_poll.py`
+- [ ] **F5-T16** · Correção P0: rótulo de conteúdo gerado por IA e legendas completas (aviso, atribuição, hashtags) nas redes sem YouTube · P0 · 1d · F5-T02, F5-T14 · `pipeline/seo.py`
+- [ ] **F5-T17** · Correção P0: `redirect_uri` e porta do relay OAuth usam a porta efetiva do servidor (desktop) · P0 · 0,5d · F5-T03 · `server.py`, `api/main.py`
+- [ ] **F5-T18** · Falha permanente marca `failed` (sem estado preso) e reserva de cota idempotente · P1 · 0,5d · F5-T10 · `pipeline/publish.py`
+- [ ] **F5-T19** · Estado da Produção no fluxo multi-rede via `ProductionStateMachine` · P1 · 0,5d · F5-T14 · `domain/production.py`
+- [ ] **F5-T20** · Idempotência e retomada dos publishers (Instagram, Facebook, TikTok) e envio por stream · P1 · 1d · F5-T14, F5-T15 · `publishers/`
+- [ ] **F5-T21** · Endurecimento de segurança: `temp_url`, callback YouTube, `repr` de segredos, PKCE da Meta e ADR-013 · P1 · 0,5d · F5-T17 · `publishers/temp_url.py`, `api/oauth/`
+- [ ] **F5-T22** · Cota e banco: instante de uso próprio, lock curto, regra de janela única, escopo por projeto · P2 · 1d · F5-T18 · `publishers/quota.py`
+- [ ] **F5-T23** · TikTok: `creator_info`, privacidade por publicação e `audited` na API · P2 · 0,5d · F5-T15 · `publishers/tiktok/`
+- [ ] **F5-T24** · Ajustes da tela Publicações (paginação, estados, toasts, foco, chaves) · P2 · 0,5d · F5-T11 · `frontend/src/features/distribution/`
+- [ ] **F5-T25** · Docs e manual: cancelamento, passo a passo por rede, guia e ADR · P1 · 0,5d · F5-T13 · `docs/manual/`
 
 ### F6: Nuvem (opcional; exceção ao orçamento zero após o Free Tier)
 
@@ -315,7 +327,7 @@ Fichas passo a passo: [agente, storage e Lambda](plano/F6-1-agente-storage-lambd
 Tudo aqui exige conta, console ou serviço real do usuário (Google Cloud, GitHub Pages, formulários, redes sociais, canal no YPP, assinatura de código). Por isso fica **por último**: o primeiro uso é local e o código de todas as fases anteriores é testado com fakes. Os IDs não mudaram e a ficha de cada tarefa continua na fase de origem.
 
 - As tarefas de código que dependiam destas passam a depender só do código. Elas usam fakes (nunca chamar API real em teste) e a confirmação real acontece nesta etapa.
-- Ordem sugerida: F0-T23, F0-T22, F0-T24, F1-T30, F5-T03, F5-T08, F5-T09, F4-T09, F2-T16, F3-T24.
+- Ordem sugerida: F0-T23, F0-T22, F0-T24, F1-T30, F5-T03, F5-T08, F5-T09, F5-T26, F4-T09, F2-T16, F3-T24.
 - Sem esta etapa o sistema roda inteiro no computador local. No YouTube, a produção fica privada ou é exportada para publicação manual (F1-T25) até a auditoria ser aprovada.
 - Estimativa da etapa: ~5d, mais o tempo de espera de terceiros (aprovação da auditoria, elegibilidade de assinatura).
 
@@ -327,6 +339,7 @@ Tudo aqui exige conta, console ou serviço real do usuário (Google Cloud, GitHu
 - [ ] **F5-T03** · Spike OAuth (ADR-013): relay HTTPS estático (F0-T23) para o loopback, `state` com porta, PKCE; validar as regras de redirect de TikTok, Meta e X · P0 · 1d · F0-T23, F1-T23 · `site/oauth/`, `docs/adr/0013-*.md` · código dos passos 1 a 3 pronto; passos 4 e 5 são ações do usuário (ver "Ações do usuário na Fase 5")
 - [ ] **F5-T08** · **Spike X**: verificar o tier gratuito atual e a permissão de upload de mídia; registrar a decisão · P1 · 0,5d · F5-T03 · `docs/guias/conectar-plataformas.md` · o roteiro já está escrito; as respostas e a decisão são ações do usuário (ver "Ações do usuário na Fase 5")
 - [ ] **F5-T09** · Publisher X (**só se a F5-T08 aprovar**; senão, adaptador desativado e documentado); depende da decisão do F5-T08 (ação do usuário); até lá, o adaptador segue desativado · P2 · 1d · F5-T01 · `publishers/x/`
+- [ ] **F5-T26** · Verificação oficial de limites, escopos, versão da Graph API e campos de divulgação de IA das redes (exige liberar os domínios das plataformas na rede da sessão) · P1 · 0,5d · F5-T16, F5-T23 · `docs/guias/conectar-plataformas.md` · ação do usuário
 - [ ] **F4-T09** · **Spike de receita do YouTube**: com um canal do YPP, verificar se `reports.query` com `yt-analytics-monetary.readonly` devolve `estimatedRevenue`, `estimatedAdRevenue`, `estimatedRedPartnerRevenue`, `grossRevenue`, `cpm`, `playbackBasedCpm`, `monetizedPlaybacks` e `adImpressions` em relatório de **canal** (a doc do Google é contraditória); registrar a decisão em ADR. Sem canal no YPP, a tarefa fica bloqueada e o painel usa só CSV/manual · P1 · 0,5d · F0-T22, F1-T23, F4-T01 · `docs/adr/0017-receita-youtube.md` — bloqueada: sem canal no YPP (ação do usuário)
 - [ ] **F2-T17** · Teste de fumaça em VM limpa: instalar, atualizar, reparar (arquivo apagado, banco travado), desinstalar mantendo e removendo, reinstalar sobre dados · P0 · 1d · F2-T10b, F2-T11, F2-T13b, F2-T14, F2-T15 · `docs/guias/instalacao-desktop.md`
 - [ ] **F2-T16** · Assinatura de código: pedir assinatura gratuita para open source (ex.: SignPath Foundation, verificar elegibilidade); publicar SHA-256 de cada instalador · P2 · 0,5d · F2-T09 · `.github/workflows/release.yml`
