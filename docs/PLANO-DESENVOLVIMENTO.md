@@ -20,7 +20,7 @@ Princípios da adaptação:
 2. **Cada passo traz o teste junto** e termina com o resultado real do comando, nunca "deve passar".
 3. **Exemplos concretos** (valores, JSON, tabelas de casos) em vez de descrições abstratas; os blocos de código são esboços que o executor confere no Context7 antes de usar.
 4. **Escopo fechado e pontos de parada** explícitos: o executor não decide arquitetura, não troca dependência, não faz commit/push.
-5. **Tarefas com ação humana** (Etapa final: F0-T22 a F0-T24, F1-T30, F2-T16, F4-T09, F5-T03, F5-T08 e F5-T09; push e PR da F0-T06) estão marcadas na ficha como "Ação do usuário". Na Fase 5, a lista completa do que depende de você está em "Ações do usuário na Fase 5", dentro da Etapa final.
+5. **Tarefas com ação humana** (Etapa final: F0-T22 a F0-T24, F1-T30, F2-T16, F4-T09, F5-T03, F5-T08, F5-T09, F5-T23 e F5-T26; push e PR da F0-T06) estão marcadas na ficha como "Ação do usuário". Na Fase 5, a lista completa do que depende de você está em "Ações do usuário na Fase 5", dentro da Etapa final.
 6. O cálculo de tempo das fichas é por passo; some os passos para recalibrar a estimativa da tarefa após a F0.
 
 ## 1. Objetivo e escopo
@@ -283,7 +283,9 @@ As ações que dependem de você na F4 (spike de receita, limites do YPP e cota 
 
 ### F5: Omnichannel
 
-Fichas passo a passo: [publishers](plano/F5-1-publishers.md) (T01–T07), [cota, UI e guias](plano/F5-2-quota-ui-e-guias.md) (T08–T13), [correções da revisão de 25/11/2026](plano/F5-3-correcoes-da-revisao.md) (T14–T26).
+Fichas passo a passo: [publishers](plano/F5-1-publishers.md) (T01–T07), [cota, UI e guias](plano/F5-2-quota-ui-e-guias.md) (T08–T13), [correções da revisão de 25/11/2026](plano/F5-3-correcoes-da-revisao.md) (T14–T29).
+
+> **F5-T23 e F5-T26 estão na Etapa final** (dependem de acessar a documentação e as contas das redes). A ficha de cada uma continua em [F5-3](plano/F5-3-correcoes-da-revisao.md).
 
 - [x] **F5-T01** · Porta `Publisher` generalizada + matriz de distribuição + `publications` por plataforma · P0 · 1d · F1-T24b · `publishers/base.py`
 - [x] **F5-T02** · SEO por plataforma · P0 · 1d · F5-T01 · `pipeline/seo.py`
@@ -304,9 +306,11 @@ Fichas passo a passo: [publishers](plano/F5-1-publishers.md) (T01–T07), [cota,
 - [x] **F5-T20** · Idempotência e retomada dos publishers (Instagram, Facebook, TikTok) e envio por stream · P1 · 1d · F5-T14, F5-T15 · `publishers/`
 - [x] **F5-T21** · Endurecimento de segurança: `temp_url`, callback YouTube, `repr` de segredos, PKCE da Meta e ADR-013 · P1 · 0,5d · F5-T17 · `publishers/temp_url.py`, `api/oauth/`
 - [x] **F5-T22** · Cota e banco: instante de uso próprio, lock curto, regra de janela única, escopo por projeto · P2 · 1d · F5-T18 · `publishers/quota.py`
-- [ ] **F5-T23** · TikTok: `creator_info`, privacidade por publicação e `audited` na API · P2 · 0,5d · F5-T15 · `publishers/tiktok/` · bloqueada pela F5-T26 (campos do `creator_info` não verificados)
 - [x] **F5-T24** · Ajustes da tela Publicações (paginação, estados, toasts, foco, chaves) · P2 · 0,5d · F5-T11 · `frontend/src/features/distribution/`
 - [x] **F5-T25** · Docs e manual: cancelamento, passo a passo por rede, guia e ADR · P1 · 0,5d · F5-T13 · `docs/manual/`
+- [ ] **F5-T27** · Rotas de início do OAuth de TikTok, Instagram e Facebook (`start`, fluxos de troca do `code`, cofre e `social_accounts`, desconexão), com serviços simulados; a conexão real é da Etapa final · P1 · 1,5d · F5-T03, F5-T04, F5-T05, F5-T07 · `api/oauth/`, `publishers/*/flow.py`
+- [x] **F5-T28** · Soltar o lock de escrita do SQLite no refresh de token (YouTube, TikTok, Meta) · P2 · 1d · F5-T22 · `publishers/*/tokens.py`
+- [ ] **F5-T29** · Tela: conectar e desconectar TikTok, Instagram e Facebook em Contas conectadas · P1 · 1d · F5-T27 · `frontend/src/features/`
 
 ### F6: Nuvem (opcional; exceção ao orçamento zero após o Free Tier)
 
@@ -327,7 +331,7 @@ Fichas passo a passo: [agente, storage e Lambda](plano/F6-1-agente-storage-lambd
 Tudo aqui exige conta, console ou serviço real do usuário (Google Cloud, GitHub Pages, formulários, redes sociais, canal no YPP, assinatura de código). Por isso fica **por último**: o primeiro uso é local e o código de todas as fases anteriores é testado com fakes. Os IDs não mudaram e a ficha de cada tarefa continua na fase de origem.
 
 - As tarefas de código que dependiam destas passam a depender só do código. Elas usam fakes (nunca chamar API real em teste) e a confirmação real acontece nesta etapa.
-- Ordem sugerida: F0-T23, F0-T22, F0-T24, F1-T30, F5-T03, F5-T08, F5-T09, F5-T26, F4-T09, F2-T16, F3-T24.
+- Ordem sugerida: F0-T23, F0-T22, F0-T24, F1-T30, F5-T03, F5-T08, F5-T09, F5-T26, F5-T23, F4-T09, F2-T16, F3-T24.
 - Sem esta etapa o sistema roda inteiro no computador local. No YouTube, a produção fica privada ou é exportada para publicação manual (F1-T25) até a auditoria ser aprovada.
 - Estimativa da etapa: ~5d, mais o tempo de espera de terceiros (aprovação da auditoria, elegibilidade de assinatura).
 
@@ -340,6 +344,7 @@ Tudo aqui exige conta, console ou serviço real do usuário (Google Cloud, GitHu
 - [ ] **F5-T08** · **Spike X**: verificar o tier gratuito atual e a permissão de upload de mídia; registrar a decisão · P1 · 0,5d · F5-T03 · `docs/guias/conectar-plataformas.md` · o roteiro já está escrito; as respostas e a decisão são ações do usuário (ver "Ações do usuário na Fase 5")
 - [ ] **F5-T09** · Publisher X (**só se a F5-T08 aprovar**; senão, adaptador desativado e documentado); depende da decisão do F5-T08 (ação do usuário); até lá, o adaptador segue desativado · P2 · 1d · F5-T01 · `publishers/x/`
 - [ ] **F5-T26** · Verificação oficial de limites, escopos, versão da Graph API e campos de divulgação de IA das redes (exige liberar os domínios das plataformas na rede da sessão) · P1 · 0,5d · F5-T16, F5-T23 · `docs/guias/conectar-plataformas.md` · ação do usuário
+- [ ] **F5-T23** · TikTok: `creator_info`, privacidade por publicação e `audited` na API · P2 · 0,5d · F5-T26, F5-T15 · `publishers/tiktok/` · só depois de confirmar os campos oficiais do `creator_info` (F5-T26, exige acesso à documentação da rede); os três passos da ficha saem juntos
 - [ ] **F4-T09** · **Spike de receita do YouTube**: com um canal do YPP, verificar se `reports.query` com `yt-analytics-monetary.readonly` devolve `estimatedRevenue`, `estimatedAdRevenue`, `estimatedRedPartnerRevenue`, `grossRevenue`, `cpm`, `playbackBasedCpm`, `monetizedPlaybacks` e `adImpressions` em relatório de **canal** (a doc do Google é contraditória); registrar a decisão em ADR. Sem canal no YPP, a tarefa fica bloqueada e o painel usa só CSV/manual · P1 · 0,5d · F0-T22, F1-T23, F4-T01 · `docs/adr/0017-receita-youtube.md` — bloqueada: sem canal no YPP (ação do usuário)
 - [ ] **F2-T17** · Teste de fumaça em VM limpa: instalar, atualizar, reparar (arquivo apagado, banco travado), desinstalar mantendo e removendo, reinstalar sobre dados · P0 · 1d · F2-T10b, F2-T11, F2-T13b, F2-T14, F2-T15 · `docs/guias/instalacao-desktop.md`
 - [ ] **F2-T16** · Assinatura de código: pedir assinatura gratuita para open source (ex.: SignPath Foundation, verificar elegibilidade); publicar SHA-256 de cada instalador · P2 · 0,5d · F2-T09 · `.github/workflows/release.yml`
@@ -376,6 +381,11 @@ O que depende de você para fechar a Fase 5. Cada item diz em qual passo da fich
 - **Números e endpoints marcados como SPIKE nos guias e publishers (F5-T04, T05, T07, T09, T10):** confirmar na documentação oficial e registrar a data e o link. Inclui o limite de 15 publicações por dia no TikTok, 25 em 24 h no Instagram, 10 por dia na Página do Facebook, a versão v21.0 da Graph API, os escopos de Facebook e Instagram, os 60 dias de validade do token, a janela de agendamento do Facebook e os limites de duração e tamanho. Lista em `docs/guias/conectar-plataformas.md`.
 - **Códigos de erro da Meta (F5-T05 e T07):** confirmar o significado dos códigos 190, 10, 200, 4, 17, 32 e 613 na documentação; hoje o código 200 é traduzido como "revisão do app", o que pode ser mais amplo que isso.
 - **Auditoria do X e preço por uso (F5-T08):** conferir o plano gratuito e o custo por post e por upload na página oficial de preços, antes da decisão.
+- **Liberar o acesso à documentação das redes (F5-T26):** a sessão do agente não abre `developers.tiktok.com`, `developers.facebook.com` e `docs.x.com`. Libere esses três domínios na rede da sessão (ou confira você mesmo as páginas) para fechar a verificação oficial: cotas por rede (TikTok 15/dia e 6 requisições por minuto no `init`, Instagram 25 em 24 h, Facebook 10/dia), limites de duração, tamanho e legenda, versão vigente da Graph API (hoje `v21.0`), escopos mínimos (inclui `pages_read_engagement` do Facebook), formato do `code_challenge` do TikTok, proporção vertical obrigatória no TikTok, e se a Meta aceita PKCE.
+- **Campos de divulgação de conteúdo gerado por IA (F5-T26):** confirmar o campo nativo do TikTok e o rótulo da Meta. Hoje o aviso vai só como texto no fim da legenda (F5-T16).
+- **Política de engajamento da Meta (F5-T26):** o prompt do Instagram pede "uma pergunta para comentários"; conferir se isso é aceitável.
+- **Respostas das redes que o código assume (F5-T26):** o `media_id` do Instagram quando a resposta de `media_publish` se perde; o efeito de repetir o `finish` do Reel do Facebook; o campo do link na resposta de status do TikTok.
+- **TikTok: `creator_info` e privacidade (F5-T23):** depois da T26, implementar `creator_info`, a escolha de privacidade por publicação (coluna `privacy`, campo no agendamento, schema gerado) e o `audited` na API, juntos.
 
 **Passos reais embutidos em tarefas de código.** Não têm ID próprio: a tarefa continua na fase de origem, fecha só com fakes (`MockTransport`, `FakeTunnelProvider`, `FakeLambdaClient`, `tofu validate`) e o passo real roda aqui, depois do uso local. Cada um está marcado como "Etapa final" na ficha.
 
@@ -470,7 +480,7 @@ As estimativas somam dias de trabalho focado. As datas dependem da sua dedicaç�
 
 ## 10. Próximos passos imediatos
 
-A F0 está concluída no código (T01 a T21 e T25 a T27). As tarefas que dependem de contas externas (F0-T22 a F0-T24) foram para a **Etapa final**, junto com as demais de ação externa (F1-T30, F2-T16, F4-T09, F5-T03 e F5-T08). O primeiro uso é local. Em ordem:
+A F0 está concluída no código (T01 a T21 e T25 a T27). As tarefas que dependem de contas externas (F0-T22 a F0-T24) foram para a **Etapa final**, junto com as demais de ação externa (F1-T30, F2-T16, F4-T09, F5-T03, F5-T08, F5-T23 e F5-T26). O primeiro uso é local. Em ordem:
 
 1. Comece a F1 pelas fichas em `docs/plano/F1-*.md`, conferindo os nomes reais da F0 (ver o aviso no topo de F1-1).
 2. Ao fechar cada fase, rode `/detail-phase <próxima fase> revisar` antes de começá-la.

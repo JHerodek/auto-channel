@@ -25,12 +25,12 @@ def test_every_network_with_a_publisher_has_a_token_provider() -> None:
 async def test_meta_networks_no_longer_fail_with_no_token_provider(
     platform: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    async def fake_provider(session: object, kek: object, account: object) -> str:
+    async def fake_provider(session: object, kek: object, account: object, **kwargs: object) -> str:
         return "test-token-0000"
 
     providers = {**publish._token_providers(), platform: fake_provider}
     monkeypatch.setattr(publish, "_token_providers", lambda: providers)
-    ctx = cast(Any, SimpleNamespace(kek=object()))
+    ctx = cast(Any, SimpleNamespace(kek=object(), session_factory=object()))
 
     token = await publish._access_token(cast(Any, None), ctx, _account(platform))
 
@@ -38,7 +38,7 @@ async def test_meta_networks_no_longer_fail_with_no_token_provider(
 
 
 async def test_a_network_without_provider_still_fails_clearly() -> None:
-    ctx = cast(Any, SimpleNamespace(kek=object()))
+    ctx = cast(Any, SimpleNamespace(kek=object(), session_factory=object()))
     with pytest.raises(PermanentError) as info:
         await publish._access_token(cast(Any, None), ctx, _account("x"))
     assert info.value.code == "publish.no_token_provider"

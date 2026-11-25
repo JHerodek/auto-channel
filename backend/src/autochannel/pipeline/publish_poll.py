@@ -18,6 +18,7 @@ from autochannel.jobs.queue import enqueue
 from autochannel.jobs.registry import JobContext, job_handler
 from autochannel.pipeline import distribution_state, publish
 from autochannel.pipeline import productions as production_service
+from autochannel.publishers.account_ref import ref_of
 from autochannel.publishers.base import UploadContext
 from autochannel.publishers.registry import poll_rate_key
 
@@ -76,7 +77,9 @@ async def poll_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[str
         external_id = publication.external_id
         project_id = publication.project_id
         publisher = publish.publisher_for_account(account)
-        token = await publish._access_token(session, ctx, account)
+        account_ref = ref_of(account)  # a conta expira quando a sessão fecha
+    # Fora da sessão: o refresh do token não segura o lock de escrita (F5-T28).
+    token = await publish._access_token(None, ctx, account_ref)
 
     async def no_state(_state: dict[str, Any]) -> None:
         return None
