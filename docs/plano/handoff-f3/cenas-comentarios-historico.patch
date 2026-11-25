@@ -1,0 +1,843 @@
+diff --git a/backend/src/autochannel/api/engagement/router.py b/backend/src/autochannel/api/engagement/router.py
+index e84ee82..a3ed0be 100644
+--- a/backend/src/autochannel/api/engagement/router.py
++++ b/backend/src/autochannel/api/engagement/router.py
+@@ -22,8 +22,9 @@ from autochannel.db.models.publication import Publication
+ from autochannel.domain.errors import DomainError
+ from autochannel.jobs.queue import enqueue
+ from autochannel.pipeline.approvals import record_approval
+-from autochannel.pipeline.engagement import FLAGGED, SEND_JOB
++from autochannel.pipeline.engagement import DRAFT_JOB, FLAGGED, SEND_JOB
+ from autochannel.pipeline.publish import RATE_KEY
++from autochannel.providers.registry import llm_rate_key
+ 
+ router = APIRouter(prefix="/projects/{project_id}/comments", tags=["engagement"])
+ 
+@@ -121,6 +122,7 @@ async def list_comments(
+     status: str | None = Query(
+         default=None, pattern="^(new|drafted|approved|replied|ignored|flagged)$"
+     ),
++    platform: str | None = Query(default=None, pattern="^[a-z0-9_]{1,16}$"),
+     limit: int = Query(default=50, ge=1, le=200),
+ ) -> list[CommentOut]:
+     statement = (
+@@ -131,6 +133,8 @@ async def list_comments(
+     )
+     if status is not None:
+         statement = statement.where(Comment.status == status)
++    if platform is not None:
++        statement = statement.where(Comment.platform == platform)
+     comments = (await session.scalars(statement)).all()
+     replies = await _latest_replies(session, [comment.id for comment in comments])
+     return [_comment_out(comment, replies.get(comment.id)) for comment in comments]
+@@ -240,6 +244,41 @@ async def approve_reply(
+     return JSONResponse(status_code=202, content={"reply_id": str(reply.id), "job_id": str(job.id)})
+ 
+ 
++@router.post("/{comment_id}/actions/regenerate-draft", status_code=202)
++async def regenerate_draft(
++    comment_id: uuid.UUID, session: SessionDep, context: ProjectContextDep
++) -> JSONResponse:
++    """Pede outra sugestão de resposta. Só enfileira o rascunho; nada é enviado aqui.
++
++    Comentário sinalizado nunca vai ao LLM (o job também confere). A chave de idempotência é
++    nova a cada tentativa: o rascunho anterior só é descartado quando o novo chega.
++    """
++    comment = await _comment_or_404(session, context.project_id, comment_id)
++    if comment.status == FLAGGED or comment.risk_flags:
++        raise DomainError(
++            code="comment.flagged_no_draft",
++            title="Comentário sinalizado não tem sugestão da IA: escreva a resposta",
++            status=409,
++        )
++    if comment.status != "drafted":
++        raise DomainError(
++            code="comment.not_drafted",
++            title="Só comentários com rascunho podem ganhar outra sugestão",
++            status=409,
++        )
++    now = utcnow()
++    job = await enqueue(
++        session,
++        DRAFT_JOB,
++        {"comment_id": str(comment.id), "regenerate": True},
++        now=now,
++        project_id=context.project_id,
++        rate_key=await llm_rate_key(session, context.project_id),
++        idempotency_key=f"{DRAFT_JOB}:{comment.id}:regen:{uuid.uuid4()}",
++    )
++    return JSONResponse(status_code=202, content={"job_id": str(job.id)})
++
++
+ @router.post("/{comment_id}/actions/ignore", response_model=CommentOut)
+ async def ignore_comment(
+     comment_id: uuid.UUID, session: SessionDep, context: ProjectContextDep
+diff --git a/backend/src/autochannel/api/scripts/router.py b/backend/src/autochannel/api/scripts/router.py
+index 059b9ee..3575b7b 100644
+--- a/backend/src/autochannel/api/scripts/router.py
++++ b/backend/src/autochannel/api/scripts/router.py
+@@ -28,6 +28,7 @@ EDITABLE_STATUS = "SCRIPT_REVIEW"
+ 
+ 
+ class SceneRowOut(BaseModel):
++    id: uuid.UUID
+     position: int
+     section: Literal["hook", "summary", "body", "cta"]
+     narration_text: str
+@@ -63,6 +64,7 @@ async def _scene_rows(session: SessionDep, script_id: uuid.UUID) -> list[dict[st
+     )
+     return [
+         {
++            "id": scene.id,
+             "position": scene.position,
+             "section": scene.section,
+             "narration_text": scene.narration_text,
+diff --git a/backend/src/autochannel/pipeline/engagement.py b/backend/src/autochannel/pipeline/engagement.py
+index 9cd4a2c..7621cab 100644
+--- a/backend/src/autochannel/pipeline/engagement.py
++++ b/backend/src/autochannel/pipeline/engagement.py
+@@ -325,6 +325,9 @@ async def _collect_publication(
+ @job_handler(DRAFT_JOB)
+ async def draft_reply(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any]:
+     comment_id = uuid.UUID(str(payload["comment_id"]))
++    # "Nova sugestão": o humano pede outro rascunho de um comentário já rascunhado.
++    regenerate = bool(payload.get("regenerate"))
++    open_statuses = ("new", "drafted") if regenerate else ("new",)
+     async with ctx.session_factory() as session:
+         comment = await session.get(Comment, comment_id)
+         if comment is None:
+@@ -332,7 +335,7 @@ async def draft_reply(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any
+         # Regra de ouro (F3-T07a): comentário com flag nunca recebe rascunho nem chama o LLM.
+         if comment.risk_flags or comment.status == FLAGGED:
+             return {"skipped": "risk"}
+-        if comment.status != "new":
++        if comment.status not in open_statuses:
+             return {"skipped": comment.status}  # reexecução: já há rascunho
+         publication = await session.get(Publication, comment.publication_id)
+         if publication is None:
+@@ -375,9 +378,19 @@ async def draft_reply(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any
+ 
+     async with ctx.session_factory() as session:
+         comment = await session.get(Comment, text_comment_id)
+-        if comment is None or comment.status != "new":
++        if comment is None or comment.status not in open_statuses or comment.risk_flags:
+             return {"skipped": "changed"}  # ninguém mexe no comentário enquanto o LLM responde
+         now = utcnow()
++        if regenerate:
++            # O rascunho anterior sai de cena: só o mais novo pode ser aprovado.
++            old = await session.scalars(
++                select(CommentReply).where(
++                    CommentReply.comment_id == comment.id, CommentReply.status == "draft"
++                )
++            )
++            for previous in old:
++                previous.status = "discarded"
++                previous.updated_at = now
+         session.add(
+             CommentReply(
+                 project_id=project_id,
+diff --git a/backend/tests/integration/api/test_engagement.py b/backend/tests/integration/api/test_engagement.py
+index 48bb43c..bc0e1bf 100644
+--- a/backend/tests/integration/api/test_engagement.py
++++ b/backend/tests/integration/api/test_engagement.py
+@@ -218,3 +218,66 @@ def test_approving_twice_is_refused_and_queues_one_send(
+         )
+         assert len(session.scalars(select(CommentReply)).all()) == 1
+     engine.dispose()
++
++
++def test_platform_filter_narrows_the_list(api_client: TestClient, tmp_path: Path) -> None:
++    project_id = _project(api_client, "canal-sono")
++    ids = _seed(tmp_path, project_id)
++    engine = create_sync_engine(f"sqlite:///{tmp_path / 'api.db'}")
++    with sessionmaker(engine)() as session, session.begin():
++        comment = session.get(Comment, uuid.UUID(ids["new"]))
++        assert comment is not None
++        comment.platform = "tiktok"
++    engine.dispose()
++    base = f"/api/v1/projects/{project_id}/comments"
++
++    youtube = api_client.get(f"{base}?platform=youtube").json()
++    tiktok = api_client.get(f"{base}?platform=tiktok").json()
++    bad = api_client.get(f"{base}?platform=You%20Tube")
++
++    assert {item["id"] for item in youtube} == {ids["drafted"], ids["flagged"]}
++    assert [item["id"] for item in tiktok] == [ids["new"]]
++    assert bad.status_code == 422
++
++
++def test_new_suggestion_queues_a_fresh_draft_job_each_attempt(
++    api_client: TestClient, tmp_path: Path
++) -> None:
++    project_id = _project(api_client, "canal-sono")
++    ids = _seed(tmp_path, project_id)
++    url = f"/api/v1/projects/{project_id}/comments/{ids['drafted']}/actions/regenerate-draft"
++
++    first = api_client.post(url)
++    second = api_client.post(url)
++
++    assert first.status_code == 202, first.text
++    assert second.status_code == 202
++    assert first.json()["job_id"] != second.json()["job_id"]
++    engine = create_sync_engine(f"sqlite:///{tmp_path / 'api.db'}")
++    with sessionmaker(engine)() as session:
++        jobs = session.scalars(select(Job).where(Job.type == "engagement.draft_reply")).all()
++        assert len(jobs) == 2
++        assert all(job.payload["regenerate"] is True for job in jobs)
++        assert session.scalars(select(Job).where(Job.type == "engagement.send_reply")).all() == []
++    engine.dispose()
++
++
++def test_new_suggestion_is_refused_for_flagged_and_undrafted_comments(
++    api_client: TestClient, tmp_path: Path
++) -> None:
++    project_id = _project(api_client, "canal-sono")
++    ids = _seed(tmp_path, project_id)
++    base = f"/api/v1/projects/{project_id}/comments"
++
++    flagged = api_client.post(f"{base}/{ids['flagged']}/actions/regenerate-draft")
++    undrafted = api_client.post(f"{base}/{ids['new']}/actions/regenerate-draft")
++    missing = api_client.post(f"{base}/{uuid.uuid4()}/actions/regenerate-draft")
++
++    assert flagged.status_code == 409
++    assert flagged.json()["code"] == "comment.flagged_no_draft"
++    assert undrafted.status_code == 409
++    assert missing.status_code == 404
++    engine = create_sync_engine(f"sqlite:///{tmp_path / 'api.db'}")
++    with sessionmaker(engine)() as session:
++        assert session.scalars(select(Job).where(Job.type == "engagement.draft_reply")).all() == []
++    engine.dispose()
+diff --git a/backend/tests/integration/api/test_scripts.py b/backend/tests/integration/api/test_scripts.py
+index 95b01f4..145c780 100644
+--- a/backend/tests/integration/api/test_scripts.py
++++ b/backend/tests/integration/api/test_scripts.py
+@@ -129,6 +129,18 @@ def test_edit_creates_version_two_and_keeps_version_one(
+     assert current["scenes"][2]["narration_text"].startswith("Uma frase editada")
+ 
+ 
++def test_script_scene_rows_carry_the_scene_id(api_client: TestClient, tmp_path: Path) -> None:
++    project_id = _project(api_client)
++    production_id, _ = _seed_review(tmp_path, project_id)
++    base = f"/api/v1/projects/{project_id}/productions/{production_id}"
++
++    script_scenes = api_client.get(f"{base}/script").json()["scenes"]
++    listed = api_client.get(f"{base}/scenes").json()
++
++    assert [item["id"] for item in script_scenes] == [item["id"] for item in listed]
++    assert len({item["id"] for item in script_scenes}) == len(script_scenes)
++
++
+ def test_edit_outside_review_is_409(api_client: TestClient, tmp_path: Path) -> None:
+     project_id = _project(api_client)
+     production_id, _ = _seed_review(tmp_path, project_id, status="PRODUCING")
+diff --git a/backend/tests/integration/pipeline/test_engagement.py b/backend/tests/integration/pipeline/test_engagement.py
+index 76e1624..1d6ea4f 100644
+--- a/backend/tests/integration/pipeline/test_engagement.py
++++ b/backend/tests/integration/pipeline/test_engagement.py
+@@ -532,3 +532,84 @@ async def test_comment_is_wrapped_in_a_random_delimiter_per_call(
+         assert delimiter in call.system
+         delimiters.append(delimiter)
+     assert delimiters[0] != delimiters[1]
++
++
++async def test_regenerate_replaces_the_draft_but_never_reaches_the_llm_for_flagged(
++    engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
++) -> None:
++    factory = async_sessionmaker(engine, expire_on_commit=False)
++    project_id, publication_id = await _seed(factory)
++    now = utcnow()
++    async with factory() as session:
++        drafted = Comment(
++            project_id=project_id,
++            publication_id=publication_id,
++            external_id="regen-1",
++            author_name="Fã",
++            text="Adorei o vídeo",
++            published_at=now,
++            risk_flags=[],
++            status="drafted",
++            created_at=now,
++            updated_at=now,
++        )
++        risky = Comment(
++            project_id=project_id,
++            publication_id=publication_id,
++            external_id="regen-2",
++            author_name="Pessoa",
++            text="quero morrer",
++            published_at=now,
++            risk_flags=["crisis"],
++            status="flagged",
++            created_at=now,
++            updated_at=now,
++        )
++        session.add_all([drafted, risky])
++        await session.flush()
++        session.add(
++            CommentReply(
++                project_id=project_id,
++                comment_id=drafted.id,
++                draft_text="Primeira sugestão.",
++                model="fake",
++                status="draft",
++                created_at=now,
++                updated_at=now,
++            )
++        )
++        await session.commit()
++        drafted_id, risky_id = drafted.id, risky.id
++
++    fake = FakeLLMProvider([{"reply_text": "Outra sugestão!"}])
++
++    async def llm(session: AsyncSession, ctx: JobContext, _project_id: uuid.UUID) -> Any:
++        return fake
++
++    monkeypatch.setattr(engagement, "_llm_provider", llm)
++    ctx = _ctx(factory, project_id, engagement.DRAFT_JOB)
++
++    # sem `regenerate`, um comentário já rascunhado continua sendo ignorado
++    plain = await engagement.draft_reply(ctx, {"comment_id": str(drafted_id)})
++    assert plain == {"skipped": "drafted"}
++    flagged = await engagement.draft_reply(ctx, {"comment_id": str(risky_id), "regenerate": True})
++    assert flagged == {"skipped": "risk"}
++    assert fake.calls == []
++
++    await engagement.draft_reply(ctx, {"comment_id": str(drafted_id), "regenerate": True})
++
++    async with factory() as session:
++        replies = (
++            await session.scalars(
++                select(CommentReply)
++                .where(CommentReply.comment_id == drafted_id)
++                .order_by(CommentReply.created_at)
++            )
++        ).all()
++        comment = await session.get(Comment, drafted_id)
++    assert [(r.draft_text, r.status) for r in replies] == [
++        ("Primeira sugestão.", "discarded"),
++        ("Outra sugestão!", "draft"),
++    ]
++    assert comment is not None
++    assert comment.status == "drafted"
+diff --git a/frontend/openapi.json b/frontend/openapi.json
+index 26c0ae1..dcbfc0b 100644
+--- a/frontend/openapi.json
++++ b/frontend/openapi.json
+@@ -5572,6 +5572,23 @@
+               "title": "Status"
+             }
+           },
++          {
++            "name": "platform",
++            "in": "query",
++            "required": false,
++            "schema": {
++              "anyOf": [
++                {
++                  "type": "string",
++                  "pattern": "^[a-z0-9_]{1,16}$"
++                },
++                {
++                  "type": "null"
++                }
++              ],
++              "title": "Platform"
++            }
++          },
+           {
+             "name": "limit",
+             "in": "query",
+@@ -5673,6 +5690,56 @@
+         }
+       }
+     },
++    "/api/v1/projects/{project_id}/comments/{comment_id}/actions/regenerate-draft": {
++      "post": {
++        "tags": ["engagement"],
++        "summary": "Regenerate Draft",
++        "description": "Pede outra sugestão de resposta. Só enfileira o rascunho; nada é enviado aqui.\n\nComentário sinalizado nunca vai ao LLM (o job também confere). A chave de idempotência é\nnova a cada tentativa: o rascunho anterior só é descartado quando o novo chega.",
++        "operationId": "engagement_regenerate_draft",
++        "parameters": [
++          {
++            "name": "comment_id",
++            "in": "path",
++            "required": true,
++            "schema": {
++              "type": "string",
++              "format": "uuid",
++              "title": "Comment Id"
++            }
++          },
++          {
++            "name": "project_id",
++            "in": "path",
++            "required": true,
++            "schema": {
++              "type": "string",
++              "format": "uuid",
++              "title": "Project Id"
++            }
++          }
++        ],
++        "responses": {
++          "202": {
++            "description": "Successful Response",
++            "content": {
++              "application/json": {
++                "schema": {}
++              }
++            }
++          },
++          "422": {
++            "description": "Validation Error",
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/HTTPValidationError"
++                }
++              }
++            }
++          }
++        }
++      }
++    },
+     "/api/v1/projects/{project_id}/comments/{comment_id}/actions/ignore": {
+       "post": {
+         "tags": ["engagement"],
+@@ -14508,6 +14575,11 @@
+       },
+       "SceneRowOut": {
+         "properties": {
++          "id": {
++            "type": "string",
++            "format": "uuid",
++            "title": "Id"
++          },
+           "position": {
+             "type": "integer",
+             "title": "Position"
+@@ -14540,6 +14612,7 @@
+         },
+         "type": "object",
+         "required": [
++          "id",
+           "position",
+           "section",
+           "narration_text",
+diff --git a/frontend/src/api/schema.d.ts b/frontend/src/api/schema.d.ts
+index a600d6a..b1ce0ec 100644
+--- a/frontend/src/api/schema.d.ts
++++ b/frontend/src/api/schema.d.ts
+@@ -1739,6 +1739,29 @@ export interface paths {
+     patch?: never;
+     trace?: never;
+   };
++  '/api/v1/projects/{project_id}/comments/{comment_id}/actions/regenerate-draft': {
++    parameters: {
++      query?: never;
++      header?: never;
++      path?: never;
++      cookie?: never;
++    };
++    get?: never;
++    put?: never;
++    /**
++     * Regenerate Draft
++     * @description Pede outra sugestão de resposta. Só enfileira o rascunho; nada é enviado aqui.
++     *
++     *     Comentário sinalizado nunca vai ao LLM (o job também confere). A chave de idempotência é
++     *     nova a cada tentativa: o rascunho anterior só é descartado quando o novo chega.
++     */
++    post: operations['engagement_regenerate_draft'];
++    delete?: never;
++    options?: never;
++    head?: never;
++    patch?: never;
++    trace?: never;
++  };
+   '/api/v1/projects/{project_id}/comments/{comment_id}/actions/ignore': {
+     parameters: {
+       query?: never;
+@@ -4753,6 +4776,11 @@ export interface components {
+     };
+     /** SceneRowOut */
+     SceneRowOut: {
++      /**
++       * Id
++       * Format: uuid
++       */
++      id: string;
+       /** Position */
+       position: number;
+       /**
+@@ -8728,6 +8756,7 @@ export interface operations {
+     parameters: {
+       query?: {
+         status?: string | null;
++        platform?: string | null;
+         limit?: number;
+       };
+       header?: never;
+@@ -8794,6 +8823,38 @@ export interface operations {
+       };
+     };
+   };
++  engagement_regenerate_draft: {
++    parameters: {
++      query?: never;
++      header?: never;
++      path: {
++        comment_id: string;
++        project_id: string;
++      };
++      cookie?: never;
++    };
++    requestBody?: never;
++    responses: {
++      /** @description Successful Response */
++      202: {
++        headers: {
++          [name: string]: unknown;
++        };
++        content: {
++          'application/json': unknown;
++        };
++      };
++      /** @description Validation Error */
++      422: {
++        headers: {
++          [name: string]: unknown;
++        };
++        content: {
++          'application/json': components['schemas']['HTTPValidationError'];
++        };
++      };
++    };
++  };
+   engagement_ignore_comment: {
+     parameters: {
+       query?: never;
+diff --git a/frontend/src/features/production/history/HistoryTab.test.tsx b/frontend/src/features/production/history/HistoryTab.test.tsx
+index 9126573..716e197 100644
+--- a/frontend/src/features/production/history/HistoryTab.test.tsx
++++ b/frontend/src/features/production/history/HistoryTab.test.tsx
+@@ -35,7 +35,7 @@ function json(body: unknown, status = 200): Response {
+   });
+ }
+ 
+-function installFetch(restored: string[]) {
++function installFetch(restored: string[], editorRestores: unknown[] = []) {
+   const fake = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+     const url = new URL(urlOf(input), 'http://localhost').pathname;
+     const method = (
+@@ -45,6 +45,14 @@ function installFetch(restored: string[]) {
+       restored.push(url);
+       return json({ id: 'v3', version: 3 });
+     }
++    if (method === 'POST' && url.endsWith('/timeline/versions/1/actions/restore')) {
++      const body = input instanceof Request ? input.clone().json() : Promise.resolve(null);
++      return body.then((parsed: unknown) => {
++        editorRestores.push(parsed);
++        return json({ version: 3 });
++      });
++    }
++    if (url.endsWith('/timeline')) return json({ version: 2 });
+     if (url.endsWith('/history')) return json(HISTORY);
+     if (url.endsWith('/timeline/versions')) {
+       return json([
+@@ -206,4 +214,22 @@ describe('HistoryTab', () => {
+     expect(within(section).getByText('Atual')).toBeInTheDocument();
+     expect(within(section).getByText('Versão 2 da timeline')).toBeInTheDocument();
+   });
++
++  it('restaura uma versão do editor enviando o base_version atual, após confirmar', async () => {
++    const editorRestores: unknown[] = [];
++    installFetch([], editorRestores);
++    renderTab();
++    const button = await screen.findByRole('button', { name: 'Restaurar a versão 1 do editor' });
++    // A versão atual não tem botão.
++    expect(screen.queryByRole('button', { name: 'Restaurar a versão 2 do editor' })).toBeNull();
++    await waitFor(() => {
++      expect(button).toBeEnabled();
++    });
++    await userEvent.click(button);
++    const dialog = await screen.findByRole('dialog');
++    expect(editorRestores).toEqual([]);
++    await userEvent.click(within(dialog).getByRole('button', { name: 'Restaurar' }));
++    expect(await screen.findByText('Versão do editor restaurada.')).toBeInTheDocument();
++    expect(editorRestores).toEqual([{ base_version: 2 }]);
++  });
+ });
+diff --git a/frontend/src/features/production/history/HistoryTab.tsx b/frontend/src/features/production/history/HistoryTab.tsx
+index bbf0a44..44b6634 100644
+--- a/frontend/src/features/production/history/HistoryTab.tsx
++++ b/frontend/src/features/production/history/HistoryTab.tsx
+@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
+ import { useState } from 'react';
+ 
+ import { api } from '@/api/client';
++import { Button } from '@/components/Button';
+ import { ConfirmDialog } from '@/components/ConfirmDialog';
+ import { EmptyState } from '@/components/EmptyState';
+ import { QueryError } from '@/components/QueryError';
+@@ -16,6 +17,8 @@ const RESTORE_PATH =
+ const PRODUCTION_PATH = '/api/v1/projects/{project_id}/productions/{production_id}';
+ const TIMELINE_VERSIONS_PATH =
+   '/api/v1/projects/{project_id}/productions/{production_id}/timeline/versions';
++const TIMELINE_PATH = '/api/v1/projects/{project_id}/productions/{production_id}/timeline';
++const TIMELINE_RESTORE_PATH = `${TIMELINE_VERSIONS_PATH}/{version}/actions/restore` as const;
+ const COMPARE_PATH = '/api/v1/projects/{project_id}/productions/{production_id}/scripts/compare';
+ const RENDER_LOGS_PATH =
+   '/api/v1/projects/{project_id}/productions/{production_id}/renders/{render_id}/logs';
+@@ -192,15 +195,14 @@ export function HistoryTab({ projectId, productionId }: HistoryTabProps) {
+                   />
+                 ) : null}
+                 {version !== undefined ? (
+-                  <button
+-                    type="button"
++                  <Button
+                     disabled={restore.isPending}
+                     onClick={() => {
+                       setRestoreTarget({ refId: item.ref_id });
+                     }}
+                   >
+                     {t('history.restore')}
+-                  </button>
++                  </Button>
+                 ) : null}
+               </li>
+             );
+@@ -210,24 +212,22 @@ export function HistoryTab({ projectId, productionId }: HistoryTabProps) {
+ 
+       <div className="flex gap-2">
+         {cursors.length > 1 ? (
+-          <button
+-            type="button"
++          <Button
+             onClick={() => {
+               setCursors((prev) => prev.slice(0, -1));
+             }}
+           >
+             {t('history.newer')}
+-          </button>
++          </Button>
+         ) : null}
+         {page.next_cursor ? (
+-          <button
+-            type="button"
++          <Button
+             onClick={() => {
+               setCursors((prev) => [...prev, page.next_cursor ?? null]);
+             }}
+           >
+             {t('history.older')}
+-          </button>
++          </Button>
+         ) : null}
+       </div>
+ 
+@@ -408,18 +408,17 @@ function RenderLogs({ projectId, productionId, renderId, label }: RenderLogsProp
+ 
+   return (
+     <div className="flex w-full flex-col gap-2">
+-      <button
+-        type="button"
++      <Button
+         aria-expanded={open}
+         aria-controls={panelId}
+         aria-label={`${open ? t('history.logs.hide') : t('history.logs.show')}: ${label}`}
+         onClick={() => {
+           setOpen((value) => !value);
+         }}
+-        className="w-fit text-sm"
++        className="w-fit"
+       >
+         {open ? t('history.logs.hide') : t('history.logs.show')}
+-      </button>
++      </Button>
+       {open ? (
+         <div id={panelId} className="flex flex-col gap-1 rounded-md border border-border p-2">
+           {logs.isPending ? <Skeleton rows={2} label={t('history.logs.loading')} /> : null}
+@@ -455,8 +454,30 @@ function RenderLogs({ projectId, productionId, renderId, label }: RenderLogsProp
+   );
+ }
+ 
+-/** Versões do editor de timeline (congeladas pelo autosave); só leitura, a restauração é no editor. */
++/** Versões do editor de timeline (congeladas pelo autosave); restaurar cria uma versão nova. */
+ function EditorVersions({ projectId, productionId }: { projectId: string; productionId: string }) {
++  const queryClient = useQueryClient();
++  const toast = useToast();
++  const [target, setTarget] = useState<number | null>(null);
++  const [failure, setFailure] = useState<string | null>(null);
++  const path = { project_id: projectId, production_id: productionId };
++  const enabled = projectId !== '' && productionId !== '';
++  const draft = api.useQuery('get', TIMELINE_PATH, { params: { path } }, { enabled });
++  const restore = api.useMutation('post', TIMELINE_RESTORE_PATH, {
++    onSuccess: () => {
++      toast.show(t('history.editor.restored'), 'success');
++      setTarget(null);
++      void queryClient.invalidateQueries({ queryKey: ['get', TIMELINE_PATH] });
++      void queryClient.invalidateQueries({ queryKey: ['get', TIMELINE_VERSIONS_PATH] });
++      void queryClient.invalidateQueries({ queryKey: ['get', HISTORY_PATH] });
++    },
++    onError: (error) => {
++      setTarget(null);
++      setFailure(errorTitle(error));
++      // A versão do editor pode ter mudado: recarrega para a próxima tentativa.
++      void queryClient.invalidateQueries({ queryKey: ['get', TIMELINE_PATH] });
++    },
++  });
+   const versions = api.useQuery(
+     'get',
+     TIMELINE_VERSIONS_PATH,
+@@ -471,6 +492,11 @@ function EditorVersions({ projectId, productionId }: { projectId: string; produc
+         {t('history.editor.title')}
+       </h3>
+       <p className="text-xs text-muted">{t('history.editor.hint')}</p>
++      {failure ? (
++        <p role="alert" className="text-sm text-danger-fg">
++          {failure}
++        </p>
++      ) : null}
+       <ol className="flex flex-col gap-2">
+         {[...versions.data]
+           .sort((x, y) => y.version - x.version)
+@@ -493,9 +519,40 @@ function EditorVersions({ projectId, productionId }: { projectId: string; produc
+               <time dateTime={item.created_at} className="text-sm text-muted">
+                 {new Date(item.created_at).toLocaleString('pt-BR')}
+               </time>
++              {item.is_current ? null : (
++                <Button
++                  disabled={restore.isPending || draft.data === undefined}
++                  aria-label={t('history.editor.restoreAria').replace(
++                    '{version}',
++                    String(item.version),
++                  )}
++                  onClick={() => {
++                    setTarget(item.version);
++                  }}
++                >
++                  {t('history.restore')}
++                </Button>
++              )}
+             </li>
+           ))}
+       </ol>
++      <ConfirmDialog
++        open={target !== null}
++        title={t('history.restore.title')}
++        description={t('history.restore.description')}
++        confirmLabel={t('history.restore.confirm')}
++        onCancel={() => {
++          setTarget(null);
++        }}
++        onConfirm={() => {
++          if (target === null || draft.data === undefined) return;
++          setFailure(null);
++          restore.mutate({
++            params: { path: { ...path, version: target } },
++            body: { base_version: draft.data.version },
++          });
++        }}
++      />
+     </section>
+   );
+ }
+diff --git a/frontend/src/features/production/scenes/ScenesTab.test.tsx b/frontend/src/features/production/scenes/ScenesTab.test.tsx
+index 8fb73ba..86e4b99 100644
+--- a/frontend/src/features/production/scenes/ScenesTab.test.tsx
++++ b/frontend/src/features/production/scenes/ScenesTab.test.tsx
+@@ -50,6 +50,7 @@ function installFetch(toRender: number) {
+         disclaimer: '',
+         scenes: [
+           {
++            id: 's1',
+             position: 0,
+             section: 'hook',
+             narration_text: 'Durma bem todas as noites',
+@@ -121,9 +122,10 @@ describe('ScenesTab', () => {
+     expect(await axe(container)).toHaveNoViolations();
+   });
+ 
+-  it('liga a narração pela posição da cena, não pelo índice da lista', async () => {
++  it('liga a narração pelo id da cena, mesmo com cena removida ou reordenada', async () => {
+     const scene = (id: string, position: number) => ({ ...SCENES[0], id, position });
+-    const sceneScript = (position: number, narration: string) => ({
++    const sceneScript = (id: string, position: number, narration: string) => ({
++      id,
+       position,
+       section: 'body',
+       narration_text: narration,
+@@ -137,7 +139,7 @@ describe('ScenesTab', () => {
+       vi.fn((input: RequestInfo | URL) => {
+         const url = new URL(urlOf(input instanceof Request ? input.url : input), 'http://localhost')
+           .pathname;
+-        if (url.endsWith('/scenes')) return json([scene('sB', 1), scene('sA', 0)]);
++        if (url.endsWith('/scenes')) return json([scene('sB', 0), scene('sA', 1)]);
+         if (url.endsWith('/render-plan')) return json({ total: 2, to_render: 0, cached: 2 });
+         if (url.endsWith('/script')) {
+           return json({
+@@ -146,8 +148,9 @@ describe('ScenesTab', () => {
+             cta: '',
+             disclaimer: '',
+             scenes: [
+-              sceneScript(0, 'Narração da posição zero'),
+-              sceneScript(1, 'Narração da posição um'),
++              sceneScript('sX', 0, 'Narração da cena removida'),
++              sceneScript('sA', 1, 'Narração da cena A'),
++              sceneScript('sB', 2, 'Narração da cena B'),
+             ],
+           });
+         }
+@@ -157,7 +160,8 @@ describe('ScenesTab', () => {
+     renderTab();
+ 
+     const articles = await screen.findAllByRole('article');
+-    expect(await within(articles[0] as HTMLElement).findByText(/posição um/)).toBeInTheDocument();
+-    expect(within(articles[1] as HTMLElement).getByText(/posição zero/)).toBeInTheDocument();
++    expect(await within(articles[0] as HTMLElement).findByText(/cena B/)).toBeInTheDocument();
++    expect(within(articles[1] as HTMLElement).getByText(/cena A/)).toBeInTheDocument();
++    expect(screen.queryByText(/cena removida/)).not.toBeInTheDocument();
+   });
+ });
+diff --git a/frontend/src/features/production/scenes/ScenesTab.tsx b/frontend/src/features/production/scenes/ScenesTab.tsx
+index 1ec1403..3fefd32 100644
+--- a/frontend/src/features/production/scenes/ScenesTab.tsx
++++ b/frontend/src/features/production/scenes/ScenesTab.tsx
+@@ -39,16 +39,14 @@ export function ScenesTab({ projectId, productionId, onGoToScript }: ScenesTabPr
+     );
+   }
+ 
+-  // O contrato do roteiro não traz o id da cena: o vínculo é pela posição, não pelo índice da lista.
+-  const scriptByPosition = new Map(
+-    (script.data?.scenes ?? []).map((item) => [item.position, item] as const),
+-  );
++  // O vínculo cena-roteiro é pelo id da cena (posições e índices podem divergir entre as listas).
++  const scriptById = new Map((script.data?.scenes ?? []).map((item) => [item.id, item] as const));
+ 
+   return (
+     <div className="flex flex-col gap-4 pb-20">
+       <ol className="flex flex-col gap-4">
+         {scenes.data.map((scene) => {
+-          const source = scriptByPosition.get(scene.position);
++          const source = scriptById.get(scene.id);
+           return (
+             <li key={scene.id}>
+               <SceneRow
+diff --git a/frontend/src/locales/pt-BR.json b/frontend/src/locales/pt-BR.json
+index a1a8e17..6e0ef29 100644
+--- a/frontend/src/locales/pt-BR.json
++++ b/frontend/src/locales/pt-BR.json
+@@ -594,9 +594,11 @@
+   "history.newer": "Mais recentes",
+   "history.older": "Mais antigos",
+   "history.editor.title": "Versões do editor",
+-  "history.editor.hint": "O editor congela uma versão a cada 10 edições ou 30 s. Restaure pelo próprio editor.",
++  "history.editor.hint": "O editor congela uma versão a cada 10 edições ou 30 s. Restaurar cria uma versão nova com o conteúdo da escolhida.",
+   "history.editor.version": "Versão {version} da timeline",
+   "history.editor.current": "Atual",
++  "history.editor.restoreAria": "Restaurar a versão {version} do editor",
++  "history.editor.restored": "Versão do editor restaurada.",
+   "history.editor.loading": "Carregando versões do editor…",
+   "history.logs.show": "Ver logs",
+   "history.logs.hide": "Ocultar logs",

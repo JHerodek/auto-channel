@@ -421,6 +421,41 @@ O que depende de você para fechar a Fase 5. Cada item diz em qual passo da fich
 | Fluxo de backup e restauração no desktop (IPC, diálogos, parada e reinício do supervisor) e revisão do `security-auditor` (zip slip, destino do arquivo, IPC) | F2-T08, passos 5 e 7 | Backend, API e tela `/settings/backup` prontos e testados; a restauração fica desativada fora do desktop. Depende de `runTool` (F2-T07, passo 4), que ainda não existe |
 | `tofu plan`/`apply`, `docker push` ao ECR, primeira invocação real do Lambda, domínio e primeiro `setup` do painel (**só se a F6 for usada**) | F6-T03b, F6-T04a (passo 7), F6-T04b (passo 6), F6-T05 | IaC validada com `tofu validate`; testes com `moto` e `FakeLambdaClient` |
 
+**Pendências da revisão da Fase 3 (PRs #90, #91 e #99, todos mesclados).** A auditoria da F3 foi corrigida nos P0, P1 e P2. O que sobrou fica aqui, em três grupos. Nada abaixo bloqueia o uso local com fakes.
+
+*Exige conta, chave ou GPU (ação do usuário):*
+
+- **Pixabay com chave real:** gravar cassetes (sem a chave, que vai na query) e conferir o `preview_url` (`videos.<tamanho>.thumbnail`), o cache de 24 h e o limite de 100 requisições por 60 s. O contrato foi conferido na documentação oficial em 25/11/2026, mas nunca contra a API real. Em `providers/stock/pixabay.py` e `providers/stock/cache.py`.
+- **Veo com chave real:** confirmar o teto de 300 MB no download em streaming (só vale quando a SDK devolve URI do host Google Files; senão o teto é checado depois de o arquivo estar na memória) e o custo real contra `usage_records`. Em `providers/video/veo.py`.
+- **YouTube real:** conferir a anti-duplicata de resposta (`comments.list`, 1 unidade de cota) e o custo na cota. Em `pipeline/engagement.py`.
+- **F3-T24 (ComfyUI):** já listada acima; precisa de GPU.
+
+*Código sem conta externa, ainda não feito (backlog; cada item pode virar uma tarefa pequena):*
+
+- **Download de Pexels e Pixabay** (`download`) ainda usa `raise_for_status`; deve tratar 4xx/5xx como a busca e mascarar a chave na URL.
+- **Anti-duplicata do YouTube** olha só a primeira página (100 respostas): paginar com `pageToken` e teto de páginas.
+- **Cache das buscas de stock** vive só na memória do processo e se perde ao reiniciar: persistir (tabela com `project_id`, migração).
+- **`allow_remote` do ComfyUI** bloqueia link-local só por IP literal e nomes conhecidos: resolver o DNS e validar o IP resolvido.
+- **Crossfade no render direto do roteiro** (sem rascunho do editor): só o caminho do editor faz crossfade de áudio.
+- **`GET /timeline` faz rebase e cria versão** como efeito colateral (a próxima operação do cliente leva 409 inesperado).
+- **Autosave por inatividade:** `should_freeze` mede desde a criação da versão, não desde a última operação.
+- **Mover clipe com transição** devolve erro genérico: mensagem clara dizendo qual clipe tem a transição.
+- **Cena `locked` no rebase** (ficha F3-T20): conferir e tratar.
+- **Hash da junção** usa o digest completo da cena A (legenda incluída) embora a junção não queime legenda: mexer só na legenda invalida as junções vizinhas à toa (manter a paridade plano × job).
+- **Ficha F3-T13** diz xfade `d/fps`; o código usa `(d-1)/fps` (justificado em comentário): atualizar a ficha.
+- **`scene_id` no contrato:** `SceneRowOut` não traz o id, então o frontend casa cena e roteiro por `position`.
+- **Histórico:** restaurar versão do editor (hoje só lista; exige o `base_version` do editor) e migrar os botões para o componente `Button`.
+- **Comentários:** "Nova sugestão" (outro rascunho por IA, com o mesmo guard de risco e aprovação humana) e filtro de plataforma; a API ainda não suporta.
+- **`preview_url` vazio:** o Pixabay pode não trazer miniatura; o consumidor não deve renderizar `<img src="">`.
+- **Teste intermitente:** `test_range_e2e::test_range_across_a_transition_matches_the_final_frame_by_frame` falhou uma vez em uma rodada de agente (`assert render is not None`) e não reproduziu (6 de 6 isolado e na suíte completa). Se voltar, investigar a remontagem do áudio em `pipeline/timeline.py` (`_audio_follows`).
+
+*Decisões suas:*
+
+- **Curva do crossfade de áudio:** hoje triangular (`CROSSFADE_CURVE = "tri"`), que pode deixar um vale de volume entre vozes sem relação; potência constante evita isso. Trocar é uma linha e a receita no hash invalida o cache.
+- **Cor dos segmentos:** as primárias são só marcadas, sem conversão de gamute (o `out_primaries` do `scale` passa por `rgba64le`, caro para hardware modesto), e HDR/BT.2020 de origem não é convertido. Decidir se vale o custo. Proxies e mezzanine não foram normalizados (não são segmentos concatenados); o cabeçalho ASS não tem `YCbCr Matrix`.
+- **Prioridade `preferred` do `AutoRules`** (regra automática de vídeo por IA): não foi exposta, pelo risco de mudar a semântica de provedores permitidos.
+- **CI da `main` sem confirmação:** o #99 foi mesclado em 25/11/2026 com o CI do GitHub Actions fora do ar em todo o repositório (jobs morrem em 2 a 4 s, sem passos nem logs, até na `main`). O conteúdo foi validado só localmente (backend 2188 testes, frontend 682, Playwright 12). Quando o Actions voltar (Settings → Billing, githubstatus.com), reexecutar o CI da `main` e conferir que os 4 jobs ficam verdes. A suíte completa do backend não foi repetida depois do último merge da `main` no #99.
+
 ## 6. Estratégia de testes
 
 | Fase | O que testar | Tipos |
