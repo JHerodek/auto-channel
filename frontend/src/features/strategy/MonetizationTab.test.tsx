@@ -58,7 +58,7 @@ interface Call {
 }
 
 /** fetch falso: devolve o estágio e registra cada chamada feita pela tela (sem rede). */
-function stubApi(linkStatus = 201, report: unknown = REPORT) {
+function stubApi(linkStatus = 201, report: unknown = REPORT, patchStatus = 200) {
   const calls: Call[] = [];
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const raw =
@@ -77,6 +77,11 @@ function stubApi(linkStatus = 201, report: unknown = REPORT) {
     if (path === '/api/v1/projects/p1/monetization' && method === 'GET') return json(report);
     if (path === '/api/v1/projects/p1/monetization/links' && method === 'POST') {
       return linkStatus === 201 ? json(LINK, 201) : json({ code: 'validation' }, linkStatus);
+    }
+    if (path === '/api/v1/projects/p1/monetization/links/l1' && method === 'PATCH') {
+      return patchStatus === 200
+        ? json({ ...LINK, name: 'Livro novo' })
+        : json({ code: 'link.invalid', title: 'Link recusado pelo servidor.' }, patchStatus);
     }
     if (path === '/api/v1/projects/p1/monetization/actions/collect') {
       return json({ job_id: 'j1' }, 202);
@@ -181,5 +186,64 @@ describe('MonetizationTab', () => {
     await waitFor(() => {
       expect(calls.some((call) => call.path.endsWith('/actions/collect'))).toBe(true);
     });
+  });
+
+  it('edits a link and sends a PATCH with the changed fields', async () => {
+    const calls = stubApi();
+    renderTab();
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Editar: Livro de sono' }));
+    const form = screen.getByRole('form', { name: 'Editar link de afiliado' });
+    const name = within(form).getByLabelText(/Nome/);
+    await user.clear(name);
+    await user.type(name, 'Livro novo');
+    await user.type(within(form).getByLabelText(/Tags/), 'sono, bebê');
+    await user.click(within(form).getByRole('button', { name: 'Salvar alterações' }));
+
+    await waitFor(() => {
+      expect(calls.some((call) => call.method === 'PATCH')).toBe(true);
+    });
+    const patch = calls.find((call) => call.method === 'PATCH');
+    expect(patch?.path).toBe('/api/v1/projects/p1/monetization/links/l1');
+    expect(patch?.body).toMatchObject({
+      name: 'Livro novo',
+      url: 'https://exemplo.com/livro',
+      network: 'amazon',
+      tags: ['sono', 'bebê'],
+      disclosure_text: 'Contém links de afiliado.',
+    });
+    expect(await screen.findByText('Link salvo.')).toBeInTheDocument();
+    expect(screen.queryByRole('form', { name: 'Editar link de afiliado' })).not.toBeInTheDocument();
+  });
+
+  it('refuses an http:// URL when editing and does not call the server', async () => {
+    const calls = stubApi();
+    renderTab();
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Editar: Livro de sono' }));
+    const form = screen.getByRole('form', { name: 'Editar link de afiliado' });
+    const url = within(form).getByLabelText(/URL/);
+    await user.clear(url);
+    await user.type(url, 'http://exemplo.com/livro');
+    await user.click(within(form).getByRole('button', { name: 'Salvar alterações' }));
+
+    expect(await within(form).findByRole('alert')).toHaveTextContent('https://');
+    expect(calls.some((call) => call.method === 'PATCH')).toBe(false);
+  });
+
+  it('shows the server cause when the edit fails', async () => {
+    stubApi(201, REPORT, 422);
+    renderTab();
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Editar: Livro de sono' }));
+    const form = screen.getByRole('form', { name: 'Editar link de afiliado' });
+    await user.click(within(form).getByRole('button', { name: 'Salvar alterações' }));
+
+    expect(await within(form).findByRole('alert')).toHaveTextContent(
+      'Link recusado pelo servidor.',
+    );
   });
 });

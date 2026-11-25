@@ -5,6 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 
 import { api } from '@/api/client';
 import type { components } from '@/api/schema';
+import { EmptyState } from '@/components/EmptyState';
 import { QueryError } from '@/components/QueryError';
 import { useToast } from '@/components/Toaster';
 import { JOB_RULE, useEventStream } from '@/hooks/useEventStream';
@@ -92,9 +93,15 @@ export default function KeywordsTab() {
 
   function startSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    runSearch();
+  }
+
+  /** Mesma ação do botão "Pesquisar" do cabeçalho; semente inválida foca o campo. */
+  function runSearch() {
     const trimmed = seed.trim().replace(/\s+/g, ' ');
     if (trimmed.length < MIN_SEED || trimmed.length > MAX_SEED) {
       setSeedError(t('strategy.keywords.seedHint'));
+      document.getElementById('keyword-seed')?.focus();
       return;
     }
     setSeedError(null);
@@ -236,10 +243,11 @@ export default function KeywordsTab() {
       {report.isPending ? (
         <LoadingBlock className="h-32" />
       ) : rows.length === 0 ? (
-        <div className="space-y-1">
-          <h3 className="font-medium">{t('strategy.keywords.empty.title')}</h3>
-          <p className="text-sm text-muted">{t('strategy.keywords.empty.description')}</p>
-        </div>
+        <EmptyState
+          title={t('strategy.keywords.empty.title')}
+          description={t('strategy.keywords.empty.description')}
+          action={{ label: t('strategy.keywords.empty.action'), onClick: runSearch }}
+        />
       ) : (
         <table className="w-full text-left">
           <caption className="sr-only">{t('strategy.keywords.title')}</caption>
