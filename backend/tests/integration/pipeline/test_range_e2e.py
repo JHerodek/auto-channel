@@ -25,6 +25,7 @@ from autochannel.db.models.audio_master import AudioMaster
 from autochannel.db.models.job import Job
 from autochannel.db.models.production import Production
 from autochannel.db.models.render import Render
+from autochannel.db.models.render_segment import RenderSegment
 from autochannel.db.models.scene import Scene
 from autochannel.db.models.script import Script
 from autochannel.db.models.timeline_draft import TimelineDraft
@@ -427,3 +428,48 @@ async def test_a_new_range_removes_the_previous_range_file(
     async with factory() as session:
         renders = (await session.scalars(select(Render).where(Render.variant == "range"))).all()
     assert sorted(render.output_asset_id is not None for render in renders) == [False, True]
+
+
+async def test_plan_and_junction_job_compute_the_same_junction_hash(
+    engine: AsyncEngine, tmp_path: Path
+) -> None:
+    """Paridade: o hash que o plano (`plan_render`) espera para J é o que o job `render.segment`
+    grava. Se divergirem, o segundo build re-renderiza a junção em vez de achá-la no cache."""
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, production_id, _ = await _setup(factory, tmp_path)
+    draft_id = await _draft_for(factory, project_id, production_id, [CLIP_FRAMES] * 3)
+    await _with_transition(factory, draft_id, "c1", "c2", 16)
+    payload = {"production_id": str(production_id), "draft_id": str(draft_id)}
+
+    await timeline_job.build_timeline(
+        _ctx(factory, "timeline.build", project_id, tmp_path), payload
+    )
+    first = await _render_row(factory, "long_16x9")
+    await _drain_render(factory, project_id, first.id, tmp_path)
+    await timeline_job.build_timeline(
+        _ctx(factory, "timeline.build", project_id, tmp_path), payload
+    )
+
+    async with factory() as session:
+        second = await session.scalar(
+            select(Render).where(Render.variant == "long_16x9").order_by(Render.version.desc())
+        )
+        assert second is not None
+        assert second.id != first.id
+        rows = (
+            await session.scalars(select(RenderSegment).where(RenderSegment.render_id == second.id))
+        ).all()
+        stored = {
+            row.segment_hash
+            for row in (
+                await session.scalars(
+                    select(RenderSegment).where(
+                        RenderSegment.render_id == first.id, RenderSegment.kind == "junction"
+                    )
+                )
+            ).all()
+        }
+    junctions = [row for row in rows if row.kind == "junction"]
+    assert len(junctions) == 1
+    assert {row.segment_hash for row in junctions} == stored  # o mesmo hash dos dois lados
+    assert all(row.status == "done" for row in rows)  # tudo do cache: nada a re-renderizar

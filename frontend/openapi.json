@@ -3084,6 +3084,7 @@
       "get": {
         "tags": ["timeline"],
         "summary": "Get Timeline",
+        "description": "Documento do editor. Só lê: o rebase pendente e o rascunho novo são gravados na primeira\nescrita (`POST`), nunca aqui.",
         "operationId": "timeline_get_timeline",
         "parameters": [
           {
@@ -5580,6 +5581,23 @@
             }
           },
           {
+            "name": "platform",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[a-z0-9_]{1,16}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Platform"
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -5680,6 +5698,56 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/comments/{comment_id}/actions/regenerate-draft": {
+      "post": {
+        "tags": ["engagement"],
+        "summary": "Regenerate Draft",
+        "description": "Pede outra sugestão de resposta. Só enfileira o rascunho; nada é enviado aqui.\n\nComentário sinalizado nunca vai ao LLM (o job também confere). A chave de idempotência é\nnova a cada tentativa: o rascunho anterior só é descartado quando o novo chega.",
+        "operationId": "engagement_regenerate_draft",
+        "parameters": [
+          {
+            "name": "comment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Comment Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project_id}/comments/{comment_id}/actions/ignore": {
       "post": {
         "tags": ["engagement"],
@@ -5714,6 +5782,198 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CommentOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/agents": {
+      "get": {
+        "tags": ["agents"],
+        "summary": "List Agents",
+        "operationId": "agents_list_agents",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AgentOut"
+                  },
+                  "type": "array",
+                  "title": "Response Agents List Agents"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": ["agents"],
+        "summary": "Create Agent",
+        "operationId": "agents_create_agent",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentCreated"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/agents/{agent_id}/actions/revoke": {
+      "post": {
+        "tags": ["agents"],
+        "summary": "Revoke Agent",
+        "operationId": "agents_revoke_agent",
+        "parameters": [
+          {
+            "name": "agent_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Agent Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/agents/lease": {
+      "post": {
+        "tags": ["agents"],
+        "summary": "Lease",
+        "operationId": "agents_lease",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeaseIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "204": {
+            "description": "Sem trabalho"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/agents/jobs/{job_id}/heartbeat": {
+      "post": {
+        "tags": ["agents"],
+        "summary": "Heartbeat",
+        "operationId": "agents_heartbeat",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HeartbeatIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeartbeatOut"
                 }
               }
             }
@@ -9804,6 +10064,143 @@
         "title": "ActionIn",
         "description": "Corpo opcional de uma ação. Só `schedule` usa: a data da publicação, em UTC."
       },
+      "AgentCreate": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{1,62}$",
+            "title": "Name"
+          },
+          "capabilities": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 4,
+            "title": "Capabilities"
+          },
+          "slots": {
+            "type": "integer",
+            "maximum": 8.0,
+            "minimum": 1.0,
+            "title": "Slots",
+            "default": 1
+          }
+        },
+        "type": "object",
+        "required": ["name"],
+        "title": "AgentCreate"
+      },
+      "AgentCreated": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "token": {
+            "type": "string",
+            "title": "Token"
+          },
+          "signing_key": {
+            "type": "string",
+            "title": "Signing Key"
+          }
+        },
+        "type": "object",
+        "required": ["id", "name", "token", "signing_key"],
+        "title": "AgentCreated"
+      },
+      "AgentOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "capabilities": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Capabilities"
+          },
+          "slots": {
+            "type": "integer",
+            "title": "Slots"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          },
+          "os": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Os"
+          },
+          "gpu": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gpu"
+          },
+          "last_seen_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Seen At"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "capabilities",
+          "slots",
+          "version",
+          "os",
+          "gpu",
+          "last_seen_at",
+          "status"
+        ],
+        "title": "AgentOut"
+      },
       "AlertOut": {
         "properties": {
           "kind": {
@@ -11447,6 +11844,42 @@
         "required": ["encoders"],
         "title": "HardwareOut"
       },
+      "HeartbeatIn": {
+        "properties": {
+          "progress": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Progress"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": ["progress"],
+        "title": "HeartbeatIn"
+      },
+      "HeartbeatOut": {
+        "properties": {
+          "cancel": {
+            "type": "boolean",
+            "title": "Cancel"
+          }
+        },
+        "type": "object",
+        "required": ["cancel"],
+        "title": "HeartbeatOut"
+      },
       "HistoryItemOut": {
         "properties": {
           "at": {
@@ -12191,6 +12624,63 @@
         "type": "object",
         "required": ["namespace", "value", "version"],
         "title": "LayerOut"
+      },
+      "LeaseIn": {
+        "properties": {
+          "capabilities": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 8,
+            "title": "Capabilities"
+          },
+          "slots_free": {
+            "type": "integer",
+            "maximum": 8.0,
+            "minimum": 0.0,
+            "title": "Slots Free"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          },
+          "os": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 16
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Os"
+          },
+          "gpu": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gpu"
+          }
+        },
+        "type": "object",
+        "required": ["slots_free"],
+        "title": "LeaseIn"
       },
       "LinkIn": {
         "properties": {
@@ -14909,6 +15399,11 @@
       },
       "SceneRowOut": {
         "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
           "position": {
             "type": "integer",
             "title": "Position"
@@ -14941,6 +15436,7 @@
         },
         "type": "object",
         "required": [
+          "id",
           "position",
           "section",
           "narration_text",

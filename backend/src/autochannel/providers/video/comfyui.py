@@ -6,13 +6,18 @@ Rotas (ComfyUI): `POST /prompt` (`{"prompt": wf, "client_id"}` → `prompt_id`),
 ComfyUI antes de usar com um servidor real (Etapa final). Testes usam `httpx.MockTransport`.
 
 Segurança: a URL só aceita localhost, 127.0.0.1 ou IP privado (salvo `allow_remote`); nunca segue
-redirecionamento para fora do host; download limitado a 500 MB.
+redirecionamento para fora do host; download limitado a 500 MB. Com `allow_remote`, o nome do
+host é resolvido (DNS) antes de CADA requisição e bloqueado se qualquer IP for link-local,
+de metadados ou 0.0.0.0 (cobre nomes que apontam para metadados e DNS rebinding simples; resta
+só a janela entre a checagem e a conexão).
 """
 
 import asyncio
 import ipaddress
 import json
+import socket
 import uuid
+from collections.abc import Awaitable, Callable
 from copy import deepcopy
 from pathlib import Path
 from typing import Any
@@ -84,6 +89,44 @@ def check_url(url: str, *, allow_remote: bool = False) -> str:
     raise _denied()
 
 
+Resolver = Callable[[str], Awaitable[list[str]]]
+
+
+async def system_resolver(host: str) -> list[str]:
+    infos = await asyncio.get_running_loop().getaddrinfo(host, None, type=socket.SOCK_STREAM)
+    return [str(info[4][0]) for info in infos]
+
+
+async def ensure_host_safe(url: str, resolver: Resolver | None = None) -> None:
+    """Resolve o nome do host e recusa se QUALQUER IP for link-local, de metadados ou 0.0.0.0.
+
+    IP literal e `localhost` já foram tratados por `check_url`. Falha de DNS vira erro de rede.
+    """
+    host = (urlparse(url).hostname or "").lower().rstrip(".")
+    if not host or host == "localhost":
+        return
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        pass
+    else:
+        return
+    try:
+        addresses = await (resolver or system_resolver)(host)
+    except OSError:
+        raise httpx.ConnectError("não foi possível resolver o host do ComfyUI") from None
+    for raw in addresses:
+        if _is_metadata_address(ipaddress.ip_address(raw.split("%", 1)[0])):
+            raise _denied()
+
+
+def _guard_hooks(resolver: Resolver | None) -> dict[str, list[Callable[..., Awaitable[None]]]]:
+    async def guard(request: httpx.Request) -> None:
+        await ensure_host_safe(str(request.url), resolver)
+
+    return {"request": [guard]}
+
+
 def load_workflow(name: str) -> dict[str, Any]:
     """`wan22_5b_t2v@v1` → arquivo versionado. Workflows não são editados: ganham `@v2`."""
     path = WORKFLOW_DIR / f"{name}.json"
@@ -130,7 +173,9 @@ class ComfyUIProvider:
         *,
         allow_remote: bool = False,
         transport: httpx.AsyncBaseTransport | None = None,
+        resolver: Resolver | None = None,
     ) -> None:
+        self.resolver = resolver
         self.base_url = check_url(base_url, allow_remote=allow_remote).rstrip("/")
         self.workflow_name = workflow
         self.transport = transport
@@ -138,7 +183,11 @@ class ComfyUIProvider:
 
     def _client(self) -> httpx.AsyncClient:
         return httpx.AsyncClient(
-            base_url=self.base_url, timeout=30.0, transport=self.transport, follow_redirects=False
+            base_url=self.base_url,
+            timeout=30.0,
+            transport=self.transport,
+            follow_redirects=False,
+            event_hooks=_guard_hooks(self.resolver),
         )
 
     def estimate_cost_usd(self, req: VideoGenRequest) -> float:
@@ -267,6 +316,7 @@ async def check_connection(
     *,
     allow_remote: bool = False,
     transport: httpx.AsyncBaseTransport | None = None,
+    resolver: Resolver | None = None,
 ) -> dict[str, Any]:
     """Relatório do ComfyUI: alcance, GPU e VRAM (`GET /system_stats`) e o workflow escolhido.
 
@@ -289,7 +339,11 @@ async def check_connection(
     }
     try:
         async with httpx.AsyncClient(
-            base_url=url, timeout=10.0, transport=transport, follow_redirects=False
+            base_url=url,
+            timeout=10.0,
+            transport=transport,
+            follow_redirects=False,
+            event_hooks=_guard_hooks(resolver),
         ) as client:
             data = await read_json_capped(client, "GET", "/system_stats")
     except httpx.HTTPStatusError as error:

@@ -106,7 +106,7 @@ Arquivar = estado `ARCHIVED` (reversível). Excluir = remoção física, permiti
 
 **timeline_drafts**: documento editável do editor de timeline (versionado; o render congela uma cópia).
 `production_id`, `variant`, `version`, `document JSONB` (mesmo formato da Timeline, mais as trilhas `texts[]` e `transitions[]`, o volume por clipe, `scene_offset` e `scene_frames` por clipe, `base_scenes` (`[[scene_id, quadros]]` da narração de onde o rascunho nasceu) e `source_render_id`; ADR-019), `based_on_script_id`, `based_on_voiceover_id`, `manual_edits JSONB` (pilhas de desfazer/refazer, em que cada inversa é só o delta para o documento anterior (`{"op": "patch"}`), até 200 entradas e 1 MB de JSON, e `base_log`, as operações aplicadas sobre o render de origem, que o *rebase* reaplica; restaurar uma versão leva o `base_log` dela), `edited_by`, `is_current BOOL`.
-`UNIQUE(production_id, variant, version)`. O desfazer/refazer usa as operações; o autosave cria uma nova versão a cada N operações ou a cada 30 s.
+`UNIQUE(production_id, variant, version)`. O desfazer/refazer usa as operações; o autosave cria uma nova versão a cada N operações ou depois de uma pausa de 30 s na edição (medida desde a última operação, `updated_at`).
 
 **renders**: `production_id`, `timeline_draft_id`, `variant` (`long_16x9`/`short_9x16`), `version`, `timeline JSONB` (EDL congelada), `timeline_hash`, `status` (`pending`/`rendering`/`done`/`failed`), `output_asset_id`, `duration_s`, `backend` (`agent`/`lambda`/`inline`), `agent_id`, `render_seconds`.
 
@@ -159,6 +159,8 @@ Arquivar = estado `ARCHIVED` (reversível). Excluir = remoção física, permiti
 **job_events**: `job_id`, `at`, `level`, `message`, `data JSONB`. Expurgo de 30 dias.
 
 **rate_buckets**: `rate_key` (PK), `limits JSON` (`rpm`, `tpm`, `rpd`, `concurrency`), `tokens_minute NUMERIC`, `refilled_at`, `day_used INT`, `day_resets_at`, `penalty_until NULL` (backoff adaptativo após 429). Persistido para o RPD sobreviver a reinícios (ARQUITETURA §4.3).
+
+**stock_search_cache**: `cache_key` (PK, sha256 de provedor + termo normalizado + largura mínima + orientação + `per_page`), `provider`, `results JSON` (lista de candidatos de stock), `created_at`, `expires_at` (24 h depois, exigência da API do Pixabay), índice `ix_stock_search_cache_expires_at`. Tabela de infraestrutura como `rate_buckets`: guarda respostas públicas dos bancos de mídia, **compartilhadas entre projetos** (o mesmo termo não gasta cota duas vezes), sem conteúdo nem credencial de projeto, por isso **sem `project_id`**. Linhas vencidas são apagadas a cada gravação; se o banco falhar, a busca segue sem cache. Migração `a9c4e7f1d3b2`. Fica fora do limitador (`CachedStockProvider` envolve o provedor já limitado).
 
 **render_agents**: `name`, `token_hash`, `capabilities TEXT[]`, `slots`, `version`, `os`, `gpu`, `last_seen_at`, `status` (`online`/`offline`/`revoked`), `signing_key_enc BYTEA`, `signing_key_dek BYTEA` (chave HMAC de assinatura de `complete`/`fail`, cifrada em envelope; F6-T01b).
 

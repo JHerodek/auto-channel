@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { urlOf } from '@/lib/text';
 
-import { CandidatePicker } from './CandidatePicker';
+import { CandidatePicker, previewKind } from './CandidatePicker';
 
 const BASE = '/api/v1/projects/p1/productions/pr1/scenes/s1/actions';
 
@@ -69,5 +69,15 @@ describe('CandidatePicker', () => {
     await waitFor(() => {
       expect(bodies[`POST ${BASE}/pick`]).toEqual({ query: 'calm sea', external_id: '123' });
     });
+  });
+});
+
+describe('previewKind', () => {
+  it('distingue vídeo (Pexels), imagem de capa (Pixabay) e ausência de prévia', () => {
+    expect(previewKind('https://cdn.example.test/p.mp4')).toBe('video');
+    expect(previewKind('https://cdn.pixabay.com/video/2015/125_small.jpg')).toBe('image');
+    expect(previewKind('https://cdn.example.test/capa.WEBP?size=small')).toBe('image');
+    expect(previewKind('')).toBe('none');
+    expect(previewKind('   ')).toBe('none');
   });
 });

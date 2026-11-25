@@ -2,9 +2,11 @@
 
 import uuid
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
+from anyio.from_thread import BlockingPortal
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from autochannel.agent.presence import excluded_while_agent_online
@@ -20,6 +22,12 @@ from autochannel.secrets.kek import StaticKekProvider
 from tests.conftest import LOCAL_BASE_URL, migrated_db_url
 
 TEST_KEK = StaticKekProvider(b"k" * 32)
+
+
+def _portal(client: TestClient) -> BlockingPortal:
+    assert client.portal is not None
+    return client.portal
+
 
 SECURITY = build_security_settings(8000, deploy_profile="hybrid")
 
@@ -40,7 +48,7 @@ def client(tmp_path: Path) -> Any:
     test_client = TestClient(app, base_url=LOCAL_BASE_URL)
     test_client.cookies.set("ac_token", SECURITY.token)
     with test_client:
-        test_client.app.state.lease_timeout_s = 0.3
+        cast(FastAPI, test_client.app).state.lease_timeout_s = 0.3
         yield test_client
 
 
@@ -57,7 +65,7 @@ def _bearer(token: str) -> dict[str, str]:
 
 
 def _enqueue_and_lease(client: TestClient, token: str) -> str:
-    factory = client.app.state.session_factory
+    factory = cast(FastAPI, client.app).state.session_factory
 
     async def go() -> str:
         async with factory() as session:
@@ -67,7 +75,7 @@ def _enqueue_and_lease(client: TestClient, token: str) -> str:
             await session.commit()
             return str(job.id)
 
-    job_id: str = client.portal.call(go)
+    job_id: str = _portal(client).call(go)
     lease = client.post(
         "/api/v1/agents/lease",
         json={"capabilities": ["ffmpeg"], "slots_free": 1},
@@ -108,7 +116,7 @@ def test_heartbeat_from_another_agent_is_409(client: TestClient) -> None:
 def test_heartbeat_reports_cancellation(client: TestClient) -> None:
     token = _agent(client, "pc-da-sala")
     job_id = _enqueue_and_lease(client, token)
-    factory = client.app.state.session_factory
+    factory = cast(FastAPI, client.app).state.session_factory
 
     async def cancel() -> None:
         async with factory() as session:
@@ -117,7 +125,7 @@ def test_heartbeat_reports_cancellation(client: TestClient) -> None:
             job.status = "cancelled"
             await session.commit()
 
-    client.portal.call(cancel)
+    _portal(client).call(cancel)
     response = client.post(
         f"/api/v1/agents/jobs/{job_id}/heartbeat",
         json={"progress": 0.5},
@@ -128,10 +136,10 @@ def test_heartbeat_reports_cancellation(client: TestClient) -> None:
 
 
 def test_inline_excludes_segments_only_while_agent_is_online(client: TestClient) -> None:
-    factory = client.app.state.session_factory
+    factory = cast(FastAPI, client.app).state.session_factory
 
     def excluded() -> frozenset[str]:
-        result: frozenset[str] = client.portal.call(excluded_while_agent_online, factory)
+        result: frozenset[str] = _portal(client).call(excluded_while_agent_online, factory)
         return result
 
     assert excluded() == frozenset()

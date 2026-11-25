@@ -108,6 +108,48 @@ def test_transition_between_neighbours_only() -> None:
         )
 
 
+def _with_fade(doc: dict[str, Any]) -> dict[str, Any]:
+    faded, _ = apply_op(
+        doc,
+        {
+            "op": "set_transition",
+            "from_clip": "c1",
+            "to_clip": "c2",
+            "kind": "fade",
+            "frame_count": 16,
+        },
+    )
+    return faded
+
+
+def test_moving_a_clip_with_a_transition_names_the_clips_and_the_fix() -> None:
+    """Regressão: o erro era o genérico da validação ('transição só entre vizinhos')."""
+    with pytest.raises(DomainError) as caught:
+        apply_op(_with_fade(_doc()), {"op": "move", "clip": "c2", "to_index": 0})
+    error = caught.value
+    assert error.code == "timeline.move_breaks_transition"
+    assert error.status == 422
+    assert error.detail is not None
+    assert "c2" in error.detail
+    assert "c1" in error.detail
+    assert "Remova a transição antes de mover" in error.detail
+
+
+def test_moving_a_clip_between_a_transition_pair_is_refused_with_the_pair() -> None:
+    doc, _ = apply_op(_doc(), {"op": "split", "clip": "c2", "at_frame": 150})  # c1, c2, c3
+    with pytest.raises(DomainError) as caught:
+        apply_op(_with_fade(doc), {"op": "move", "clip": "c3", "to_index": 1})
+    assert caught.value.code == "timeline.move_breaks_transition"
+    assert caught.value.detail is not None
+    assert "entre os clipes c1 e c2" in caught.value.detail
+
+
+def test_moving_a_clip_away_from_an_unrelated_transition_is_allowed() -> None:
+    doc, _ = apply_op(_doc(), {"op": "split", "clip": "c2", "at_frame": 150})  # c1, c2, c3
+    moved, _ = apply_op(_with_fade(doc), {"op": "move", "clip": "c3", "to_index": 2})
+    assert [c["id"] for c in moved["clips"]] == ["c1", "c2", "c3"]
+
+
 @pytest.mark.parametrize(
     "op",
     [

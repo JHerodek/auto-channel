@@ -155,6 +155,148 @@ def test_edits_survive_a_new_render_and_removed_scenes_drop_out(
     assert body["version"] >= 2
 
 
+def test_edits_on_a_locked_scene_that_was_rewritten_become_an_explicit_conflict(
+    api_client: TestClient, tmp_path: Path
+) -> None:
+    """F3-T20 + F3-T03: cena travada nunca é substituída pela reescrita. Antes, o aparo da cena
+    travada ia parar na cena nova parecida (casada pela narração), sem aviso."""
+    project_id = _project(api_client)
+    production_id = _seed_review(tmp_path, project_id)
+    engine = create_sync_engine(f"sqlite:///{tmp_path / 'api.db'}")
+    project, production = uuid.UUID(project_id), uuid.UUID(production_id)
+    s4 = str(uuid.UUID(int=4))
+    with sessionmaker(engine)() as session, session.begin():
+        prod = session.get(Production, production)
+        assert prod is not None
+        assert prod.current_script_id is not None
+        script = prod.current_script_id
+        now = utcnow()
+        session.add(
+            Asset(
+                id=uuid.UUID(A1),
+                project_id=project,
+                kind="video",
+                storage_backend="local",
+                storage_key="clips/1.mp4",
+                mime="video/mp4",
+                size_bytes=1,
+                sha256="1" * 64,
+                duration_s=10.0,
+                retention="until_published",
+                created_at=now,
+                updated_at=now,
+            )
+        )
+        _add_scene(
+            session, project, script, S1, 0, "O sono profundo vem nas primeiras horas.", "h1"
+        )
+        _render(session, project, production, 1, [(S1, A1, 102)])
+    with sessionmaker(engine)() as session, session.begin():
+        scene = session.get(Scene, uuid.UUID(S1))
+        assert scene is not None
+        scene.locked = True
+    base = f"/api/v1/projects/{project_id}/productions/{production_id}/timeline"
+    api_client.get(base)
+    trim = api_client.post(
+        f"{base}/ops",
+        json={"base_version": 1, "op": {"op": "trim", "clip": "c1", "edge": "end", "delta": -12}},
+    )
+    assert trim.status_code == 200, trim.text
+
+    # render novo com a cena reescrita (narração parecida, outro hash) no mesmo lugar
+    with sessionmaker(engine)() as session, session.begin():
+        _add_scene(
+            session,
+            project,
+            script,
+            s4,
+            0,
+            "O sono profundo vem nas primeiras horas, sempre.",
+            "h4",
+        )
+        _render(session, project, production, 2, [(s4, A1, 102)])
+
+    body = api_client.get(base).json()
+    assert body["document"]["conflicts"] == [
+        {"code": "scene_locked_changed", "op": "trim", "scene": S1}
+    ]
+    assert body["document"]["clips"][0]["frame_count"] == 102  # o aparo não foi para a cena nova
+
+
+def _draft_versions(tmp_path: Path) -> list[tuple[int, bool]]:
+    engine = create_sync_engine(f"sqlite:///{tmp_path / 'api.db'}")
+    with sessionmaker(engine)() as session:
+        rows = session.scalars(select(TimelineDraft).order_by(TimelineDraft.version)).all()
+        return [(row.version, row.is_current) for row in rows]
+
+
+def test_get_never_writes_and_the_first_post_stores_the_rebase(
+    api_client: TestClient, tmp_path: Path
+) -> None:
+    """Regressão: o GET criava o rascunho e gravava o rebase (versão nova) como efeito colateral.
+    Agora o GET só calcula; a primeira escrita, com a versão que o GET mostrou, grava."""
+    project_id = _project(api_client)
+    production_id = _seed_review(tmp_path, project_id)
+    engine = create_sync_engine(f"sqlite:///{tmp_path / 'api.db'}")
+    project, production = uuid.UUID(project_id), uuid.UUID(production_id)
+    with sessionmaker(engine)() as session, session.begin():
+        prod = session.get(Production, production)
+        assert prod is not None
+        assert prod.current_script_id is not None
+        script = prod.current_script_id
+        now = utcnow()
+        session.add(
+            Asset(
+                id=uuid.UUID(A1),
+                project_id=project,
+                kind="video",
+                storage_backend="local",
+                storage_key="clips/1.mp4",
+                mime="video/mp4",
+                size_bytes=1,
+                sha256="1" * 64,
+                duration_s=10.0,
+                retention="until_published",
+                created_at=now,
+                updated_at=now,
+            )
+        )
+        _add_scene(session, project, script, S1, 0, "Narração um que não muda.", "h1")
+        _render(session, project, production, 1, [(S1, A1, 102)])
+    base = f"/api/v1/projects/{project_id}/productions/{production_id}/timeline"
+
+    opened = api_client.get(base).json()
+    assert opened["version"] == 1
+    assert _draft_versions(tmp_path) == []  # abrir o editor não cria o rascunho
+
+    trim = {"op": "trim", "clip": "c1", "edge": "end", "delta": -12}
+    first = api_client.post(f"{base}/ops", json={"base_version": 1, "op": trim})
+    assert first.status_code == 200, first.text
+    assert _draft_versions(tmp_path) == [(1, True)]
+
+    with sessionmaker(engine)() as session, session.begin():
+        _render(session, project, production, 2, [(S1, A1, 102)])
+    seen = api_client.get(base).json()
+    again = api_client.get(base).json()
+    assert seen == again
+    assert seen["version"] == 2  # a versão que o rebase vai ter
+    assert seen["document"]["clips"][0]["frame_count"] == 90
+    assert _draft_versions(tmp_path) == [(1, True)]  # nada gravado pelos GETs
+
+    # o editor que ainda mostra a versão 1 (antes do render novo) é recusado: o documento mudou
+    stale = api_client.post(f"{base}/ops", json={"base_version": 1, "op": trim})
+    assert stale.status_code == 409
+    assert stale.json()["code"] == "timeline.stale"
+    assert _draft_versions(tmp_path) == [(1, True)]
+
+    # quem viu o GET manda a versão 2: o rebase é gravado e a edição entra por cima, sem 409
+    edited = api_client.post(f"{base}/ops", json={"base_version": 2, "op": trim})
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["version"] == 2
+    assert edited.json()["document"]["clips"][0]["frame_count"] == 78
+    assert _draft_versions(tmp_path) == [(1, False), (2, True)]
+
+
 def _clamped_trim_conflict(api_client: TestClient, tmp_path: Path) -> tuple[str, dict[str, Any]]:
     """Rascunho com um aparo de 10 quadros que não cabe no render novo (conflito `trim_clamped`)."""
     project_id = _project(api_client)
@@ -243,6 +385,13 @@ def test_applied_conflict_is_undoable_and_keeps_undo_aligned_with_the_log(
 
 def test_applied_conflict_counts_for_autosave(api_client: TestClient, tmp_path: Path) -> None:
     base, body = _clamped_trim_conflict(api_client, tmp_path)
+    # o GET não grava o rebase; a primeira escrita grava (aqui, um ajuste de volume qualquer)
+    volume = api_client.post(
+        f"{base}/ops",
+        json={"base_version": body["version"], "op": {"op": "set_audio", "music_volume": 0.3}},
+    )
+    assert volume.status_code == 200, volume.text
+    body = volume.json()
     engine = create_sync_engine(f"sqlite:///{tmp_path / 'api.db'}")
     with sessionmaker(engine)() as session, session.begin():
         draft = session.scalar(select(TimelineDraft).where(TimelineDraft.is_current.is_(True)))

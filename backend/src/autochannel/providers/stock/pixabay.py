@@ -4,7 +4,6 @@ Licença "Pixabay Content License": não exige atribuição. Variantes em
 `hits[].videos.{large,medium,small,tiny}`; escolhe a de menor largura ≥ o perfil, ou a maior.
 """
 
-import asyncio
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +15,7 @@ from autochannel.providers.llm.errors import (
     ProviderUnavailableError,
     RateLimitedError,
 )
+from autochannel.providers.stock.download import download_to_file
 from autochannel.providers.stock.port import StockCandidate
 
 BASE_URL = "https://pixabay.com"
@@ -116,17 +116,6 @@ class PixabayProvider:
         return candidates
 
     async def download(self, candidate: StockCandidate, dest: Path) -> Path:
-        async with httpx.AsyncClient(timeout=120.0, transport=self.transport) as client:
-            handle = await asyncio.to_thread(dest.open, "wb")
-            try:
-                async with client.stream("GET", candidate.download_url) as response:
-                    response.raise_for_status()
-                    async for chunk in response.aiter_bytes():
-                        await asyncio.to_thread(handle.write, chunk)
-            except httpx.TransportError as error:
-                await asyncio.to_thread(handle.close)
-                await asyncio.to_thread(dest.unlink, True)
-                raise ProviderUnavailableError("falha de rede no download do Pixabay") from error
-            finally:
-                await asyncio.to_thread(handle.close)
-        return dest
+        return await download_to_file(
+            candidate.download_url, dest, provider=self.name, transport=self.transport
+        )

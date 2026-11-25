@@ -1020,7 +1020,11 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Get Timeline */
+    /**
+     * Get Timeline
+     * @description Documento do editor. Só lê: o rebase pendente e o rascunho novo são gravados na primeira
+     *     escrita (`POST`), nunca aqui.
+     */
     get: operations['timeline_get_timeline'];
     put?: never;
     post?: never;
@@ -1739,6 +1743,29 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/projects/{project_id}/comments/{comment_id}/actions/regenerate-draft': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Regenerate Draft
+     * @description Pede outra sugestão de resposta. Só enfileira o rascunho; nada é enviado aqui.
+     *
+     *     Comentário sinalizado nunca vai ao LLM (o job também confere). A chave de idempotência é
+     *     nova a cada tentativa: o rascunho anterior só é descartado quando o novo chega.
+     */
+    post: operations['engagement_regenerate_draft'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/projects/{project_id}/comments/{comment_id}/actions/ignore': {
     parameters: {
       query?: never;
@@ -1750,6 +1777,75 @@ export interface paths {
     put?: never;
     /** Ignore Comment */
     post: operations['engagement_ignore_comment'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/agents': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Agents */
+    get: operations['agents_list_agents'];
+    put?: never;
+    /** Create Agent */
+    post: operations['agents_create_agent'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/agents/{agent_id}/actions/revoke': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Revoke Agent */
+    post: operations['agents_revoke_agent'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/agents/lease': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Lease */
+    post: operations['agents_lease'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/agents/jobs/{job_id}/heartbeat': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Heartbeat */
+    post: operations['agents_heartbeat'];
     delete?: never;
     options?: never;
     head?: never;
@@ -2976,6 +3072,56 @@ export interface components {
       /** Scheduled At */
       scheduled_at?: string | null;
     };
+    /** AgentCreate */
+    AgentCreate: {
+      /** Name */
+      name: string;
+      /** Capabilities */
+      capabilities?: string[];
+      /**
+       * Slots
+       * @default 1
+       */
+      slots: number;
+    };
+    /** AgentCreated */
+    AgentCreated: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Name */
+      name: string;
+      /** Token */
+      token: string;
+      /** Signing Key */
+      signing_key: string;
+    };
+    /** AgentOut */
+    AgentOut: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Name */
+      name: string;
+      /** Capabilities */
+      capabilities: string[];
+      /** Slots */
+      slots: number;
+      /** Version */
+      version: string | null;
+      /** Os */
+      os: string | null;
+      /** Gpu */
+      gpu: string | null;
+      /** Last Seen At */
+      last_seen_at: string | null;
+      /** Status */
+      status: string;
+    };
     /** AlertOut */
     AlertOut: {
       /**
@@ -3644,6 +3790,18 @@ export interface components {
       /** Ffmpeg Version */
       ffmpeg_version?: string | null;
     };
+    /** HeartbeatIn */
+    HeartbeatIn: {
+      /** Progress */
+      progress: number;
+      /** Message */
+      message?: string | null;
+    };
+    /** HeartbeatOut */
+    HeartbeatOut: {
+      /** Cancel */
+      cancel: boolean;
+    };
     /** HistoryItemOut */
     HistoryItemOut: {
       /**
@@ -3942,6 +4100,19 @@ export interface components {
       };
       /** Version */
       version: number | null;
+    };
+    /** LeaseIn */
+    LeaseIn: {
+      /** Capabilities */
+      capabilities?: string[];
+      /** Slots Free */
+      slots_free: number;
+      /** Version */
+      version?: string | null;
+      /** Os */
+      os?: string | null;
+      /** Gpu */
+      gpu?: string | null;
     };
     /**
      * LinkIn
@@ -4901,6 +5072,11 @@ export interface components {
     };
     /** SceneRowOut */
     SceneRowOut: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
       /** Position */
       position: number;
       /**
@@ -8942,6 +9118,7 @@ export interface operations {
     parameters: {
       query?: {
         status?: string | null;
+        platform?: string | null;
         limit?: number;
       };
       header?: never;
@@ -9008,6 +9185,38 @@ export interface operations {
       };
     };
   };
+  engagement_regenerate_draft: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        comment_id: string;
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
   engagement_ignore_comment: {
     parameters: {
       query?: never;
@@ -9027,6 +9236,165 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['CommentOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  agents_list_agents: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AgentOut'][];
+        };
+      };
+    };
+  };
+  agents_create_agent: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AgentCreate'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AgentCreated'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  agents_revoke_agent: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        agent_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AgentOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  agents_lease: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['LeaseIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      /** @description Sem trabalho */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  agents_heartbeat: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        job_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['HeartbeatIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HeartbeatOut'];
         };
       };
       /** @description Validation Error */

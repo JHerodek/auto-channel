@@ -16,7 +16,7 @@ from autochannel.domain.timeline_ops import apply_op
 SIMILARITY = 0.7  # narração parecida o bastante para dizer que é "a mesma cena reescrita"
 
 
-# Cena com `id`, `content_hash`, `narration_text` e `position` (só para casar).
+# Cena com `id`, `content_hash`, `narration_text`, `position` e `locked` (opcional; F3-T03).
 SceneInfo = dict[str, Any]
 
 
@@ -30,7 +30,9 @@ def match_scenes(old: list[SceneInfo], new: list[SceneInfo]) -> dict[str, str | 
     1. mesmo `content_hash`: é a mesma cena, intacta;
     2. mesma posição e narração parecida (> 0,7): cena reescrita no lugar;
     3. narração parecida em qualquer posição: cena movida e reescrita.
-    Cada cena nova serve no máximo a uma antiga.
+    Cada cena nova serve no máximo a uma antiga. Cena travada (`locked`, F3-T03) nunca é
+    substituída: só casa com a mesma cena intacta (passo 1); reescrita, fica sem par e as edições
+    dela viram conflito `scene_locked_changed` no `rebase`.
     """
     mapping: dict[str, str | None] = {str(scene["id"]): None for scene in old}
     used: set[str] = set()
@@ -45,7 +47,7 @@ def match_scenes(old: list[SceneInfo], new: list[SceneInfo]) -> dict[str, str | 
             used.add(target)
 
     for scene in old:
-        if mapping[str(scene["id"])] is not None:
+        if mapping[str(scene["id"])] is not None or scene.get("locked"):
             continue
         same_slot = [
             n for n in new if n["position"] == scene["position"] and str(n["id"]) not in used
@@ -60,7 +62,7 @@ def match_scenes(old: list[SceneInfo], new: list[SceneInfo]) -> dict[str, str | 
                 break
 
     for scene in old:
-        if mapping[str(scene["id"])] is not None:
+        if mapping[str(scene["id"])] is not None or scene.get("locked"):
             continue
         best: tuple[float, str] | None = None
         for candidate in new:
@@ -80,6 +82,7 @@ def rebase(
     log: list[dict[str, Any]],
     new_doc: Doc,
     mapping: dict[str, str | None],
+    locked_scenes: frozenset[str] = frozenset(),
 ) -> tuple[Doc, list[dict[str, str]], list[dict[str, Any]]]:
     """Reaplica `log` (operações em ordem) sobre `new_doc`.
 
@@ -89,7 +92,9 @@ def rebase(
     Operação sobre clipe cuja cena saiu: conflito `scene_removed`. Transição presa a clipe que
     não existe mais: `transition_orphan`. Aparo além do que o clipe novo comporta: `trim_clamped`
     (a operação é descartada, não aplicada pela metade). Outros erros de regra viram conflito
-    com o código do erro.
+    com o código do erro. Edição numa cena travada (`locked_scenes`, ids antigos) que não voltou
+    intacta: conflito `scene_locked_changed` com a cena, nunca reaplicada noutra cena nem
+    descartada em silêncio.
     """
     scene_of_old_clip = {str(clip["id"]): str(clip["scene_id"]) for clip in old_doc["clips"]}
     new_clip_by_scene = {str(clip["scene_id"]): str(clip["id"]) for clip in new_doc["clips"]}
@@ -127,6 +132,11 @@ def rebase(
             if target is None:
                 if new_scene is None and name == "delete":
                     continue  # cena já saiu do roteiro: não há o que apagar
+                if new_scene is None and str(old_scene) in locked_scenes:
+                    conflicts.append(
+                        {"code": "scene_locked_changed", "op": name, "scene": str(old_scene)}
+                    )
+                    continue
                 removed = new_scene is None
                 conflicts.append(
                     {"code": "scene_removed" if removed else "clip_missing", "op": name}

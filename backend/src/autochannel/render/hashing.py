@@ -79,18 +79,27 @@ def segment_hash(
 
 
 def junction_hash(
-    from_digest: str, to_digest: str, d: int, kind: str, profile: RenderProfile
+    a_clip_sha256: str,
+    a_tail_from_s: float,
+    b_clip_sha256: str,
+    b_head_from_s: float,
+    d: int,
+    kind: str,
+    profile: RenderProfile,
 ) -> str:
     """Hash do segmento de junção J(A,B) (F3-T13, passo 3).
 
-    Depende só dos hashes das duas cenas (que já ignoram a posição), da duração `d`, do tipo de
-    transição e do perfil. Editar A muda J(anterior,A) e J(A,B); B e J(B,C) ficam iguais.
+    Só o que entra nos quadros de J: o clipe de cada lado e o ponto da fonte onde o trecho
+    começa (que já resume in/out e duração da cena), a duração `d`, o tipo de transição e o
+    perfil (resolução, fps, cor, encoder). Legendas, textos sobrepostos e o movimento da cena não
+    são queimados em J e ficam de fora: mexer só na legenda de A invalida A, não as junções. A
+    posição na timeline também não entra (ADR-004).
     """
     return sha256_json(
         {
             "kind": "junction",
-            "from": from_digest,
-            "to": to_digest,
+            "from": {"clip_asset_sha": a_clip_sha256, "from_s": round(a_tail_from_s, 6)},
+            "to": {"clip_asset_sha": b_clip_sha256, "from_s": round(b_head_from_s, 6)},
             "d": d,
             "transition": kind,
             "profile": profile.hash(),

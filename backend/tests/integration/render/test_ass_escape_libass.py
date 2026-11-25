@@ -11,8 +11,8 @@ from PIL import Image
 
 from autochannel.pipeline.render_segments import FONTS_DIR
 from autochannel.render.captions import write_ass
+from autochannel.render.ffmpeg.argcheck import escape_filter_path
 from autochannel.render.ffmpeg.run import run_checked
-from autochannel.render.ffmpeg.segment import escape_filter_path
 from autochannel.render.overlays import OverlayCue
 from autochannel.render.profile import RenderProfile
 

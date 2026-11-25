@@ -35,7 +35,7 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
-function installFetch(restored: string[]) {
+function installFetch(restored: string[], editorRestores: unknown[] = []) {
   const fake = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(urlOf(input), 'http://localhost').pathname;
     const method = (
@@ -45,6 +45,14 @@ function installFetch(restored: string[]) {
       restored.push(url);
       return json({ id: 'v3', version: 3 });
     }
+    if (method === 'POST' && url.endsWith('/timeline/versions/1/actions/restore')) {
+      const body = input instanceof Request ? input.clone().json() : Promise.resolve(null);
+      return body.then((parsed: unknown) => {
+        editorRestores.push(parsed);
+        return json({ version: 3 });
+      });
+    }
+    if (url.endsWith('/timeline')) return json({ version: 2 });
     if (url.endsWith('/history')) return json(HISTORY);
     if (url.endsWith('/timeline/versions')) {
       return json([
@@ -205,5 +213,23 @@ describe('HistoryTab', () => {
     expect(within(section).getAllByRole('listitem')).toHaveLength(2);
     expect(within(section).getByText('Atual')).toBeInTheDocument();
     expect(within(section).getByText('Versão 2 da timeline')).toBeInTheDocument();
+  });
+
+  it('restaura uma versão do editor enviando o base_version atual, após confirmar', async () => {
+    const editorRestores: unknown[] = [];
+    installFetch([], editorRestores);
+    renderTab();
+    const button = await screen.findByRole('button', { name: 'Restaurar a versão 1 do editor' });
+    // A versão atual não tem botão.
+    expect(screen.queryByRole('button', { name: 'Restaurar a versão 2 do editor' })).toBeNull();
+    await waitFor(() => {
+      expect(button).toBeEnabled();
+    });
+    await userEvent.click(button);
+    const dialog = await screen.findByRole('dialog');
+    expect(editorRestores).toEqual([]);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Restaurar' }));
+    expect(await screen.findByText('Versão do editor restaurada.')).toBeInTheDocument();
+    expect(editorRestores).toEqual([{ base_version: 2 }]);
   });
 });

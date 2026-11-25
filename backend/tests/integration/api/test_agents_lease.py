@@ -1,9 +1,12 @@
 """Lease por long-poll dos agentes de render (F6-T01a, passo 4)."""
 
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
+from anyio.from_thread import BlockingPortal
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from autochannel.api.main import create_app
@@ -18,11 +21,17 @@ from tests.conftest import LOCAL_BASE_URL, migrated_db_url
 
 TEST_KEK = StaticKekProvider(b"k" * 32)
 
+
+def _portal(client: TestClient) -> BlockingPortal:
+    assert client.portal is not None
+    return client.portal
+
+
 SECURITY = build_security_settings(8000, deploy_profile="hybrid")
 
 
 @pytest.fixture
-def client(tmp_path: Path) -> TestClient:
+def client(tmp_path: Path) -> Iterator[TestClient]:
     url = migrated_db_url(tmp_path)
     settings = Settings(
         deploy_profile="hybrid", database_url=url, run_worker=False, s3_bucket="autochannel-test"
@@ -37,7 +46,7 @@ def client(tmp_path: Path) -> TestClient:
     test_client = TestClient(app, base_url=LOCAL_BASE_URL)
     test_client.cookies.set("ac_token", SECURITY.token)
     with test_client:
-        test_client.app.state.lease_timeout_s = 0.3
+        cast(FastAPI, test_client.app).state.lease_timeout_s = 0.3
         yield test_client
 
 
@@ -51,7 +60,7 @@ def _agent(client: TestClient, name: str = "pc-da-sala") -> str:
 
 
 def _enqueue(client: TestClient, job_type: str, capability: Capability) -> str:
-    factory = client.app.state.session_factory
+    factory = cast(FastAPI, client.app).state.session_factory
 
     async def go() -> str:
         async with factory() as session:
@@ -65,7 +74,7 @@ def _enqueue(client: TestClient, job_type: str, capability: Capability) -> str:
             await session.commit()
             return str(job.id)
 
-    job_id: str = client.portal.call(go)  # type: ignore[union-attr]
+    job_id: str = _portal(client).call(go)
     return job_id
 
 
