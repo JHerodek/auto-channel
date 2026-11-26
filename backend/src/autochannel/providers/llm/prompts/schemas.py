@@ -42,27 +42,11 @@ class SeoOut(BaseModel):
     category_hint: str = Field(max_length=64)
 
 
-class SocialSeoBase(BaseModel):
-    # Limites por plataforma ficam na regra de domínio (seo_rules); o schema só garante a forma.
-    title: str = Field(min_length=3, max_length=120)  # gancho interno, não é a legenda
-    caption: str = Field(min_length=20, max_length=2500)
-    hashtags: list[str] = Field(max_length=60)
+class CaptionOut(BaseModel):
+    """Legenda de uma rede sem YouTube (F5-T02). Os limites de tamanho ficam na regra de domínio."""
 
-
-class TikTokSeoOut(SocialSeoBase):
-    """Legenda curta do TikTok: gancho na primeira linha e hashtags dentro do texto."""
-
-
-class InstagramSeoOut(SocialSeoBase):
-    """Legenda do Instagram: gancho na primeira linha, texto objetivo e hashtags no fim."""
-
-
-class FacebookSeoOut(SocialSeoBase):
-    """Descrição do vídeo ou Reel no Facebook: texto informativo, poucas hashtags."""
-
-
-class XSeoOut(SocialSeoBase):
-    """Texto de post no X: uma ideia só, direto ao ponto."""
+    caption: str = Field(min_length=10, max_length=5000)
+    hashtags: list[str] = Field(max_length=30)
 
 
 class ThumbnailTextOut(BaseModel):
@@ -92,11 +76,8 @@ OUTPUT_SCHEMAS: dict[str, type[BaseModel]] = {
     "IdeaBatch": IdeaBatch,
     "ScriptOut": ScriptOut,
     "SeoOut": SeoOut,
-    "TikTokSeoOut": TikTokSeoOut,
-    "InstagramSeoOut": InstagramSeoOut,
-    "FacebookSeoOut": FacebookSeoOut,
-    "XSeoOut": XSeoOut,
+    "CaptionOut": CaptionOut,
+    "InsightBatch": InsightBatch,
     "ThumbnailTextOut": ThumbnailTextOut,
     "CommentReplyOut": CommentReplyOut,
-    "InsightBatch": InsightBatch,
 }

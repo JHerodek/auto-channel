@@ -13,7 +13,7 @@ interface ScenesTabProps {
   productionId: string;
 }
 
-// TODO(F3-T28): documentar a aba Cenas no manual (docs/manual/).
+// TODO(F3-T28): capítulo do manual sobre a aba Cenas (docs/manual/producao.md).
 /** Aba Cenas do Estúdio (`?tab=scenes`): uma linha por cena e a barra de re-render. */
 export function ScenesTab({ projectId, productionId }: ScenesTabProps) {
   const scenes = useScenes(projectId, productionId);
@@ -35,11 +35,6 @@ export function ScenesTab({ projectId, productionId }: ScenesTabProps) {
 
   return (
     <div className="flex flex-col gap-4 pb-20">
-      {script.isError ? (
-        <p role="alert" className="text-sm text-danger-fg">
-          {t('scenes.scriptFailed')}
-        </p>
-      ) : null}
       <ol className="flex flex-col gap-4">
         {scenes.data.map((scene, index) => {
           const source = scriptScenes[index];

@@ -8,6 +8,7 @@ import type { JobStatusName } from '@/components/StatusBadge';
 import { useEventStream } from '@/hooks/useEventStream';
 import { t } from '@/lib/i18n';
 
+import { AgentsPanel } from './AgentsPanel';
 import { BucketsPanel } from './BucketsPanel';
 import { JobProgress } from './JobProgress';
 
@@ -183,6 +184,7 @@ export default function QueuePage() {
           label={t('table.caption.jobs')}
           emptyState={<p className="text-sm text-muted">{t('queue.empty')}</p>}
         />
+        <AgentsPanel />
         <BucketsPanel />
       </div>
     </div>

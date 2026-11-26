@@ -32,6 +32,18 @@ No cartão você encontra as ações que fazem sentido para aquela etapa: **Apro
 
 A Esteira se atualiza sozinha quando uma produção muda de etapa. Você não precisa recarregar a página.
 
+## Atalhos de teclado
+
+- **A:** aprova a pauta do cartão em foco (só cartões de ideia).
+- **N:** abre a tela de ideias.
+- **G e depois P:** abre a Esteira do projeto atual, de qualquer tela dele. Os dois toques devem vir em até 1 segundo.
+
+Os atalhos não funcionam enquanto você digita em um campo de texto, nem com Ctrl, Alt ou Meta, nem dentro de um diálogo aberto.
+
+**Mover um cartão só com o teclado:** foque o cartão, pressione Espaço para pegá-lo, use as setas para escolher a coluna e Espaço para soltar. Esc cancela. Se a coluna não for permitida, a Esteira explica o motivo.
+
+**Sem arrastar:** use o alternador **Kanban | Lista** no topo da Esteira. A Lista tem as mesmas ações, com seleção por caixa de marcação.
+
 ## O que pode dar errado
 
 - **Cartão em "Atenção".** Abra o Estúdio para ver o motivo. A mensagem de falha aparece no cartão como "Parou em" seguido da etapa.

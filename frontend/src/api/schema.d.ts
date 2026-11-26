@@ -632,24 +632,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/v1/projects/{project_id}/productions/{production_id}/scripts': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** List Script Versions */
-    get: operations['scripts_list_script_versions'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/projects/{project_id}/productions/{production_id}/scripts/diff': {
+  '/api/v1/projects/{project_id}/productions/{production_id}/scripts/compare': {
     parameters: {
       query?: never;
       header?: never;
@@ -657,10 +640,10 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * Diff Script Versions
-     * @description Compara duas versões do roteiro longo cena a cena (F3-T04, passo 2).
+     * Compare Script Versions
+     * @description Diff de cena a cena entre duas versões do roteiro (F3-T04, passo 2).
      */
-    get: operations['scripts_diff_script_versions'];
+    get: operations['scripts_compare_script_versions'];
     put?: never;
     post?: never;
     delete?: never;
@@ -678,9 +661,26 @@ export interface paths {
     };
     /**
      * Get Script Version
-     * @description Uma versão específica do roteiro longo, para comparação no Histórico (F3-T04).
+     * @description Uma versão específica do roteiro longo, para o Histórico (F3-T04).
      */
     get: operations['scripts_get_script_version'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/productions/{production_id}/scripts': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Script Versions */
+    get: operations['scripts_list_script_versions'];
     put?: never;
     post?: never;
     delete?: never;
@@ -722,6 +722,40 @@ export interface paths {
     get: operations['approvals_list_approvals'];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/productions/{production_id}/distribution': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Distribution */
+    get: operations['distribution_get_distribution'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/productions/{production_id}/distribution/actions/schedule': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Schedule Distribution */
+    post: operations['distribution_schedule_distribution'];
     delete?: never;
     options?: never;
     head?: never;
@@ -796,7 +830,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/v1/projects/{project_id}/productions/{production_id}/renders/{render_id}/job-events': {
+  '/api/v1/projects/{project_id}/productions/{production_id}/renders/{render_id}/logs': {
     parameters: {
       query?: never;
       header?: never;
@@ -804,10 +838,10 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * Get Render Job Events
-     * @description Logs dos jobs de um render (`render.*`), para o painel do Histórico (F3-T04, passo 4).
+     * Get Render Logs
+     * @description Eventos dos jobs de um render (segmentos, junções e montagem), em ordem de tempo (F3-T04).
      */
-    get: operations['productions_get_render_job_events'];
+    get: operations['productions_get_render_logs'];
     put?: never;
     post?: never;
     delete?: never;
@@ -847,6 +881,109 @@ export interface paths {
     get: operations['productions_list_transitions'];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/agents': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Agents */
+    get: operations['api_list_agents'];
+    put?: never;
+    /** Create Agent */
+    post: operations['api_create_agent'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/agents/{agent_id}/actions/revoke': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Revoke Agent */
+    post: operations['api_revoke_agent'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/agents/lease': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Lease Job */
+    post: operations['api_lease_job'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/agents/jobs/{job_id}/heartbeat': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Heartbeat */
+    post: operations['api_heartbeat'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/agents/jobs/{job_id}/complete': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Complete Job */
+    post: operations['api_complete_job'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/agents/jobs/{job_id}/fail': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Fail Agent Job */
+    post: operations['api_fail_agent_job'];
     delete?: never;
     options?: never;
     head?: never;
@@ -915,6 +1052,43 @@ export interface paths {
     put?: never;
     /** Apply Timeline Op */
     post: operations['timeline_apply_timeline_op'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/productions/{production_id}/timeline/versions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Versions */
+    get: operations['timeline_list_versions'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/productions/{production_id}/timeline/versions/{version}/actions/restore': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Restore Version
+     * @description Restaurar cria uma versão nova com o conteúdo da antiga; o histórico nunca é reescrito.
+     */
+    post: operations['timeline_restore_version'];
     delete?: never;
     options?: never;
     head?: never;
@@ -1076,10 +1250,10 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * Validate Seo
+     * Check Seo
      * @description Regras do YouTube aplicadas ao texto em edição: a UI mostra os contadores e os problemas.
      */
-    post: operations['seo_validate_seo'];
+    post: operations['seo_check_seo'];
     delete?: never;
     options?: never;
     head?: never;
@@ -1366,80 +1540,6 @@ export interface paths {
     put?: never;
     /** Ignore Comment */
     post: operations['engagement_ignore_comment'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/projects/{project_id}/analytics/summary': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Summary */
-    get: operations['analytics_summary'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/projects/{project_id}/analytics/series': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Series
-     * @description Um ponto por dia: soma da métrica dos vídeos publicados naquele dia (zero se não houver).
-     */
-    get: operations['analytics_series'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/projects/{project_id}/analytics/publications': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Publications */
-    get: operations['analytics_publications'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/projects/{project_id}/productions/{production_id}/analytics/retention': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Retention
-     * @description Curva de retenção do vídeo mais maduro da produção, com marcadores e queda por cena.
-     */
-    get: operations['analytics_retention'];
-    put?: never;
-    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -2071,6 +2171,77 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/projects/{project_id}/analytics/summary': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Summary */
+    get: operations['analytics_summary'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/analytics/series': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Series */
+    get: operations['analytics_series'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/analytics/publications': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Publications */
+    get: operations['analytics_publications'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/analytics/productions/{production_id}/retention': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Retention
+     * @description Curva de retenção do vídeo mais recente da produção, com marcas nas cenas (F4-T02b).
+     */
+    get: operations['analytics_retention'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/jobs/{job_id}': {
     parameters: {
       query?: never;
@@ -2133,6 +2304,61 @@ export interface components {
     ActionIn: {
       /** Scheduled At */
       scheduled_at?: string | null;
+    };
+    /** AgentCreateIn */
+    AgentCreateIn: {
+      /** Name */
+      name: string;
+      /**
+       * Capabilities
+       * @default [
+       *       "ffmpeg"
+       *     ]
+       */
+      capabilities: ('ffmpeg' | 'gpu')[];
+      /**
+       * Slots
+       * @default 1
+       */
+      slots: number;
+    };
+    /** AgentCreatedOut */
+    AgentCreatedOut: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Name */
+      name: string;
+      /** Token */
+      token: string;
+      /** Signing Key */
+      signing_key: string;
+    };
+    /** AgentOut */
+    AgentOut: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Name */
+      name: string;
+      /** Capabilities */
+      capabilities: string[];
+      /** Slots */
+      slots: number;
+      /** Version */
+      version: string | null;
+      /** Os */
+      os: string | null;
+      /** Gpu */
+      gpu: string | null;
+      /** Last Seen At */
+      last_seen_at: string | null;
+      /** Status */
+      status: string;
     };
     /** ApproveIn */
     ApproveIn: {
@@ -2603,21 +2829,6 @@ export interface components {
       /** Can Redo */
       can_redo: boolean;
     };
-    /** DropOut */
-    DropOut: {
-      /** Scene Id */
-      scene_id: string;
-      /** Index */
-      index: number;
-      /** Start Ratio */
-      start_ratio: number;
-      /** Retention At Start */
-      retention_at_start: number;
-      /** Retention At End */
-      retention_at_end: number;
-      /** Drop */
-      drop: number;
-    };
     /**
      * ExportOut
      * @description Pacote de publicação manual (F1-T25): pasta e arquivos gerados.
@@ -2657,6 +2868,18 @@ export interface components {
       };
       /** Ffmpeg Version */
       ffmpeg_version?: string | null;
+    };
+    /** HeartbeatIn */
+    HeartbeatIn: {
+      /** Progress */
+      progress: number;
+      /** Message */
+      message?: string | null;
+    };
+    /** HeartbeatOut */
+    HeartbeatOut: {
+      /** Cancel */
+      cancel: boolean;
     };
     /** HistoryItemOut */
     HistoryItemOut: {
@@ -2805,12 +3028,9 @@ export interface components {
         [key: string]: unknown;
       } | null;
     };
-    /** JobEventOut */
-    JobEventOut: {
-      /**
-       * At
-       * Format: date-time
-       */
+    /** JobLogOut */
+    JobLogOut: {
+      /** At */
       at: string;
       /** Level */
       level: string;
@@ -2818,6 +3038,8 @@ export interface components {
       message: string;
       /** Job Type */
       job_type: string;
+      /** Job Status */
+      job_status: string;
     };
     /** JobOut */
     JobOut: {
@@ -2907,6 +3129,19 @@ export interface components {
       /** Version */
       version: number | null;
     };
+    /** LeaseIn */
+    LeaseIn: {
+      /** Capabilities */
+      capabilities?: string[];
+      /** Slots Free */
+      slots_free: number;
+      /** Version */
+      version?: string | null;
+      /** Os */
+      os?: string | null;
+      /** Gpu */
+      gpu?: string | null;
+    };
     /** ManualIdeaIn */
     ManualIdeaIn: {
       /** Title */
@@ -2923,19 +3158,6 @@ export interface components {
       rationale: string;
       /** Keywords */
       keywords?: string[];
-    };
-    /** MarkerOut */
-    MarkerOut: {
-      /** Scene Id */
-      scene_id: string;
-      /** Index */
-      index: number;
-      /** Start S */
-      start_s: number;
-      /** Start Ratio */
-      start_ratio: number;
-      /** Narration Text */
-      narration_text: string;
     };
     /** MeOut */
     MeOut: {
@@ -3036,19 +3258,6 @@ export interface components {
     PasswordIn: {
       /** Password */
       password: string;
-    };
-    /** PeriodOut */
-    PeriodOut: {
-      /**
-       * From
-       * Format: date
-       */
-      from: string;
-      /**
-       * To
-       * Format: date
-       */
-      to: string;
     };
     /** PickIn */
     PickIn: {
@@ -3219,16 +3428,55 @@ export interface components {
       /** Pct Used */
       pct_used: number | null;
     };
-    /** PublicationsPageOut */
-    PublicationsPageOut: {
+    /** PublicationOut */
+    PublicationOut: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Production Id
+       * Format: uuid
+       */
+      production_id: string;
+      /** Status */
+      status: string;
+      /** Scheduled At */
+      scheduled_at: string | null;
+    };
+    /** PublicationRow */
+    PublicationRow: {
+      /**
+       * Publication Id
+       * Format: uuid
+       */
+      publication_id: string;
+      /**
+       * Production Id
+       * Format: uuid
+       */
+      production_id: string;
+      /** External Id */
+      external_id: string;
+      /**
+       * Published On
+       * Format: date
+       */
+      published_on: string;
+      /** Views */
+      views: number;
+      /** Avg View Pct */
+      avg_view_pct: number;
+      /** Ctr */
+      ctr: number;
+      /** Window */
+      window: string;
+    };
+    /** PublicationsOut */
+    PublicationsOut: {
       /** Items */
-      items: components['schemas']['autochannel__api__analytics__router__PublicationOut'][];
-      /** Total */
-      total: number;
-      /** Limit */
-      limit: number;
-      /** Offset */
-      offset: number;
+      items: components['schemas']['PublicationRow'][];
     };
     /** PublishingStatusOut */
     PublishingStatusOut: {
@@ -3328,24 +3576,52 @@ export interface components {
         [key: string]: string;
       };
     };
+    /** RetentionDropOut */
+    RetentionDropOut: {
+      /** Scene Id */
+      scene_id: string;
+      /** Index */
+      index: number;
+      /** Start Ratio */
+      start_ratio: number;
+      /** End Ratio */
+      end_ratio: number;
+      /** Retention At Start */
+      retention_at_start: number;
+      /** Retention At End */
+      retention_at_end: number;
+      /** Drop */
+      drop: number;
+    };
+    /** RetentionMarkerOut */
+    RetentionMarkerOut: {
+      /** Scene Id */
+      scene_id: string;
+      /** Index */
+      index: number;
+      /** Start Ratio */
+      start_ratio: number;
+      /** Narration */
+      narration: string;
+    };
     /** RetentionOut */
     RetentionOut: {
-      /** Duration S */
-      duration_s: number;
       /** Curve */
-      curve: number[][];
+      curve: number[];
       /** Markers */
-      markers: components['schemas']['MarkerOut'][];
+      markers: components['schemas']['RetentionMarkerOut'][];
       /** Drops */
-      drops: components['schemas']['DropOut'][];
+      drops: components['schemas']['RetentionDropOut'][];
+      /**
+       * Estimated
+       * @default true
+       */
+      estimated: boolean;
     };
     /** SceneDiffOut */
     SceneDiffOut: {
-      /**
-       * Status
-       * @enum {string}
-       */
-      status: 'unchanged' | 'edited' | 'added' | 'removed';
+      /** Status */
+      status: string;
       /** Before Position */
       before_position: number | null;
       /** After Position */
@@ -3423,6 +3699,18 @@ export interface components {
       target_duration_s: number;
       /** Content Hash */
       content_hash: string;
+    };
+    /** ScheduleItem */
+    ScheduleItem: {
+      /**
+       * Social Account Id
+       * Format: uuid
+       */
+      social_account_id: string;
+      /** Format */
+      format: string;
+      /** Scheduled At */
+      scheduled_at?: string | null;
     };
     /**
      * ScriptDetailOut
@@ -3606,8 +3894,8 @@ export interface components {
       /** Auto Playlist */
       auto_playlist?: boolean | null;
     };
-    /** SeriesPointOut */
-    SeriesPointOut: {
+    /** SeriesPoint */
+    SeriesPoint: {
       /**
        * Date
        * Format: date
@@ -3620,6 +3908,11 @@ export interface components {
     StatusOut: {
       /** Credentials Need Reconnect */
       credentials_need_reconnect: boolean;
+      /**
+       * Deploy Profile
+       * @default desktop
+       */
+      deploy_profile: string;
     };
     /** StorageUsageOut */
     StorageUsageOut: {
@@ -3660,9 +3953,6 @@ export interface components {
     };
     /** SummaryOut */
     SummaryOut: {
-      period: components['schemas']['PeriodOut'];
-      /** Publications */
-      publications: number;
       /** Views */
       views: number;
       /** Watch Time Min */
@@ -3672,11 +3962,26 @@ export interface components {
       /** Subs Gained */
       subs_gained: number;
       /** Ctr */
-      ctr: number | null;
+      ctr: number;
       /** Deltas */
       deltas: {
         [key: string]: number | null;
       };
+      /**
+       * Estimated
+       * @default true
+       */
+      estimated: boolean;
+      /**
+       * From Date
+       * Format: date
+       */
+      from_date: string;
+      /**
+       * To Date
+       * Format: date
+       */
+      to_date: string;
     };
     /** TestJobIn */
     TestJobIn: {
@@ -3736,11 +4041,6 @@ export interface components {
       input?: unknown;
       /** Context */
       ctx?: Record<string, never>;
-    };
-    /** VersionOut */
-    VersionOut: {
-      /** Version */
-      version: string;
     };
     /** VoiceOut */
     VoiceOut: {
@@ -3813,11 +4113,8 @@ export interface components {
     };
     /** WordChangeOut */
     WordChangeOut: {
-      /**
-       * Op
-       * @enum {string}
-       */
-      op: 'equal' | 'insert' | 'delete';
+      /** Op */
+      op: string;
       /** Text */
       text: string;
     };
@@ -3828,56 +4125,22 @@ export interface components {
       /** Audit Approved */
       audit_approved: boolean;
     };
-    /** PublicationOut */
-    autochannel__api__analytics__router__PublicationOut: {
+    /** VersionOut */
+    autochannel__api__timeline__VersionOut: {
+      /** Version */
+      version: number;
+      /** Is Current */
+      is_current: boolean;
       /**
-       * Publication Id
-       * Format: uuid
-       */
-      publication_id: string;
-      /**
-       * Production Id
-       * Format: uuid
-       */
-      production_id: string;
-      /** Title */
-      title: string;
-      /**
-       * Published At
+       * Created At
        * Format: date-time
        */
-      published_at: string;
-      /** Window */
-      window: string;
-      /** Views */
-      views: number;
-      /** Watch Time Min */
-      watch_time_min: number;
-      /** Avg View Pct */
-      avg_view_pct: number;
-      /** Subs Gained */
-      subs_gained: number;
-      /** Impressions */
-      impressions: number | null;
-      /** Ctr */
-      ctr: number | null;
+      created_at: string;
     };
-    /** PublicationOut */
-    autochannel__api__calendar__PublicationOut: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /**
-       * Production Id
-       * Format: uuid
-       */
-      production_id: string;
-      /** Status */
-      status: string;
-      /** Scheduled At */
-      scheduled_at: string | null;
+    /** VersionOut */
+    autochannel__api__v1__system__VersionOut: {
+      /** Version */
+      version: string;
     };
   };
   responses: never;
@@ -3967,7 +4230,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['VersionOut'];
+          'application/json': components['schemas']['autochannel__api__v1__system__VersionOut'];
         };
       };
     };
@@ -5175,43 +5438,11 @@ export interface operations {
       };
     };
   };
-  scripts_list_script_versions: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        production_id: string;
-        project_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ScriptVersionOut'][];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPValidationError'];
-        };
-      };
-    };
-  };
-  scripts_diff_script_versions: {
+  scripts_compare_script_versions: {
     parameters: {
       query: {
-        from: number;
-        to: number;
+        a: number;
+        b: number;
       };
       header?: never;
       path: {
@@ -5275,6 +5506,38 @@ export interface operations {
       };
     };
   };
+  scripts_list_script_versions: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        production_id: string;
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ScriptVersionOut'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
   scripts_restore_script_version: {
     parameters: {
       query?: never;
@@ -5322,6 +5585,78 @@ export interface operations {
     responses: {
       /** @description Successful Response */
       200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            [key: string]: unknown;
+          }[];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  distribution_get_distribution: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        production_id: string;
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            [key: string]: unknown;
+          }[];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  distribution_schedule_distribution: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        production_id: string;
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ScheduleItem'][];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
         headers: {
           [name: string]: unknown;
         };
@@ -5473,7 +5808,7 @@ export interface operations {
       };
     };
   };
-  productions_get_render_job_events: {
+  productions_get_render_logs: {
     parameters: {
       query?: never;
       header?: never;
@@ -5492,7 +5827,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['JobEventOut'][];
+          'application/json': components['schemas']['JobLogOut'][];
         };
       };
       /** @description Validation Error */
@@ -5563,6 +5898,231 @@ export interface operations {
       };
     };
   };
+  api_list_agents: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AgentOut'][];
+        };
+      };
+    };
+  };
+  api_create_agent: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AgentCreateIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AgentCreatedOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  api_revoke_agent: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        agent_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AgentOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  api_lease_job: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['LeaseIn'];
+      };
+    };
+    responses: {
+      /** @description Job reservado */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      /** @description Nada */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  api_heartbeat: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        job_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['HeartbeatIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HeartbeatOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  api_complete_job: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        job_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  api_fail_agent_job: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        job_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            [key: string]: string;
+          };
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
   calendar_get_calendar: {
     parameters: {
       query: {
@@ -5619,7 +6179,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['autochannel__api__calendar__PublicationOut'];
+          'application/json': components['schemas']['PublicationOut'];
         };
       };
       /** @description Validation Error */
@@ -5682,6 +6242,73 @@ export interface operations {
         'application/json': components['schemas']['OpIn'];
       };
     };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DraftOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  timeline_list_versions: {
+    parameters: {
+      query?: {
+        variant?: string;
+      };
+      header?: never;
+      path: {
+        production_id: string;
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['autochannel__api__timeline__VersionOut'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  timeline_restore_version: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        production_id: string;
+        version: number;
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
     responses: {
       /** @description Successful Response */
       200: {
@@ -5961,7 +6588,9 @@ export interface operations {
   };
   seo_get_seo: {
     parameters: {
-      query?: never;
+      query?: {
+        platform?: string;
+      };
       header?: never;
       path: {
         production_id: string;
@@ -5993,7 +6622,9 @@ export interface operations {
   };
   seo_edit_seo: {
     parameters: {
-      query?: never;
+      query?: {
+        platform?: string;
+      };
       header?: never;
       path: {
         production_id: string;
@@ -6029,9 +6660,11 @@ export interface operations {
       };
     };
   };
-  seo_validate_seo: {
+  seo_check_seo: {
     parameters: {
-      query?: never;
+      query?: {
+        platform?: string;
+      };
       header?: never;
       path: {
         production_id: string;
@@ -6067,7 +6700,9 @@ export interface operations {
   };
   seo_regenerate_seo: {
     parameters: {
-      query?: never;
+      query?: {
+        platform?: string;
+      };
       header?: never;
       path: {
         production_id: string;
@@ -6676,146 +7311,6 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['CommentOut'];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPValidationError'];
-        };
-      };
-    };
-  };
-  analytics_summary: {
-    parameters: {
-      query?: {
-        from?: string | null;
-        to?: string | null;
-      };
-      header?: never;
-      path: {
-        project_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['SummaryOut'];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPValidationError'];
-        };
-      };
-    };
-  };
-  analytics_series: {
-    parameters: {
-      query?: {
-        metric?: 'views' | 'watch_time_min' | 'subs_gained';
-        granularity?: 'day';
-        from?: string | null;
-        to?: string | null;
-      };
-      header?: never;
-      path: {
-        project_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['SeriesPointOut'][];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPValidationError'];
-        };
-      };
-    };
-  };
-  analytics_publications: {
-    parameters: {
-      query?: {
-        from?: string | null;
-        to?: string | null;
-        sort?: 'published_at' | 'views' | 'avg_view_pct' | 'ctr';
-        order?: 'asc' | 'desc';
-        limit?: number;
-        offset?: number;
-      };
-      header?: never;
-      path: {
-        project_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['PublicationsPageOut'];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPValidationError'];
-        };
-      };
-    };
-  };
-  analytics_retention: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        production_id: string;
-        project_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['RetentionOut'];
         };
       };
       /** @description Validation Error */
@@ -8220,6 +8715,142 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['UsageSummaryOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  analytics_summary: {
+    parameters: {
+      query?: {
+        from?: string | null;
+        to?: string | null;
+      };
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SummaryOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  analytics_series: {
+    parameters: {
+      query?: {
+        metric?: 'views' | 'watch_time_min' | 'subs_gained';
+        from?: string | null;
+        to?: string | null;
+      };
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SeriesPoint'][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  analytics_publications: {
+    parameters: {
+      query?: {
+        sort?: 'views' | 'avg_view_pct' | 'ctr';
+        from?: string | null;
+        to?: string | null;
+      };
+      header?: never;
+      path: {
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PublicationsOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  analytics_retention: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        production_id: string;
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RetentionOut'];
         };
       };
       /** @description Validation Error */

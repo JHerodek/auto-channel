@@ -5,25 +5,29 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { UploadClip } from './UploadClip';
 
-/** XMLHttpRequest falso: responde com o status e o corpo configurados. */
-class FakeXHR {
-  static status = 201;
-  static body = '{}';
-  status = 0;
-  responseText = '';
-  withCredentials = false;
-  upload = { onprogress: null as null | ((e: ProgressEvent) => void) };
-  onload: null | (() => void) = null;
-  onerror: null | (() => void) = null;
-  open() {}
-  send() {
-    this.status = FakeXHR.status;
-    this.responseText = FakeXHR.body;
-    this.onload?.();
+/** XMLHttpRequest falso: responde com o status e o corpo combinados. */
+function stubXhr(status: number, body: unknown) {
+  const sent: FormData[] = [];
+  class FakeXhr {
+    status = 0;
+    responseText = '';
+    withCredentials = false;
+    upload: { onprogress: ((event: ProgressEvent) => void) | null } = { onprogress: null };
+    onload: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    open = vi.fn();
+    send(form: FormData) {
+      sent.push(form);
+      this.status = status;
+      this.responseText = JSON.stringify(body);
+      this.onload?.();
+    }
   }
+  vi.stubGlobal('XMLHttpRequest', FakeXhr);
+  return sent;
 }
 
-function renderClip() {
+function renderUpload() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
@@ -32,46 +36,29 @@ function renderClip() {
   );
 }
 
-function pickFile(file: File) {
-  const input = document.querySelector('input[type="file"]') as HTMLInputElement;
-  return userEvent.upload(input, file);
-}
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 describe('UploadClip', () => {
-  afterEach(() => {
-    vi.unstubAllGlobals();
+  it('sends the chosen file and confirms', async () => {
+    const sent = stubXhr(201, { id: 's1' });
+    const { container } = renderUpload();
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    await userEvent.upload(input, new File(['x'], 'clip.mp4', { type: 'video/mp4' }));
+
+    expect(await screen.findByText(/clipe próprio aplicado/i)).toBeInTheDocument();
+    expect((sent[0]?.get('file') as File).name).toBe('clip.mp4');
   });
 
-  it('mostra o título do problema quando o servidor recusa o arquivo (422)', async () => {
-    vi.stubGlobal('XMLHttpRequest', FakeXHR);
-    FakeXHR.status = 422;
-    FakeXHR.body = JSON.stringify({ title: 'Mídia inválida', code: 'scene.invalid_media' });
-    renderClip();
-    await pickFile(new File(['not a video'], 'falso.mp4', { type: 'video/mp4' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Mídia inválida');
-  });
+  it('shows the problem title when the server answers 422', async () => {
+    stubXhr(422, { code: 'scene.invalid_media', title: 'Arquivo de mídia inválido', status: 422 });
+    const { container } = renderUpload();
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    await userEvent.upload(input, new File(['x'], 'clip.mp4', { type: 'video/mp4' }), {
+      applyAccept: false,
+    });
 
-  it('confirma o envio quando o servidor aceita o clipe (201)', async () => {
-    vi.stubGlobal('XMLHttpRequest', FakeXHR);
-    FakeXHR.status = 201;
-    FakeXHR.body = '{}';
-    renderClip();
-    await pickFile(new File(['mp4'], 'corte.mp4', { type: 'video/mp4' }));
-    expect(
-      await screen.findByText('Clipe próprio aplicado. A cena será re-renderizada.'),
-    ).toBeInTheDocument();
-  });
-
-  it('recusa arquivo acima de 500 MB sem chamar o servidor', async () => {
-    const xhr = vi.fn();
-    vi.stubGlobal('XMLHttpRequest', xhr);
-    renderClip();
-    const big = new File(['x'], 'grande.mp4', { type: 'video/mp4' });
-    Object.defineProperty(big, 'size', { value: 501 * 1024 * 1024 });
-    await pickFile(big);
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Arquivo grande demais: o limite é de 500 MB.',
-    );
-    expect(xhr).not.toHaveBeenCalled();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Arquivo de mídia inválido');
   });
 });

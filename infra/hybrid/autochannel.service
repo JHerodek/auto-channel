@@ -1,0 +1,24 @@
+# Unidade do processo Auto-Channel (API + worker + agendador) no perfil hybrid.
+# O bootstrap.sh grava esta unidade em /etc/systemd/system/autochannel.service.
+[Unit]
+Description=Auto-Channel (painel hybrid)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=autochannel
+Group=autochannel
+WorkingDirectory=/var/lib/autochannel
+EnvironmentFile=/etc/autochannel.env
+ExecStart=/opt/autochannel/venv/bin/autochannel serve --port 8000
+Restart=always
+RestartSec=5
+
+# Endurecimento: só escreve em /var/lib/autochannel.
+ProtectSystem=strict
+ReadWritePaths=/var/lib/autochannel
+PrivateTmp=true
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

@@ -24,7 +24,7 @@ from autochannel.api.security import (
 from autochannel.api.shutdown import ShutdownController
 from autochannel.api.static import mount_spa
 from autochannel.api.v1.router import api_v1
-from autochannel.config import Settings, get_settings
+from autochannel.config import Settings, effective_render_backends, get_settings
 from autochannel.db.engine import create_engine
 from autochannel.db.session import create_session_factory
 from autochannel.jobs.worker import Worker
@@ -34,6 +34,7 @@ from autochannel.providers.registry import load_ai_limits
 from autochannel.scheduler.runner import build_scheduler
 from autochannel.secrets.kek import KekProvider, kek_from_env
 from autochannel.secrets.service import verify_kek
+from autochannel.storage.registry import get_transfer_store
 
 
 def _log_worker_exit(task: "asyncio.Task[None]") -> None:
@@ -83,6 +84,32 @@ def create_app(
         if settings.deploy_profile == "dev":
             # Só no perfil dev o token aparece no log, e uma vez por início (ADR-012).
             structlog.get_logger().info("instance_token", token=cfg.token)
+        lambda_stop = asyncio.Event()
+        lambda_task: asyncio.Task[None] | None = None
+        if (
+            start_worker
+            and settings.deploy_profile == "hybrid"
+            and "lambda" in effective_render_backends(settings)
+            and settings.lambda_function_name
+        ):
+            import boto3
+
+            from autochannel.render.backends.lambda_backend import LambdaSettings
+            from autochannel.render.backends.lambda_loop import run_lambda_dispatcher
+
+            lambda_task = asyncio.create_task(
+                run_lambda_dispatcher(
+                    session_factory,
+                    client=boto3.client("lambda"),
+                    transfer=app_.state.transfer_store,
+                    storage_root=Path(settings.storage_root),
+                    settings=LambdaSettings(
+                        function_name=settings.lambda_function_name,
+                        callback_url=settings.lambda_callback_url,
+                    ),
+                    stop=lambda_stop,
+                )
+            )
         worker: Worker | None = None
         worker_task: asyncio.Task[None] | None = None
         scheduler = None
@@ -120,6 +147,7 @@ def create_app(
                 kek=kek,
                 allow_fake=settings.deploy_profile == "dev",
                 storage_root=Path(settings.storage_root),
+                exclude_segments_when_agents_online=settings.deploy_profile == "hybrid",
             )
             app_.state.worker = worker
             worker_task = asyncio.create_task(worker.run())
@@ -131,6 +159,9 @@ def create_app(
         finally:
             if scheduler is not None:
                 scheduler.shutdown(wait=False)
+            lambda_stop.set()
+            if lambda_task is not None:
+                await lambda_task
             if worker is not None and worker_task is not None:
                 await worker.stop(grace_seconds=30)
                 await worker_task
@@ -154,6 +185,11 @@ def create_app(
     app.state.deploy_profile = settings.deploy_profile
     app.state.event_bus = EventBus()
     app.state.storage_root = Path(settings.storage_root)
+    # Área de troca de agentes e Lambda (só hybrid; erro claro no startup se faltar S3_BUCKET).
+    app.state.transfer_store = get_transfer_store(settings)
+    app.state.lambda_callback_secret = settings.lambda_callback_secret
+    app.state.render_backends = settings.render_backends
+    app.state.setup_token = settings.setup_token
     # O redirect do OAuth é o loopback na porta efetiva (o Google exige correspondência exata).
     app.state.oauth_base_url = f"http://127.0.0.1:{settings.port}"
     app.state.oauth_transport = None  # testes injetam um Google simulado

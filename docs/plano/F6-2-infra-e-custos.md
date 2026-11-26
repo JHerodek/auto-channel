@@ -8,7 +8,7 @@
 > 3. Nunca versionar `*.tfstate`, `.terraform/`, `*.tfvars` nem qualquer chave. Valores sensíveis entram por variável marcada `sensitive = true` ou por SSM; **nunca** no código.
 > 4. Peça revisão aos agentes `security-auditor` e ao especialista em DevOps (use `devops-config-reviewer` do plugin `cartographer`, ou `general-purpose` com a lista de regras acima, se ele não estiver disponível) ao fim de T04a, T04b e T05.
 >
-> **Verificado em 17/11/2026** (Context7): OpenTofu declara provedores em `terraform { required_providers { aws = { source = "hashicorp/aws", version = ">= ..." } } }`; `tofu providers lock -platform=...` grava os *hashes* do `.terraform.lock.hcl`; Litestream 0.5.x usa `litestream.yml` com `dbs: - path: ... replica: url: s3://BUCKET/PATH` e restaura com `litestream restore -o <arquivo> s3://BUCKET/PATH` (opção `-if-replica-exists` devolve sucesso quando não há backup e `-integrity-check quick` valida depois). **Confira na documentação oficial do provedor AWS** os nomes de argumento de cada recurso antes de escrever (`aws_instance`, `aws_s3_bucket_lifecycle_configuration`, `aws_lambda_function`, `aws_ecr_repository`, `aws_iam_*`, `aws_budgets_budget`); eles mudam entre versões maiores.
+> **Verificado em 17/11/2026** (Context7): OpenTofu declara provedores em `terraform { required_providers { aws = { source = "hashicorp/aws", version = ">= ..." } } }`; `tofu providers lock -platform=...` grava os *hashes* do `.terraform.lock.hcl`; Litestream 0.5.x usa `litestream.yml` com `dbs: - path: ... replica: url: s3://BUCKET/PATH` e restaura com `litestream restore -o <arquivo> s3://BUCKET/PATH` (opção `-if-replica-exists` devolve sucesso quando não há backup e `-integrity-check quick` valida depois). **Verificado em 24/11/2026** (Context7): a major atual do provedor `hashicorp/aws` é a **6.x** (ex.: 6.33); antes de escrever, leia o guia de upgrade da v6 (`website/docs/guides/version-6-upgrade`). **Confira na documentação oficial do provedor AWS** os nomes de argumento de cada recurso antes de escrever (`aws_instance`, `aws_s3_bucket_lifecycle_configuration`, `aws_lambda_function`, `aws_ecr_repository`, `aws_iam_*`, `aws_budgets_budget`); eles mudam entre versões maiores.
 
 ---
 
@@ -26,27 +26,47 @@ O teste lê todos os `infra/aws/**/*.tf` como texto (remova comentários `#`/`//
 terraform {
   required_version = ">= 1.8"
   required_providers {
-    aws = { source = "hashicorp/aws", version = "~> 5.0" }   # confira a major atual na documentação do provedor
+    aws = { source = "hashicorp/aws", version = "~> 6.0" }   # major 6 conferida em 24/11/2026
   }
 }
-provider "aws" { region = var.region }
 
-variable "region"        { type = string  default = "us-east-1" }
-variable "project_name"  { type = string  default = "auto-channel" }
-variable "admin_cidr"    { type = string  description = "Seu IP em CIDR para SSH (ou vazio para só SSM)" default = "" }
-variable "lambda_max_concurrency" { type = number default = 5 }   # usado no T04b
+provider "aws" {
+  region = var.region
+}
+
+variable "region" {
+  type    = string
+  default = "us-east-1"
+}
+
+variable "project_name" {
+  type    = string
+  default = "auto-channel"
+}
+
+variable "admin_cidr" {
+  type        = string
+  description = "Seu IP em CIDR para SSH (ou vazio para só SSM)"
+  default     = ""
+}
+
+variable "lambda_max_concurrency" { # usado no T04b
+  type    = number
+  default = 5
+}
 ```
+(Em HCL, um bloco numa linha só aceita **um** argumento; por isso as variáveis ficam em várias linhas. O `tofu fmt` alinha os `=`.)
 Estado: **backend local** (sem S3/DynamoDB de estado: custo zero e simples); documente no cabeçalho que o `terraform.tfstate` fica fora do git e deve ser **copiado para um lugar seguro** pelo usuário.
 **Verifique:** `cd infra/aws && tofu fmt -check && tofu init -backend=false && tofu validate` → `Success! The configuration is valid.` (o `init` baixa o provedor do registro, **não** acessa a conta). Se o `init` precisar de rede e estiver bloqueada → pare e pergunte.
 
 **Passo 3 — Bucket S3 com lifecycle (arquivo: `infra/aws/s3.tf`; ~70 min)**
-Recursos: `aws_s3_bucket` (nome `${var.project_name}-${data.aws_caller_identity.current.account_id}`), `aws_s3_bucket_public_access_block` (**os 4 bloqueios `true`**), `aws_s3_bucket_server_side_encryption_configuration` com `sse_algorithm = "AES256"` (**SSE-S3**, nunca `aws:kms` com CMK), `aws_s3_bucket_ownership_controls` (`BucketOwnerEnforced`), `aws_s3_bucket_lifecycle_configuration` com as **3 regras da ficha F6-T02** (tag `retention=ephemeral` → 1 dia; tag `published=true` → 7 dias; abortar *multipart* em 1 dia) e **uma quarta, só para `render/` (insumos e saídas do Lambda): 1 dia**. O prefixo `backup/` (Litestream, T04b) **não** entra em nenhuma regra de expiração. Política do bucket: nega tráfego sem TLS (`aws:SecureTransport = false`).
-Teste (acrescente ao `test_iac_rules.py`): lê `s3.tf` e confirma `expiration { days = 1 }`, `days = 7` e a ausência de `kms`.
+Recursos: `aws_s3_bucket` (nome `${var.project_name}-${data.aws_caller_identity.current.account_id}`), `aws_s3_bucket_public_access_block` (**os 4 bloqueios `true`**), `aws_s3_bucket_server_side_encryption_configuration` com `sse_algorithm = "AES256"` (**SSE-S3**, nunca `aws:kms` com CMK), `aws_s3_bucket_ownership_controls` (`BucketOwnerEnforced`), `aws_s3_bucket_lifecycle_configuration` com as **3 regras de `lifecycle_rules()` da F6-T02** (prefixo `render/` → 1 dia; tag `retention=ephemeral` → 1 dia; abortar *multipart* em 1 dia). O prefixo `backup/` (Litestream, T04b) **não** entra em nenhuma regra de expiração. O bucket **não** guarda arquivos finais (o storage principal é local; ver o topo da F6-1). Política do bucket: nega tráfego sem TLS (`aws:SecureTransport = false`).
+Teste (acrescente ao `test_iac_rules.py`): lê `s3.tf` e confirma 3 regras com `days = 1`, nenhuma regra com filtro `backup/` e a ausência de `kms`; compara os números com `lifecycle_rules()`.
 **Verifique:** `tofu fmt -check && tofu validate` → válido; `uv run pytest tests/unit/infra -q` → verde.
 
 **Passo 4 — IAM mínimo da instância (arquivo: `infra/aws/iam.tf`; ~80 min)**
 Papel `ec2` (assume `ec2.amazonaws.com`) com **três** políticas anexadas, cada uma com `Resource` explícito (nunca `"*"` em ação de dados):
-1. S3: `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject`, `s3:PutObjectTagging` em `arn:...:bucket/projects/*`, `bucket/render/*` e `bucket/backup/*`; `s3:ListBucket` no bucket com `Condition` de prefixo;
+1. S3: `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject`, `s3:PutObjectTagging` em `arn:...:bucket/render/*` e `bucket/backup/*` (não há `projects/*` no S3); `s3:ListBucket` no bucket com `Condition` de prefixo;
 2. SSM Parameter Store: `ssm:GetParameter` em `arn:...:parameter/auto-channel/*` (a KEK e os segredos de infra; parâmetros *standard* gratuitos; `SecureString` com a chave **gerenciada pela AWS**, nunca CMK);
 3. `AmazonSSMManagedInstanceCore` (acesso por Session Manager **sem abrir a porta 22**).
 Perfil de instância (`aws_iam_instance_profile`). **Não** crie chaves de acesso de usuário IAM.
@@ -140,13 +160,13 @@ Estas ações usam a AWS real e **não bloqueiam** o fechamento da tarefa (só o
 ---
 
 ### F6-T05 · Perfil `hybrid`: Caddy, HTTPS, login obrigatório e desktop como agente
-**Branch:** `feat/f6-t05-hybrid-profile` · **Tempo:** ~7 h (6 passos) · **Depende de:** F6-T04a, F6-T01b
+**Branch:** `feat/f6-t05-hybrid-profile` · **Tempo:** ~8,5 h (7 passos) · **Depende de:** F6-T04a, F6-T01b
 **Leia antes:** ADR-012 e `docs/ARQUITETURA.md` §6 (login: "no painel online da F6, o login é **obrigatório** e não pode ser desligado") e §8.3, fichas [F0-T25 e F0-T26](F0-3-login-manual-externa.md), ficha [F6-T01a](F6-1-agente-storage-lambda.md). Documentação oficial do Caddy v2 (`reverse_proxy`, `flush_interval`, HTTPS automático).
 **Resultado observável:** em `deploy_profile=hybrid` o login é obrigatório, o cookie é `Secure`, as rotas de agente existem e o Caddyfile publica tudo por HTTPS; o desktop pode rodar como agente.
 
 **Passo 1 — Segurança do perfil `hybrid` (arquivos: `api/security.py`, `config.py`; ~90 min)**
-No `build_security_settings` (F0-T09): em `hybrid`, o **token de instância deixa de ser exigido** (o navegador do usuário não tem como recebê-lo; a barreira é o **login**), `allowed_hosts` e `allowed_origins` vêm de `AUTOCHANNEL_PUBLIC_HOST` (ex.: `painel.exemplo.com`; **HTTPS**), e o **cookie de sessão** ganha `Secure`. O bind continua `127.0.0.1` (quem fala com a internet é o Caddy). Regras em `hybrid`: `login_enabled` é **forçado** a verdadeiro; `POST /api/v1/auth/disable` → `403 auth.login_required_in_hybrid`; `POST /api/v1/auth/recover` **não** desliga o login (só troca a senha com o código).
-**Primeiro acesso:** sem senha definida, só `POST /api/v1/auth/setup` funciona e exige o **token de configuração** (`AUTOCHANNEL_SETUP_TOKEN`, vindo do SSM; uso único) + a senha nova (mín. 12 caracteres em `hybrid`). Depois disso, o `setup` responde 409.
+No `build_security_settings` (F0-T09): em `hybrid`, o **token de instância deixa de ser exigido** (o navegador do usuário não tem como recebê-lo; a barreira é o **login**), `allowed_hosts` e `allowed_origins` vêm de `AUTOCHANNEL_PUBLIC_HOST` (ex.: `painel.exemplo.com`; **HTTPS**), e o **cookie de sessão** ganha `Secure` (hoje o `set_cookie` em `api/v1/auth.py`, perto da linha 71, só tem `samesite="strict"`: acrescente `secure=settings.deploy_profile == "hybrid"`). O bind continua `127.0.0.1` (quem fala com a internet é o Caddy). Regras em `hybrid`: `login_enabled` é **forçado** a verdadeiro; `POST /api/v1/auth/disable` → `403 auth.login_required_in_hybrid`; `POST /api/v1/auth/recover` **não** desliga o login (só troca a senha com o código).
+**Primeiro acesso:** a rota `POST /api/v1/auth/setup` **não existe** hoje (as rotas reais são `status`, `login`, `logout`, `enable`, `disable`, `change-password`, `recovery-code`, `recover`); crie-a reaproveitando `service.enable_login` e acrescente-a às duas listas de isenção (`TOKEN_EXEMPT_PATHS` e `EXEMPT_PATHS`). Em `hybrid`, `POST /api/v1/auth/enable` responde 409 (o login já é obrigatório). Sem senha definida, só `setup` funciona e exige o **token de configuração** (`AUTOCHANNEL_SETUP_TOKEN`, vindo do SSM; uso único) + a senha nova (mín. 12 caracteres em `hybrid`). Depois disso, o `setup` responde 409.
 Testes (matriz `deploy_profile` × rota): `hybrid` sem sessão → 401 em `GET /api/v1/projects`; `disable` → 403; `setup` com token errado → 401; `setup` certo → 204 e o 2º `setup` → 409; Host fora da lista → 400; em `dev` nada mudou (suíte antiga verde).
 **Verifique:** `uv run pytest tests/integration/api -q -k hybrid` → verde, e `uv run pytest -q` → toda a suíte verde.
 
@@ -176,7 +196,7 @@ Testes (matriz `deploy_profile` × rota): `hybrid` sem sessão → 401 em `GET /
   }
 }
 ```
-`AC_DOMAIN` pode ser um domínio do usuário **ou** `<IP>.sslip.io` (zero custo; o usuário decide). Unidade `autochannel.service` (usuário não privilegiado `autochannel`, `ExecStart` do `autochannel serve --port 8000`, `Restart=always`, `EnvironmentFile`, `ProtectSystem=strict`, `ReadWritePaths=/var/lib/autochannel`, `NoNewPrivileges=true`). `autochannel.env.example` lista `DEPLOY_PROFILE=hybrid`, `AUTOCHANNEL_PUBLIC_HOST`, `DATABASE_URL`, `STORAGE_BACKEND=s3`, `S3_BUCKET`, **sem valores secretos** (a KEK e o setup token vêm do SSM no *boot*).
+`AC_DOMAIN` pode ser um domínio do usuário **ou** `<IP>.sslip.io` (zero custo; o usuário decide). Unidade `autochannel.service` (usuário não privilegiado `autochannel`, `ExecStart` do `autochannel serve --port 8000`, `Restart=always`, `EnvironmentFile`, `ProtectSystem=strict`, `ReadWritePaths=/var/lib/autochannel`, `NoNewPrivileges=true`). `autochannel.env.example` lista `DEPLOY_PROFILE=hybrid`, `AUTOCHANNEL_PUBLIC_HOST`, `DATABASE_URL`, `STORAGE_BACKEND=local` (storage principal no EBS), `S3_BUCKET` (área de troca e backup), `RENDER_BACKENDS=agent,lambda,inline`, **sem valores secretos** (a KEK e o setup token vêm do SSM no *boot*).
 **Verifique:** `caddy validate --config infra/hybrid/Caddyfile` (se o Caddy estiver instalado localmente; senão `docker run --rm -v "$PWD/infra/hybrid:/etc/caddy" caddy:2 caddy validate --config /etc/caddy/Caddyfile`) → `Valid configuration`.
 Se falhar: `{$AC_DOMAIN}` vazio → defina `AC_DOMAIN=teste.local` só para validar.
 
@@ -185,11 +205,20 @@ Script de *boot* idempotente (`set -euo pipefail`): instala Caddy e Litestream, 
 **Verifique:** `shellcheck infra/aws/files/bootstrap.sh` (se disponível) → sem erros; `tofu fmt -check && tofu validate` → válido; `uv run pytest tests/unit/infra -q` → verde.
 
 **Passo 5 — Desktop em modo agente (arquivos: `autochannel/cli.py`, `agent/config.py`, `desktop/src/main/agent.ts`; ~90 min)**
-CLI: `autochannel agent run --url https://painel.exemplo.com --token-file <arquivo> --signing-key-file <arquivo>` (lê os segredos de **arquivos**, nunca de argumentos de linha de comando, que aparecem na lista de processos) e chama `AgentRunner.run_once()` em laço, com *backoff* em erro de rede. No desktop (F2-T04/F2-T06): `desktop/src/main/agent.ts` sobe o subprocesso quando "Modo agente" está ligado em Configurações › Sistema, guarda o token e a chave no `safeStorage` (F2-T05) e mostra o estado na bandeja. **Só conexões de saída HTTPS**; nenhuma porta aberta no PC.
+CLI: `autochannel agent run --url https://painel.exemplo.com --token-file <arquivo> --signing-key-file <arquivo>` (lê os segredos de **arquivos**, nunca de argumentos de linha de comando, que aparecem na lista de processos) e chama `AgentRunner.run_once()` em laço, com *backoff* em erro de rede. No desktop (F2-T04/F2-T06): `desktop/src/main/agent.ts` (novo) sobe o subprocesso pelo mesmo caminho do backend (`desktop/src/main/sidecar/exec.ts` e `supervisor.ts`) quando "Modo agente" está ligado em Configurações › Sistema (`frontend/src/features/settings/system/`), guarda o token e a chave no `safeStorage` pelo `desktop/src/main/vault.ts` (F2-T05) e mostra o estado na bandeja (`tray.ts`/`tray-menu.ts`). O agente usa `libx264` (contrato da F6-1), mesmo com GPU. **Só conexões de saída HTTPS**; nenhuma porta aberta no PC.
 Testes: Python — `agent run` sem `--token-file` → erro de uso; com arquivo ausente → erro claro; laço com `AgentClient` falso e `stop` após 2 voltas. TypeScript (Vitest) — o *wrapper* monta os argumentos com **caminhos de arquivo** e não com o segredo em texto.
 **Verifique:** `uv run pytest tests/unit/agent -q` → verde; `cd desktop && pnpm lint && pnpm typecheck && pnpm test` → verdes.
 
-**Passo 6 — Guia do agente e fechamento (arquivo: `docs/guias/render-agent.md`; ~40 min)**
+**Passo 6 — Migrar do desktop e carga do EC2 (arquivos: `docs/guias/implantacao-aws.md` (seção inicial; o T06 completa), `backend/tests/unit/test_hybrid_defaults.py`; ~80 min)**
+O painel `hybrid` é **outra instalação**, com outro SQLite. Os projetos do desktop chegam por backup e restauração (F2-T08), que já existem na CLI:
+1. **Ação do usuário (Etapa final):** no desktop, Configurações › Backup (ou `autochannel backup`) → arquivo `.zip`.
+2. Copiar o `.zip` para o EC2 pelo Session Manager (sem abrir a porta 22) e rodar `autochannel restore <arquivo>` com o serviço parado.
+3. **A KEK não vai no backup** (`backup/manifest.py`: `kek_included` é sempre falso): as credenciais (Gemini, OAuth das redes) chegam ilegíveis. O app já sinaliza isso (`credentials_need_reconnect` em `GET /api/v1/system/status`, F2-T14); o guia manda reconectar cada credencial no painel.
+Documente esses 3 itens no guia, com os comandos marcados como **Ação do usuário**.
+**Carga do EC2 (t3.micro, 1 GiB + 2 GB de swap, CPU `standard`):** só o `render.segment` sai da máquina. Alinhamento (faster-whisper), áudio mestre, `render.assemble`, thumbnails e reenquadramento do Short continuam no EC2. Publicar e agendar com o PC desligado funciona (é o marco da fase); produzir um vídeo inteiro com o PC desligado é **lento**. Escreva isso no guia, sem prometer tempo. Teste: com `DEPLOY_PROFILE=hybrid` e sem `RENDER_BACKENDS` no ambiente, o padrão efetivo é `["agent", "lambda", "inline"]`; em `desktop`, continua `["inline"]`.
+**Verifique:** `uv run pytest tests/unit/test_hybrid_defaults.py -q` → verde; `grep -n "kek_included\|reconectar" docs/guias/implantacao-aws.md` → ≥ 2 linhas.
+
+**Passo 7 — Guia do agente e fechamento (arquivo: `docs/guias/render-agent.md`; ~40 min)**
 Crie o guia (pt-BR): criar o agente na tela (T01b), onde ficam o token e a chave, como ligar o modo agente no desktop ou rodar `autochannel agent run` como serviço (Windows: tarefa agendada ou serviço; Linux: unidade `systemd`), GPU, e como **revogar**. Atualize a legenda do `docs/README.md` (`render-agent.md` de 📝 para ✅).
 **Ação do usuário (Etapa final, depois do `apply` do T04a/T04b):** apontar o domínio/`sslip.io` para o IP elástico e fazer o primeiro `setup` do painel. O executor **não** acessa o servidor.
 **Fechamento:** gates do backend e do desktop · `python scripts/check_docs.py` · revisão do `security-auditor` (login obrigatório, cookie `Secure`, isenções) e do especialista em DevOps (unidade `systemd`, bootstrap) · marcar `- [x] **F6-T05**` · commit: `feat(hybrid): perfil hybrid com Caddy, login obrigatório e desktop como agente`.
@@ -228,3 +257,19 @@ Seção "Desligar a F6" numerada, **tudo ação do usuário**, com o motivo e a 
 
 **Passo 5 — Fechamento (~20 min)**
 Atualizar `docs/README.md` (`implantacao-aws.md` de 📝 para ✅) · `python scripts/check_docs.py` → `documentação consistente` · revisão do `platform-compliance` **não** se aplica; peça ao `security-auditor` só a seção "Desligar" (dados e chaves) · marcar `- [x] **F6-T06**` · commit: `docs(aws): custos após o Free Tier, alarme de orçamento e desligamento seguro da F6`.
+
+---
+
+## Divergências (revisão de 24/11/2026, `/detail-phase F6 revisar`)
+
+| # | Divergência | Ajuste feito |
+|---|---|---|
+| 1 | O provedor `hashicorp/aws` está na major **6** (Context7, 24/11/2026); a ficha fixava `~> 5.0` | T04a passo 2 usa `~> 6.0` e manda ler o guia de upgrade da v6 |
+| 2 | As variáveis de exemplo do T04a tinham vários argumentos num bloco de uma linha, o que o HCL não aceita (`tofu validate` falharia) | Variáveis reescritas em várias linhas |
+| 3 | Storage principal no `hybrid` decidido como **local** (ver Divergência 5 da F6-1): o S3 não guarda `projects/*` nem arquivos finais | T04a passos 3 e 4 (lifecycle com 3 regras, IAM só em `render/*` e `backup/*`); T05 passo 3 (`STORAGE_BACKEND=local`, `RENDER_BACKENDS=agent,lambda,inline`) |
+| 4 | `POST /api/v1/auth/setup` não existe; o cookie de sessão não tem `secure` | T05 passo 1 diz que a rota é nova, reaproveita `service.enable_login`, entra nas duas listas de isenção, e aponta o `set_cookie` em `api/v1/auth.py` |
+| 5 | Nenhuma tarefa levava os dados do desktop para o painel, e a KEK não vai no backup (`kek_included` sempre falso): as credenciais chegam ilegíveis | T05 passo 6 novo: backup no desktop → `autochannel restore` no EC2 → reconectar credenciais (`credentials_need_reconnect`, F2-T14) |
+| 6 | O t3.micro continua fazendo alinhamento, áudio mestre, assemble, thumbnails e o Short; só o `render.segment` sai | T05 passo 6 documenta a carga e fixa o padrão `RENDER_BACKENDS` do `hybrid` com teste |
+| 7 | Arquivos reais do desktop: `vault.ts` (safeStorage), `sidecar/exec.ts` e `sidecar/supervisor.ts`, `tray.ts`/`tray-menu.ts`; tela em `frontend/src/features/settings/system/` | T05 passo 5 cita os caminhos reais |
+
+**Estimativa:** T05 passa de 1d para ~1,2d (passo 6). A fase toda vai de ~9d para **~10,5d**.

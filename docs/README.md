@@ -16,7 +16,7 @@ docs/
 ├── guias/
 │   ├── instalacao-desktop.md     📝 Instalador Electron, primeira execução, perfil de hardware, atualização
 │   ├── ambiente-dev.md           ✅ Requisitos, Docker Compose, primeiro acesso, onboarding
-│   ├── implantacao-aws.md        📝 (F6 opcional; criado na F6-T06) OpenTofu, EC2 standard, S3 lifecycle, Lambda, Caddy, custos
+│   ├── implantacao-aws.md        ✅ (F6 opcional; criado na F6-T06) OpenTofu, EC2 standard, S3 lifecycle, Lambda, Caddy, custos
 │   ├── render-agent.md           📝 Instalar, registrar, rodar como serviço (Windows/Linux/macOS), GPU
 │   ├── configuracao.md           📝 Camadas de configuração, variáveis de ambiente, chave mestre
 │   └── conectar-plataformas.md   📝 Passo a passo OAuth por rede: Google Cloud/YouTube (incl. auditoria), TikTok, Meta, X

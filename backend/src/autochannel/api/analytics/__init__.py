@@ -1,1 +1,1 @@
-"""API de leitura do Analytics (F4-T02a/b): resumo, série, publicações e retenção."""
+"""Rotas do analytics (F4-T02a e F4-T02b)."""

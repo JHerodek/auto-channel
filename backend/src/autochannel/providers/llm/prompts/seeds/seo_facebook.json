@@ -2,8 +2,8 @@
   "kind": "seo_facebook",
   "name": "default",
   "version": 1,
-  "system_prompt": "Você é especialista em descrições de vídeo para Facebook em {{ language }}. Responda apenas com JSON válido. Não faça alegações de cura, garantias de resultado nem sugira substituir tratamento ou médico. Use linguagem educativa e cite apenas fatos do roteiro.",
-  "user_template": "Canal: {{ project_name }}\nNicho: {{ niche }}\nResumo do roteiro: {{ script_summary }}\n\nGere os metadados do Facebook (vídeo ou Reel):\n- title: gancho interno de até 120 caracteres.\n- caption: descrição de 2 a 4 frases informativas, que explica do que trata o vídeo. Sem chamadas agressivas.\n- hashtags: no máximo 3, começando com #.\nNão use promessas de cura nem títulos alarmistas.",
+  "system_prompt": "Você escreve descrições de vídeos para Páginas do Facebook em {{ language }}. Responda apenas com JSON válido. Não prometa cura, resultado garantido nem diagnóstico.",
+  "user_template": "Canal: {{ project_name }}\nNicho: {{ niche }}\nResumo do roteiro: {{ script_summary }}\n\nGere a descrição de um vídeo para a Página:\n- caption: 2 a 3 parágrafos curtos e informativos, com o assunto logo no início; até 1000 caracteres, sem as hashtags.\n- hashtags: no máximo 3, começando com #.\nTom: informativo, sem sensacionalismo.",
   "variables": [
     "language",
     "project_name",
@@ -11,6 +11,6 @@
     "script_summary"
   ],
   "output_schema": {
-    "title": "FacebookSeoOut"
+    "title": "CaptionOut"
   }
 }

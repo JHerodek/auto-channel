@@ -14,6 +14,7 @@ import structlog
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from autochannel.agent.registry import any_agent_online
 from autochannel.api.events import EventBus
 from autochannel.db.base import utcnow
 from autochannel.db.models.job import Job
@@ -48,9 +49,11 @@ class Worker:
         kek: KekProvider | None = None,
         allow_fake: bool = False,
         storage_root: Path | None = None,
+        exclude_segments_when_agents_online: bool = False,
     ) -> None:
         self._event_bus = event_bus
         self._storage_root = storage_root
+        self._exclude_segments_when_agents_online = exclude_segments_when_agents_online
         self._kek = kek
         self._allow_fake = allow_fake
         self._session_factory = session_factory
@@ -115,8 +118,16 @@ class Worker:
         with contextlib.suppress(TimeoutError):
             await asyncio.wait_for(self._stopping.wait(), timeout=seconds)
 
+    async def _excluded_types(self, session: AsyncSession) -> frozenset[str]:
+        """Com agente online, o inline não pega o segmento: o agente tem prioridade (F6-T01a)."""
+        if not self._exclude_segments_when_agents_online:
+            return frozenset()
+        online = await any_agent_online(session, utcnow())
+        return frozenset({"render.segment"}) if online else frozenset()
+
     async def _reserve_one(self) -> Job | None:
         async with self._session_factory() as session:
+            excluded = await self._excluded_types(session)
             job = await reserve(
                 session,
                 self._worker_id,
@@ -125,6 +136,7 @@ class Worker:
                 lease_seconds=self._lease_seconds,
                 overflow=self._overflow,
                 overflowed=self._overflowed,
+                exclude_types=excluded,
             )
             await session.commit()
         if job is not None:

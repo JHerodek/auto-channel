@@ -38,16 +38,6 @@ router = APIRouter(
 )
 
 
-MAX_JOB_EVENTS = 200
-
-
-class JobEventOut(BaseModel):
-    at: datetime
-    level: str  # info | warning | error
-    message: str
-    job_type: str
-
-
 class HistoryItemOut(BaseModel):
     at: datetime
     kind: str  # script | seo | narration | render | approval | transition
@@ -199,56 +189,54 @@ async def get_history(
     return Page[HistoryItemOut](items=[item.out() for item in page], next_cursor=next_cursor)
 
 
-@router.get("/renders/{render_id}/job-events", response_model=list[JobEventOut])
-async def get_render_job_events(
+class JobLogOut(BaseModel):
+    at: str
+    level: str
+    message: str
+    job_type: str
+    job_status: str
+
+
+MAX_LOG_LINES = 300
+
+
+@router.get("/renders/{render_id}/logs", response_model=list[JobLogOut])
+async def get_render_logs(
     production_id: uuid.UUID,
     render_id: uuid.UUID,
     session: SessionDep,
     context: ProjectContextDep,
-) -> list[JobEventOut]:
-    """Logs dos jobs de um render (`render.*`), para o painel do Histórico (F3-T04, passo 4)."""
+) -> list[JobLogOut]:
+    """Eventos dos jobs de um render (segmentos, junções e montagem), em ordem de tempo (F3-T04)."""
     await get_production_or_404(session, context.project_id, production_id)
-    render = await session.get(Render, render_id)
-    if render is None or render.production_id != production_id:
-        raise DomainError(code="render.not_found", title="Render não encontrado", status=404)
-    jobs = (
-        (
-            await session.execute(
-                select(Job).where(
-                    Job.project_id == context.project_id,
-                    Job.production_id == production_id,
-                    Job.type.like("render.%"),
-                )
-            )
+    render = await session.scalar(
+        select(Render).where(
+            Render.id == render_id,
+            Render.production_id == production_id,
+            Render.project_id == context.project_id,
         )
-        .scalars()
-        .all()
     )
-    job_types = {
-        job.id: job.type
-        for job in jobs
-        if str((job.payload or {}).get("render_id")) == str(render_id)
-    }
-    if not job_types:
-        return []
-    events = (
-        (
-            await session.execute(
-                select(JobEvent)
-                .where(JobEvent.job_id.in_(job_types.keys()))
-                .order_by(JobEvent.at, JobEvent.id)
-                .limit(MAX_JOB_EVENTS)
-            )
-        )
-        .scalars()
-        .all()
+    if render is None:
+        raise DomainError(code="render.not_found", title="Render não encontrado", status=404)
+    # Os jobs do render levam o id dele na chave de idempotência (render.segment, render.assemble).
+    job_ids = select(Job.id).where(
+        Job.project_id == context.project_id,
+        Job.idempotency_key.like(f"%{render.id}%"),
+    )
+    rows = await session.execute(
+        select(JobEvent, Job.type, Job.status)
+        .join(Job, JobEvent.job_id == Job.id)
+        .where(JobEvent.job_id.in_(job_ids))
+        .order_by(JobEvent.at, JobEvent.id)
+        .limit(MAX_LOG_LINES)
     )
     return [
-        JobEventOut(
-            at=_utc(event.at),
+        JobLogOut(
+            at=_utc(event.at).isoformat(),
             level=event.level,
             message=event.message,
-            job_type=job_types[event.job_id],
+            job_type=job_type,
+            job_status=job_status,
         )
-        for event in events
+        for event, job_type, job_status in rows.all()
     ]

@@ -67,13 +67,13 @@ function Chip({
       >
         <span aria-hidden="true">⠿</span>
       </button>
+      <span className="shrink-0 text-muted">{t(`calendar.status.${item.status}`)}</span>
       <span className="min-w-0 flex-1 truncate">
-        <span aria-hidden="true">● </span>
         {timeLabel(item.scheduled_at, timeZone)} {item.title}
-        <span className="sr-only"> ({t(`calendar.status.${item.status}`)})</span>
       </span>
       <button
         type="button"
+        aria-label={t('calendar.rescheduleItem').replace('{title}', item.title)}
         onClick={() => {
           onReschedule(item);
         }}
@@ -154,6 +154,7 @@ export default function CalendarPage() {
   const [year, setYear] = useState(today.getUTCFullYear());
   const [month, setMonth] = useState(today.getUTCMonth() + 1);
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
+  const [view, setView] = useState<'month' | 'week'>('month');
   const [pending, setPending] = useState<PendingMove | null>(null);
   const [rescheduling, setRescheduling] = useState<CalendarItem | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -190,10 +191,17 @@ export default function CalendarPage() {
       <QueryError message={t('calendar.loadFailed')} onRetry={() => void calendar.refetch()} />
     );
   }
+  // Sem o fuso do projeto, os horários sairiam em UTC: espera a lista de projetos.
+  if (projects.isPending) return <p className="text-muted">{t('calendar.loading')}</p>;
 
   const days = monthGrid(year, month);
   const todayKey = dayKey(today.toISOString(), timeZone);
   const weeks = Array.from({ length: 6 }, (_, index) => days.slice(index * 7, index * 7 + 7));
+  // Vista Semana: a semana do dia selecionado (ou de hoje), com as janelas sugeridas acima.
+  const anchor = selectedDay ?? todayKey;
+  const weekOfAnchor = weeks.find((week) => week.includes(anchor)) ?? weeks[0] ?? [];
+  const shownWeeks = view === 'week' ? [weekOfAnchor] : weeks;
+  const windows = calendar.data?.suggested_windows ?? [];
 
   function shiftMonth(delta: number) {
     const next = new Date(Date.UTC(year, month - 1 + delta, 1));
@@ -251,7 +259,30 @@ export default function CalendarPage() {
         <h1 id="calendar-title" className="text-2xl font-semibold">
           {t('calendar.title')}
         </h1>
-        <div className="ml-auto flex items-center gap-2">
+        <p className="text-sm text-muted">
+          {t('calendar.timezone').replace('{timezone}', timeZone)}
+        </p>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <div role="group" aria-label={t('calendar.view.label')} className="flex gap-1">
+            <button
+              type="button"
+              aria-pressed={view === 'month'}
+              onClick={() => {
+                setView('month');
+              }}
+            >
+              {t('calendar.view.month')}
+            </button>
+            <button
+              type="button"
+              aria-pressed={view === 'week'}
+              onClick={() => {
+                setView('week');
+              }}
+            >
+              {t('calendar.view.week')}
+            </button>
+          </div>
           <button
             type="button"
             onClick={() => {
@@ -284,6 +315,21 @@ export default function CalendarPage() {
         </p>
       ) : null}
 
+      {view === 'week' ? (
+        <div className="flex flex-wrap gap-2 text-sm" aria-label={t('calendar.windows')}>
+          {windows.map((slot) => (
+            <span
+              key={`${slot.start ?? ''}-${slot.end ?? ''}`}
+              className="rounded-md bg-surface-2 px-2 py-1 text-text"
+            >
+              {t('calendar.window')
+                .replace('{start}', slot.start ?? '')
+                .replace('{end}', slot.end ?? '')}
+            </span>
+          ))}
+        </div>
+      ) : null}
+
       <DndContext onDragEnd={handleDragEnd}>
         <div
           role="grid"
@@ -298,7 +344,7 @@ export default function CalendarPage() {
               </div>
             ))}
           </div>
-          {weeks.map((week) => (
+          {shownWeeks.map((week) => (
             <div key={week[0]} role="row" className="grid grid-cols-7 gap-1">
               {week.map((day) => (
                 <DayCell

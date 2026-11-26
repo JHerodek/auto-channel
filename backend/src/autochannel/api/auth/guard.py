@@ -10,6 +10,7 @@ from fastapi import Request
 from sqlalchemy import select
 
 from autochannel.api.auth.service import is_authenticated
+from autochannel.api.security import is_agent_machine_path
 from autochannel.db.base import utcnow
 from autochannel.db.models.user import User
 from autochannel.domain.errors import DomainError
@@ -23,19 +24,21 @@ EXEMPT_PATHS: Final = frozenset(
         "/api/v1/auth/recover",
         # Retorno do OAuth do YouTube: protegido pelo `state` de uso único (ver oauth/youtube.py).
         "/api/v1/oauth/youtube/callback",
+        "/api/v1/render/callback",
+        "/api/v1/auth/setup",
     }
 )
 
 
 async def require_session(request: Request) -> None:
-    if request.url.path in EXEMPT_PATHS:
+    if request.url.path in EXEMPT_PATHS or is_agent_machine_path(request.url.path):
         return
     factory = request.app.state.session_factory
     async with factory() as session:
         user = (
             await session.execute(select(User).where(User.singleton.is_(True)))
         ).scalar_one_or_none()
-        if user is None or not user.login_enabled:
+        if user is None or not (user.login_enabled or request.app.state.deploy_profile == "hybrid"):
             await session.commit()
             return  # sem linha de usuário (banco sem migração) ou login desligado
         token = request.cookies.get(SESSION_COOKIE)

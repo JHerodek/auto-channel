@@ -11,6 +11,20 @@ export interface Transition {
 
 export type DropResult = { ok: true; event: string } | { ok: false; reason: string };
 
+/** O que acontece ao soltar: só `move` chama a API; `rejected` só mostra o motivo (F3-T05). */
+export type DropOutcome = { type: 'move'; event: string } | { type: 'rejected'; reason: string };
+
+export function dropOutcome(
+  fromStatus: string,
+  toColumn: ColumnId,
+  transitions: readonly Transition[],
+): DropOutcome {
+  const result = canDrop(fromStatus, toColumn, transitions);
+  return result.ok
+    ? { type: 'move', event: result.event }
+    : { type: 'rejected', reason: result.reason };
+}
+
 function columnName(column: ColumnId): string {
   return t(`pipeline.column.${column}`);
 }

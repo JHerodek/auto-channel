@@ -17,10 +17,22 @@ from autochannel.providers.llm.prompts.schemas import InsightOut
 
 DROPS = [
     SceneDrop(
-        scene_id="s1", start_ratio=0.0, retention_at_start=1.0, retention_at_end=0.82, drop=0.18
+        scene_id="s1",
+        index=1,
+        start_ratio=0.0,
+        end_ratio=0.15,
+        retention_at_start=1.0,
+        retention_at_end=0.82,
+        drop=0.18,
     ),
     SceneDrop(
-        scene_id="s2", start_ratio=0.15, retention_at_start=0.82, retention_at_end=0.55, drop=0.27
+        scene_id="s2",
+        index=2,
+        start_ratio=0.15,
+        end_ratio=0.5,
+        retention_at_start=0.82,
+        retention_at_end=0.55,
+        drop=0.27,
     ),
 ]
 INDEX_OF = {"s1": 1, "s2": 2}

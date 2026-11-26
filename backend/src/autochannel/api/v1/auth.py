@@ -1,5 +1,6 @@
 """Endpoints do login opcional (`/api/v1/auth/*`, ADR-012)."""
 
+import hmac
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -63,12 +64,17 @@ async def _audit(session: SessionDep, request: Request, action: str) -> None:
     await audit_request(session, request, action=action, entity="user", entity_id="local")
 
 
-def _set_session_cookie(response: Response, token: str) -> None:
+def _is_hybrid(request: Request) -> bool:
+    return bool(request.app.state.deploy_profile == "hybrid")
+
+
+def _set_session_cookie(response: Response, token: str, *, secure: bool = False) -> None:
     response.set_cookie(
         key=SESSION_COOKIE,
         value=token,
         httponly=True,
         samesite="strict",
+        secure=secure,
         path="/",
     )
 
@@ -90,10 +96,12 @@ async def auth_status(request: Request, session: SessionDep) -> AuthStatusOut:
 
 
 @router.post("/login", status_code=204)
-async def login(body: PasswordIn, session: SessionDep, response: Response) -> None:
+async def login(
+    body: PasswordIn, session: SessionDep, request: Request, response: Response
+) -> None:
     async with _committing_failures(session):
         token = await service.login(session, body.password, utcnow())
-    _set_session_cookie(response, token)
+    _set_session_cookie(response, token, secure=_is_hybrid(request))
 
 
 @router.post("/logout", status_code=204)
@@ -109,9 +117,15 @@ async def enable(
     body: PasswordIn, session: SessionDep, request: Request, response: Response
 ) -> RecoveryCodeOut:
     """Liga o login e já abre a sessão de quem acabou de digitar a senha."""
+    if request.app.state.deploy_profile == "hybrid":
+        raise DomainError(
+            code="auth.already_required_in_hybrid",
+            title="O login já é obrigatório no painel online",
+            status=409,
+        )
     code = await service.enable_login(session, body.password)
     token = await service.login(session, body.password, utcnow())
-    _set_session_cookie(response, token)
+    _set_session_cookie(response, token, secure=_is_hybrid(request))
     await _audit(session, request, "auth.enable")
     return RecoveryCodeOut(recovery_code=code)
 
@@ -120,6 +134,12 @@ async def enable(
 async def disable(
     body: PasswordIn, session: SessionDep, request: Request, response: Response
 ) -> None:
+    if request.app.state.deploy_profile == "hybrid":
+        raise DomainError(
+            code="auth.login_required_in_hybrid",
+            title="Login obrigatório no painel online",
+            status=403,
+        )
     async with _committing_failures(session):
         await service.disable_login(session, body.password, utcnow())
     await _audit(session, request, "auth.disable")
@@ -135,7 +155,7 @@ async def change_password(
     async with _committing_failures(session):
         await service.change_password(session, body.old_password, body.new_password, now)
     token = await service.login(session, body.new_password, now)
-    _set_session_cookie(response, token)
+    _set_session_cookie(response, token, secure=_is_hybrid(request))
     await _audit(session, request, "auth.change_password")
 
 
@@ -154,3 +174,28 @@ async def recover(body: RecoverIn, session: SessionDep, request: Request) -> Non
     async with _committing_failures(session):
         await service.recover(session, body.code, utcnow())
     await _audit(session, request, "auth.recover")
+
+
+class SetupIn(BaseModel):
+    password: str = Field(min_length=12, max_length=256)
+    setup_token: str = Field(min_length=1, max_length=256)
+
+
+@router.post("/setup", status_code=204)
+async def setup(body: SetupIn, session: SessionDep, request: Request, response: Response) -> None:
+    """Primeiro acesso do painel online (F6-T05): senha nova com o token de setup, uso único."""
+    if request.app.state.deploy_profile != "hybrid":
+        raise DomainError(code="auth.setup_not_available", title="Não disponível", status=404)
+    expected: str = request.app.state.setup_token
+    if not expected or not hmac.compare_digest(body.setup_token.encode(), expected.encode()):
+        raise DomainError(
+            code="auth.setup_token_invalid", title="Token de configuração inválido", status=401
+        )
+    user = await _singleton(session)
+    if user is not None and user.login_enabled:
+        raise DomainError(
+            code="auth.already_configured", title="O painel já está configurado", status=409
+        )
+    async with _committing_failures(session):
+        await service.enable_login(session, body.password)
+    await _audit(session, request, "auth.setup")

@@ -1,6 +1,6 @@
 import { urlOf } from '@/lib/text';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -132,5 +132,51 @@ describe('IdeasPage', () => {
     if (!row) throw new Error('linha da ideia não encontrada');
     await userEvent.click(within(row).getByRole('button', { name: 'Aprovar' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Ideia não pode ser aprovada');
+  });
+});
+
+describe('IdeasPage, atalhos e rejeição', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('a tecla A aprova uma ideia nova pela linha da tabela', async () => {
+    const calls = stubApi([IDEA]);
+    renderIdeas();
+    const row = (await screen.findByText(IDEA.title)).closest('tr');
+    if (!row) throw new Error('linha da ideia não encontrada');
+    fireEvent.keyDown(row, { key: 'a' });
+    await waitFor(() => {
+      expect(calls).toContainEqual({
+        method: 'POST',
+        path: '/api/v1/projects/p1/ideas/i1/actions/approve',
+      });
+    });
+  });
+
+  it('a tecla A não faz nada em uma ideia que já foi decidida', async () => {
+    const calls = stubApi([{ ...IDEA, status: 'approved' }]);
+    renderIdeas();
+    const row = (await screen.findByText(IDEA.title)).closest('tr');
+    if (!row) throw new Error('linha da ideia não encontrada');
+    fireEvent.keyDown(row, { key: 'a' });
+    await new Promise((resolve) => {
+      setTimeout(resolve, 20);
+    });
+    expect(calls.some((call) => call.method === 'POST')).toBe(false);
+  });
+
+  it('rejeitar uma ideia chama a ação de rejeição', async () => {
+    const calls = stubApi([IDEA]);
+    renderIdeas();
+    const row = (await screen.findByText(IDEA.title)).closest('tr');
+    if (!row) throw new Error('linha da ideia não encontrada');
+    await userEvent.click(within(row).getByRole('button', { name: 'Rejeitar' }));
+    await waitFor(() => {
+      expect(calls).toContainEqual({
+        method: 'POST',
+        path: '/api/v1/projects/p1/ideas/i1/actions/reject',
+      });
+    });
   });
 });

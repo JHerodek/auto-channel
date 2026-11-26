@@ -13,6 +13,12 @@
   --accent: #6c9bcf;
   /* Texto: contraste AA (4,5:1) em --bg, --surface e --surface-2. O acento puro só serve de fundo. */
   --accent-fg: #2f5f94;
+  /* Séries de gráfico (F4): contraste AA contra --surface; nunca cor literal num componente. */
+  --chart-1: #2f5f94;
+  --chart-2: #1f7a5a;
+  --chart-3: #8a5300;
+  --chart-4: #7b3f8c;
+  --chart-5: #a33a48;
   --on-accent: #101319;
   --success: #1b9c85;
   --success-fg: #0f6b5a;
@@ -41,6 +47,11 @@
   --border: #353b41;
   --accent: #7fb0e3;
   --accent-fg: #7fb0e3;
+  --chart-1: #7fb0e3;
+  --chart-2: #6fd3a8;
+  --chart-3: #ffbb55;
+  --chart-4: #c9a0e8;
+  --chart-5: #ff7782;
   --on-accent: #101319;
   --success: #41f1b6;
   --success-fg: #41f1b6;
@@ -79,4 +90,9 @@
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-danger: var(--danger);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
 }

@@ -50,18 +50,6 @@ class ScriptDetailOut(BaseModel):
     scenes: list[SceneRowOut]
 
 
-class WordChangeOut(BaseModel):
-    op: Literal["equal", "insert", "delete"]
-    text: str
-
-
-class SceneDiffOut(BaseModel):
-    status: Literal["unchanged", "edited", "added", "removed"]
-    before_position: int | None
-    after_position: int | None
-    words: list[WordChangeOut]
-
-
 class ScriptVersionOut(BaseModel):
     id: str
     version: int
@@ -114,6 +102,76 @@ async def get_current_script(
     script = await _current(session, production)
     if script is None:
         raise DomainError(code="script.not_found", title="Ainda não há roteiro", status=404)
+    return _script_out(script, await _scene_rows(session, script.id))
+
+
+class WordChangeOut(BaseModel):
+    op: str
+    text: str
+
+
+class SceneDiffOut(BaseModel):
+    status: str
+    before_position: int | None
+    after_position: int | None
+    words: list[WordChangeOut]
+
+
+async def _narrations(session: SessionDep, production_id: uuid.UUID, version: int) -> list[str]:
+    script = await session.scalar(
+        select(Script).where(Script.production_id == production_id, Script.version == version)
+    )
+    if script is None:
+        raise DomainError(
+            code="script.version_not_found", title="Versão não encontrada", status=404
+        )
+    rows = await session.execute(
+        select(Scene.narration_text).where(Scene.script_id == script.id).order_by(Scene.position)
+    )
+    return [str(text) for text in rows.scalars().all()]
+
+
+@router.get("/scripts/compare", response_model=list[SceneDiffOut])
+async def compare_script_versions(
+    production_id: uuid.UUID,
+    session: SessionDep,
+    context: ProjectContextDep,
+    a: Annotated[int, Query(ge=1)],
+    b: Annotated[int, Query(ge=1)],
+) -> list[SceneDiffOut]:
+    """Diff de cena a cena entre duas versões do roteiro (F3-T04, passo 2)."""
+    await get_production_or_404(session, context.project_id, production_id)
+    before = await _narrations(session, production_id, a)
+    after = await _narrations(session, production_id, b)
+    return [
+        SceneDiffOut(
+            status=diff.status,
+            before_position=diff.before_position,
+            after_position=diff.after_position,
+            words=[WordChangeOut(op=change.op, text=change.text) for change in diff.words],
+        )
+        for diff in diff_scripts(before, after)
+    ]
+
+
+@router.get("/scripts/{version}", response_model=ScriptDetailOut)
+async def get_script_version(
+    production_id: uuid.UUID,
+    version: int,
+    session: SessionDep,
+    context: ProjectContextDep,
+) -> dict[str, Any]:
+    """Uma versão específica do roteiro longo, para o Histórico (F3-T04)."""
+    await get_production_or_404(session, context.project_id, production_id)
+    script = await session.scalar(
+        select(Script).where(
+            Script.production_id == production_id,
+            Script.kind == "long",
+            Script.version == version,
+        )
+    )
+    if script is None:
+        raise DomainError(code="script.not_found", title="Versão não encontrada", status=404)
     return _script_out(script, await _scene_rows(session, script.id))
 
 
@@ -174,64 +232,6 @@ async def edit_script(
         idempotency_key=f"guardrails:{script.id}",
     )
     await session.commit()
-    return _script_out(script, await _scene_rows(session, script.id))
-
-
-async def _narrations_of(session: SessionDep, production_id: uuid.UUID, version: int) -> list[str]:
-    script = await session.scalar(
-        select(Script).where(
-            Script.production_id == production_id,
-            Script.kind == "long",
-            Script.version == version,
-        )
-    )
-    if script is None:
-        raise DomainError(code="script.not_found", title="Versão não encontrada", status=404)
-    rows = await _scene_rows(session, script.id)
-    return [str(row["narration_text"]) for row in rows]
-
-
-@router.get("/scripts/diff", response_model=list[SceneDiffOut])
-async def diff_script_versions(
-    production_id: uuid.UUID,
-    session: SessionDep,
-    context: ProjectContextDep,
-    from_version: Annotated[int, Query(alias="from", ge=1)],
-    to_version: Annotated[int, Query(alias="to", ge=1)],
-) -> list[dict[str, Any]]:
-    """Compara duas versões do roteiro longo cena a cena (F3-T04, passo 2)."""
-    await get_production_or_404(session, context.project_id, production_id)
-    before = await _narrations_of(session, production_id, from_version)
-    after = await _narrations_of(session, production_id, to_version)
-    return [
-        {
-            "status": diff.status,
-            "before_position": diff.before_position,
-            "after_position": diff.after_position,
-            "words": [{"op": w.op, "text": w.text} for w in diff.words],
-        }
-        for diff in diff_scripts(before, after)
-    ]
-
-
-@router.get("/scripts/{version}", response_model=ScriptDetailOut)
-async def get_script_version(
-    production_id: uuid.UUID,
-    version: int,
-    session: SessionDep,
-    context: ProjectContextDep,
-) -> dict[str, Any]:
-    """Uma versão específica do roteiro longo, para comparação no Histórico (F3-T04)."""
-    await get_production_or_404(session, context.project_id, production_id)
-    script = await session.scalar(
-        select(Script).where(
-            Script.production_id == production_id,
-            Script.kind == "long",
-            Script.version == version,
-        )
-    )
-    if script is None:
-        raise DomainError(code="script.not_found", title="Versão não encontrada", status=404)
     return _script_out(script, await _scene_rows(session, script.id))
 
 

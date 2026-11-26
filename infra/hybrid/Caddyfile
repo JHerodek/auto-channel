@@ -1,0 +1,25 @@
+# Caddy na frente do painel (perfil hybrid). HTTPS automático (ACME).
+# AC_DOMAIN vem de /etc/autochannel.env: domínio do usuário ou <IP>.sslip.io (custo zero).
+{$AC_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		-Server
+	}
+
+	# API e SSE: sem buffer no proxy (eventos chegam em tempo real).
+	handle /api/* {
+		reverse_proxy 127.0.0.1:8000 {
+			flush_interval -1
+		}
+	}
+
+	# Frontend estático (build do Vite). O caminho é definido na instalação do app.
+	handle {
+		root * /srv/autochannel/frontend
+		try_files {path} /index.html
+		file_server
+	}
+}

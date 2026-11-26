@@ -17,9 +17,27 @@ COOKIE_NAME: Final = "ac_token"
 # O retorno do OAuth do YouTube chega ao navegador do sistema, sem o token da instância.
 # A segurança dessa rota é o `state` de uso único e o PKCE (ver api/oauth/youtube.py).
 OAUTH_CALLBACK_PATH: Final = "/api/v1/oauth/youtube/callback"
+# Callback do Lambda (F6-T03b): protegido só por HMAC com o segredo do Lambda, sem sessão.
+LAMBDA_CALLBACK_PATH: Final = "/api/v1/render/callback"
 TOKEN_EXEMPT_PATHS: Final = frozenset(
-    {"/healthz", "/api/v1/session/bootstrap", OAUTH_CALLBACK_PATH}
+    {
+        "/healthz",
+        "/api/v1/session/bootstrap",
+        OAUTH_CALLBACK_PATH,
+        LAMBDA_CALLBACK_PATH,
+        "/api/v1/auth/setup",
+    }
 )
+# Rotas de máquina dos agentes (F6-T01a): autenticação própria (token de agente), sem token de
+# instância nem sessão. Lease é a rota inteira (não é prefixo); jobs/ é prefixo.
+AGENT_MACHINE_PATHS: Final = frozenset({"/api/v1/agents/lease"})
+AGENT_MACHINE_PREFIXES: Final = ("/api/v1/agents/jobs/",)
+
+
+def is_agent_machine_path(path: str) -> bool:
+    return path in AGENT_MACHINE_PATHS or path.startswith(AGENT_MACHINE_PREFIXES)
+
+
 SECURITY_HEADERS: Final = (
     ("X-Content-Type-Options", "nosniff"),
     ("Referrer-Policy", "no-referrer"),
@@ -36,6 +54,8 @@ class SecuritySettings:
     port: int
     allowed_hosts: tuple[str, ...]
     allowed_origins: tuple[str, ...]
+    # No hybrid o navegador não recebe o token da instância: a barreira é o login (F6-T05).
+    require_instance_token: bool = True
 
 
 def _split_csv(value: str) -> list[str]:
@@ -74,7 +94,14 @@ def build_security_settings(
         f"http://localhost:{port}",
         *_split_csv(dev_origins),
     )
+    hybrid = deploy_profile == "hybrid"
+    if hybrid:
+        public_host = os.environ.get("AUTOCHANNEL_PUBLIC_HOST", "").strip().lower()
+        if public_host:
+            hosts = (*hosts, public_host)
+            origins = (*origins, f"https://{public_host}")
     return SecuritySettings(
+        require_instance_token=not hybrid,
         token=token,
         port=port,
         allowed_hosts=hosts,
@@ -151,7 +178,11 @@ class LocalSecurityMiddleware:
             return problem_json(path, 403, "Origem não permitida", "security.invalid_origin")
 
         # 3) Token da instância, exceto nas rotas isentas.
-        if path not in TOKEN_EXEMPT_PATHS:
+        if (
+            self.cfg.require_instance_token
+            and path not in TOKEN_EXEMPT_PATHS
+            and not is_agent_machine_path(path)
+        ):
             presented = _presented_tokens(scope)
             if not presented:
                 return problem_json(path, 401, "Token ausente", "security.missing_token")

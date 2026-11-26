@@ -97,7 +97,7 @@ Mensagem de commit proposta: feat(escopo): …
 | F3, Produção avançada | [F3-1-render-incremental.md](F3-1-render-incremental.md) (T01–T10) · [F3-2-editor-de-timeline.md](F3-2-editor-de-timeline.md) (T11a–T21) · [F3-3-video-por-ia.md](F3-3-video-por-ia.md) (T22–T28) | idem; APIs de Veo/ComfyUI/xfade/dnd-kit **não** foram conferidas no Context7 |
 | F4, Inteligência | [F4-1-analytics-e-insights.md](F4-1-analytics-e-insights.md) (T01–T08) · [F4-2-receita.md](F4-2-receita.md) (T09–T14) | idem; spike de receita (T09) é ação do usuário |
 | F5, Omnichannel | [F5-1-publishers.md](F5-1-publishers.md) (T01–T07) · [F5-2-quota-ui-e-guias.md](F5-2-quota-ui-e-guias.md) (T08–T13) | idem; limites das plataformas são spikes |
-| F6, Nuvem (opcional) | [F6-1-agente-storage-lambda.md](F6-1-agente-storage-lambda.md) (T01a–T03b) · [F6-2-infra-e-custos.md](F6-2-infra-e-custos.md) (T04a–T06) | idem; nenhum `apply`/`aws` sem ação do usuário |
+| F6, Nuvem (opcional) | [F6-1-agente-storage-lambda.md](F6-1-agente-storage-lambda.md) (T01a–T03b) · [F6-2-infra-e-custos.md](F6-2-infra-e-custos.md) (T04a–T06) | **revisadas contra o código em 24/11/2026** (seção "Divergências" no fim de cada arquivo); nenhum `apply`/`aws` sem ação do usuário |
 
 **Fichas de fases futuras são rascunhos verificados só contra a documentação.** Antes de executar a primeira tarefa de uma fase, um modelo maior roda `/detail-phase <fase> revisar` (confere nomes reais do código, APIs no Context7, e corrige a ficha).
 

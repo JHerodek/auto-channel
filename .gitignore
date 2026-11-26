@@ -63,3 +63,10 @@ frontend/src/generated/
 
 # Cache do Python também dentro de fixtures (a exceção acima reabre a pasta)
 __pycache__/
+
+# Infraestrutura OpenTofu (F6): estado, variáveis e logs do tofu nunca no git
+infra/aws/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+crash.log

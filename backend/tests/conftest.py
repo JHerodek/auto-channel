@@ -1,5 +1,5 @@
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -68,3 +68,16 @@ def local_client(local_security: SecuritySettings, tmp_path: Path) -> TestClient
     client = TestClient(app, base_url=LOCAL_BASE_URL)
     client.cookies.set("ac_token", local_security.token)
     return client
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _no_real_aws_credentials() -> Iterator[None]:
+    """Guarda da F6 (regra 1): nenhum teste usa credencial AWS real, nem perfil do usuário."""
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setenv("AWS_ACCESS_KEY_ID", "testing")
+        mp.setenv("AWS_SECRET_ACCESS_KEY", "testing")
+        mp.setenv("AWS_SECURITY_TOKEN", "testing")
+        mp.setenv("AWS_SESSION_TOKEN", "testing")
+        mp.setenv("AWS_DEFAULT_REGION", "us-east-1")
+        mp.delenv("AWS_PROFILE", raising=False)
+        yield

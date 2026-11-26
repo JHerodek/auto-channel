@@ -12,7 +12,8 @@ from typing import Literal
 from uuid import UUID
 
 from autochannel.render.captions import CAPTION_STYLE, CaptionStyle
-from autochannel.render.hashing import segment_hash
+from autochannel.render.hashing import junction_hash, segment_hash
+from autochannel.render.junctions import ScenePiece, build_montage
 from autochannel.render.profile import RenderProfile
 from autochannel.render.scene_spec import SceneSpec
 from autochannel.render.timeline import SceneEntry, Timeline
@@ -24,6 +25,7 @@ class SegmentPlan:
     kind: Literal["scene", "junction"]
     segment_hash: str
     cached: bool  # já existe asset com esse hash (em qualquer render do projeto)
+    to_scene_id: UUID | None = None  # só nas junções: a cena que entra (scene_id é a que sai)
 
 
 def scene_digest(
@@ -54,24 +56,58 @@ def plan_render(
     caption_style: CaptionStyle = CAPTION_STYLE,
     vertical_mode: str | None = None,
 ) -> list[SegmentPlan]:
-    """Um `SegmentPlan` por cena, na ordem da timeline. `cached` = o hash já está pronto."""
+    """Um `SegmentPlan` por peça da montagem, na ordem: cena aparada ou junção J(A,B) (F3-T13).
+
+    A junção depende dos hashes completos das duas cenas (não dos trechos aparados), então
+    editar A muda A', J(anterior,A) e J(A,B); B e J(B,C) continuam iguais.
+    """
     plans: list[SegmentPlan] = []
-    for entry in timeline.scenes:
-        digest = scene_digest(
-            entry,
-            profile,
-            clip_sha256_by_asset[entry.clip.asset_id],
-            caption_style=caption_style,
-            vertical_mode=vertical_mode,
-        )
-        plans.append(
-            SegmentPlan(
-                scene_id=entry.scene_id,
-                kind="scene",
-                segment_hash=digest,
-                cached=digest in known_hashes,
+    for piece in build_montage(timeline):
+        if isinstance(piece, ScenePiece):
+            digest = scene_digest(
+                piece.entry,
+                profile,
+                clip_sha256_by_asset[piece.entry.clip.asset_id],
+                caption_style=caption_style,
+                vertical_mode=vertical_mode,
             )
-        )
+            plans.append(
+                SegmentPlan(
+                    scene_id=piece.scene_id,
+                    kind="scene",
+                    segment_hash=digest,
+                    cached=digest in known_hashes,
+                )
+            )
+        else:
+            digest = junction_hash(
+                scene_digest(
+                    piece.from_entry,
+                    profile,
+                    clip_sha256_by_asset[piece.from_entry.clip.asset_id],
+                    caption_style=caption_style,
+                    vertical_mode=vertical_mode,
+                ),
+                scene_digest(
+                    piece.to_entry,
+                    profile,
+                    clip_sha256_by_asset[piece.to_entry.clip.asset_id],
+                    caption_style=caption_style,
+                    vertical_mode=vertical_mode,
+                ),
+                piece.d,
+                piece.kind,
+                profile,
+            )
+            plans.append(
+                SegmentPlan(
+                    scene_id=piece.from_scene_id,
+                    kind="junction",
+                    segment_hash=digest,
+                    cached=digest in known_hashes,
+                    to_scene_id=piece.to_scene_id,
+                )
+            )
     return plans
 
 

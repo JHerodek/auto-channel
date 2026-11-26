@@ -2,6 +2,8 @@
 
 import argparse
 import asyncio
+import contextlib
+import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -132,6 +134,29 @@ def restore_command(archive: Path, data_dir: Path | None) -> int:
     return 0
 
 
+def _read_secret_file(path: Path) -> str:
+    """Segredos vêm de arquivo, nunca de argumento (a lista de processos os mostraria)."""
+    if not path.is_file():
+        raise SystemExit(f"arquivo de segredo não encontrado: {path}")
+    return path.read_text(encoding="utf-8").strip()
+
+
+def agent_run_command(url: str, token_file: Path, signing_key_file: Path) -> int:
+    from autochannel.agent.client import AgentClient
+    from autochannel.agent.loop import run_agent_loop
+    from autochannel.agent.runner import AgentRunner
+    from autochannel.pipeline.render_segments import FONTS_DIR
+
+    token = _read_secret_file(token_file)
+    key_b64 = _read_secret_file(signing_key_file)
+    client = AgentClient.from_b64_key(url, token, key_b64)
+    runner = AgentRunner(client, FONTS_DIR)
+    print("Agente rodando. Ctrl+C para parar.")
+    with contextlib.suppress(KeyboardInterrupt):  # Ctrl+C encerra sem traceback
+        asyncio.run(run_agent_loop(runner))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="autochannel")
     parser.add_argument(
@@ -162,6 +187,12 @@ def main(argv: list[str] | None = None) -> int:
     # SUPPRESS: sem --data-dir aqui, vale o valor do nível superior (ou o padrão).
     repair_parser.add_argument("--data-dir", type=Path, default=argparse.SUPPRESS)
     subparsers.add_parser("reset-login", help="desliga o login local (sem senha)")
+    agent_parser = subparsers.add_parser("agent", help="modo agente de render (F6)")
+    agent_sub = agent_parser.add_subparsers(dest="agent_command")
+    agent_run = agent_sub.add_parser("run", help="roda este PC como agente de render")
+    agent_run.add_argument("--url", required=True, help="endereço HTTPS do painel")
+    agent_run.add_argument("--token-file", type=Path, required=True)
+    agent_run.add_argument("--signing-key-file", type=Path, required=True)
     subparsers.add_parser("migrate", help="aplica as migrações do banco (alembic upgrade head)")
     subparsers.add_parser("seed-dev", help="cria dados FAKE de gasto (só perfil dev)")
     restore_parser = subparsers.add_parser("restore", help="restaura um backup .zip (offline)")
@@ -177,7 +208,16 @@ def main(argv: list[str] | None = None) -> int:
         return backup_command(args.data_dir, args.out, args.scope)
     if args.command == "checkpoint":
         return checkpoint_command(getattr(args, "data_dir", None))
+    if args.command == "agent" and args.agent_command == "run":
+        return agent_run_command(args.url, args.token_file, args.signing_key_file)
     if args.command == "reset-login":
+        if get_settings().deploy_profile == "hybrid":
+            print(
+                "No painel online o login é obrigatório; use o código de recuperação "
+                "para trocar a senha.",
+                file=sys.stderr,
+            )
+            raise SystemExit(2)
         return reset_login_command(get_settings().database_url)
     if args.command == "restore":
         return restore_command(args.archive, args.data_dir)

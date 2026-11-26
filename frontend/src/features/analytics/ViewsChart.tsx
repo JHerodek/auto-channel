@@ -8,75 +8,71 @@ import {
   YAxis,
 } from 'recharts';
 
-import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { t } from '@/lib/i18n';
-
 export interface SeriesPoint {
-  date: string; // YYYY-MM-DD (dia do calendário)
+  date: string; // AAAA-MM-DD
   value: number;
 }
 
-const DAY = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', timeZone: 'UTC' });
+interface ViewsChartProps {
+  data: SeriesPoint[];
+  label: string;
+  fuso?: string; // fuso do projeto para as datas do eixo
+}
+
 const NUMBER = new Intl.NumberFormat('pt-BR');
 
-/** Série diária de visualizações. Datas são do calendário, então o eixo usa UTC. */
-export function ViewsChart({ points }: { points: SeriesPoint[] }) {
-  const reduceMotion = useReducedMotion();
-  const rows = points.map((point) => ({
-    ...point,
-    label: DAY.format(new Date(`${point.date}T00:00:00Z`)),
-  }));
+/** Série temporal (F4-T02a). Cor só por token `--chart-1`; tabela oculta para leitores de tela. */
+export function ViewsChart({ data, label, fuso = 'UTC' }: ViewsChartProps) {
+  const reduceMotion =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const dayFormat = new Intl.DateTimeFormat('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    timeZone: fuso,
+  });
+  const formatDay = (iso: string) => dayFormat.format(new Date(`${iso}T12:00:00Z`));
 
   return (
-    <section
-      aria-label={t('analytics.chart.label')}
-      className="rounded-[var(--radius-card)] border border-border bg-surface p-[1.4rem]"
-    >
-      <h2 className="mb-2 text-lg font-semibold text-text">{t('analytics.chart.label')}</h2>
-      {/* O gráfico é visual; a mesma informação está na tabela oculta abaixo, para leitor de tela. */}
-      <div aria-hidden="true" className="h-64 w-full">
-        <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={rows} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
-            <CartesianGrid stroke="var(--border)" vertical={false} />
-            <XAxis dataKey="label" stroke="var(--muted)" tickLine={false} minTickGap={16} />
-            <YAxis stroke="var(--muted)" tickLine={false} width={48} allowDecimals={false} />
-            <Tooltip
-              formatter={(value) => NUMBER.format(Number(value))}
-              contentStyle={{
-                background: 'var(--surface)',
-                border: '1px solid var(--border)',
-                color: 'var(--text)',
-              }}
-            />
-            <Line
-              type="monotone"
-              dataKey="value"
-              name={t('analytics.stat.views')}
-              stroke="var(--chart-1)"
-              strokeWidth={2}
-              dot={false}
-              isAnimationActive={!reduceMotion}
-            />
-          </LineChart>
-        </ResponsiveContainer>
-      </div>
+    <figure aria-label={label} className="h-64 w-full">
+      <ResponsiveContainer width="100%" height="100%">
+        <LineChart data={data} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
+          <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" />
+          <XAxis dataKey="date" tickFormatter={formatDay} stroke="var(--muted)" />
+          <YAxis stroke="var(--muted)" tickFormatter={(v: number) => NUMBER.format(v)} />
+          <Tooltip
+            labelFormatter={(value) => (typeof value === 'string' ? formatDay(value) : '')}
+            formatter={(value) => NUMBER.format(Number(value))}
+          />
+          <Line
+            type="monotone"
+            dataKey="value"
+            name={label}
+            stroke="var(--chart-1)"
+            strokeWidth={2}
+            dot={false}
+            isAnimationActive={!reduceMotion}
+          />
+        </LineChart>
+      </ResponsiveContainer>
       <table className="sr-only">
-        <caption>{t('analytics.chart.tableCaption')}</caption>
+        <caption>{label}</caption>
         <thead>
           <tr>
-            <th scope="col">{t('analytics.table.published')}</th>
-            <th scope="col">{t('analytics.stat.views')}</th>
+            <th scope="col">Data</th>
+            <th scope="col">Valor</th>
           </tr>
         </thead>
         <tbody>
-          {rows.map((row) => (
-            <tr key={row.date}>
-              <td>{row.label}</td>
-              <td>{NUMBER.format(row.value)}</td>
+          {data.map((point) => (
+            <tr key={point.date}>
+              <td>{formatDay(point.date)}</td>
+              <td>{NUMBER.format(point.value)}</td>
             </tr>
           ))}
         </tbody>
       </table>
-    </section>
+    </figure>
   );
 }

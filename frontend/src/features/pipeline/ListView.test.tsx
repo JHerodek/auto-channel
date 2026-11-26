@@ -55,4 +55,12 @@ describe('ListView', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Título' }));
     expect(header).toHaveAttribute('aria-sort', 'ascending');
   });
+
+  it('mostra a direção da ordenação em texto, não só em aria-sort', async () => {
+    renderList();
+    await userEvent.click(screen.getByRole('button', { name: /Título/ }));
+    expect(screen.getByText('crescente')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /Título/ }));
+    expect(screen.getByText('decrescente')).toBeInTheDocument();
+  });
 });

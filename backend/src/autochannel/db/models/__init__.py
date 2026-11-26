@@ -20,6 +20,7 @@ from autochannel.db.models.prompt_template import PromptTemplate
 from autochannel.db.models.publication import Publication
 from autochannel.db.models.rate_bucket import RateBucket
 from autochannel.db.models.render import Render
+from autochannel.db.models.render_agent import RenderAgent
 from autochannel.db.models.render_segment import RenderSegment
 from autochannel.db.models.scene import Scene
 from autochannel.db.models.script import Script
@@ -58,6 +59,7 @@ __all__ = [
     "Publication",
     "RateBucket",
     "Render",
+    "RenderAgent",
     "RenderSegment",
     "Scene",
     "Script",

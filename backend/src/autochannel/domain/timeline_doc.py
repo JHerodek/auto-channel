@@ -63,6 +63,9 @@ def validate_doc(doc: Doc) -> None:
             _problem(
                 errors, f"transitions[{transition['id']}]", "duração acima da metade do menor clipe"
             )
+        if transition["frame_count"] % 2:
+            # A junção divide a duração em duas metades iguais (F3-T13): só pares.
+            _problem(errors, f"transitions[{transition['id']}]", "duração precisa ser par")
         if transition["kind"] not in VALID_TRANSITION_KINDS:
             _problem(
                 errors, f"transitions[{transition['id']}].kind", "tipo de transição desconhecido"

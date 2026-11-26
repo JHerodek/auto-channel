@@ -21,7 +21,7 @@ def _check_golden(name: str, args: list[str]) -> None:
 def test_fade_junction_has_exact_frames_and_duration() -> None:
     args = build_junction_args("a.mp4", "b.mp4", "j.mp4", "fade", 16, RenderProfile())
     graph = args[args.index("-filter_complex") + 1]
-    assert "xfade=transition=fade:duration=0.533333:offset=0" in graph
+    assert "xfade=transition=fade:duration=0.500000:offset=0" in graph
     assert args[args.index("-frames:v") + 1] == "16"
     _check_golden("junction_fade_16", args)
 
