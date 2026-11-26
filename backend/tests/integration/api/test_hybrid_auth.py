@@ -21,7 +21,7 @@ PASSWORD = "senha-de-teste-123"  # noqa: S105 - senha de teste inventada
 def hybrid(tmp_path: Path) -> Iterator[TestClient]:
     url = migrated_db_url(tmp_path, "hybrid-auth.db")
     security = build_security_settings(8000, deploy_profile="hybrid")
-    settings = Settings(
+    settings = Settings(  # type: ignore[call-arg]
         _env_file=None,
         deploy_profile="hybrid",
         database_url=url,
