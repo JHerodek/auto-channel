@@ -11,24 +11,33 @@ from sqlalchemy import select
 
 from autochannel.agent.auth import open_signing_key
 from autochannel.api.main import create_app
-from autochannel.api.security import build_security_settings
 from autochannel.config import Settings
 from autochannel.db.engine import create_engine
 from autochannel.db.models.render_agent import RenderAgent
 from autochannel.secrets.kek import StaticKekProvider
-from tests.conftest import LOCAL_BASE_URL, migrated_db_url
+from tests.conftest import (
+    HYBRID_BASE_URL,
+    HYBRID_SETUP_TOKEN,
+    complete_hybrid_setup,
+    hybrid_security,
+    migrated_db_url,
+)
 from tests.integration.agent.support import app_state
 
 TEST_KEK = StaticKekProvider(b"k" * 32)
 
-SECURITY = build_security_settings(8000, deploy_profile="hybrid")
+SECURITY = hybrid_security()
 
 
 @pytest.fixture
 def client(tmp_path: Path) -> Any:
     url = migrated_db_url(tmp_path)
     settings = Settings(
-        deploy_profile="hybrid", database_url=url, run_worker=False, s3_bucket="autochannel-test"
+        deploy_profile="hybrid",
+        AUTOCHANNEL_SETUP_TOKEN=HYBRID_SETUP_TOKEN,  # type: ignore[call-arg]
+        database_url=url,
+        run_worker=False,
+        s3_bucket="autochannel-test",
     )
     app = create_app(
         SECURITY,
@@ -37,8 +46,9 @@ def client(tmp_path: Path) -> Any:
         run_worker=False,
         settings=settings,
     )
-    test_client = TestClient(app, base_url=LOCAL_BASE_URL)
+    test_client = TestClient(app, base_url=HYBRID_BASE_URL)
     test_client.cookies.set("ac_token", SECURITY.token)
+    complete_hybrid_setup(test_client)
     with test_client:
         yield test_client
 

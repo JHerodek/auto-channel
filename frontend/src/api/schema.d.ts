@@ -2886,6 +2886,29 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/auth/setup': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Setup
+     * @description Primeira senha do painel online (F6-T05). Só existe no `hybrid`, uso único.
+     *
+     *     Devolve o código de recuperação e abre a sessão de quem configurou. O código aparece só
+     *     nesta resposta (ADR-012): quem configura precisa guardá-lo.
+     */
+    post: operations['auth_setup'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/auth/enable': {
     parameters: {
       query?: never;
@@ -2969,7 +2992,11 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Recover */
+    /**
+     * Recover
+     * @description Desktop: desliga o login com o código (204). Painel online: troca a senha e devolve um
+     *     código novo (200), sem desligar o login (F6-T05).
+     */
     post: operations['auth_recover'];
     delete?: never;
     options?: never;
@@ -4815,6 +4842,8 @@ export interface components {
     RecoverIn: {
       /** Code */
       code: string;
+      /** New Password */
+      new_password?: string | null;
     };
     /** RecoveryCodeOut */
     RecoveryCodeOut: {
@@ -5365,6 +5394,13 @@ export interface components {
       date: string;
       /** Value */
       value: number;
+    };
+    /** SetupIn */
+    SetupIn: {
+      /** Setup Token */
+      setup_token: string;
+      /** Password */
+      password: string;
     };
     /** ShortRenderOut */
     ShortRenderOut: {
@@ -11690,6 +11726,39 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+    };
+  };
+  auth_setup: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SetupIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RecoveryCodeOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
       };
     };
   };

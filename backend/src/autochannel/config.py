@@ -33,7 +33,14 @@ class Settings(BaseSettings):
     oauth_relay_url: str = Field(default="", validation_alias="AUTOCHANNEL_OAUTH_RELAY_URL")
 
     # Ordem dos backends de render por segmento (F6-T03b): `inline`, `agent` ou `lambda`.
-    render_backends: str = Field(default="inline", validation_alias="RENDER_BACKENDS")
+    # Vazio = padrão do perfil (ver `render.backends.routing.default_render_backends`).
+    render_backends: str = Field(default="", validation_alias="RENDER_BACKENDS")
+    # Perfil hybrid (F6-T05): domínio público atrás do Caddy, sem esquema, porta nem caminho.
+    public_host: str = Field(default="", validation_alias="AUTOCHANNEL_PUBLIC_HOST")
+    # Token de configuração de uso único do painel (vem do SSM no boot). Nunca vai à API.
+    setup_token: SecretStr = Field(
+        default=SecretStr(""), validation_alias="AUTOCHANNEL_SETUP_TOKEN"
+    )
     # Lambda (só `hybrid`). O segredo do callback vem do ambiente; em produção o OpenTofu o preenche
     # a partir do parâmetro SSM SecureString (F6-T04b). Nunca vai ao banco nem à API.
     lambda_function_name: str = Field(default="", validation_alias="LAMBDA_FUNCTION_NAME")

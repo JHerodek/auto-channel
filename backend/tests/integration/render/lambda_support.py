@@ -11,12 +11,17 @@ from typing import Any
 
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
-from tests.conftest import LOCAL_BASE_URL, migrated_db_url
+from tests.conftest import (
+    HYBRID_BASE_URL,
+    HYBRID_SETUP_TOKEN,
+    complete_hybrid_setup,
+    hybrid_security,
+    migrated_db_url,
+)
 from tests.integration.agent.support import AGENT_BUCKET, app_state
 
 from autochannel.agent.signing import SIGNATURE_HEADER, TIMESTAMP_HEADER, sign
 from autochannel.api.main import create_app
-from autochannel.api.security import build_security_settings
 from autochannel.config import Settings
 from autochannel.db.engine import create_engine
 from autochannel.render.backends.lambda_backend import LambdaRenderBackend, LambdaTarget
@@ -28,7 +33,7 @@ LAMBDA_SECRET = FAKE_CALLBACK_KEY
 LAMBDA_FUNCTION = "autochannel-render-test"
 CALLBACK_URL = "https://exemplo.invalid/api/v1/render/callback"
 TEST_KEK = StaticKekProvider(b"k" * 32)
-SECURITY = build_security_settings(8000, deploy_profile="hybrid")
+SECURITY = hybrid_security()
 CALLBACK_PATH = "/api/v1/render/callback"
 SECRET_PARAM_REF = "/autochannel/lambda-callback-secret"  # noqa: S105 (referência SSM)
 
@@ -59,6 +64,7 @@ def lambda_client(tmp_path: Path, s3: Any) -> Iterator[TestClient]:
     url = migrated_db_url(tmp_path)
     settings = Settings(
         deploy_profile="hybrid",
+        AUTOCHANNEL_SETUP_TOKEN=HYBRID_SETUP_TOKEN,  # type: ignore[call-arg]
         database_url=url,
         run_worker=False,
         s3_bucket=AGENT_BUCKET,
@@ -76,8 +82,9 @@ def lambda_client(tmp_path: Path, s3: Any) -> Iterator[TestClient]:
         settings=settings,
     )
     app.state.transfer_store = S3Storage(AGENT_BUCKET, client=s3)
-    client = TestClient(app, base_url=LOCAL_BASE_URL)
+    client = TestClient(app, base_url=HYBRID_BASE_URL)
     client.cookies.set("ac_token", SECURITY.token)
+    complete_hybrid_setup(client)
     with client:
         yield client
 

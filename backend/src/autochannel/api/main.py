@@ -39,7 +39,12 @@ from autochannel.render.backends.lambda_backend import (
     LambdaTarget,
     build_lambda_client,
 )
-from autochannel.render.backends.routing import current_route, excluded_for_route, parse_order
+from autochannel.render.backends.routing import (
+    current_route,
+    default_render_backends,
+    excluded_for_route,
+    parse_order,
+)
 from autochannel.scheduler.runner import build_scheduler
 from autochannel.secrets.kek import KekProvider, kek_from_env
 from autochannel.secrets.service import verify_kek
@@ -122,6 +127,7 @@ def create_app(
         extra_hosts=settings.extra_hosts,
         dev_origins=settings.dev_origins,
         deploy_profile=settings.deploy_profile,
+        public_host=settings.public_host,
     )
     db_engine = engine or create_engine(settings.database_url)
     kek = kek_provider or kek_from_env(settings.app_master_key.get_secret_value())
@@ -237,10 +243,20 @@ def create_app(
     app.state.kek = kek
     app.state.session_factory = session_factory
     app.state.deploy_profile = settings.deploy_profile
+    # Token de configuração do painel (perfil hybrid, uso único; vazio = configuração indisponível).
+    app.state.setup_token = settings.setup_token.get_secret_value()
     # Falha de configuração (ex.: hybrid sem S3_BUCKET) aparece já no startup (F6-T02).
     app.state.transfer_store = get_transfer_store(settings)
     # Ordem dos backends de render (F6-T03b). Configuração inválida falha já no startup.
-    app.state.render_order = parse_order(settings.render_backends, settings.deploy_profile)
+    lambda_ready = bool(
+        settings.lambda_function_name
+        and settings.lambda_callback_url
+        and settings.lambda_callback_secret.get_secret_value()
+    )
+    render_raw = settings.render_backends or default_render_backends(
+        settings.deploy_profile, lambda_ready=lambda_ready
+    )
+    app.state.render_order = parse_order(render_raw, settings.deploy_profile)
     _check_lambda_settings(settings, app.state.render_order)
     secret = settings.lambda_callback_secret.get_secret_value()
     app.state.lambda_callback_secret = secret.encode("utf-8") if secret else None
@@ -268,7 +284,8 @@ def create_app(
         e não consegue provar nada. O token em si nunca sai por aqui.
         """
         body = {"status": "ok", "version": __version__}
-        if challenge is not None:
+        # No hybrid não há token da instância para provar: a prova só existe no desktop/dev.
+        if challenge is not None and cfg.require_token:
             mac = hmac.new(cfg.token.encode(), challenge.encode(), hashlib.sha256)
             body["proof"] = mac.hexdigest()
         return body

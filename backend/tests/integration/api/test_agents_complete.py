@@ -17,7 +17,7 @@ from autochannel.agent.signing import SIGNATURE_HEADER, TIMESTAMP_HEADER, sign
 from autochannel.db.models.asset import Asset
 from autochannel.db.models.job import Job
 from autochannel.db.models.render_segment import RenderSegment
-from tests.conftest import LOCAL_BASE_URL
+from tests.conftest import HYBRID_BASE_URL
 from tests.integration.agent.support import (
     AGENT_BUCKET,
     SECURITY,
@@ -277,7 +277,9 @@ async def _complete_concurrently(client: Any, ctx: dict[str, Any]) -> list[str]:
     url = f"/api/v1/agents/jobs/{ctx['job_id']}/complete"
     transport = httpx.ASGITransport(app=client.app)
     async with httpx.AsyncClient(
-        transport=transport, base_url=LOCAL_BASE_URL, cookies={"ac_token": SECURITY.token}
+        transport=transport,
+        base_url=HYBRID_BASE_URL,
+        cookies={"ac_token": SECURITY.token},
     ) as http:
         responses = await asyncio.gather(
             http.post(url, content=raw, headers=headers),

@@ -33,7 +33,10 @@ RELAY_CALLBACK_RE: Final = re.compile(r"^/api/v1/oauth/(?:tiktok|instagram|faceb
 
 # Rotas de máquina dos agentes de render (F6-T01a/T01b): autenticam pelo token do agente, não pelo
 # da instância nem pela sessão. Comparação exata do caminho (sem prefixo solto: `leasex` não entra).
-AGENT_MACHINE_RE: Final = re.compile(r"^/api/v1/agents/(?:lease|jobs/[^/]+/heartbeat)\Z")
+# `complete` e `fail` também: autenticam pelo token do agente e pela assinatura HMAC dentro da rota.
+AGENT_MACHINE_RE: Final = re.compile(
+    r"^/api/v1/agents/(?:lease|jobs/[^/]+/(?:heartbeat|complete|fail))\Z"
+)
 
 
 def is_agent_machine_path(path: str) -> bool:
@@ -55,12 +58,17 @@ SECURITY_HEADERS: Final = (
 
 @dataclass(frozen=True)
 class SecuritySettings:
-    """Configuração de segurança de uma instância (token novo a cada início)."""
+    """Configuração de segurança de uma instância (token novo a cada início).
+
+    `require_token` é falso só no perfil `hybrid` (F6-T05): o navegador do painel não recebe o
+    token da instância, então a barreira é o login. Host e Origin continuam valendo.
+    """
 
     token: str
     port: int
     allowed_hosts: tuple[str, ...]
     allowed_origins: tuple[str, ...]
+    require_token: bool = True
 
 
 def _split_csv(value: str) -> list[str]:
@@ -69,6 +77,21 @@ def _split_csv(value: str) -> list[str]:
 
 INSTANCE_TOKEN_ENV: Final = "AUTOCHANNEL_INSTANCE_TOKEN"  # noqa: S105 (nome da variável, não segredo)
 MIN_DESKTOP_TOKEN_LENGTH: Final = 32
+# Rótulo DNS (letras minúsculas, dígitos e hífen, sem começar/terminar em hífen), com pontos.
+PUBLIC_HOST_RE: Final = re.compile(
+    r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$"
+)
+
+
+def _public_host(raw: str) -> str:
+    """`AUTOCHANNEL_PUBLIC_HOST` é só o nome do host: sem esquema, porta, caminho nem maiúsculas."""
+    host = raw.strip()
+    if not PUBLIC_HOST_RE.match(host) or len(host) > 253:
+        raise SystemExit(
+            "AUTOCHANNEL_PUBLIC_HOST precisa ser só o nome do host, por exemplo "
+            "painel.exemplo.com ou 203-0-113-7.sslip.io (sem https://, porta ou caminho)."
+        )
+    return host
 
 
 def build_security_settings(
@@ -77,11 +100,16 @@ def build_security_settings(
     dev_origins: str = "",
     deploy_profile: str = "dev",
     instance_token: str | None = None,
+    public_host: str = "",
 ) -> SecuritySettings:
     """Define o token da instância e as allowlists de Host e Origin.
 
     O token vem de `AUTOCHANNEL_INSTANCE_TOKEN` (o Electron o gera e entrega) ou é gerado
     agora. Fora do perfil dev, um token entregue por variável precisa ter ao menos 32 caracteres.
+
+    No perfil `hybrid` (F6-T05) a instância atende só o domínio público, por HTTPS, e não exige o
+    token: as listas de Host e Origin vêm de `public_host`, e as extras de desenvolvimento são
+    ignoradas.
     """
     supplied = os.environ.get(INSTANCE_TOKEN_ENV, "") if instance_token is None else instance_token
     if supplied:
@@ -93,6 +121,15 @@ def build_security_settings(
         token = supplied
     else:
         token = secrets.token_urlsafe(32)
+    if deploy_profile == "hybrid":
+        host = _public_host(public_host)
+        return SecuritySettings(
+            token=token,
+            port=port,
+            allowed_hosts=(host,),
+            allowed_origins=(f"https://{host}",),
+            require_token=False,
+        )
     hosts = (f"127.0.0.1:{port}", f"localhost:{port}", *_split_csv(extra_hosts))
     origins = (
         f"http://127.0.0.1:{port}",
@@ -175,9 +212,10 @@ class LocalSecurityMiddleware:
         if headers.get("sec-fetch-site") == "cross-site" and not _is_oauth_return(scope):
             return problem_json(path, 403, "Origem não permitida", "security.invalid_origin")
 
-        # 3) Token da instância, exceto nas rotas isentas.
+        # 3) Token da instância, exceto nas rotas isentas (e no perfil hybrid, ver `require_token`).
         if (
-            path not in TOKEN_EXEMPT_PATHS
+            self.cfg.require_token
+            and path not in TOKEN_EXEMPT_PATHS
             and not is_oauth_callback(path)
             and not is_agent_machine_path(path)
         ):

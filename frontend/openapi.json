@@ -9501,6 +9501,46 @@
         }
       }
     },
+    "/api/v1/auth/setup": {
+      "post": {
+        "tags": ["auth"],
+        "summary": "Setup",
+        "description": "Primeira senha do painel online (F6-T05). Só existe no `hybrid`, uso único.\n\nDevolve o código de recuperação e abre a sessão de quem configurou. O código aparece só\nnesta resposta (ADR-012): quem configura precisa guardá-lo.",
+        "operationId": "auth_setup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryCodeOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/enable": {
       "post": {
         "tags": ["auth"],
@@ -9649,6 +9689,7 @@
       "post": {
         "tags": ["auth"],
         "summary": "Recover",
+        "description": "Desktop: desliga o login com o código (204). Painel online: troca a senha e devolve um\ncódigo novo (200), sem desligar o login (F6-T05).",
         "operationId": "auth_recover",
         "requestBody": {
           "content": {
@@ -14709,6 +14750,19 @@
             "maxLength": 64,
             "minLength": 1,
             "title": "Code"
+          },
+          "new_password": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Password"
           }
         },
         "type": "object",
@@ -16060,6 +16114,25 @@
         "type": "object",
         "required": ["date", "value"],
         "title": "SeriesPoint"
+      },
+      "SetupIn": {
+        "properties": {
+          "setup_token": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Setup Token"
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Password"
+          }
+        },
+        "type": "object",
+        "required": ["setup_token", "password"],
+        "title": "SetupIn"
       },
       "ShortRenderOut": {
         "properties": {

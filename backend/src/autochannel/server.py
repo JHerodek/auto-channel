@@ -44,6 +44,7 @@ def serve(host: str = LOCAL_HOST, port: int = 8000, reload: bool = False) -> Non
         extra_hosts=settings.extra_hosts,
         dev_origins=settings.dev_origins,
         deploy_profile=settings.deploy_profile,
+        public_host=settings.public_host,
     )
     app = create_app(cfg)
     server = uvicorn.Server(uvicorn.Config(app, host=host, port=port))

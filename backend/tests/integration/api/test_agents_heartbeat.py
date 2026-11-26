@@ -9,14 +9,14 @@ import pytest
 from fastapi.testclient import TestClient
 
 from autochannel.agent.presence import excluded_while_agent_online
-from autochannel.api.security import build_security_settings
 from autochannel.db.models.job import Job
 from autochannel.secrets.kek import StaticKekProvider
+from tests.conftest import hybrid_security
 from tests.integration.agent.support import app_state, call, hybrid_client, seed
 
 TEST_KEK = StaticKekProvider(b"k" * 32)
 
-SECURITY = build_security_settings(8000, deploy_profile="hybrid")
+SECURITY = hybrid_security()
 
 
 @pytest.fixture

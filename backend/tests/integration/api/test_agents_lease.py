@@ -15,12 +15,12 @@ from autochannel.db.engine import create_engine
 from autochannel.jobs.queue import enqueue
 from autochannel.jobs.types import Capability
 from autochannel.secrets.kek import StaticKekProvider
-from tests.conftest import LOCAL_BASE_URL, migrated_db_url
+from tests.conftest import LOCAL_BASE_URL, hybrid_security, migrated_db_url
 from tests.integration.agent.support import app_state, call, hybrid_client, seed
 
 TEST_KEK = StaticKekProvider(b"k" * 32)
 
-SECURITY = build_security_settings(8000, deploy_profile="hybrid")
+SECURITY = hybrid_security()
 
 
 @pytest.fixture

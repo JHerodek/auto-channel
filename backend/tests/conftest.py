@@ -16,6 +16,11 @@ from autochannel.db.engine import create_engine
 from autochannel.db.models.user import User
 
 LOCAL_BASE_URL = "http://127.0.0.1:8000"
+# Perfil hybrid (F6-T05): domínio fictício e valores de teste inventados (nunca reais).
+HYBRID_PUBLIC_HOST = "painel.teste.local"
+HYBRID_BASE_URL = f"https://{HYBRID_PUBLIC_HOST}"
+HYBRID_SETUP_TOKEN = "token-de-configuracao-de-teste-0000000000"  # noqa: S105
+HYBRID_PASSWORD = "senha-do-painel-0000"  # noqa: S105  (senha de teste, inventada)
 
 
 def migrated_db_url(tmp_path: Path, name: str = "app.db") -> str:
@@ -81,3 +86,19 @@ def _aws_test_guard() -> Iterator[None]:
         patch.setenv("AWS_DEFAULT_REGION", "us-east-1")
         patch.delenv("AWS_PROFILE", raising=False)
         yield
+
+
+def hybrid_security() -> SecuritySettings:
+    """Segurança do perfil hybrid: Host fixo no domínio público, sem token de instância."""
+    return build_security_settings(8000, deploy_profile="hybrid", public_host=HYBRID_PUBLIC_HOST)
+
+
+def complete_hybrid_setup(client: TestClient) -> str:
+    """Faz a configuração inicial do painel e devolve o código de recuperação."""
+    response = client.post(
+        "/api/v1/auth/setup",
+        json={"setup_token": HYBRID_SETUP_TOKEN, "password": HYBRID_PASSWORD},
+    )
+    assert response.status_code == 200, response.text
+    code: str = response.json()["recovery_code"]
+    return code

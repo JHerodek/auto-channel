@@ -30,6 +30,18 @@ LAMBDA_METRIC: Final = "lambda_gb_s"
 SEGMENT_TYPE: Final = "render.segment"
 
 
+def default_render_backends(profile: str, *, lambda_ready: bool) -> str:
+    """Ordem padrão quando `RENDER_BACKENDS` não é definido (F6-T05).
+
+    No `hybrid`: agente do PC, depois Lambda (só se já configurado) e o inline do servidor. Sem a
+    configuração do Lambda (antes do `apply` da F6-T04b) o painel sobe mesmo assim, sem ele.
+    Fora do `hybrid` a ordem é só `inline` (o desktop não tem Lambda).
+    """
+    if profile != "hybrid":
+        return "inline"
+    return "agent,lambda,inline" if lambda_ready else "agent,inline"
+
+
 def parse_order(raw: str, profile: str) -> list[str]:
     """`RENDER_BACKENDS` em lista. Backend desconhecido, ou `lambda` fora do hybrid, é erro."""
     order = [item.strip() for item in raw.split(",") if item.strip()]
