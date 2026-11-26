@@ -68,7 +68,6 @@ def test_reset_login_is_refused_on_the_hybrid_profile(
     class _HybridSettings(_FakeSettings):
         def __init__(self, database_url: str) -> None:
             super().__init__(database_url)
-            # __init__ do pai grava "desktop" na instância: o perfil precisa ser definido aqui.
             self.deploy_profile = "hybrid"
 
     monkeypatch.setattr(cli, "get_settings", lambda: _HybridSettings(url))
