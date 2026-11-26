@@ -1,0 +1,26 @@
+# Unidade systemd da aplicação no perfil hybrid (F6-T05). Processo único: API, worker e agendador.
+# Roda como usuário sem privilégios; a configuração vem do EnvironmentFile (gravado pelo bootstrap
+# com permissão 0600, lido pelo systemd como root antes de trocar de usuário).
+[Unit]
+Description=Auto-Channel (perfil hybrid)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=autochannel
+Group=autochannel
+# Diretório de trabalho com dados: sem ele o Settings leria um .env de outra pasta.
+WorkingDirectory=/var/lib/autochannel
+EnvironmentFile=/etc/autochannel.env
+ExecStart=/opt/autochannel/venv/bin/autochannel serve --port 8000
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/autochannel
+PrivateTmp=true
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

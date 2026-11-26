@@ -93,3 +93,18 @@ sudo systemctl start litestream autochannel
 No primeiro *boot*, quando ainda não há backup, use `litestream restore -if-replica-exists ...` para não falhar.
 
 **Teste de recuperação (trimestral):** restaure para um arquivo de teste (`litestream restore -o /tmp/teste.db s3://BUCKET/backup/autochannel.db`) e confira com `sqlite3 /tmp/teste.db "PRAGMA integrity_check;"`, que precisa responder `ok`.
+
+## Primeiro boot do painel (perfil hybrid, F6-T05)
+
+> **Ação do usuário.** Tudo abaixo cria ou altera recursos reais e cobráveis, ou usa segredos. O executor não roda `apply`, `aws` nem acessa o servidor.
+
+1. **Parâmetros do SSM** (SecureString, chave gerenciada pela AWS), criados à mão antes do `apply`:
+   - `/auto-channel/app-master-key`: a chave mestre (KEK) do cofre de credenciais. Gere com `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
+   - `/auto-channel/setup-token`: token de configuração de uso único, para a primeira senha do painel. Gere do mesmo jeito.
+   Não grave nenhum dos dois em arquivo versionado.
+2. **Binários do Caddy e do Litestream**: abra a página oficial da release de cada um, copie a URL do binário Linux amd64 e o SHA-256 publicado nela, e informe por `TF_VAR_caddy_url`, `TF_VAR_caddy_sha256`, `TF_VAR_litestream_url` e `TF_VAR_litestream_sha256`. Sem esses valores o bootstrap para antes de instalar qualquer coisa (fail closed).
+3. **Domínio**: informe `TF_VAR_public_domain` (só o nome, ex.: `painel.exemplo.com`, ou `<IP>.sslip.io`). Aponte o domínio para o IP elástico (`public_ip`).
+4. **Aplicação**: copie o pacote do backend para `/opt/autochannel/venv` na instância (o bootstrap não instala a aplicação). Depois rode `systemctl enable --now autochannel litestream`.
+5. **Primeira senha**: `POST /api/v1/auth/setup` com `setup_token` e `password` (mínimo de 12 caracteres). A resposta traz o código de recuperação, mostrado uma vez.
+
+O bootstrap grava `/etc/autochannel.env` (0600) a partir do SSM. Mudanças de configuração depois do primeiro boot devem ser feitas nesse arquivo, com reinício do serviço: rodar o bootstrap de novo sobrescreve o arquivo.

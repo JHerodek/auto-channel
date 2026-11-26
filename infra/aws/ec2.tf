@@ -96,20 +96,20 @@ resource "aws_instance" "app" {
     delete_on_termination = true
   }
 
-  # Mínimo: swap de 2 GB e atualização do sistema. O restante (Caddy, Litestream, app)
-  # entra no bootstrap da F6-T05.
-  user_data = <<-EOT
-    #!/bin/bash
-    set -euo pipefail
-    dnf update -y
-    if [ ! -f /swapfile ]; then
-      fallocate -l 2G /swapfile
-      chmod 600 /swapfile
-      mkswap /swapfile
-    fi
-    swapon /swapfile 2>/dev/null || true
-    grep -q '^/swapfile ' /etc/fstab || echo '/swapfile swap swap defaults 0 0' >> /etc/fstab
-  EOT
+  # Bootstrap do painel (F6-T05): swap, Caddy, Litestream, unidades e segredos do SSM. O template
+  # não tem segredo: a chave do cofre e o token de configuração são lidos do SSM no boot.
+  user_data = templatefile("${path.module}/files/bootstrap.sh", {
+    caddy_url         = var.caddy_url
+    caddy_sha256      = var.caddy_sha256
+    litestream_url    = var.litestream_url
+    litestream_sha256 = var.litestream_sha256
+    bucket_name       = aws_s3_bucket.transfer.bucket
+    region            = var.region
+    public_domain     = var.public_domain
+    caddyfile         = file("${path.module}/../hybrid/Caddyfile")
+    litestream_config = file("${path.module}/../litestream/litestream.yml")
+    autochannel_unit  = file("${path.module}/../hybrid/autochannel.service")
+  })
 
   tags = {
     Name = "${var.project_name}-app"
