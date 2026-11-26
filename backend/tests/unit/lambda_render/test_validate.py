@@ -113,7 +113,7 @@ def test_fill_escapes_windows_path_inside_filter() -> None:
         ["-vf", "ass={input1}", "{output}"],
         {"input1": Path("C:\\x\\a.ass"), "output": Path("/work/out.mp4")},
     )
-    assert filled == ["-vf", "ass=C\\\\:/x/a.ass", "/work/out.mp4"]
+    assert filled == ["-vf", "ass=C\\\\:/x/a.ass", str(Path("/work/out.mp4"))]
 
 
 def test_fill_keeps_input_and_output_raw() -> None:
@@ -121,7 +121,7 @@ def test_fill_keeps_input_and_output_raw() -> None:
         ["-i", "{input0}", "{output}"],
         {"input0": Path("/work/in dir/a.mp4"), "output": Path("/work/o.mp4")},
     )
-    assert filled == ["-i", "/work/in dir/a.mp4", "/work/o.mp4"]
+    assert filled == ["-i", str(Path("/work/in dir/a.mp4")), str(Path("/work/o.mp4"))]
 
 
 def test_both_import_paths_expose_the_same_functions() -> None:
