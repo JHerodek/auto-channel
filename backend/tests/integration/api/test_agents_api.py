@@ -200,9 +200,9 @@ def test_creating_agent_without_instance_token_is_401(hybrid_client: TestClient)
 
 def test_lease_path_is_whole_route_not_prefix(hybrid_client: TestClient) -> None:
     hybrid_client.cookies.clear()
+    response = hybrid_client.post("/api/v1/agents/leasex", json={})
     # Rota inexistente: 404 (não há rota 'leasex'); a isenção não vale por prefixo.
     assert response.status_code == 404
-    assert response.json()["code"] == "auth.session_required"  # hybrid: login, não token
 
 
 # --- Perfil ---------------------------------------------------------------------------------

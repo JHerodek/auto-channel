@@ -36,19 +36,19 @@ from autochannel.providers.registry import ProviderRegistry
 
 NOW = datetime(2026, 11, 24, 12, 0, tzinfo=UTC)
 NARRATION = "Uma narração clara e curta que explica o assunto do vídeo."
-GROUNDED = {
+GROUNDED: dict[str, Any] = {
     "finding": "Queda de 27% na cena 2 da retenção",
     "evidence": ["cena 2: 0,82 → 0,55"],
     "recommendation": "Reforce o gancho da cena 2.",
     "prompt_instruction": "Comece cada gancho com uma pergunta direta.",
 }
-INVENTED = {
+INVENTED: dict[str, Any] = {
     "finding": "Queda de 90% logo no início do vídeo",
     "evidence": ["cena 1: 1,00 → 0,82"],
     "recommendation": "Troque a abertura inteira.",
     "prompt_instruction": "Abra o vídeo com um susto.",
 }
-SECOND_GROUNDED = {
+SECOND_GROUNDED: dict[str, Any] = {
     "finding": "Queda de 15% no fim da cena 3",
     "evidence": ["cena 3: 0,55 → 0,40"],
     "recommendation": "Feche cada vídeo com um resumo.",
@@ -188,7 +188,28 @@ async def _seed(factory: async_sessionmaker[AsyncSession]) -> dict[str, uuid.UUI
                 captured_at=NOW,
                 window="d7",
                 views=112,
-                retention_curve=[[0.0, 1.0], [0.15, 0.82], [0.5, 0.55], [1.0, 0.4]],
+                retention_curve=[
+                    1.0,
+                    0.91,
+                    0.82,
+                    0.7814,
+                    0.7429,
+                    0.7043,
+                    0.6657,
+                    0.6271,
+                    0.5886,
+                    0.55,
+                    0.535,
+                    0.52,
+                    0.505,
+                    0.49,
+                    0.475,
+                    0.46,
+                    0.445,
+                    0.43,
+                    0.415,
+                    0.4,
+                ],
             )
         )
         await session.commit()
@@ -222,7 +243,7 @@ async def _generate(
 
 async def _report(factory: async_sessionmaker[AsyncSession]) -> StrategyReport:
     async with factory() as session:
-        report = await session.scalar(select(StrategyReport))
+        report: StrategyReport | None = await session.scalar(select(StrategyReport))
         assert report is not None
         return report
 

@@ -173,7 +173,7 @@ async def generate_insights(ctx: JobContext, payload: dict[str, Any]) -> dict[st
             if production.current_script_id
             else None
         )
-        curve = [float(value) for value in snapshot.retention_curve]
+        curve = [float(value) for value in (snapshot.retention_curve or [])]
         markers: list[Marker] = scene_markers(master.scene_boundaries, master.duration_s)
         drops = drop_per_scene(curve, markers)
         if not drops:

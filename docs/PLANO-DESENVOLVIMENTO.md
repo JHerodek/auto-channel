@@ -249,10 +249,25 @@ Fichas passo a passo: [render incremental](plano/F3-1-render-incremental.md) (T0
 
 Fichas passo a passo: [analytics e insights](plano/F4-1-analytics-e-insights.md) (T01–T08), [receita](plano/F4-2-receita.md) (T09–T14).
 
+**O que falta fazer na F4:**
+
+- [ ] F4-T04 (palavras-chave): concluir o código e rodar os gates.
+- [ ] F4-T05 a F4-T08 e F4-T10 a F4-T14.
+- [ ] F4-T09: rodar o spike com canal no YPP e decidir o ADR-017.
+- [ ] `publications`: adicionar data real de publicação e trocar a âncora da coleta (hoje `scheduled_at`/`updated_at`).
+- [ ] Confirmar o limite da cota `YOUTUBE_ANALYTICS` (hoje 10.000/dia, provisório).
+- [ ] F4-T07: conferir os limites do YPP na página oficial.
+- [ ] Disparar a geração de insights automaticamente após o snapshot d7.
+- [ ] Trocar o upsert de snapshots por um upsert atômico (há corrida teórica).
+- [ ] Revisar com `platform-compliance` (F4-T01, F4-T10) e `ui-reviewer` (telas).
+- [ ] Revisar ou reverter as alterações em `pipeline/engagement.py` e `publishers/youtube/comments.py`, que estão fora do escopo da F4.
+- [ ] Achar e corrigir o teste que trava na suíte de integração do backend.
+- [ ] Escrever o manual (F4-T14) e remover os `TODO(F4-T14)` do código.
+
 - [x] **F4-T01** · Coleta do YouTube Analytics (D+1/D+7/D+28) · P0 · 1d · F1-T24a, F1-T23 · `publishers/youtube/analytics.py`
 - [x] **F4-T02a** · Tela Analytics: cards, série temporal, tabela · P0 · 1d · F4-T01 · `frontend/src/features/analytics/`
 - [x] **F4-T02b** · Curva de retenção com marcadores de cena · P1 · 1d · F4-T02a · `frontend/src/features/analytics/`
-- [ ] **F4-T03** · Insights de retenção + "aplicar ao prompt" · P1 · 1d · F4-T01, F1-T03 · `pipeline/insights.py`
+- [x] **F4-T03** · Insights de retenção + "aplicar ao prompt" · P1 · 1d · F4-T01, F1-T03 · `pipeline/insights.py`
 - [ ] **F4-T04** · Palavras-chave e tendências · P1 · 1d · F1-T01 · `pipeline/strategy/keywords.py`
 - [ ] **F4-T05** · Heatmap de horários + sugestão de agendamento · P1 · 1d · F4-T01 · `pipeline/strategy/posting_times.py`
 - [ ] **F4-T06** · Ganchos e CTAs com desempenho · P2 · 1d · F4-T01 · `pipeline/strategy/hooks.py`
