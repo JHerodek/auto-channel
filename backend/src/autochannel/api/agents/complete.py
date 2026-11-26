@@ -50,7 +50,7 @@ class CompleteIn(BaseModel):
     segment_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
     frame_count: int = Field(ge=1, le=10_000_000)
     sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
-    size_bytes: int = Field(ge=1)
+    size_bytes: int = Field(ge=1, le=200 * 1024 * 1024)  # teto de saída: 200 MB (Lambda e agente)
     output_key: str = Field(max_length=512)
 
 

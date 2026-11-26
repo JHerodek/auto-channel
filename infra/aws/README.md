@@ -108,3 +108,20 @@ No primeiro *boot*, quando ainda não há backup, use `litestream restore -if-re
 5. **Primeira senha**: `POST /api/v1/auth/setup` com `setup_token` e `password` (mínimo de 12 caracteres). A resposta traz o código de recuperação, mostrado uma vez.
 
 O bootstrap grava `/etc/autochannel.env` (0600) a partir do SSM. Mudanças de configuração depois do primeiro boot devem ser feitas nesse arquivo, com reinício do serviço: rodar o bootstrap de novo sobrescreve o arquivo.
+
+## Segredo do callback do Lambda (Ação do usuário)
+
+O segredo HMAC do callback **não** vai para o OpenTofu nem para o git. Crie o parâmetro
+SecureString à mão, uma vez, na sua conta (chave gerenciada pela AWS, nunca CMK):
+
+```powershell
+aws ssm put-parameter --name /auto-channel/lambda-callback-secret --type SecureString --value "<segredo gerado por você>" --region us-east-1
+```
+
+Gere o valor com `python -c "import secrets; print(secrets.token_urlsafe(48))"` e guarde-o
+no seu gerenciador de senhas. O `lambda.tf` lê o parâmetro por `data "aws_ssm_parameter"`.
+
+## Alarme de orçamento (F6-T06)
+
+`budget.tf` cria o alarme mensal (padrão US$ 10) com avisos em 50%, 80% e 100% e 100% previsto.
+Informe `alert_email` (sem valor padrão) e, se quiser, `monthly_budget_usd`.

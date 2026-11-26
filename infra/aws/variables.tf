@@ -88,3 +88,13 @@ variable "litestream_sha256" {
     error_message = "litestream_sha256 deve ter 64 caracteres hexadecimais minúsculos."
   }
 }
+variable "monthly_budget_usd" {
+  description = "Teto mensal de custo em US$ para o alarme de orçamento (F6-T06)."
+  type        = number
+  default     = 10
+}
+
+variable "alert_email" {
+  description = "E-mail que recebe os alertas de orçamento. Sem valor padrão: informe o seu."
+  type        = string
+}
