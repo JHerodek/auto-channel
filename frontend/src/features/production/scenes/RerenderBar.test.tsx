@@ -18,7 +18,7 @@ function renderBar() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <RerenderBar projectId="p1" productionId="pr1" changedCount={2} />
+      <RerenderBar projectId="p1" productionId="pr1" changedCount={2} anchorSceneId="s1" />
     </QueryClientProvider>,
   );
 }
@@ -70,7 +70,7 @@ describe('RerenderBar', () => {
     await waitFor(() => {
       expect(posts).toHaveLength(1);
     });
-    expect(posts[0]).toBe('/api/v1/projects/p1/productions/pr1/scenes/actions/rerender');
+    expect(posts[0]).toBe('/api/v1/projects/p1/productions/pr1/scenes/s1/actions/rerender');
     expect(await screen.findByRole('button', { name: 'Re-renderizar' })).toBeDisabled();
   });
 

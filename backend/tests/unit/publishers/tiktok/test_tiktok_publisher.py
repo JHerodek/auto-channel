@@ -25,6 +25,7 @@ class FakeTikTok:
         self.inits: list[dict[str, Any]] = []
         self.parts: list[tuple[int, int, int]] = []
         self.fail_parts_once: set[int] = set()  # início da parte que responde 503 uma vez
+        self.range_fail_once: set[int] = set()  # início da parte que responde 416 uma vez
         self.expire_first_put = False  # responde 403 ao primeiro PUT (upload_url vencido)
         self.init_error: str | None = None
 
@@ -55,6 +56,9 @@ class FakeTikTok:
             if start in self.fail_parts_once:
                 self.fail_parts_once.discard(start)
                 return httpx.Response(503)
+            if start in self.range_fail_once:
+                self.range_fail_once.discard(start)
+                return httpx.Response(416)  # progresso diferente do informado
             self.parts.append((start, end, total))
             return httpx.Response(201 if end + 1 == total else 206)
         if request.method == "POST" and request.url.path.endswith("/status/fetch/"):
@@ -195,3 +199,136 @@ def test_small_file_goes_in_one_part_as_its_own_chunk_size() -> None:
     from autochannel.publishers.tiktok.chunks import plan_chunks
 
     assert plan_chunks(1 * MB, 1 * MB) == [(0, MB - 1)]
+
+
+async def test_resume_after_the_file_changed_starts_a_new_init(tmp_path: Path) -> None:
+    # O `Content-Range` declarado no `init` precisa bater com as partes que serão enviadas.
+    fake = FakeTikTok()
+    fake.fail_parts_once = {CHUNK_BYTES}
+    saved: list[dict[str, Any]] = []
+    path = _video(tmp_path)
+    with pytest.raises(RetryableError):
+        await TikTokPublisher().upload(_pub(path), _ctx(fake, saved))
+    last_saved = saved[-1]
+
+    changed = _video(tmp_path, size=SIZE + 10)  # outro arquivo: outra partição
+    new_size = PublicationInput(
+        video_path=changed,
+        title="Sono",
+        description="",
+        tags=[],
+        caption="Dormir melhor",
+        video_info=VideoInfo(size_bytes=SIZE + 10, duration_s=40.0, width=1080, height=1920),
+    )
+    result = await TikTokPublisher().upload(new_size, _ctx(fake, [], resume=last_saved))
+
+    assert result.external_id == "pub-2"  # o envio novo tem outro publish_id
+    assert len(fake.inits) == 2  # não reaproveitou o init antigo
+    assert fake.inits[-1]["source_info"]["video_size"] == SIZE + 10
+
+
+async def test_a_range_mismatch_restarts_the_upload_with_one_new_init(tmp_path: Path) -> None:
+    fake = FakeTikTok()
+    fake.range_fail_once = {CHUNK_BYTES}  # o TikTok diz que o progresso está diferente
+    result = await TikTokPublisher().upload(_pub(_video(tmp_path)), _ctx(fake, []))
+
+    assert result.external_id == "pub-2"  # um init novo, não uma retentativa com o mesmo
+    assert len(fake.inits) == 2
+
+
+async def test_a_200_or_206_on_the_last_part_counts_as_complete(tmp_path: Path) -> None:
+    class LastPart200(FakeTikTok):
+        def handle(self, request: httpx.Request) -> httpx.Response:
+            response = super().handle(request)
+            if request.method == "PUT" and response.status_code == 201:
+                return httpx.Response(200)
+            return response
+
+    fake = LastPart200()
+    result = await TikTokPublisher().upload(_pub(_video(tmp_path)), _ctx(fake, []))
+
+    assert result.external_id == "pub-1"
+
+
+@pytest.mark.parametrize("code", ["spam_risk_too_many_posts", "rate_limit_exceeded"])
+async def test_posting_limits_are_retryable_with_a_portuguese_message(
+    tmp_path: Path, code: str
+) -> None:
+    fake = FakeTikTok()
+    fake.init_error = code
+
+    with pytest.raises(RetryableError) as info:
+        await TikTokPublisher().upload(_pub(_video(tmp_path)), _ctx(fake, []))
+
+    assert info.value.code == f"tiktok.{code}"
+    assert "tentada de novo" in str(info.value)
+    assert code not in str(info.value)
+
+
+async def test_the_raw_tiktok_message_never_reaches_the_user(tmp_path: Path) -> None:
+    def handle(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200, json={"error": {"code": "invalid_param", "message": "Raw English text"}}
+        )
+
+    ctx = _ctx(FakeTikTok(), [])
+    ctx.transport = httpx.MockTransport(handle)
+
+    with pytest.raises(PermanentError) as info:
+        await TikTokPublisher().upload(_pub(_video(tmp_path)), ctx)
+
+    assert "Raw English text" not in str(info.value)
+    assert "recusou" in str(info.value)
+
+
+@pytest.mark.parametrize("data", [{}, {"publish_id": "p1"}, {"upload_url": "https://x"}, None])
+async def test_init_without_the_fields_is_a_permanent_response_error(
+    tmp_path: Path, data: dict[str, Any] | None
+) -> None:
+    def handle(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"data": data, "error": {"code": "ok"}})
+
+    ctx = _ctx(FakeTikTok(), [])
+    ctx.transport = httpx.MockTransport(handle)
+
+    with pytest.raises(PermanentError) as info:
+        await TikTokPublisher().upload(_pub(_video(tmp_path)), ctx)
+
+    assert info.value.code == "tiktok.response"
+
+
+async def test_two_403_responses_fail_permanently_after_one_new_init(tmp_path: Path) -> None:
+    class AlwaysExpired(FakeTikTok):
+        def handle(self, request: httpx.Request) -> httpx.Response:
+            if request.method == "PUT":
+                return httpx.Response(403)
+            return super().handle(request)
+
+    fake = AlwaysExpired()
+    with pytest.raises(PermanentError) as info:
+        await TikTokPublisher().upload(_pub(_video(tmp_path)), _ctx(fake, []))
+
+    assert info.value.code == "tiktok.upload_expired"
+    assert len(fake.inits) == 2
+
+
+async def test_a_file_that_needs_more_than_1000_parts_is_a_permanent_error(
+    tmp_path: Path,
+) -> None:
+    huge = PublicationInput(
+        video_path=_video(tmp_path),
+        title="Sono",
+        description="",
+        tags=[],
+        caption="x",
+        video_info=VideoInfo(
+            size_bytes=1001 * CHUNK_BYTES, duration_s=40.0, width=1080, height=1920
+        ),
+    )
+    fake = FakeTikTok()
+
+    with pytest.raises(PermanentError) as info:
+        await TikTokPublisher().upload(huge, _ctx(fake, []))
+
+    assert info.value.code == "tiktok.file_too_large"
+    assert fake.inits == []

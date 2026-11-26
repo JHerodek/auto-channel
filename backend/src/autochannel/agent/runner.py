@@ -1,100 +1,166 @@
-"""Executa um lease do servidor: confere os argumentos, baixa os insumos, roda o FFmpeg e conclui.
+"""Runner do agente de render (F6-T01b, passo 5): um job por vez, do lease ao `complete`.
 
-O servidor é confiável, mas o agente roda no PC do usuário: nada é executado sem
-`validate_ffmpeg_args`, que roda antes de qualquer download.
+Ordem: lease → validação dos argumentos (antes de qualquer download ou execução) → download dos
+insumos → FFmpeg com heartbeat → conferência dos quadros → upload da saída → `complete`.
+Qualquer falha vira `fail` com `retryable` conforme o tipo de erro.
 """
 
 import asyncio
 import hashlib
+import shutil
 import tempfile
-from dataclasses import dataclass
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
-from autochannel.agent.client import AgentClient
+import httpx
+
+from autochannel.agent.client import AgentClient, AgentHttpError
+from autochannel.pipeline.render_segments import FONTS_DIR
+from autochannel.render.errors import RenderError
 from autochannel.render.ffmpeg.argcheck import (
-    ArgumentRefusedError,
+    ArgCheckError,
     fill_placeholders,
     validate_ffmpeg_args,
 )
+from autochannel.render.ffmpeg.binaries import ffmpeg_path
 from autochannel.render.ffmpeg.run import run_checked
-from autochannel.render.ffmpeg.segment import count_frames
+from autochannel.render.ffmpeg.segment import SEGMENT_TIMEOUT_S, count_frames
 
-FFMPEG_TIMEOUT_S = 600.0
-LOCAL_NAMES: dict[str, str] = {"input0": "input0.bin", "input1": "input1.ass"}
+OUTPUT_NAME: Final = "output.mp4"
+CAPABILITIES: Final = ["ffmpeg"]  # o agente nunca anuncia `io` (ARQUITETURA §4.5)
 
 
-@dataclass(frozen=True)
-class RunOutcome:
-    status: str  # "ok" | "error" | "idle"
-    code: str = ""
+class AgentJobError(Exception):
+    """Falha do job do agente, já com a decisão de retry."""
+
+    def __init__(self, code: str, message: str, *, retryable: bool) -> None:
+        super().__init__(message)
+        self.code = code
+        self.retryable = retryable
 
 
 class AgentRunner:
-    def __init__(self, client: AgentClient, fonts_dir: Path) -> None:
+    def __init__(self, client: AgentClient, *, work_root: Path) -> None:
         self._client = client
-        self._fonts = fonts_dir
+        self._work_root = work_root
 
-    async def run_once(self) -> RunOutcome:
-        response = await self._client.lease({"capabilities": ["ffmpeg"], "slots_free": 1})
-        if response.status_code == 204:
-            return RunOutcome("idle")
-        response.raise_for_status()
-        lease: dict[str, Any] = response.json()
-        job_id: str = lease["job_id"]
-        with tempfile.TemporaryDirectory(prefix="agent-") as tmp:
-            try:
-                return await self._execute(job_id, lease, Path(tmp))
-            except ArgumentRefusedError as exc:
-                await self._client.fail(job_id, "agent.args_refused", str(exc), retryable=False)
-                return RunOutcome("error", "agent.args_refused")
-            except Exception as exc:
-                await self._client.fail(
-                    job_id, "agent.run_error", type(exc).__name__, retryable=True
-                )
-                return RunOutcome("error", "agent.run_error")
+    async def run_once(self) -> bool:
+        """Pede um job e o executa. Devolve False quando não havia trabalho."""
+        lease = await self._client.lease(capabilities=CAPABILITIES, slots_free=1)
+        if lease is None:
+            return False
+        self._work_root.mkdir(parents=True, exist_ok=True)
+        work = Path(tempfile.mkdtemp(prefix="agent-", dir=self._work_root))
+        try:
+            await self._execute(lease, work)
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+        return True
 
-    async def _execute(self, job_id: str, lease: dict[str, Any], work: Path) -> RunOutcome:
-        names = [item["name"] for item in lease["inputs"]]
-        validate_ffmpeg_args(lease["args"], names)  # antes de baixar ou executar nada
+    async def _execute(self, lease: Mapping[str, Any], work: Path) -> None:
+        job_id = str(lease["job_id"])
+        try:
+            await self._render_and_complete(lease, work)
+        except ArgCheckError as error:
+            # Argumento recusado antes de qualquer download ou execução: não adianta tentar de novo.
+            await self._fail(job_id, "agent.args_rejected", str(error), retryable=False)
+        except AgentJobError as error:
+            await self._fail(job_id, error.code, str(error), retryable=error.retryable)
+        except RenderError as error:
+            await self._fail(job_id, "ffmpeg_error", str(error), retryable=True)
+        except (httpx.HTTPError, AgentHttpError) as error:
+            await self._fail(job_id, "agent.transfer_failed", str(error), retryable=True)
 
-        inputs: dict[str, Path] = {}
-        for item in lease["inputs"]:
-            dest = work / LOCAL_NAMES[item["name"]]
-            await self._client.get_input(item["url"], dest)
-            inputs[item["name"]] = dest
+    async def _render_and_complete(self, lease: Mapping[str, Any], work: Path) -> None:
+        job_id = str(lease["job_id"])
+        args: list[str] = list(lease["args"])
+        inputs: list[dict[str, str]] = list(lease["inputs"])
+        expect: Mapping[str, Any] = lease["expect"]
+        output: Mapping[str, str] = lease["output"]
+        # Validação primeiro: `-i http://…` e similares recusados sem nenhum download.
+        validate_ffmpeg_args(args, [item["name"] for item in inputs])
 
-        output = work / "output.mp4"
-        paths: dict[str, Path] = {**inputs, "output": output, "fonts": self._fonts}
-        await run_checked(fill_placeholders(lease["args"], paths), timeout_s=FFMPEG_TIMEOUT_S)
+        paths: dict[str, Path] = {}
+        for item in inputs:
+            target = work / item["name"]
+            await self._download(item["url"], target)
+            paths[item["name"]] = target
+        out = work / OUTPUT_NAME
+        paths["output"] = out
+        paths["fonts"] = FONTS_DIR
+        argv = fill_placeholders(args, paths)
 
-        frames = await count_frames(output)
-        if frames != lease["expect"]["frame_count"]:
-            await self._client.fail(
-                job_id, "render.frame_mismatch", f"{frames} quadros", retryable=True
+        await self._run_ffmpeg(job_id, int(lease["heartbeat_every_s"]), argv)
+
+        frames = await count_frames(out)
+        if frames != int(expect["frame_count"]):
+            raise AgentJobError(
+                "render.frame_mismatch",
+                f"{frames} quadros, esperado {expect['frame_count']}",
+                retryable=False,
             )
-            return RunOutcome("error", "render.frame_mismatch")
-
-        await self._client.put_output(lease["output"]["url"], output)
-        size = (await asyncio.to_thread(output.stat)).st_size
-        sha = await asyncio.to_thread(_sha256, output)
-        response = await self._client.complete(
+        data = out.read_bytes()
+        response = await self._client.http.put(output["url"], content=data)
+        if not response.is_success:
+            raise AgentJobError(
+                "agent.upload_failed",
+                f"upload recusado: HTTP {response.status_code}",
+                retryable=True,
+            )
+        await self._client.complete(
             job_id,
             {
-                "segment_hash": lease["expect"]["segment_hash"],
+                "segment_hash": str(expect["segment_hash"]),
                 "frame_count": frames,
-                "sha256": sha,
-                "size_bytes": size,
-                "output_key": lease["output"]["key"],
+                "sha256": hashlib.sha256(data).hexdigest(),
+                "size_bytes": len(data),
+                "output_key": str(output["key"]),
             },
         )
-        response.raise_for_status()
-        return RunOutcome("ok")
 
+    async def _download(self, url: str, target: Path) -> None:
+        async with self._client.http.stream("GET", url) as response:
+            response.raise_for_status()
+            with target.open("wb") as handle:
+                async for chunk in response.aiter_bytes():
+                    handle.write(chunk)
 
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as reader:
-        for chunk in iter(lambda: reader.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+    async def _run_ffmpeg(self, job_id: str, every_s: int, argv: list[str]) -> None:
+        """FFmpeg com heartbeat. Cancelamento pelo servidor (ou lease perdido) mata o processo."""
+        lost: list[str] = []
+        render = asyncio.create_task(
+            run_checked(argv, timeout_s=SEGMENT_TIMEOUT_S, binary=ffmpeg_path())
+        )
+
+        async def beat() -> None:
+            while True:
+                await asyncio.sleep(every_s)
+                try:
+                    if await self._client.heartbeat(job_id, progress=0.0):
+                        lost.append("cancelado pelo servidor")
+                        render.cancel()
+                        return
+                except AgentHttpError as error:
+                    lost.append(f"lease perdido ({error.code})")
+                    render.cancel()
+                    return
+                except httpx.HTTPError:
+                    continue  # falha de rede no batimento: tenta de novo no próximo ciclo
+
+        beat_task = asyncio.create_task(beat())
+        try:
+            await render
+        except asyncio.CancelledError:
+            if lost:
+                raise AgentJobError("jobs.lease_lost", lost[0], retryable=False) from None
+            raise
+        finally:
+            beat_task.cancel()
+
+    async def _fail(self, job_id: str, code: str, message: str, *, retryable: bool) -> None:
+        try:
+            await self._client.fail(job_id, code=code, message=message, retryable=retryable)
+        except AgentHttpError:
+            # Lease já perdido ou job resolvido: o servidor é quem manda, não há o que fazer aqui.
+            return

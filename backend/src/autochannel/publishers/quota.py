@@ -45,8 +45,10 @@ YOUTUBE = QuotaRule(
         "videos.insert": 1600,
         "thumbnails.set": 50,
         "comments.insert": 50,
+        "comments.list": 1,
         "search.list": 100,
         "videos.list": 1,
+        "channels.list": 1,
         "commentThreads.list": 1,
         "playlists.insert": 50,
         "playlistItems.insert": 50,
@@ -151,17 +153,80 @@ async def reserve(
     """Decide e, se couber, registra o uso. Na mesma transação: quem chama faz o commit."""
     decision = check(rule, await used_today(session, rule, now), operation, now)
     if decision.allowed:
-        await record_usage(
-            session,
-            project_id=project_id,
-            provider=rule.platform,
-            metric=METRIC,
-            quantity=Decimal(decision.units),
-            cost_usd=Decimal(0),
-            job_id=job_id,
-            occurred_on=local_day(now, rule),
-        )
+        await consume(session, rule, operation, now=now, project_id=project_id, job_id=job_id)
     return decision
+
+
+async def reserve_once(
+    session: AsyncSession,
+    rule: QuotaRule,
+    operation: str,
+    *,
+    now: datetime,
+    project_id: uuid.UUID,
+    job_id: uuid.UUID,
+    count: int = 1,
+) -> QuotaDecision:
+    """Reserva `count` operações para o job, uma vez só: a retentativa não reserva de novo.
+
+    O registro de que o job já reservou é o próprio `usage_records` (provedor, métrica e
+    `job_id`): se o job já gravou as unidades de `count` operações, nada mais é gravado e a
+    decisão é "permitido". Se gravou menos (reserva parcial), só o que falta é reservado.
+    Quem chama faz o commit.
+    """
+    if operation not in rule.costs:
+        raise ValueError(f"operação desconhecida para {rule.platform}: {operation}")
+    unit = rule.costs[operation]
+    needed = unit * count
+    already = int(
+        await session.scalar(
+            select(func.coalesce(func.sum(UsageRecord.quantity), 0)).where(
+                UsageRecord.provider == rule.platform,
+                UsageRecord.metric == METRIC,
+                UsageRecord.job_id == job_id,
+            )
+        )
+        or 0
+    )
+    missing = needed - already
+    if missing <= 0:
+        return QuotaDecision(allowed=True, units=0, next_available_at=None)
+    used = await used_today(session, rule, now)
+    if used + missing > rule.daily_limit:
+        return QuotaDecision(allowed=False, units=missing, next_available_at=next_reset(rule, now))
+    await record_usage(
+        session,
+        project_id=project_id,
+        provider=rule.platform,
+        metric=METRIC,
+        quantity=Decimal(missing),
+        cost_usd=Decimal(0),
+        job_id=job_id,
+        occurred_on=local_day(now, rule),
+    )
+    return QuotaDecision(allowed=True, units=missing, next_available_at=None)
+
+
+async def consume(
+    session: AsyncSession,
+    rule: QuotaRule,
+    operation: str,
+    *,
+    now: datetime,
+    project_id: uuid.UUID,
+    job_id: uuid.UUID | None,
+) -> None:
+    """Registra uma operação que já foi feita, sem decidir nada. Quem chama faz o commit."""
+    await record_usage(
+        session,
+        project_id=project_id,
+        provider=rule.platform,
+        metric=METRIC,
+        quantity=Decimal(rule.costs[operation]),
+        cost_usd=Decimal(0),
+        job_id=job_id,
+        occurred_on=local_day(now, rule),
+    )
 
 
 def _aware(value: datetime) -> datetime:
@@ -183,15 +248,10 @@ def check_instants(
     units = rule.costs[operation]
     if units > rule.daily_limit:
         return QuotaDecision(allowed=False, units=units, next_available_at=None)
-    moments = [_aware(value) for value in uses]
+    snapshot = usage_snapshot(rule, uses, now)
     if rule.window == CALENDAR_DAY:
-        today = local_day(now, rule)
-        used = sum(1 for moment in moments if local_day(moment, rule) == today)
-        return check(rule, used, operation, now)
-    if rule.window != ROLLING_24H:
-        raise ValueError(f"janela desconhecida: {rule.window}")
-    window_start = now - timedelta(hours=24)
-    live = sorted(moment for moment in moments if moment > window_start)
+        return check(rule, snapshot.used, operation, now)
+    live = _live_moments(uses, now)
     if len(live) + units <= rule.daily_limit:
         return QuotaDecision(allowed=True, units=units, next_available_at=None)
     # O uso que libera espaço é o (usados + custo - limite)-ésimo mais antigo.
@@ -203,16 +263,51 @@ def check_instants(
     )
 
 
+@dataclass(frozen=True)
+class UsageSnapshot:
+    """Uso da cota por conta numa janela: o que a tela e a decisão de agendar leem (F5-T22)."""
+
+    used: int
+    limit: int
+    resets_at: datetime | None
+
+
+def _live_moments(uses: Sequence[datetime], now: datetime) -> list[datetime]:
+    """Usos que ainda contam numa janela móvel de 24 h, do mais antigo ao mais novo."""
+    window_start = now - timedelta(hours=24)
+    return sorted(moment for moment in (_aware(value) for value in uses) if moment > window_start)
+
+
+def usage_snapshot(rule: QuotaRule, uses: Sequence[datetime], now: datetime) -> UsageSnapshot:
+    """Uso e próximo reinício da cota de uma conta, a partir dos instantes de uso.
+
+    Fonte única da regra de janela: `check_instants` (decisão) e a tela Publicações (exibição)
+    leem daqui, em vez de cada uma reimplementar a contagem.
+    """
+    if rule.window == CALENDAR_DAY:
+        today = local_day(now, rule)
+        used = sum(
+            1 for moment in (_aware(value) for value in uses) if local_day(moment, rule) == today
+        )
+        return UsageSnapshot(used, rule.daily_limit, next_reset(rule, now))
+    if rule.window != ROLLING_24H:
+        raise ValueError(f"janela desconhecida: {rule.window}")
+    live = _live_moments(uses, now)  # o uso mais antigo que ainda conta libera a vaga em 24 h
+    resets_at = live[0] + timedelta(hours=24) if live else None
+    return UsageSnapshot(len(live), rule.daily_limit, resets_at)
+
+
 async def account_uses(
     session: AsyncSession, account_id: uuid.UUID, exclude_publication_id: uuid.UUID
 ) -> list[datetime]:
     """Instantes em que a conta ocupou a cota: publicações enviando ou já enviadas.
 
-    `updated_at` marca o início do envio ou o fim dele. É a fonte da janela móvel, porque
-    `usage_records` guarda só o dia (F5-T10). A própria publicação fica de fora da contagem.
+    `quota_consumed_at` é gravado uma vez, ao iniciar o envio, e é a fonte da janela móvel, porque
+    `usage_records` guarda só o dia (F5-T10). Linhas anteriores à coluna usam `updated_at`.
+    A própria publicação fica de fora da contagem.
     """
     rows = await session.execute(
-        select(Publication.updated_at).where(
+        select(func.coalesce(Publication.quota_consumed_at, Publication.updated_at)).where(
             Publication.social_account_id == account_id,
             Publication.id != exclude_publication_id,
             Publication.status.in_(OCCUPYING_STATUSES),

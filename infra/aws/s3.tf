@@ -1,36 +1,39 @@
-# Área de troca com os agentes e o Lambda (prefixo render/) e backup do SQLite (prefixo backup/).
-# O storage principal de mídia fica no EBS (local). O bucket NÃO guarda arquivos finais.
-# As regras de lifecycle espelham lifecycle_rules() (backend/src/autochannel/storage/lifecycle.py);
-# o teste backend/tests/unit/infra/test_iac_rules.py compara os dois.
+# Bucket de TRANSFERÊNCIA (área de troca e backup), não o storage principal.
+#   - render/  : insumos e saídas dos agentes e do Lambda; expira em 1 dia.
+#   - backup/  : réplica do SQLite pelo Litestream (F6-T04b); sem expiração.
+# O storage principal fica no EBS da instância (ver o topo da F6-1 no plano).
+# Lifecycle espelha lifecycle_rules() de backend/src/autochannel/storage/lifecycle.py.
+# Criptografia SSE-S3 (AES256): sem CMK, sem kms_key_id.
 
 data "aws_caller_identity" "current" {}
 
-resource "aws_s3_bucket" "storage" {
+resource "aws_s3_bucket" "transfer" {
   bucket = "${var.project_name}-${data.aws_caller_identity.current.account_id}"
 
-  # Desligado de propósito: o destroy só remove bucket vazio (ver docs/guias/implantacao-aws.md).
+  # Desligado de propósito: um bucket com dados não é apagado por engano pelo destroy.
+  # Para destruir, esvazie-o antes (ver infra/aws/README.md).
   force_destroy = false
 }
 
-resource "aws_s3_bucket_public_access_block" "storage" {
-  bucket                  = aws_s3_bucket.storage.id
+resource "aws_s3_bucket_public_access_block" "transfer" {
+  bucket = aws_s3_bucket.transfer.id
+
   block_public_acls       = true
   block_public_policy     = true
   ignore_public_acls      = true
   restrict_public_buckets = true
 }
 
-resource "aws_s3_bucket_ownership_controls" "storage" {
-  bucket = aws_s3_bucket.storage.id
+resource "aws_s3_bucket_ownership_controls" "transfer" {
+  bucket = aws_s3_bucket.transfer.id
 
   rule {
     object_ownership = "BucketOwnerEnforced"
   }
 }
 
-# SSE-S3 (AES256), gerenciada pela AWS. Nunca aws:kms com chave do cliente.
-resource "aws_s3_bucket_server_side_encryption_configuration" "storage" {
-  bucket = aws_s3_bucket.storage.id
+resource "aws_s3_bucket_server_side_encryption_configuration" "transfer" {
+  bucket = aws_s3_bucket.transfer.id
 
   rule {
     apply_server_side_encryption_by_default {
@@ -39,11 +42,10 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "storage" {
   }
 }
 
-resource "aws_s3_bucket_lifecycle_configuration" "storage" {
-  bucket = aws_s3_bucket.storage.id
+resource "aws_s3_bucket_lifecycle_configuration" "transfer" {
+  bucket = aws_s3_bucket.transfer.id
 
-  depends_on = [aws_s3_bucket_ownership_controls.storage]
-
+  # Regra 1: render-1d (prefixo render/ expira em 1 dia).
   rule {
     id     = "render-1d"
     status = "Enabled"
@@ -57,14 +59,17 @@ resource "aws_s3_bucket_lifecycle_configuration" "storage" {
     }
   }
 
+  # Regra 2: ephemeral-1d (objetos com tag retention=ephemeral em render/ expiram em 1 dia).
   rule {
     id     = "ephemeral-1d"
     status = "Enabled"
 
     filter {
-      tag {
-        key   = "retention"
-        value = "ephemeral"
+      and {
+        prefix = "render/"
+        tags = {
+          retention = "ephemeral"
+        }
       }
     }
 
@@ -73,6 +78,7 @@ resource "aws_s3_bucket_lifecycle_configuration" "storage" {
     }
   }
 
+  # Regra 3: abort-multipart (aborta upload multipart incompleto após 1 dia, em todo o bucket).
   rule {
     id     = "abort-multipart"
     status = "Enabled"
@@ -85,28 +91,34 @@ resource "aws_s3_bucket_lifecycle_configuration" "storage" {
   }
 }
 
-# Recusa qualquer tráfego sem TLS.
-resource "aws_s3_bucket_policy" "storage" {
-  bucket = aws_s3_bucket.storage.id
+# Recusa qualquer requisição sem TLS (aws:SecureTransport = false).
+data "aws_iam_policy_document" "transfer_tls_only" {
+  statement {
+    sid     = "DenyInsecureTransport"
+    effect  = "Deny"
+    actions = ["s3:*"]
 
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [
-      {
-        Sid       = "DenyInsecureTransport"
-        Effect    = "Deny"
-        Principal = "*"
-        Action    = "s3:*"
-        Resource = [
-          aws_s3_bucket.storage.arn,
-          "${aws_s3_bucket.storage.arn}/*",
-        ]
-        Condition = {
-          Bool = { "aws:SecureTransport" = "false" }
-        }
-      },
+    resources = [
+      aws_s3_bucket.transfer.arn,
+      "${aws_s3_bucket.transfer.arn}/*",
     ]
-  })
 
-  depends_on = [aws_s3_bucket_public_access_block.storage]
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+
+    condition {
+      test     = "Bool"
+      variable = "aws:SecureTransport"
+      values   = ["false"]
+    }
+  }
+}
+
+resource "aws_s3_bucket_policy" "transfer" {
+  bucket = aws_s3_bucket.transfer.id
+  policy = data.aws_iam_policy_document.transfer_tls_only.json
+
+  depends_on = [aws_s3_bucket_public_access_block.transfer]
 }

@@ -134,7 +134,8 @@ def test_status_endpoint_flags_reconnect(db_url: str, local_security: SecuritySe
     with client:
         body = client.get("/api/v1/system/status").json()
 
-    assert body == {"credentials_need_reconnect": True}
+    assert body["credentials_need_reconnect"] is True
+    assert body["deploy_profile"] == "desktop"
     assert asyncio.run(_with_session(db_url, needs_reconnect)) is True
 
 

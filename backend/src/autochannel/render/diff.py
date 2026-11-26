@@ -13,7 +13,8 @@ from uuid import UUID
 
 from autochannel.render.captions import CAPTION_STYLE, CaptionStyle
 from autochannel.render.hashing import junction_hash, segment_hash
-from autochannel.render.junctions import ScenePiece, build_montage
+from autochannel.render.junctions import JunctionPiece, ScenePiece, build_montage
+from autochannel.render.overlays import OverlayCue, localize
 from autochannel.render.profile import RenderProfile
 from autochannel.render.scene_spec import SceneSpec
 from autochannel.render.timeline import SceneEntry, Timeline
@@ -35,16 +36,37 @@ def scene_digest(
     *,
     caption_style: CaptionStyle = CAPTION_STYLE,
     vertical_mode: str | None = None,
+    clip_duration_s: float = 0.0,
+    overlays: tuple[OverlayCue, ...] = (),
 ) -> str:
-    """Mesmo cálculo do job `render.segment`, sem tocar no disco (o caminho do clipe não entra)."""
+    """Mesmo cálculo do job `render.segment`, sem tocar no disco (o caminho do clipe não entra).
+
+    Passe a duração real do clipe e os textos localizados, como o job faz.
+    """
     spec = SceneSpec.from_entry(
         entry,
         clip_sha256=clip_sha256,
         clip_path=Path(),
-        clip_duration_s=0.0,
+        clip_duration_s=clip_duration_s,
         fps=profile.fps,
+        overlays=overlays,
     )
     return segment_hash(spec, profile, caption_style, vertical_mode)
+
+
+def junction_digest(
+    piece: JunctionPiece, profile: RenderProfile, clip_sha256_by_asset: Mapping[UUID, str]
+) -> str:
+    """Hash da junção J(A,B), o mesmo no plano e no job `render.junction` (paridade)."""
+    return junction_hash(
+        clip_sha256_by_asset[piece.from_entry.clip.asset_id],
+        piece.a_tail_from_s,
+        clip_sha256_by_asset[piece.to_entry.clip.asset_id],
+        piece.b_head_from_s,
+        piece.d,
+        piece.kind,
+        profile,
+    )
 
 
 def plan_render(
@@ -53,13 +75,15 @@ def plan_render(
     known_hashes: set[str],
     *,
     clip_sha256_by_asset: Mapping[UUID, str],
+    clip_duration_by_asset: Mapping[UUID, float] | None = None,
     caption_style: CaptionStyle = CAPTION_STYLE,
     vertical_mode: str | None = None,
 ) -> list[SegmentPlan]:
     """Um `SegmentPlan` por peça da montagem, na ordem: cena aparada ou junção J(A,B) (F3-T13).
 
-    A junção depende dos hashes completos das duas cenas (não dos trechos aparados), então
-    editar A muda A', J(anterior,A) e J(A,B); B e J(B,C) continuam iguais.
+    A junção depende só do que ela mostra (clipes, pontos da fonte, transição e perfil):
+    aparar ou trocar o clipe de A muda A', J(anterior,A) e J(A,B); mexer só na legenda ou nos
+    textos de A muda só A'. B e J(B,C) continuam iguais.
     """
     plans: list[SegmentPlan] = []
     for piece in build_montage(timeline):
@@ -70,6 +94,12 @@ def plan_render(
                 clip_sha256_by_asset[piece.entry.clip.asset_id],
                 caption_style=caption_style,
                 vertical_mode=vertical_mode,
+                clip_duration_s=(clip_duration_by_asset or {}).get(piece.entry.clip.asset_id, 0.0),
+                overlays=tuple(
+                    localize(
+                        timeline.texts, piece.start_frame, piece.entry.frame_count, profile.fps
+                    )
+                ),
             )
             plans.append(
                 SegmentPlan(
@@ -80,25 +110,7 @@ def plan_render(
                 )
             )
         else:
-            digest = junction_hash(
-                scene_digest(
-                    piece.from_entry,
-                    profile,
-                    clip_sha256_by_asset[piece.from_entry.clip.asset_id],
-                    caption_style=caption_style,
-                    vertical_mode=vertical_mode,
-                ),
-                scene_digest(
-                    piece.to_entry,
-                    profile,
-                    clip_sha256_by_asset[piece.to_entry.clip.asset_id],
-                    caption_style=caption_style,
-                    vertical_mode=vertical_mode,
-                ),
-                piece.d,
-                piece.kind,
-                profile,
-            )
+            digest = junction_digest(piece, profile, clip_sha256_by_asset)
             plans.append(
                 SegmentPlan(
                     scene_id=piece.from_scene_id,

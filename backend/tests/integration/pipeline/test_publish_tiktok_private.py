@@ -142,3 +142,24 @@ async def test_self_only_result_is_private_with_a_warning_not_published(
     assert "SELF_ONLY" in row.last_error
     assert "TikTok" in row.last_error
     assert row.external_id == "pub-1"
+
+
+async def test_caption_sent_to_tiktok_carries_the_ai_notice_when_content_is_synthetic(
+    engine: AsyncEngine,  # noqa: F811
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    token: None,
+) -> None:
+    from autochannel.pipeline.seo import ai_notice
+
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_id, production_id, _ = await _seed(factory, tmp_path, status="PUBLISHING", audited=True)
+    publication_id = await _seed_tiktok(factory, project_id, production_id)  # SEO sintético
+    fake = _SelfOnlyTikTok(platform="tiktok")
+    monkeypatch.setattr(publish, "publisher_for", lambda platform: fake)
+    ctx = _ctx(factory, project_id, tmp_path)
+
+    await publish.upload_publication(ctx, {"publication_id": str(publication_id)})
+
+    assert fake.calls[0].caption.endswith(ai_notice("pt-BR"))
+    assert fake.calls[0].synthetic_content is True

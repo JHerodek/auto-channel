@@ -18,21 +18,40 @@ class Settings(BaseSettings):
     dev_origins: str = Field(default="", validation_alias="AUTOCHANNEL_DEV_ORIGINS")
     run_worker: bool = Field(default=True, validation_alias="AUTOCHANNEL_RUN_WORKER")
     storage_root: str = Field(default="data/storage", validation_alias="STORAGE_ROOT")
+    # Storage principal é sempre local (ARQUITETURA §2.4). `s3` é recusado no startup (F6-T02).
+    storage_backend: str = Field(default="local", validation_alias="STORAGE_BACKEND")
+    # Área de troca do perfil hybrid (render/ com agentes e Lambda). Obrigatória só no hybrid.
+    s3_bucket: str | None = Field(default=None, validation_alias="S3_BUCKET")
     # Pasta de dados da instalação (desktop: %APPDATA%\Auto-Channel\data). Quando definida,
     # banco e storage saem dela, a menos que venham explícitos.
     data_dir: str = Field(default="", validation_alias="AUTOCHANNEL_DATA_DIR")
     # Pasta do build do frontend. Quando definida, o backend serve a SPA (desktop, F2-T04).
     static_dir: str = Field(default="", validation_alias="AUTOCHANNEL_STATIC_DIR")
-    # Armazenamento principal (sempre local, ARQUITETURA §2.4). `s3` é rejeitado no startup.
-    storage_backend: str = Field(default="local", validation_alias="STORAGE_BACKEND")
-    # Bucket da área de troca e do backup (só no perfil hybrid, F6-T02).
-    s3_bucket: str = Field(default="", validation_alias="S3_BUCKET")
-    # Segredo HMAC do callback do Lambda (F6-T03b). Vem do ambiente/SSM; nunca vai para o banco.
-    lambda_callback_secret: str = Field(default="", validation_alias="LAMBDA_CALLBACK_SECRET")
+
+    # Raiz do site do relay HTTPS do OAuth (ADR-013), ex.: https://<usuario>.github.io/<repo>.
+    # O `redirect_uri` de TikTok, Instagram e Facebook é `<raiz>/oauth/<rede>/`. Vazio: sem relay.
+    oauth_relay_url: str = Field(default="", validation_alias="AUTOCHANNEL_OAUTH_RELAY_URL")
+
+    # Ordem dos backends de render por segmento (F6-T03b): `inline`, `agent` ou `lambda`.
+    # Vazio = padrão do perfil (ver `render.backends.routing.default_render_backends`).
     render_backends: str = Field(default="", validation_alias="RENDER_BACKENDS")
-    setup_token: str = Field(default="", validation_alias="AUTOCHANNEL_SETUP_TOKEN")
+    # Perfil hybrid (F6-T05): domínio público atrás do Caddy, sem esquema, porta nem caminho.
+    public_host: str = Field(default="", validation_alias="AUTOCHANNEL_PUBLIC_HOST")
+    # Token de configuração de uso único do painel (vem do SSM no boot). Nunca vai à API.
+    setup_token: SecretStr = Field(
+        default=SecretStr(""), validation_alias="AUTOCHANNEL_SETUP_TOKEN"
+    )
+    # Lambda (só `hybrid`). O segredo do callback vem do ambiente; em produção o OpenTofu o preenche
+    # a partir do parâmetro SSM SecureString (F6-T04b). Nunca vai ao banco nem à API.
     lambda_function_name: str = Field(default="", validation_alias="LAMBDA_FUNCTION_NAME")
     lambda_callback_url: str = Field(default="", validation_alias="LAMBDA_CALLBACK_URL")
+    lambda_callback_secret: SecretStr = Field(
+        default=SecretStr(""), validation_alias="LAMBDA_CALLBACK_SECRET"
+    )
+    lambda_callback_secret_param: str = Field(
+        default="/autochannel/lambda-callback-secret",
+        validation_alias="LAMBDA_CALLBACK_SECRET_PARAM",
+    )
 
     @model_validator(mode="after")
     def _derive_from_data_dir(self) -> "Settings":
@@ -118,16 +137,3 @@ def get_settings() -> Settings:
     if os.environ.get("DEPLOY_PROFILE") == "desktop":
         return _SettingsWithoutDotenv()
     return Settings()
-
-
-DEFAULT_BACKENDS_BY_PROFILE: dict[str, tuple[str, ...]] = {
-    "hybrid": ("agent", "lambda", "inline"),
-}
-
-
-def effective_render_backends(settings: Settings) -> list[str]:
-    """Ordem de backends de render (F6-T05). `RENDER_BACKENDS` vence; senão o padrão do perfil."""
-    explicit = [item.strip() for item in settings.render_backends.split(",") if item.strip()]
-    if explicit:
-        return explicit
-    return list(DEFAULT_BACKENDS_BY_PROFILE.get(settings.deploy_profile, ("inline",)))

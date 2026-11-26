@@ -7,10 +7,13 @@ import pytest
 
 from autochannel.providers.llm.errors import ProviderAuthError, RateLimitedError
 from autochannel.publishers.youtube.auth import (
+    REVENUE_SCOPE,
+    REVENUE_SCOPES,
     SCOPES,
     build_authorize_url,
     exchange_code,
     fetch_own_channel,
+    granted_scopes,
     new_pkce,
     parse_client_payload,
 )
@@ -33,7 +36,32 @@ def test_authorize_url_has_the_required_parameters() -> None:
     assert query["access_type"] == ["offline"]
     assert query["prompt"] == ["consent"]
     assert set(query["scope"][0].split(" ")) == set(SCOPES)
-    assert len(SCOPES) == 4
+    assert len(SCOPES) == 3
+    # Conexão inicial: sem o monetário e sem `include_granted_scopes` (autorização incremental).
+    assert REVENUE_SCOPE not in query["scope"][0]
+    assert "include_granted_scopes" not in query
+
+
+def test_revenue_activation_asks_the_monetary_scope_incrementally() -> None:
+    url = build_authorize_url(
+        client_id="cid",
+        redirect_uri="http://127.0.0.1:8000/cb",
+        state="st",
+        code_challenge="ch",
+        scopes=REVENUE_SCOPES,
+        include_granted_scopes=True,
+    )
+    query = parse_qs(urlparse(url).query)
+    assert set(query["scope"][0].split(" ")) == set(REVENUE_SCOPES)
+    assert REVENUE_SCOPE in REVENUE_SCOPES
+    assert query["include_granted_scopes"] == ["true"]
+
+
+def test_granted_scopes_keeps_only_known_scopes() -> None:
+    returned = f"{SCOPES[0]} unknown-scope {REVENUE_SCOPE}"
+    assert granted_scopes(returned) == (SCOPES[0], REVENUE_SCOPE)
+    assert granted_scopes("") == ()
+    assert granted_scopes("x") == ()
 
 
 async def test_exchange_sends_verifier_and_returns_refresh_token() -> None:

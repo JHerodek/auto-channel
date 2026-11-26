@@ -2,7 +2,40 @@
 
 from pathlib import Path
 
-from autochannel.render.assemble import build_assemble_command, concat_list_text
+from autochannel.render.assemble import (
+    build_assemble_command,
+    build_video_cut_command,
+    concat_list_text,
+)
+from autochannel.render.timeline import VideoCut
+
+
+def test_video_cut_command_keeps_one_filtergraph_for_the_whole_montage() -> None:
+    """Golden (F3-T21): corte exato por `trim`. Sem `-reinit_filter 0`: a cor normalizada em
+    todo segmento (ADR-004) já impede o reinício do filtergraph na troca de segmento."""
+    cut = VideoCut(offset_frames=27, frames=40, encode_args=["-c:v", "libx264"])
+
+    assert build_video_cut_command("joined.mp4", "out.mp4", cut) == [
+        "-y",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-i",
+        "joined.mp4",
+        "-vf",
+        "trim=start_frame=27:end_frame=67,setpts=PTS-STARTPTS",
+        "-map",
+        "0:v:0",
+        "-map",
+        "0:a:0",
+        "-c:v",
+        "libx264",
+        "-c:a",
+        "copy",
+        "-movflags",
+        "+faststart",
+        "out.mp4",
+    ]
 
 
 def test_assemble_command_copies_video_and_muxes_master_audio() -> None:

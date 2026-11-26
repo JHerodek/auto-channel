@@ -1,12 +1,16 @@
-# Render por segmento no Lambda (container, fora de VPC). Duas fases:
-# 1) apply sem lambda_image_uri (count = 0) para criar o ECR;
-# 2) docker push da imagem (ação do usuário) e apply com lambda_image_uri=<url>@sha256:...
-# Ver infra/aws/README.md.
+# Função de render por segmento (F6-T04b). Duas fases, porque a função precisa de uma imagem já
+# enviada ao ECR: com var.lambda_image_uri vazia, nada é criado aqui (count = 0).
+#
+# Regras fixas: SEM vpc_config (fora de VPC, sem NAT), sem URL pública (só a EC2 invoca, iam.tf),
+# sem nova tentativa automática (o erro volta pelo callback assinado; repetir cobraria de novo).
 
-variable "lambda_image_uri" {
-  type        = string
-  description = "URI da imagem no ECR, com digest (<repo>@sha256:...). Vazio = Lambda não criado ainda."
-  default     = ""
+# Segredo do callback (HMAC): SSM SecureString criado à parte (ver README, Ação do usuário).
+# A chave é a gerenciada pela AWS (sem CMK). O valor vai para a variável de ambiente da função
+# e nunca para o código, para o banco ou para a API.
+data "aws_ssm_parameter" "lambda_callback_secret" {
+  count           = var.lambda_image_uri == "" ? 0 : 1
+  name            = "/auto-channel/lambda-callback-secret"
+  with_decryption = true
 }
 
 resource "aws_lambda_function" "render" {
@@ -18,10 +22,11 @@ resource "aws_lambda_function" "render" {
   role          = aws_iam_role.lambda.arn
   architectures = ["x86_64"]
 
-  memory_size = 3072 # 3 GB (ARQUITETURA §4.4 item 9)
-  timeout     = 300
+  # 3 GB de RAM (ARQUITETURA §4.4 item 9) e teto de 900 s, o máximo do Lambda.
+  memory_size = 3072
+  timeout     = 900
 
-  # Teto de concorrência. Se a cota da conta recusar, reduza lambda_max_concurrency (README).
+  # Teto de execuções simultâneas: cabe na cota da conta (ver README se o apply reclamar).
   reserved_concurrent_executions = var.lambda_max_concurrency
 
   ephemeral_storage {
@@ -30,33 +35,20 @@ resource "aws_lambda_function" "render" {
 
   environment {
     variables = {
-      MAX_OUTPUT_MB = "200"
+      LAMBDA_CALLBACK_SECRET = data.aws_ssm_parameter.lambda_callback_secret[0].value
     }
   }
 
-  # SEM vpc_config: a função fica fora de VPC (regra fixa, sem NAT Gateway).
-
-  depends_on = [aws_cloudwatch_log_group.lambda_render, aws_iam_role_policy_attachment.lambda_logs]
+  depends_on = [
+    aws_cloudwatch_log_group.render,
+    aws_iam_role_policy.lambda_logs,
+  ]
 }
 
-# Sem URL pública da função (aws_lambda_function_url). A instância só invoca por ARN.
-locals {
-  lambda_render_arn = "arn:${data.aws_partition.current.partition}:lambda:${var.region}:${data.aws_caller_identity.current.account_id}:function:${var.project_name}-render"
-}
+# Invocação assíncrona sem novas tentativas: o Lambda não repete o que já foi despachado.
+resource "aws_lambda_function_event_invoke_config" "render" {
+  count = var.lambda_image_uri == "" ? 0 : 1
 
-resource "aws_iam_role_policy" "ec2_invoke_render" {
-  name = "invoke-render-lambda"
-  role = aws_iam_role.ec2.id
-
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [
-      {
-        Sid      = "InvokeRenderOnly"
-        Effect   = "Allow"
-        Action   = ["lambda:InvokeFunction"]
-        Resource = local.lambda_render_arn
-      },
-    ]
-  })
+  function_name          = aws_lambda_function.render[0].function_name
+  maximum_retry_attempts = 0
 }

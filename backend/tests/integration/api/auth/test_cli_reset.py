@@ -28,6 +28,8 @@ async def _enable_and_log_in(url: str) -> None:
 
 
 class _FakeSettings:
+    deploy_profile = "desktop"
+
     def __init__(self, database_url: str) -> None:
         self.database_url = database_url
         self.deploy_profile = "desktop"
@@ -53,3 +55,26 @@ def test_reset_login_turns_login_off_and_clears_sessions(
     with sqlite3.connect(tmp_path / "app.db") as conn:
         audited = conn.execute("SELECT action, actor_type, actor_id FROM audit_logs").fetchall()
     assert audited == [("auth.reset_login", "system", "cli")]
+
+
+def test_reset_login_is_refused_on_the_hybrid_profile(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    url = migrated_db_url(tmp_path)
+    asyncio.run(_enable_and_log_in(url))
+
+    class _HybridSettings(_FakeSettings):
+        deploy_profile = "hybrid"
+
+    monkeypatch.setattr(cli, "get_settings", lambda: _HybridSettings(url))
+
+    with pytest.raises(SystemExit) as refused:
+        cli.main(["reset-login"])
+
+    assert refused.value.code == 2
+    assert "código de recuperação" in capsys.readouterr().err
+    with sqlite3.connect(tmp_path / "app.db") as conn:
+        enabled: Any = conn.execute("SELECT login_enabled FROM users").fetchone()[0]
+    assert bool(enabled) is True

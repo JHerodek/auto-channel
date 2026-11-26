@@ -1,7 +1,0 @@
-# Backup contínuo do SQLite para o S3 (prefixo backup/, sem expiração).
-# ${BUCKET} é expandido pelo Litestream a partir do ambiente (EnvironmentFile em /etc/autochannel.env).
-# Sem credencial neste arquivo: o acesso vem do papel da instância (IAM).
-dbs:
-  - path: /var/lib/autochannel/data/autochannel.db
-    replica:
-      url: s3://${BUCKET}/backup/autochannel.db

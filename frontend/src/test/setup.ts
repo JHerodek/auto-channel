@@ -17,3 +17,14 @@ Object.defineProperty(window, 'matchMedia', {
       dispatchEvent: () => false,
     }) as unknown as MediaQueryList,
 });
+
+// jsdom não implementa a captura de ponteiro usada ao arrastar na timeline.
+for (const method of ['setPointerCapture', 'releasePointerCapture'] as const) {
+  if (!(method in HTMLElement.prototype)) {
+    Object.defineProperty(HTMLElement.prototype, method, {
+      value: () => undefined,
+      writable: true,
+      configurable: true,
+    });
+  }
+}

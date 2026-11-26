@@ -1,20 +1,41 @@
-"""Cliente HTTP do Render Agent (F6-T01b).
+"""Cliente HTTP do agente de render (F6-T01b, passo 5).
 
-Assina `complete` e `fail` com HMAC. Nunca registra o token nem a chave em log.
+`complete` e `fail` são assinados com HMAC sobre os bytes exatos enviados (`sign`), e o servidor
+confere o mesmo corpo cru. `lease` e `heartbeat` usam só o token do agente.
 """
 
-import asyncio
-import base64
 import json
 import time
-from pathlib import Path
 from typing import Any
 
 import httpx
 
 from autochannel.agent.signing import SIGNATURE_HEADER, TIMESTAMP_HEADER, sign
 
-LEASE_PATH = "/api/v1/agents/lease"
+# No modo agente do desktop (F6-T05) é este mesmo cliente, com o token e a chave do agente criado
+# na tela Agentes (nunca o token da instância nem segredo de nuvem).
+
+
+class AgentHttpError(Exception):
+    """Resposta de erro do servidor (4xx ou 5xx) para uma chamada do agente."""
+
+    def __init__(self, status: int, code: str) -> None:
+        super().__init__(f"HTTP {status}: {code}")
+        self.status = status
+        self.code = code
+
+
+def _raise_for(response: httpx.Response) -> None:
+    if response.is_success:
+        return
+    code = "http_error"
+    try:
+        body = response.json()
+        if isinstance(body, dict) and isinstance(body.get("code"), str):
+            code = body["code"]
+    except ValueError:
+        pass
+    raise AgentHttpError(response.status_code, code)
 
 
 class AgentClient:
@@ -23,64 +44,71 @@ class AgentClient:
         base_url: str,
         token: str,
         signing_key: bytes,
-        http: httpx.AsyncClient | None = None,
+        http: httpx.AsyncClient,
     ) -> None:
         self._base = base_url.rstrip("/")
-        self._token = token
+        self._auth = {"Authorization": f"Bearer {token}"}
         self._key = signing_key
-        self._http = http or httpx.AsyncClient(timeout=30.0)
+        self.http = http
 
-    @classmethod
-    def from_b64_key(
-        cls, base_url: str, token: str, signing_key_b64: str, **kwargs: Any
-    ) -> "AgentClient":
-        return cls(base_url, token, base64.b64decode(signing_key_b64), **kwargs)
+    def _url(self, path: str) -> str:
+        return f"{self._base}/api/v1/agents{path}"
 
-    def _auth(self) -> dict[str, str]:
-        return {"Authorization": f"Bearer {self._token}"}
-
-    async def lease(self, body: dict[str, Any]) -> httpx.Response:
-        return await self._http.post(f"{self._base}{LEASE_PATH}", json=body, headers=self._auth())
-
-    async def heartbeat(self, job_id: str, progress: float, message: str | None = None) -> bool:
-        """Devolve `True` quando o servidor cancelou o job."""
-        response = await self._http.post(
-            f"{self._base}/api/v1/agents/jobs/{job_id}/heartbeat",
-            json={"progress": progress, "message": message},
-            headers=self._auth(),
+    async def lease(
+        self,
+        *,
+        capabilities: list[str],
+        slots_free: int,
+        version: str | None = None,
+        os_name: str | None = None,
+        gpu: str | None = None,
+    ) -> dict[str, Any] | None:
+        """Pede trabalho. Devolve o lease, ou None quando não há trabalho (204)."""
+        response = await self.http.post(
+            self._url("/lease"),
+            json={
+                "capabilities": capabilities,
+                "slots_free": slots_free,
+                "version": version,
+                "os": os_name,
+                "gpu": gpu,
+            },
+            headers=self._auth,
         )
-        response.raise_for_status()
-        return bool(response.json().get("cancel", False))
+        if response.status_code == 204:
+            return None
+        _raise_for(response)
+        data: dict[str, Any] = response.json()
+        return data
 
-    async def _signed_post(self, path: str, job_id: str, body: dict[str, Any]) -> httpx.Response:
-        raw = json.dumps(body, separators=(",", ":")).encode()
+    async def heartbeat(self, job_id: str, *, progress: float) -> bool:
+        """Mantém o lease. Devolve True quando o servidor pede o cancelamento do job."""
+        response = await self.http.post(
+            self._url(f"/jobs/{job_id}/heartbeat"),
+            json={"progress": progress},
+            headers=self._auth,
+        )
+        _raise_for(response)
+        return bool(response.json()["cancel"])
+
+    async def complete(self, job_id: str, body: dict[str, Any]) -> None:
+        await self._signed_post(f"/jobs/{job_id}/complete", job_id, body)
+
+    async def fail(self, job_id: str, *, code: str, message: str, retryable: bool) -> None:
+        await self._signed_post(
+            f"/jobs/{job_id}/fail",
+            job_id,
+            {"code": code, "message": message[:500], "retryable": retryable},
+        )
+
+    async def _signed_post(self, path: str, job_id: str, payload: dict[str, Any]) -> None:
+        raw = json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
         ts = int(time.time())
         headers = {
-            **self._auth(),
+            **self._auth,
             "Content-Type": "application/json",
             TIMESTAMP_HEADER: str(ts),
             SIGNATURE_HEADER: sign(self._key, ts=ts, job_id=job_id, body=raw),
         }
-        return await self._http.post(f"{self._base}{path}", content=raw, headers=headers)
-
-    async def complete(self, job_id: str, body: dict[str, Any]) -> httpx.Response:
-        return await self._signed_post(f"/api/v1/agents/jobs/{job_id}/complete", job_id, body)
-
-    async def fail(
-        self, job_id: str, code: str, message: str, *, retryable: bool
-    ) -> httpx.Response:
-        body = {"code": code, "message": message[:500], "retryable": retryable}
-        return await self._signed_post(f"/api/v1/agents/jobs/{job_id}/fail", job_id, body)
-
-    async def put_output(self, url: str, path: Path) -> None:
-        data = await asyncio.to_thread(path.read_bytes)
-        response = await self._http.put(url, content=data, headers={"Content-Type": "video/mp4"})
-        response.raise_for_status()
-
-    async def get_input(self, url: str, dest: Path) -> None:
-        response = await self._http.get(url)
-        response.raise_for_status()
-        await asyncio.to_thread(dest.write_bytes, response.content)
-
-    async def aclose(self) -> None:
-        await self._http.aclose()
+        response = await self.http.post(self._url(path), content=raw, headers=headers)
+        _raise_for(response)

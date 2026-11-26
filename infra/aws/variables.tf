@@ -1,51 +1,90 @@
+# Variáveis da infraestrutura. Valores sensíveis NUNCA entram aqui nem em arquivo versionado:
+# use variáveis de ambiente TF_VAR_* ou o Parameter Store (SSM).
+
 variable "region" {
-  type    = string
-  default = "us-east-1"
+  type        = string
+  description = "Região AWS onde a infraestrutura é criada."
+  default     = "us-east-1"
 }
 
 variable "project_name" {
-  type    = string
-  default = "auto-channel"
+  type        = string
+  description = "Prefixo dos nomes de recursos (bucket, instância, papéis)."
+  default     = "auto-channel"
 }
 
 variable "admin_cidr" {
   type        = string
-  description = "Seu IP em CIDR para SSH (ou vazio para só SSM)"
+  description = "Seu IP em CIDR para SSH (ou vazio para só SSM, sem porta 22)."
   default     = ""
+
+  validation {
+    condition     = var.admin_cidr == "" || can(cidrhost(var.admin_cidr, 0))
+    error_message = "admin_cidr deve ser vazio ou um CIDR válido, por exemplo 203.0.113.7/32."
+  }
 }
 
 variable "lambda_max_concurrency" {
   type        = number
-  description = "Teto de execuções simultâneas do Lambda de render (cabe na cota da conta)"
+  description = "Teto de execuções simultâneas da função de render (usado na F6-T04b)."
   default     = 5
 }
 
-variable "ac_domain" {
+variable "lambda_image_uri" {
   type        = string
-  description = "Domínio do painel (ex.: painel.exemplo.com) ou <IP>.sslip.io. Vazio bloqueia o bootstrap até o usuário informar."
+  description = "Imagem do render no ECR com digest (@sha256:...). Vazio = fase 1 (só ECR e papéis); preencha para criar a função Lambda (fase 2)."
   default     = ""
+
+  validation {
+    condition     = var.lambda_image_uri == "" || can(regex("@sha256:[0-9a-f]{64}$", var.lambda_image_uri))
+    error_message = "lambda_image_uri deve trazer o digest (@sha256:...), para a função usar uma imagem imutável."
+  }
 }
 
-variable "caddy_version" {
+variable "public_domain" {
   type        = string
-  description = "Versão do Caddy (sem o v). Confirmada na página oficial de release."
-  default     = "2.11.9"
+  description = "Domínio público do painel, só o nome (ex.: painel.exemplo.com ou 203-0-113-7.sslip.io). Obrigatório para o bootstrap."
+  default     = ""
+
+  validation {
+    condition     = var.public_domain == "" || can(regex("^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$", var.public_domain))
+    error_message = "public_domain deve ser só o nome do host, em minúsculas (sem https://, porta ou caminho)."
+  }
+}
+
+# Binários do Caddy e do Litestream: URL oficial da release e SHA-256 publicado nela. O executor não
+# confirma esses valores sozinho: o operador preenche depois de conferir a página da release (e registra a
+# data). Vazios, o bootstrap para antes de instalar qualquer coisa.
+variable "caddy_url" {
+  type        = string
+  description = "URL oficial do binário Linux amd64 do Caddy (release do projeto). Vazio = o bootstrap não instala o Caddy."
+  default     = ""
 }
 
 variable "caddy_sha256" {
   type        = string
-  description = "SHA-256 do tar.gz linux amd64 do Caddy, copiado do checksums oficial. Vazio bloqueia o bootstrap."
-  default     = "" # TODO(F6-T05): confirmar o hash na página oficial de release do Caddy
+  description = "SHA-256 do arquivo de caddy_url, publicado na mesma release."
+  default     = ""
+
+  validation {
+    condition     = var.caddy_sha256 == "" || can(regex("^[0-9a-f]{64}$", var.caddy_sha256))
+    error_message = "caddy_sha256 deve ter 64 caracteres hexadecimais minúsculos."
+  }
 }
 
-variable "litestream_version" {
+variable "litestream_url" {
   type        = string
-  description = "Versão do Litestream (sem o v). Confirmada na página oficial de release."
-  default     = "0.5.18"
+  description = "URL oficial do binário Linux amd64 do Litestream (release do projeto). Vazio = o bootstrap não instala o Litestream."
+  default     = ""
 }
 
 variable "litestream_sha256" {
   type        = string
-  description = "SHA-256 do tar.gz linux amd64 do Litestream, copiado do checksums oficial. Vazio bloqueia o bootstrap."
-  default     = "" # TODO(F6-T05): confirmar o hash na página oficial de release do Litestream
+  description = "SHA-256 do arquivo de litestream_url, publicado na mesma release."
+  default     = ""
+
+  validation {
+    condition     = var.litestream_sha256 == "" || can(regex("^[0-9a-f]{64}$", var.litestream_sha256))
+    error_message = "litestream_sha256 deve ter 64 caracteres hexadecimais minúsculos."
+  }
 }

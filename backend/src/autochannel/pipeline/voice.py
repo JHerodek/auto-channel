@@ -21,6 +21,7 @@ from autochannel.db.models.asset import Asset
 from autochannel.db.models.production import Production
 from autochannel.db.models.project import Project
 from autochannel.db.models.scene import Scene
+from autochannel.db.models.script import Script
 from autochannel.db.models.voice_profile import VoiceProfile
 from autochannel.db.models.voiceover import Voiceover
 from autochannel.jobs.errors import PermanentError
@@ -77,8 +78,23 @@ async def synthesize_voice(ctx: JobContext, payload: dict[str, Any]) -> dict[str
         project = await session.get(Project, production.project_id)
         if project is None:
             raise PermanentError("project.not_found", "projeto não existe")
-        if production.current_script_id is None:
-            raise PermanentError("script.not_found", "gere o roteiro antes da narração")
+        kind = str(payload.get("kind", "long"))
+        if kind not in ("long", "short"):
+            raise PermanentError("voice.kind_invalid", "tipo de narração inválido")
+        if kind == "short":
+            # Short (F3-T01): narra o roteiro curto, com o áudio mestre da variante 9:16
+            target_script_id = await session.scalar(
+                select(Script.id)
+                .where(Script.production_id == production_id, Script.kind == "short")
+                .order_by(Script.version.desc())
+                .limit(1)
+            )
+            if target_script_id is None:
+                raise PermanentError("script.short_missing", "gere o roteiro do Short antes")
+        else:
+            if production.current_script_id is None:
+                raise PermanentError("script.not_found", "gere o roteiro antes da narração")
+            target_script_id = production.current_script_id
         profile = await session.scalar(
             select(VoiceProfile).where(
                 VoiceProfile.project_id == project.id, VoiceProfile.is_default.is_(True)
@@ -90,7 +106,7 @@ async def synthesize_voice(ctx: JobContext, payload: dict[str, Any]) -> dict[str
             (
                 await session.execute(
                     select(Scene)
-                    .where(Scene.script_id == production.current_script_id)
+                    .where(Scene.script_id == target_script_id)
                     .order_by(Scene.position)
                 )
             )
@@ -109,7 +125,8 @@ async def synthesize_voice(ctx: JobContext, payload: dict[str, Any]) -> dict[str
                 f"o perfil usa '{profile.provider}' mas as Configurações usam '{provider.name}'",
             )
         plans = [(scene.id, scene.narration_text) for scene in scenes]
-        script_id = production.current_script_id
+        script_id = target_script_id
+        short_variant = kind == "short"
         project_id, timezone = project.id, project.timezone
         voice_id, rate, pitch, profile_id = (
             profile.voice_id,
@@ -214,14 +231,25 @@ async def synthesize_voice(ctx: JobContext, payload: dict[str, Any]) -> dict[str
         voiceover.content_hash = content_hash
         voiceover.updated_at = now
         await session.flush()
-        await enqueue(
-            session,
-            "voice.align",
-            {"production_id": str(production_id)},
-            now=now,
-            project_id=project_id,
-            idempotency_key=f"voice.align:{production_id}:{content_hash}",
-        )
+        if short_variant:
+            # o Short alinha as palavras (legendas 9:16) e só depois vai ao mestre 9:16
+            await enqueue(
+                session,
+                "voice.align",
+                {"production_id": str(production_id), "kind": "short"},
+                now=now,
+                project_id=project_id,
+                idempotency_key=f"voice.align:short:{production_id}:{content_hash}",
+            )
+        else:
+            await enqueue(
+                session,
+                "voice.align",
+                {"production_id": str(production_id)},
+                now=now,
+                project_id=project_id,
+                idempotency_key=f"voice.align:{production_id}:{content_hash}",
+            )
         await session.commit()
 
     return {"scenes": len(plans), "synthesized": fresh, "cached": len(plans) - fresh}
@@ -234,6 +262,20 @@ def _native_timings(source: dict[str, Any] | None) -> list[WordTiming] | None:
     return [WordTiming(str(w["w"]), float(w["start"]), float(w["end"])) for w in raw]
 
 
+async def _align_script_id(
+    session: AsyncSession, production_id: uuid.UUID, is_short: bool
+) -> uuid.UUID | None:
+    if is_short:
+        return await session.scalar(
+            select(Script.id)
+            .where(Script.production_id == production_id, Script.kind == "short")
+            .order_by(Script.version.desc())
+            .limit(1)
+        )
+    production = await session.get(Production, production_id)
+    return production.current_script_id if production is not None else None
+
+
 @job_handler("voice.align")
 async def align_voice(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any]:
     """Tempos por palavra de cada cena, em tempo local à cena (o absoluto vem do áudio mestre).
@@ -242,14 +284,18 @@ async def align_voice(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any
     `AlignmentProvider` (faster-whisper ou fake) sobre o áudio da cena.
     """
     production_id = uuid.UUID(str(payload["production_id"]))
+    is_short = str(payload.get("kind", "long")) == "short"
     if ctx.storage_root is None:
         raise PermanentError("storage.not_configured", "raiz do storage não configurada")
     storage = LocalStorage(ctx.storage_root)
 
-    # 1) leitura
+    # 1) leitura (o longo e o Short têm uma narração cada: escolhe pelo roteiro)
     async with ctx.session_factory() as session:
+        script_id = await _align_script_id(session, production_id, is_short)
         voiceover = await session.scalar(
-            select(Voiceover).where(Voiceover.production_id == production_id)
+            select(Voiceover).where(
+                Voiceover.production_id == production_id, Voiceover.script_id == script_id
+            )
         )
         if voiceover is None:
             raise PermanentError("voiceover.not_found", "gere a narração antes do alinhamento")
@@ -302,12 +348,22 @@ async def align_voice(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any
             return {"stale": True, "words": 0}
         current.word_timings = word_timings
         current.updated_at = utcnow()
-        await enqueue(
-            session,
-            "storyboard.build",
-            {"production_id": str(production_id)},
-            now=utcnow(),
-            project_id=current.project_id,
-        )
+        if is_short:
+            await enqueue(
+                session,
+                "audio.master",
+                {"production_id": str(production_id), "variant": "short_9x16"},
+                now=utcnow(),
+                project_id=current.project_id,
+                idempotency_key=f"audio.master:short:{production_id}:{content_hash}",
+            )
+        else:
+            await enqueue(
+                session,
+                "storyboard.build",
+                {"production_id": str(production_id)},
+                now=utcnow(),
+                project_id=current.project_id,
+            )
         await session.commit()
     return {"stale": False, "words": len(word_timings), "aligned_by_model": aligned_by_model}

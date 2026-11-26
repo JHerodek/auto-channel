@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 from sqlalchemy import create_engine as create_sync_engine
-from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from autochannel.db.base import Base
 from autochannel.db.engine import create_engine
@@ -16,6 +16,7 @@ from autochannel.db.models.production import Production
 from autochannel.db.models.scene import Scene
 from autochannel.db.models.script import Script
 from autochannel.db.repositories import projects
+from autochannel.jobs.errors import PermanentError
 from autochannel.jobs.registry import JobContext
 from autochannel.pipeline import ai_image
 from autochannel.providers.image.fake import FakeImageGenProvider
@@ -108,3 +109,76 @@ async def test_ai_image_scene_gets_a_synthetic_image_asset(
     assert asset is not None
     assert asset.kind == "image"
     assert asset.source["synthetic"] is True
+
+
+async def _seed_scene(
+    factory: async_sessionmaker[AsyncSession], slug: str
+) -> tuple[uuid.UUID, uuid.UUID, uuid.UUID]:
+    async with factory() as session:
+        project = await projects.create(session, {"name": slug, "slug": slug})
+        production = Production(
+            project_id=project.id,
+            working_title="Sono",
+            status="PRODUCING",
+            created_at=NOW,
+            updated_at=NOW,
+        )
+        session.add(production)
+        await session.flush()
+        script = Script(
+            project_id=project.id,
+            production_id=production.id,
+            version=1,
+            kind="long",
+            content={},
+            created_at=NOW,
+            updated_at=NOW,
+        )
+        session.add(script)
+        await session.flush()
+        scene = Scene(
+            project_id=project.id,
+            script_id=script.id,
+            position=0,
+            section="body",
+            narration_text="x",
+            visual_source="ai_image",
+            visual_prompt="p",
+            target_duration_s=5.0,
+            content_hash="x",
+            created_at=NOW,
+            updated_at=NOW,
+        )
+        session.add(scene)
+        await session.commit()
+        return project.id, production.id, scene.id
+
+
+async def test_scene_or_production_of_another_scope_is_not_found(
+    engine: AsyncEngine, tmp_path: Path
+) -> None:
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    project_a, production_a, _ = await _seed_scene(factory, "a")
+    project_b, production_b, scene_b = await _seed_scene(factory, "b")
+
+    def ctx(project_id: uuid.UUID) -> JobContext:
+        return JobContext(
+            uuid.uuid4(),
+            "assets.generate_image",
+            "test",
+            factory,
+            project_id=project_id,
+            storage_root=tmp_path / "storage",
+        )
+
+    # cena do projeto B numa produção do projeto A
+    with pytest.raises(PermanentError, match="cena ou produção"):
+        await ai_image.generate_scene_image(
+            ctx(project_a), {"production_id": str(production_a), "scene_id": str(scene_b)}
+        )
+    # produção de outro projeto que o do job
+    with pytest.raises(PermanentError, match="cena ou produção"):
+        await ai_image.generate_scene_image(
+            ctx(project_a), {"production_id": str(production_b), "scene_id": str(scene_b)}
+        )
+    assert project_b != project_a

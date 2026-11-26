@@ -1,19 +1,18 @@
-"""Porta `TransferStore`: área de troca com agentes e Lambda (F6).
+"""Área de troca com agentes e Lambda (F6-T02). Não substitui o `LocalStorage` (ARQUITETURA §2.4).
 
-Não substitui `StorageBackend`: o storage principal continua local (ARQUITETURA §2.4).
-Aqui ficam só insumos e saídas temporárias de render remoto, e os backups do Litestream.
+Chaves no formato `render/<project_id>/<job_id>/<name>`.
+O prefixo `backup/` é reservado ao Litestream.
 """
 
 import re
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
+from typing import Final, Protocol
 
 from autochannel.domain.errors import DomainError
 
-_NAME_RE = re.compile(r"^[a-z0-9_.-]{1,120}$")
-ALLOWED_PREFIXES = ("render/", "backup/")
+NAME_RE: Final = re.compile(r"^[a-z0-9_.-]{1,128}$")
 
 
 @dataclass(frozen=True)
@@ -41,12 +40,11 @@ class TransferStore(Protocol):
 
 
 def transfer_key(project_id: uuid.UUID, job_id: uuid.UUID, name: str) -> str:
-    """Chave `render/<project>/<job>/<name>`. `name` só com `[a-z0-9_.-]`, sem `..`."""
-    if not _NAME_RE.fullmatch(name) or ".." in name or name.startswith("."):
+    """Ex.: `render/<p>/<j>/input0.mp4`. O nome nunca tem `/` nem `..`."""
+    if not NAME_RE.match(name) or ".." in name:
         raise DomainError(
-            code="storage.invalid_name",
-            title="Nome de arquivo inválido na área de troca",
-            status=400,
-            detail="Use só letras minúsculas, números, '_', '.' e '-'.",
+            code="storage.invalid_key",
+            title="Nome de arquivo de transferência inválido",
+            status=422,
         )
     return f"render/{project_id}/{job_id}/{name}"

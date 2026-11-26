@@ -8,10 +8,11 @@ import uuid
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from autochannel.api.deps import ProjectContextDep, SessionDep
 from autochannel.audit.service import audit_request
+from autochannel.providers.video.comfyui import check_connection
 from autochannel.settings.registry import Scope
 from autochannel.settings.resolver import ResolvedSettings
 from autochannel.settings.service import SettingsService, ensure_scope, get_spec
@@ -85,6 +86,22 @@ async def _audit_layer(
         before=before,
         after=after,
     )
+
+
+class ComfyTestIn(BaseModel):
+    url: str = Field(min_length=1, max_length=300)
+    workflow: str = Field(default="wan22_5b_t2v@v1", max_length=64)
+
+
+@global_router.post("/video_gen/actions/test-comfyui")
+async def test_comfyui_connection(body: ComfyTestIn, session: SessionDep) -> dict[str, Any]:
+    """Testa o ComfyUI: alcance, GPU/VRAM e o workflow (F3-T26). Só leitura; não salva nada.
+
+    `allow_remote` vem só das Configurações salvas: o corpo da requisição não o libera.
+    """
+    saved = (await SettingsService(session).resolve_for("video_gen")).values
+    allow_remote = bool((saved.get("comfyui") or {}).get("allow_remote", False))
+    return await check_connection(body.url, body.workflow, allow_remote=allow_remote)
 
 
 @global_router.put("/{namespace}", response_model=LayerOut)

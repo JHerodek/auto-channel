@@ -44,7 +44,7 @@ A aba **Narração** toca o áudio de cada cena e permite **Regenerar narração
 
 Na aba **Storyboard** você vê a prévia das cenas, com a narração tocando junto, antes do render. Para trocar o clipe de uma cena, escolha a cena e use **Trocar clipe**: não precisa esperar o render. Se o projeto exige aprovação do storyboard, o botão de aprovar aparece quando a produção chega a essa etapa.
 
-A aba **Histórico** ainda não está disponível nesta versão.
+A aba **Histórico** mostra a linha do tempo da produção (roteiro, SEO, voz, render, aprovações), com filtro por tipo, comparação de duas versões do roteiro e a restauração de uma versão antiga (que cria uma versão nova e avisa quando termina). Abaixo, **Versões do editor** lista as versões da timeline que o editor congelou sozinho (a cada 10 edições ou depois de uma pausa de 30 s na edição), com a data e a marca **Atual**. Em cada versão antiga há o botão **Restaurar**: depois de confirmar, o sistema cria uma versão nova com o conteúdo da escolhida (nada é apagado) e avisa. Se alguém editou a timeline nesse meio-tempo, a restauração é recusada com um aviso; tente de novo.
 
 ## O que pode dar errado
 

@@ -1,11 +1,12 @@
-# Auto-Channel, infraestrutura opcional da F6 (ARQUITETURA §2.4 e §8.3).
+# Auto-Channel, F6 (opcional): infraestrutura AWS com OpenTofu.
 #
-# Estado: backend LOCAL (sem bucket de estado). O arquivo terraform.tfstate
-# fica fora do git (ver .gitignore) e deve ser COPIADO pelo usuário para um
-# lugar seguro: sem ele não há como destruir a infraestrutura.
+# ESTADO: backend LOCAL (sem S3 nem DynamoDB para o estado: custo zero e simples).
+# O arquivo `terraform.tfstate` fica NA PASTA infra/aws/ e está FORA do git (.gitignore).
+# Ele é necessário para alterar ou destruir a infraestrutura: copie-o para um lugar
+# seguro (fora da AWS e fora do repositório) logo após cada `tofu apply`.
 #
-# Ferramenta: OpenTofu (tofu). Provedor: hashicorp/aws, major 6 (conferida em 24/11/2026).
-# Ao atualizar a major, leia o guia de upgrade do provedor antes.
+# Regras fixas (ARQUITETURA §2.4, testadas em backend/tests/unit/infra):
+# sem RDS, sem NAT Gateway, sem KMS com chave do cliente e sem vpc_config.
 
 terraform {
   required_version = ">= 1.8"

@@ -196,3 +196,88 @@ def test_comments_are_only_reachable_through_their_own_project(
     response = api_client.post(f"/api/v1/projects/{other_id}/comments/{ids['new']}/actions/ignore")
 
     assert response.status_code == 404
+
+
+def test_approving_twice_is_refused_and_queues_one_send(
+    api_client: TestClient, tmp_path: Path
+) -> None:
+    project_id = _project(api_client, "canal-sono")
+    ids = _seed(tmp_path, project_id)
+    url = f"/api/v1/projects/{project_id}/comments/{ids['drafted']}/actions/approve-reply"
+
+    first = api_client.post(url, json={"text": "Obrigada!"})
+    second = api_client.post(url, json={"text": "Obrigada de novo!"})
+
+    assert first.status_code == 202, first.text
+    assert second.status_code == 409
+    assert second.json()["code"] == "comment.already_answered"
+    engine = create_sync_engine(f"sqlite:///{tmp_path / 'api.db'}")
+    with sessionmaker(engine)() as session:
+        assert (
+            len(session.scalars(select(Job).where(Job.type == "engagement.send_reply")).all()) == 1
+        )
+        assert len(session.scalars(select(CommentReply)).all()) == 1
+    engine.dispose()
+
+
+def test_platform_filter_narrows_the_list(api_client: TestClient, tmp_path: Path) -> None:
+    project_id = _project(api_client, "canal-sono")
+    ids = _seed(tmp_path, project_id)
+    engine = create_sync_engine(f"sqlite:///{tmp_path / 'api.db'}")
+    with sessionmaker(engine)() as session, session.begin():
+        comment = session.get(Comment, uuid.UUID(ids["new"]))
+        assert comment is not None
+        comment.platform = "tiktok"
+    engine.dispose()
+    base = f"/api/v1/projects/{project_id}/comments"
+
+    youtube = api_client.get(f"{base}?platform=youtube").json()
+    tiktok = api_client.get(f"{base}?platform=tiktok").json()
+    bad = api_client.get(f"{base}?platform=You%20Tube")
+
+    assert {item["id"] for item in youtube} == {ids["drafted"], ids["flagged"]}
+    assert [item["id"] for item in tiktok] == [ids["new"]]
+    assert bad.status_code == 422
+
+
+def test_new_suggestion_queues_a_fresh_draft_job_each_attempt(
+    api_client: TestClient, tmp_path: Path
+) -> None:
+    project_id = _project(api_client, "canal-sono")
+    ids = _seed(tmp_path, project_id)
+    url = f"/api/v1/projects/{project_id}/comments/{ids['drafted']}/actions/regenerate-draft"
+
+    first = api_client.post(url)
+    second = api_client.post(url)
+
+    assert first.status_code == 202, first.text
+    assert second.status_code == 202
+    assert first.json()["job_id"] != second.json()["job_id"]
+    engine = create_sync_engine(f"sqlite:///{tmp_path / 'api.db'}")
+    with sessionmaker(engine)() as session:
+        jobs = session.scalars(select(Job).where(Job.type == "engagement.draft_reply")).all()
+        assert len(jobs) == 2
+        assert all(job.payload["regenerate"] is True for job in jobs)
+        assert session.scalars(select(Job).where(Job.type == "engagement.send_reply")).all() == []
+    engine.dispose()
+
+
+def test_new_suggestion_is_refused_for_flagged_and_undrafted_comments(
+    api_client: TestClient, tmp_path: Path
+) -> None:
+    project_id = _project(api_client, "canal-sono")
+    ids = _seed(tmp_path, project_id)
+    base = f"/api/v1/projects/{project_id}/comments"
+
+    flagged = api_client.post(f"{base}/{ids['flagged']}/actions/regenerate-draft")
+    undrafted = api_client.post(f"{base}/{ids['new']}/actions/regenerate-draft")
+    missing = api_client.post(f"{base}/{uuid.uuid4()}/actions/regenerate-draft")
+
+    assert flagged.status_code == 409
+    assert flagged.json()["code"] == "comment.flagged_no_draft"
+    assert undrafted.status_code == 409
+    assert missing.status_code == 404
+    engine = create_sync_engine(f"sqlite:///{tmp_path / 'api.db'}")
+    with sessionmaker(engine)() as session:
+        assert session.scalars(select(Job).where(Job.type == "engagement.draft_reply")).all() == []
+    engine.dispose()

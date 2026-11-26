@@ -9,16 +9,16 @@ publicação fica `private_unaudited` com aviso, e a exportação manual (F1-T25
 
 import asyncio
 import contextlib
+import dataclasses
 import uuid
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, NoReturn
 from zoneinfo import ZoneInfo
 
 import httpx
-import structlog
 from sqlalchemy import select
-from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from autochannel.db.base import utcnow
@@ -41,9 +41,12 @@ from autochannel.jobs.errors import (
 )
 from autochannel.jobs.queue import enqueue
 from autochannel.jobs.registry import JobContext, job_handler
+from autochannel.pipeline import distribution_state
 from autochannel.pipeline import productions as production_service
 from autochannel.pipeline.compliance import compliance_report, latest_seo
-from autochannel.publishers import quota
+from autochannel.pipeline.seo import with_ai_notice
+from autochannel.publishers import meta_tokens, quota
+from autochannel.publishers.account_ref import TokenAccount, ref_of
 from autochannel.publishers.base import PublicationInput, Publisher, UploadContext, VideoInfo
 from autochannel.publishers.registry import default_registry
 from autochannel.publishers.tiktok import tokens as tiktok_tokens
@@ -60,7 +63,7 @@ PLAYLIST_JOB = "publish.playlist"  # F3-T08: vídeo na playlist da série (auto_
 # TODO(F1-T30): a auditoria aprovada vira configuração real; por ora vem da conta (padrão: não).
 AUDIT_FLAG = "api_audit_approved"
 ACCOUNT_DISCONNECTED = "disconnected"
-TOKEN_PLATFORMS = frozenset({"youtube", "tiktok"})  # redes com OAuth neste código
+QUOTA_RESERVED_KEY = "quota_reserved"
 NETWORK_LABELS = {"tiktok": "TikTok", "instagram": "Instagram", "facebook": "Facebook", "x": "X"}
 DISCONNECTED_MESSAGE = "a conta do YouTube foi desconectada; reconecte o canal para publicar"
 
@@ -73,6 +76,23 @@ def publisher_for(platform: str) -> Publisher:
         raise PermanentError(
             "publish.platform", f"plataforma sem publicador: {platform}"
         ) from error
+
+
+def publisher_for_account(account: SocialAccount) -> Publisher:
+    """Publicador da conta (F5-T14). Quem não depende de dados da conta usa `publisher_for`."""
+    registry = default_registry()
+    if account.platform in registry.account_bound_platforms():
+        try:
+            return registry.get_for_account(
+                account.platform,
+                external_account_id=account.external_account_id,
+                extra=account.extra,
+            )
+        except DomainError as error:
+            raise PermanentError(
+                "publish.platform", f"plataforma sem publicador: {account.platform}"
+            ) from error
+    return publisher_for(account.platform)
 
 
 def variants_for(platform: str, format_: str) -> tuple[str, ...]:
@@ -103,12 +123,20 @@ async def _render_for(
     return None
 
 
-async def _access_token(session: AsyncSession, ctx: JobContext, account: SocialAccount) -> str:
-    """Token de acesso da conta. Testes trocam esta função para não tocar no cofre."""
+async def _access_token(
+    session: AsyncSession | None, ctx: JobContext, account: TokenAccount
+) -> str:
+    """Token de acesso da conta. Testes trocam esta função para não tocar no cofre.
+
+    Com `session=None` o provedor abre sessões curtas próprias (cofre, HTTP, gravação) e não
+    segura o lock de escrita do SQLite durante a rede (F5-T28): é o modo do envio e do
+    acompanhamento. Com uma sessão, usa a de quem chama, que controla a transação.
+    """
     if account.status == ACCOUNT_DISCONNECTED:
         raise PermanentError("publish.account_disconnected", DISCONNECTED_MESSAGE)
-    if account.platform not in TOKEN_PLATFORMS:
-        # Redes ainda sem OAuth neste código (F5-T05, T07): falha clara, nada é enviado.
+    provider = _token_providers().get(account.platform)
+    if provider is None:
+        # Rede sem provedor de token (o X segue desativado): falha clara, nada é enviado.
         raise PermanentError(
             "publish.no_token_provider",
             f"a conexão com {account.platform} ainda não está disponível",
@@ -116,15 +144,28 @@ async def _access_token(session: AsyncSession, ctx: JobContext, account: SocialA
     if ctx.kek is None:
         raise PermanentError("publish.no_kek", "cofre de credenciais não configurado")
     try:
-        if account.platform == "tiktok":
-            return await tiktok_tokens.access_token_for(session, ctx.kek, account)
-        return await access_token_for(session, ctx.kek, account)
+        if session is None:
+            return await provider(None, ctx.kek, account, session_factory=ctx.session_factory)
+        return await provider(session, ctx.kek, account)
     except PermanentError as error:
-        if error.code.endswith("token_revoked"):
+        if session is not None and error.code.endswith("token_revoked"):
             # A conta foi marcada como revogada: grava antes de o erro desfazer a sessão,
-            # para a UI pedir a reconexão.
+            # para a UI pedir a reconexão. Sem sessão de quem chama, o provedor já gravou.
             await session.commit()
         raise
+
+
+TokenProvider = Callable[..., Awaitable[str]]
+
+
+def _token_providers() -> dict[str, TokenProvider]:
+    """Provedor de token por plataforma (F5-T14). Uma entrada por rede, sem `if` espalhado."""
+    return {
+        "youtube": access_token_for,
+        "tiktok": tiktok_tokens.access_token_for,
+        "instagram": meta_tokens.instagram_access_token,
+        "facebook": meta_tokens.facebook_access_token,
+    }
 
 
 def _audited(account: SocialAccount) -> bool:
@@ -222,8 +263,29 @@ async def _thumbnail_path(
     return storage.local_path(asset.storage_key) if asset is not None else None
 
 
+OPEN_STATUSES = frozenset({"queued", "uploading"})
+
+
 @job_handler("publish.upload")
 async def upload_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any]:
+    """Envia a publicação. Falha permanente nunca deixa a publicação em `queued` (F5-T18)."""
+    try:
+        return await _upload_publication(ctx, payload)
+    except PermanentError as error:
+        await _fail_if_open(ctx, uuid.UUID(str(payload["publication_id"])), str(error))
+        raise
+
+
+async def _fail_if_open(ctx: JobContext, publication_id: uuid.UUID, message: str) -> None:
+    """Marca `failed` só se a publicação ainda está aberta: não desfaz envio nem cancelamento."""
+    async with ctx.session_factory() as session:
+        row = await session.get(Publication, publication_id)
+        if row is None or row.status not in OPEN_STATUSES:
+            return
+    await _mark(ctx, publication_id, status="failed", error=message)
+
+
+async def _upload_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any]:
     publication_id = uuid.UUID(str(payload["publication_id"]))
     if ctx.storage_root is None:
         raise PermanentError("storage.not_configured", "raiz do storage não configurada")
@@ -235,10 +297,20 @@ async def upload_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[s
         if publication is None:
             raise PermanentError("publication.not_found", "publicação não existe")
         if publication.external_id:
+            # Retentativa depois do envio: garante a playlist (idempotente) caso o processo tenha
+            # caído antes de enfileirar.
+            await _enqueue_playlist(session, publication)
+            await session.commit()
             return {"cached": True, "external_id": publication.external_id}
         production = await session.get(Production, publication.production_id)
         account = await session.get(SocialAccount, publication.social_account_id)
-        if production is None or account is None:
+        if (
+            production is None
+            or account is None
+            or production.project_id != publication.project_id
+            or account.project_id != publication.project_id
+        ):
+            # Defesa em profundidade: produção e conta precisam ser do mesmo projeto da publicação.
             raise PermanentError("publish.stale", "produção ou conta sumiu")
         if account.status == ACCOUNT_DISCONNECTED:
             # Agendamento pendente de uma conta desconectada: falha clara, sem tocar no cofre.
@@ -246,7 +318,7 @@ async def upload_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[s
             await _mark(ctx, publication_id, status="failed", error=DISCONNECTED_MESSAGE)
             raise PermanentError("publish.account_disconnected", DISCONNECTED_MESSAGE)
         platform = publication.platform
-        publisher = publisher_for(platform)
+        publisher = publisher_for_account(account)
         render = await _render_for(
             session, production.id, variants_for(platform, publication.format)
         )
@@ -272,12 +344,26 @@ async def upload_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[s
         )
         if publish_at is not None and publish_at <= utcnow():
             raise PermanentError("publish.schedule_in_past", "o horário agendado já passou")
-        resume_state = dict(publication.upload_state or {}) or None
-        # O token vem antes da cota: se o acesso foi revogado, nada é reservado.
-        token = await _access_token(session, ctx, account)
+        # `quota_reserved` marca que a cota do YouTube já foi reservada numa tentativa anterior que
+        # falhou antes de existir estado de retomada; não é estado do publicador.
+        saved_state = dict(publication.upload_state or {})
+        already_reserved = bool(saved_state.pop(QUOTA_RESERVED_KEY, False))
+        resume_state = saved_state or None
+        # A declaração vem das respostas de conformidade (versão atual do YouTube), não do SEO da
+        # rede, que pode ter sido gerado antes de o usuário mudar a resposta (F5-T16).
+        answers = await latest_seo(session, production.id)
+        synthetic = bool((answers or seo).synthetic_content)
+        # Nas redes sem campo de divulgação conferido, o aviso de IA vai na legenda.
+        caption = (
+            seo.description
+            if platform == PLATFORM
+            else with_ai_notice(seo.description, synthetic, seo.language)
+        )
+        video_path = storage.local_path(video.storage_key)
+        account_id, production_id, project_id = account.id, production.id, production.project_id
+        account_ref = ref_of(account)  # a conta expira com o `rollback` abaixo
         pub_input = PublicationInput(
-            video_path=storage.local_path(video.storage_key),
-            video_info=await _video_info(storage.local_path(video.storage_key), platform),
+            video_path=video_path,
             external_account_id=account.external_account_id,
             title=seo.title,
             description=seo.description,
@@ -285,22 +371,42 @@ async def upload_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[s
             thumbnail_path=thumbnail,
             language=seo.language,
             made_for_kids=seo.made_for_kids,
-            synthetic_content=seo.synthetic_content,
+            synthetic_content=synthetic,
             publish_at=publish_at,
-            caption=seo.description,
+            caption=caption,
+            storage_root=storage.root,
         )
-        problems = await publisher.validate(pub_input)
-        if problems:
-            # Validação roda antes de gastar cota ou rede (F5-T01).
-            await session.rollback()
-            message = f"publicação recusada antes do envio: {', '.join(problems)}"
-            await _mark(ctx, publication_id, status="failed", error=message)
-            raise PermanentError("publish.invalid", message)
+        # Solta a trava de escrita: o SQLite abre `BEGIN IMMEDIATE` em toda transação, e o refresh
+        # do token, o ffprobe e a validação abaixo não podem segurá-la (F5-T22).
+        await session.rollback()
+
+    # 2) sem transação aberta: token (sessões curtas do provedor), medição do arquivo e validação
+    # O token vem antes da cota: se o acesso foi revogado, nada é reservado.
+    token = await _access_token(None, ctx, account_ref)
+    pub_input = dataclasses.replace(pub_input, video_info=await _video_info(video_path, platform))
+    problems = await publisher.validate(pub_input)
+    if problems:
+        # Validação roda antes de gastar cota ou rede (F5-T01).
+        message = f"publicação recusada antes do envio: {', '.join(problems)}"
+        await _mark(ctx, publication_id, status="failed", error=message)
+        raise PermanentError("publish.invalid", message)
+
+    # 3) sessão curta: confere que nada mudou, reserva a cota e marca `uploading`
+    async with ctx.session_factory() as session:
+        publication = await session.get(Publication, publication_id)
+        if (
+            publication is None
+            or publication.external_id
+            or publication.status not in OPEN_STATUSES
+        ):
+            # Cancelada ou já enviada enquanto o token e o arquivo eram lidos: não envia nada.
+            # `uploading` passa: é o que fica de uma tentativa anterior que morreu no meio.
+            return {"skipped": "a publicação mudou antes do envio"}
         account_rule = quota.ACCOUNT_RULES.get(platform)
         if resume_state is None and account_rule is not None:
             # F5-T10: cota por conta social, na janela da regra. Adiar não gasta tentativa.
             # O uso é a própria publicação: ao mudar para `uploading` ela já ocupa a cota.
-            rule_project_id, rule_account_id = production.project_id, account.id
+            rule_project_id, rule_account_id = project_id, account_id
             decision = quota.check_instants(
                 account_rule,
                 await quota.account_uses(session, rule_account_id, publication_id),
@@ -318,10 +424,10 @@ async def upload_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[s
                 )
             if not decision.allowed:
                 raise PermanentError("quota.invalid_decision", "cota negada sem horário")
-        if resume_state is None and platform == PLATFORM:
+        if resume_state is None and platform == PLATFORM and not already_reserved:
             # Upload novo: a cota é reservada antes de enviar. Retomadas já a reservaram.
             # O id do projeto é lido antes de qualquer rollback (que expira os objetos).
-            quota_project_id = production.project_id
+            quota_project_id = project_id
             operations = ["videos.insert"] + (["thumbnails.set"] if thumbnail else [])
             for operation in operations:
                 decision = await quota.reserve(
@@ -339,11 +445,16 @@ async def upload_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[s
                     )
                 if not decision.allowed:
                     raise PermanentError("quota.invalid_decision", "cota negada sem horário")
-        account_id = account.id
+        if platform == PLATFORM and resume_state is None:
+            # Gravado na mesma transação da reserva: retry transitório não reserva de novo.
+            publication.upload_state = {QUOTA_RESERVED_KEY: True}
+        if resume_state is None:
+            # Envio novo ocupa a cota agora; uma retomada mantém o instante original (F5-T22).
+            publication.quota_consumed_at = utcnow()
         publication.status = "uploading"
         publication.updated_at = utcnow()
         await session.commit()
-        production_id, project_id = production.id, production.project_id
+        _announce(ctx, publication_id, project_id, "uploading")
 
     async def save_state(state: dict[str, Any]) -> None:
         async with ctx.session_factory() as session:
@@ -387,7 +498,7 @@ async def upload_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[s
         row.upload_state = None
         if publish_at is not None:
             row.status = "scheduled_remote"  # o YouTube publica sozinho em `publishAt`
-        elif result.privacy == "SELF_ONLY" and platform != PLATFORM:
+        elif result.privacy == "SELF_ONLY":
             row.status = "private_unaudited"  # SELF_ONLY até a auditoria da rede
         elif not audited:
             row.status = "private_unaudited"  # sem auditoria da API o vídeo fica privado
@@ -396,7 +507,7 @@ async def upload_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[s
         warnings = []
         if not audited:
             warnings.append("sem auditoria da API: o vídeo fica privado no YouTube")
-        if result.privacy == "SELF_ONLY" and platform != PLATFORM:
+        if result.privacy == "SELF_ONLY":
             label = NETWORK_LABELS.get(platform, platform)
             warnings.append(f"privado (SELF_ONLY) até a auditoria do {label}")
         if result.thumbnail_error:
@@ -408,66 +519,63 @@ async def upload_publication(ctx: JobContext, payload: dict[str, Any]) -> dict[s
         elif row.status == "scheduled_remote":
             row.published_at = publish_at
         row.updated_at = utcnow()
+        final_status = row.status
         now = utcnow()
-        applied = None
-        try:
-            applied = await production_service.apply_event(
-                session,
-                project_id=project_id,
-                production_id=production_id,
-                event="published",
-                now=now,
-                actor_type="system",
-            )
-        except DomainError:
-            applied = None
+        # F5-T19: a produção só fecha quando toda a matriz de distribuição terminou.
+        applied = await distribution_state.close_if_done(
+            session, project_id=project_id, production_id=production_id, now=now
+        )
+        # Mesma transação do resultado: ou o vídeo fica gravado com o job da playlist, ou nenhum.
+        await _enqueue_playlist(session, row)
+        if publisher.capabilities.polls_status:
+            # Import tardio: `publish_poll` importa este módulo. O acompanhamento nasce na mesma
+            # transação do resultado, então nunca há envio concluído sem quem o acompanhe.
+            from autochannel.pipeline.publish_poll import enqueue_poll
+
+            await enqueue_poll(session, row, now=now)
         await session.commit()
         if applied is not None and ctx.event_bus is not None:
             production_service.publish_updated(ctx.event_bus, project_id, applied)
-    await _enqueue_playlist(ctx, project_id, production_id, publication_id, result.external_id)
+    _announce(ctx, publication_id, project_id, final_status)
     return {"cached": False, "external_id": result.external_id, "url": result.url}
 
 
-async def _enqueue_playlist(
-    ctx: JobContext,
-    project_id: uuid.UUID,
-    production_id: uuid.UUID,
-    publication_id: uuid.UUID,
-    video_id: str,
-) -> None:
+async def _enqueue_playlist(session: AsyncSession, publication: Publication) -> None:
     """Se a série da produção é `auto_playlist`, enfileira `publish.playlist` (F3-T08).
 
-    Roda depois do commit do `published`: o vídeo já está no YouTube. Uma falha aqui é registrada
-    no log e não invalida a publicação.
+    Roda na MESMA sessão que grava o resultado do upload: quem chama faz o commit. Só o vídeo
+    longo do YouTube entra na playlist da série (Short e outras redes não). A chave de
+    idempotência (série, vídeo) torna a chamada segura em retentativas.
     """
-    try:
-        async with ctx.session_factory() as session:
-            series_id = await session.scalar(
-                select(Production.series_id).where(Production.id == production_id)
-            )
-            if series_id is None:
-                return
-            series = await session.get(Series, series_id)
-            if series is None or not series.auto_playlist:
-                return
-            await enqueue(
-                session,
-                PLAYLIST_JOB,
-                {
-                    "series_id": str(series_id),
-                    "publication_id": str(publication_id),
-                    "video_id": video_id,
-                },
-                now=utcnow(),
-                project_id=project_id,
-                rate_key=RATE_KEY,
-                idempotency_key=f"{PLAYLIST_JOB}:{series_id}:{video_id}",
-            )
-            await session.commit()
-    except SQLAlchemyError as error:
-        structlog.get_logger().warning(
-            "publish_playlist_enqueue_failed", error_type=type(error).__name__
+    video_id = publication.external_id
+    if not video_id or publication.platform != PLATFORM or publication.format != "long":
+        return
+    series_id = await session.scalar(
+        select(Production.series_id).where(
+            Production.id == publication.production_id,
+            Production.project_id == publication.project_id,
         )
+    )
+    if series_id is None:
+        return
+    series = await session.scalar(
+        select(Series).where(Series.id == series_id, Series.project_id == publication.project_id)
+    )
+    if series is None or not series.auto_playlist:
+        return
+    await enqueue(
+        session,
+        PLAYLIST_JOB,
+        {
+            "series_id": str(series_id),
+            "publication_id": str(publication.id),
+            "video_id": video_id,
+        },
+        now=utcnow(),
+        project_id=publication.project_id,
+        rate_key=RATE_KEY,
+        idempotency_key=f"{PLAYLIST_JOB}:{series_id}:{video_id}",
+    )
 
 
 def _playlist_http_client() -> httpx.AsyncClient:
@@ -488,9 +596,31 @@ def _playlist_auth(ctx: JobContext, account_id: uuid.UUID, token: str) -> Upload
     return UploadAuth(token=token, renew=renew)
 
 
-async def _reserve_or_defer(ctx: JobContext, project_id: uuid.UUID, operation: str) -> None:
-    """Reserva a cota da operação; sem cota, adia o job até o reset (como o upload)."""
+_SERIES_LOCKS: dict[uuid.UUID, asyncio.Lock] = {}
+
+
+def _series_lock(series_id: uuid.UUID) -> asyncio.Lock:
+    """Um lock por série: o app é um processo só, então serializa a criação da playlist."""
+    return _SERIES_LOCKS.setdefault(series_id, asyncio.Lock())
+
+
+async def _reserve_or_defer(
+    ctx: JobContext, series_id: uuid.UUID, project_id: uuid.UUID, operation: str, marker: str
+) -> None:
+    """Reserva a cota da operação uma única vez (`marker` em `playlist_refs`); sem cota, adia.
+
+    O marcador evita gastar 50 unidades de novo a cada retentativa do mesmo job.
+    """
     async with ctx.session_factory() as session:
+        series = await session.scalar(
+            select(Series).where(Series.id == series_id, Series.project_id == project_id)
+        )
+        if series is None:
+            raise PermanentError("series.not_found", "série não existe")
+        refs: dict[str, Any] = dict(series.playlist_refs or {})
+        reserved: list[str] = list(refs.get("reserved") or [])
+        if marker in reserved:
+            return
         decision = await quota.reserve(
             session,
             quota.YOUTUBE,
@@ -499,9 +629,12 @@ async def _reserve_or_defer(ctx: JobContext, project_id: uuid.UUID, operation: s
             project_id=project_id,
             job_id=ctx.job_id,
         )
+        if decision.allowed:
+            refs["reserved"] = [*reserved, marker]
+            series.playlist_refs = refs
+            await session.commit()
+            return
         await session.commit()
-    if decision.allowed:
-        return
     if decision.next_available_at is None:
         raise PermanentError("quota.invalid_decision", "cota negada sem horário")
     raise DeferredError("quota.exhausted", decision.next_available_at, "cota diária esgotada")
@@ -512,14 +645,24 @@ async def publish_playlist(ctx: JobContext, payload: dict[str, Any]) -> dict[str
     """Adiciona o vídeo à playlist da série (F3-T08). Idempotente por (série, vídeo).
 
     A playlist (`playlists.insert`) e o item (`playlistItems.insert`) custam 50 unidades cada.
-    O id da playlist e os itens já criados ficam em `series.playlist_refs`.
+    O id da playlist e os itens já criados ficam em `series.playlist_refs`. Vídeos da mesma
+    série correm um de cada vez, relendo `playlist_refs` sob o lock: sem playlist duplicada.
     """
     series_id = uuid.UUID(str(payload["series_id"]))
+    async with _series_lock(series_id):
+        return await _publish_playlist_locked(ctx, payload, series_id)
+
+
+async def _publish_playlist_locked(
+    ctx: JobContext, payload: dict[str, Any], series_id: uuid.UUID
+) -> dict[str, Any]:
     publication_id = uuid.UUID(str(payload["publication_id"]))
     video_id = str(payload["video_id"])
-
     async with ctx.session_factory() as session:
-        series = await session.get(Series, series_id)
+        statement = select(Series).where(Series.id == series_id)
+        if ctx.project_id is not None:
+            statement = statement.where(Series.project_id == ctx.project_id)
+        series = await session.scalar(statement)
         if series is None:
             raise PermanentError("series.not_found", "série não existe")
         if not series.auto_playlist:
@@ -528,10 +671,19 @@ async def publish_playlist(ctx: JobContext, payload: dict[str, Any]) -> dict[str
         items: dict[str, Any] = dict(refs.get("youtube_items") or {})
         if video_id in items:
             return {"cached": True, "item_id": items[video_id]}
-        publication = await session.get(Publication, publication_id)
+        publication = await session.scalar(
+            select(Publication).where(
+                Publication.id == publication_id, Publication.project_id == series.project_id
+            )
+        )
         if publication is None or publication.external_id != video_id:
             raise PermanentError("publish.stale", "publicação ou vídeo não confere")
-        account = await session.get(SocialAccount, publication.social_account_id)
+        account = await session.scalar(
+            select(SocialAccount).where(
+                SocialAccount.id == publication.social_account_id,
+                SocialAccount.project_id == series.project_id,
+            )
+        )
         if account is None:
             raise PermanentError("publish.stale", "conta sumiu")
         token = await _access_token(session, ctx, account)
@@ -539,8 +691,8 @@ async def publish_playlist(ctx: JobContext, payload: dict[str, Any]) -> dict[str
         await session.commit()
 
     if refs.get("youtube") is None:
-        await _reserve_or_defer(ctx, project_id, "playlists.insert")
-    await _reserve_or_defer(ctx, project_id, "playlistItems.insert")
+        await _reserve_or_defer(ctx, series_id, project_id, "playlists.insert", "playlist")
+    await _reserve_or_defer(ctx, series_id, project_id, "playlistItems.insert", f"item:{video_id}")
     auth = _playlist_auth(ctx, account_id, token)
     async with _playlist_http_client() as client:
         playlist_id, created = await ensure_playlist(
@@ -614,17 +766,37 @@ async def _defer_for_quota(
             },
             project_id=project_id,
         )
+    _announce(ctx, publication_id, project_id, "queued")
     raise DeferredError("quota.exhausted", next_at, "cota diária esgotada")
 
 
 async def _mark(ctx: JobContext, publication_id: uuid.UUID, *, status: str, error: str) -> None:
+    project_id: uuid.UUID | None = None
     async with ctx.session_factory() as session:
         row = await session.get(Publication, publication_id)
         if row is not None:
+            project_id = row.project_id
             row.status = status
             row.last_error = sanitize_error_message(error)
+            if status == "failed" and row.upload_state:
+                kept = {k: v for k, v in row.upload_state.items() if k != QUOTA_RESERVED_KEY}
+                row.upload_state = kept or None
             row.updated_at = utcnow()
             await session.commit()
+    if project_id is not None:
+        _announce(ctx, publication_id, project_id, status)
+
+
+def _announce(
+    ctx: JobContext, publication_id: uuid.UUID, project_id: uuid.UUID, status: str
+) -> None:
+    """Avisa a tela Publicações (SSE) de uma mudança de status. Sem barramento, não faz nada."""
+    if ctx.event_bus is not None:
+        ctx.event_bus.publish(
+            "publication.updated",
+            {"publication_id": str(publication_id), "status": status},
+            project_id=project_id,
+        )
 
 
 async def _video_info(path: Path, platform: str) -> VideoInfo | None:

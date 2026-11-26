@@ -129,6 +129,18 @@ def test_edit_creates_version_two_and_keeps_version_one(
     assert current["scenes"][2]["narration_text"].startswith("Uma frase editada")
 
 
+def test_script_scene_rows_carry_the_scene_id(api_client: TestClient, tmp_path: Path) -> None:
+    project_id = _project(api_client)
+    production_id, _ = _seed_review(tmp_path, project_id)
+    base = f"/api/v1/projects/{project_id}/productions/{production_id}"
+
+    script_scenes = api_client.get(f"{base}/script").json()["scenes"]
+    listed = api_client.get(f"{base}/scenes").json()
+
+    assert [item["id"] for item in script_scenes] == [item["id"] for item in listed]
+    assert len({item["id"] for item in script_scenes}) == len(script_scenes)
+
+
 def test_edit_outside_review_is_409(api_client: TestClient, tmp_path: Path) -> None:
     project_id = _project(api_client)
     production_id, _ = _seed_review(tmp_path, project_id, status="PRODUCING")

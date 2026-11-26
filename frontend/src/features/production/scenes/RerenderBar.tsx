@@ -1,5 +1,6 @@
 import { useState } from 'react';
 
+import { Button } from '@/components/Button';
 import { t } from '@/lib/i18n';
 
 import { useRenderPlan, useRerender } from './api';
@@ -10,10 +11,17 @@ interface RerenderBarProps {
   projectId: string;
   productionId: string;
   changedCount: number;
+  /** Qualquer cena do roteiro atual: a rota do contrato exige uma, o servidor refaz tudo. */
+  anchorSceneId: string;
 }
 
 /** Barra fixa: quantas cenas mudaram, quantos segmentos serão renderizados e o botão de re-render. */
-export function RerenderBar({ projectId, productionId, changedCount }: RerenderBarProps) {
+export function RerenderBar({
+  projectId,
+  productionId,
+  changedCount,
+  anchorSceneId,
+}: RerenderBarProps) {
   const plan = useRenderPlan(projectId, productionId);
   const rerender = useRerender(projectId, productionId);
   const [jobId, setJobId] = useState<string | null>(null);
@@ -41,11 +49,11 @@ export function RerenderBar({ projectId, productionId, changedCount }: RerenderB
         />
       ) : null}
       <div>
-        <button
-          type="button"
+        <Button
+          variant="primary"
           disabled={running || rerender.isPending || toRender === 0}
           onClick={() => {
-            rerender.mutate(undefined, {
+            rerender.mutate(anchorSceneId, {
               onSuccess: (accepted) => {
                 setJobId(accepted.job_id);
               },
@@ -53,7 +61,7 @@ export function RerenderBar({ projectId, productionId, changedCount }: RerenderB
           }}
         >
           {toRender === 0 ? t('scenes.rerender.none') : t('scenes.rerender.button')}
-        </button>
+        </Button>
       </div>
     </div>
   );

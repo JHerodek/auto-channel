@@ -12,17 +12,18 @@ import asyncio
 import uuid
 
 import httpx
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from autochannel.db.models.social_account import SocialAccount
 from autochannel.domain.errors import DomainError
 from autochannel.jobs.errors import PermanentError
+from autochannel.publishers.account_ref import TokenAccount
 from autochannel.publishers.tiktok.auth import (
     ClientCredentials,
     TikTokRevokedError,
     parse_client_payload,
     refresh,
 )
+from autochannel.publishers.youtube.tokens import mark_revoked
 from autochannel.secrets.kek import KekProvider
 from autochannel.secrets.service import CredentialService, ScopeRef
 
@@ -52,25 +53,61 @@ async def load_client(
 
 
 async def access_token_for(
-    session: AsyncSession,
+    session: AsyncSession | None,
     kek: KekProvider,
-    account: SocialAccount,
+    account: TokenAccount,
     transport: httpx.AsyncBaseTransport | None = None,
+    *,
+    session_factory: async_sessionmaker[AsyncSession] | None = None,
 ) -> str:
-    """Access token da conta. O refresh token novo é gravado antes de devolver o acesso."""
-    client = await load_client(session, kek, account.project_id)
+    """Access token da conta. O refresh token novo é gravado antes de devolver o acesso.
+
+    Com `session_factory`, a leitura do cofre, o HTTP e a gravação do refresh novo usam sessões
+    curtas separadas: o lock de escrita do SQLite não fica preso durante a rede (F5-T28). A trava
+    por conta continua cobrindo as três etapas.
+    """
     if account.credential_id is None:
         raise PermanentError("tiktok.no_credential", "conta sem credencial, reconecte")
-    vault = CredentialService(session, kek)
+    credential_id = account.credential_id
+    if session_factory is None:
+        if session is None:
+            raise ValueError("sem session_factory, a sessão de quem chama é obrigatória")
+        return await _refresh_in_session(session, kek, account, credential_id, transport)
+
     async with _lock_for(account.id):
         # Lido dentro da trava: quem entrou depois usa o refresh token já trocado.
-        current = await vault.reveal(account.credential_id)
+        async with session_factory() as short:
+            client = await load_client(short, kek, account.project_id)
+            current = await CredentialService(short, kek).reveal(credential_id)
         try:
             tokens = await refresh(client=client, refresh_token=current, transport=transport)
         except TikTokRevokedError as error:
-            account.status = "revoked"
-            await session.flush()
+            await mark_revoked(None, session_factory, account.id)
             raise PermanentError("tiktok.token_revoked", str(error)) from error
-        await vault.replace(account.credential_id, tokens.refresh_token)
+        async with session_factory() as short:
+            await CredentialService(short, kek).replace(credential_id, tokens.refresh_token)
+            await short.commit()  # o refresh novo vale mais que o acesso: grava já
+    return tokens.access_token
+
+
+async def _refresh_in_session(
+    session: AsyncSession,
+    kek: KekProvider,
+    account: TokenAccount,
+    credential_id: uuid.UUID,
+    transport: httpx.AsyncBaseTransport | None,
+) -> str:
+    """Caminho clássico, na sessão de quem chama (que controla a transação)."""
+    client = await load_client(session, kek, account.project_id)
+    vault = CredentialService(session, kek)
+    async with _lock_for(account.id):
+        # Lido dentro da trava: quem entrou depois usa o refresh token já trocado.
+        current = await vault.reveal(credential_id)
+        try:
+            tokens = await refresh(client=client, refresh_token=current, transport=transport)
+        except TikTokRevokedError as error:
+            await mark_revoked(session, None, account.id)
+            raise PermanentError("tiktok.token_revoked", str(error)) from error
+        await vault.replace(credential_id, tokens.refresh_token)
         await session.commit()  # o refresh novo vale mais que o acesso: grava já
     return tokens.access_token

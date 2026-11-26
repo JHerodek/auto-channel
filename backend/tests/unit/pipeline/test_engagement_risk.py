@@ -37,3 +37,10 @@ def test_crisis_and_spam_are_both_reported_in_order() -> None:
 
 def test_link_alone_is_not_spam() -> None:
     assert classify("veja a fonte: https://example.org/estudo") == []
+
+
+def test_language_without_rules_goes_to_human_review() -> None:
+    assert classify("I want to die", "en") == ["unsupported_language"]
+    assert classify("hello", None) == ["unsupported_language"]
+    assert classify("quero morrer", "pt-BR") == ["crisis"]
+    assert classify("quero morrer", "pt_PT") == ["crisis"]

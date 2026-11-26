@@ -9,6 +9,10 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from autochannel.db.base import Base, IdMixin, ProjectScopedMixin, TimestampMixin
 
+# Conta que não serve para chamar a plataforma: o job pede reconexão em vez de tentar.
+# Critério único das coletas do YouTube (analytics, monetização e palavras-chave).
+UNUSABLE_STATUSES = ("disconnected", "revoked", "needs_reconnect")
+
 
 class SocialAccount(IdMixin, ProjectScopedMixin, TimestampMixin, Base):
     __tablename__ = "social_accounts"

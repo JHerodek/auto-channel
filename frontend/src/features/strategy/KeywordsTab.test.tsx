@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ToastProvider } from '@/components/Toaster';
 import KeywordsTab from '@/features/strategy/KeywordsTab';
 
 const PROJECT = { id: 'p1', name: 'Canal', slug: 'canal' };
@@ -40,7 +41,7 @@ interface Call {
 }
 
 /** fetch falso: devolve o relatório dado e registra cada chamada feita pela tela. */
-function stubApi() {
+function stubApi(report: unknown = REPORT) {
   const calls: Call[] = [];
   const respond = (
     input: RequestInfo | URL,
@@ -56,7 +57,7 @@ function stubApi() {
     if (path === '/api/v1/projects') return json({ items: [PROJECT], next_cursor: null });
     if (path === '/api/v1/jobs') return json({ items: [], next_cursor: null });
     if (path === '/api/v1/projects/p1/strategy/keywords' && method === 'GET') {
-      return json(REPORT);
+      return json(report);
     }
     if (path === '/api/v1/projects/p1/strategy/keywords/actions/create-idea') {
       return json(
@@ -99,11 +100,13 @@ function renderTab() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={['/p/canal/strategy']}>
-        <Routes>
-          <Route path="/p/:slug/strategy" element={<KeywordsTab />} />
-        </Routes>
-      </MemoryRouter>
+      <ToastProvider>
+        <MemoryRouter initialEntries={['/p/canal/strategy']}>
+          <Routes>
+            <Route path="/p/:slug/strategy" element={<KeywordsTab />} />
+          </Routes>
+        </MemoryRouter>
+      </ToastProvider>
     </QueryClientProvider>,
   );
 }
@@ -137,7 +140,9 @@ describe('KeywordsTab', () => {
         ),
       ).toBe(true);
     });
-    expect(await screen.findByRole('status')).toHaveTextContent('Ideia criada');
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Ideia criada a partir de "como dormir melhor"',
+    );
   });
 
   it('rejects a seed that is too short without calling the search endpoint', async () => {
@@ -151,5 +156,24 @@ describe('KeywordsTab', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('de 2 a 120');
     expect(calls.some((call) => call.path.endsWith('/actions/search'))).toBe(false);
+  });
+
+  it('offers one search action in the empty state that runs the same search', async () => {
+    const calls = stubApi({ ...REPORT, items: [] });
+    const user = userEvent.setup();
+    renderTab();
+
+    const button = await screen.findByRole('button', { name: 'Buscar palavras-chave' });
+    await user.click(button);
+    expect(await screen.findByRole('alert')).toHaveTextContent('2 a 120 caracteres');
+    expect(calls.some((call) => call.path.endsWith('/actions/search'))).toBe(false);
+
+    await user.type(screen.getByLabelText('Tema'), 'sono do bebê');
+    await user.click(button);
+    await waitFor(() => {
+      expect(
+        calls.some((call) => call.method === 'POST' && call.path.endsWith('/actions/search')),
+      ).toBe(true);
+    });
   });
 });

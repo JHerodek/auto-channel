@@ -55,6 +55,24 @@ def scene_hash(section: str, narration: str, caption: str, query: str, seconds: 
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
+def scene_content_hash(scene: Any, asset_sha: str | None = None) -> str:
+    """Hash da cena já com a origem do visual (F3-T25): prompt de vídeo, origem e provedor entram,
+    senão trocar de stock para IA, ou de provedor, reaproveitaria a chave de um job antigo.
+    Cena de stock comum mantém o hash base (o cache de render não muda).
+    """
+    base = scene_hash(
+        scene.section,
+        scene.narration_text,
+        scene.caption_text,
+        scene.visual_query_en,
+        scene.target_duration_s,
+    )
+    visual = [scene.visual_source, scene.video_prompt or "", scene.video_gen_provider or ""]
+    if visual != ["stock", "", ""]:
+        base = hashlib.sha256(json.dumps([base, visual], ensure_ascii=False).encode()).hexdigest()
+    return hashlib.sha256(f"{base}|{asset_sha}".encode()).hexdigest() if asset_sha else base
+
+
 async def _next_version(session: AsyncSession, production_id: uuid.UUID, kind: str) -> int:
     current = await session.scalar(
         select(func.max(Script.version)).where(
@@ -62,6 +80,19 @@ async def _next_version(session: AsyncSession, production_id: uuid.UUID, kind: s
         )
     )
     return int(current or 0) + 1
+
+
+async def auto_ai_sections(session: AsyncSession, project_id: uuid.UUID) -> frozenset[str]:
+    """Seções com vídeo por IA (`video_gen.auto_scenes`), só com o módulo ligado (F3-T27)."""
+    values = (await SettingsService(session).resolve_for("video_gen", project_id)).values
+    if not values.get("enabled"):
+        return frozenset()
+    return frozenset(str(item) for item in values.get("auto_scenes", []))
+
+
+def visual_source_for(section: str, ai_sections: frozenset[str]) -> str:
+    """Origem inicial da cena: vídeo por IA para as seções escolhidas, senão stock (F3-T27)."""
+    return "ai_video" if section in ai_sections else "stock"
 
 
 async def persist_version(
@@ -109,7 +140,9 @@ async def persist_version(
     await session.flush()
     if kind == "long":
         await _mark_shorts_stale(session, production_id)
+    ai_sections = await auto_ai_sections(session, project_id)
     for position, scene in enumerate(content.scenes):
+        source = visual_source_for(scene.section, ai_sections)
         session.add(
             Scene(
                 project_id=project_id,
@@ -118,7 +151,8 @@ async def persist_version(
                 section=scene.section,
                 narration_text=scene.narration_text,
                 caption_text=scene.caption_text,
-                visual_source="stock",
+                visual_source=source,
+                video_prompt=scene.visual_query_en if source == "ai_video" else "",
                 visual_query_en=scene.visual_query_en,
                 target_duration_s=scene.target_duration_s,
                 content_hash=scene_hash(

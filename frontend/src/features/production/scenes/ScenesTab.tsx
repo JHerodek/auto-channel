@@ -2,6 +2,7 @@ import { useState } from 'react';
 
 import { EmptyState } from '@/components/EmptyState';
 import { QueryError } from '@/components/QueryError';
+import { Skeleton } from '@/components/Skeleton';
 import { t } from '@/lib/i18n';
 
 import { useScenes, useScriptScenes } from './api';
@@ -11,11 +12,12 @@ import { SceneRow } from './SceneRow';
 interface ScenesTabProps {
   projectId: string;
   productionId: string;
+  /** Leva à aba Roteiro (ação do estado vazio). */
+  onGoToScript?: () => void;
 }
 
-// TODO(F3-T28): capítulo do manual sobre a aba Cenas (docs/manual/producao.md).
 /** Aba Cenas do Estúdio (`?tab=scenes`): uma linha por cena e a barra de re-render. */
-export function ScenesTab({ projectId, productionId }: ScenesTabProps) {
+export function ScenesTab({ projectId, productionId, onGoToScript }: ScenesTabProps) {
   const scenes = useScenes(projectId, productionId);
   const script = useScriptScenes(projectId, productionId);
   // Cenas editadas desde o último re-render (a barra mostra o total).
@@ -24,20 +26,27 @@ export function ScenesTab({ projectId, productionId }: ScenesTabProps) {
   if (scenes.isError) {
     return <QueryError message={t('scenes.loadFailed')} onRetry={() => void scenes.refetch()} />;
   }
-  if (scenes.data === undefined) return <p className="text-muted">{t('scenes.loading')}</p>;
+  if (scenes.data === undefined) return <Skeleton rows={4} label={t('scenes.loading')} />;
   if (scenes.data.length === 0) {
     return (
-      <EmptyState title={t('scenes.empty.title')} description={t('scenes.empty.description')} />
+      <EmptyState
+        title={t('scenes.empty.title')}
+        description={t('scenes.empty.description')}
+        {...(onGoToScript
+          ? { action: { label: t('scenes.empty.action'), onClick: onGoToScript } }
+          : {})}
+      />
     );
   }
 
-  const scriptScenes = script.data?.scenes ?? [];
+  // O vínculo cena-roteiro é pelo id da cena (posições e índices podem divergir entre as listas).
+  const scriptById = new Map((script.data?.scenes ?? []).map((item) => [item.id, item] as const));
 
   return (
     <div className="flex flex-col gap-4 pb-20">
       <ol className="flex flex-col gap-4">
-        {scenes.data.map((scene, index) => {
-          const source = scriptScenes[index];
+        {scenes.data.map((scene) => {
+          const source = scriptById.get(scene.id);
           return (
             <li key={scene.id}>
               <SceneRow
@@ -46,6 +55,7 @@ export function ScenesTab({ projectId, productionId }: ScenesTabProps) {
                 scene={scene}
                 section={source?.section ?? 'body'}
                 narration={source?.narration_text ?? ''}
+                narrationLoading={script.isPending}
                 onEdited={(sceneId) => {
                   setChanged((prev) => new Set(prev).add(sceneId));
                 }}
@@ -54,7 +64,12 @@ export function ScenesTab({ projectId, productionId }: ScenesTabProps) {
           );
         })}
       </ol>
-      <RerenderBar projectId={projectId} productionId={productionId} changedCount={changed.size} />
+      <RerenderBar
+        projectId={projectId}
+        productionId={productionId}
+        changedCount={changed.size}
+        anchorSceneId={scenes.data[0]?.id ?? ''}
+      />
     </div>
   );
 }

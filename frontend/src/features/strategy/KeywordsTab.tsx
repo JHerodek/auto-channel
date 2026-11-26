@@ -4,12 +4,18 @@ import { useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 
 import { api } from '@/api/client';
+import type { components } from '@/api/schema';
+import { EmptyState } from '@/components/EmptyState';
 import { QueryError } from '@/components/QueryError';
+import { useToast } from '@/components/Toaster';
 import { JOB_RULE, useEventStream } from '@/hooks/useEventStream';
 import type { InvalidationRule } from '@/hooks/useEventStream';
+import { fill } from '@/lib/format';
 import { t } from '@/lib/i18n';
 import { problemMessage } from '@/lib/problem';
 
+import { LoadingBlock } from '../charts/LoadingBlock';
+import { useProjectBySlug } from '../charts/useProjectBySlug';
 import { JobProgress } from '../queue/JobProgress';
 
 const KEYWORDS_PATH = '/api/v1/projects/{project_id}/strategy/keywords';
@@ -26,22 +32,15 @@ const KEYWORD_RULES: readonly InvalidationRule[] = [
 
 type SortKey = 'term' | 'score' | 'popularity';
 
-interface KeywordRow {
-  term: string;
-  score: number;
-  sources: string[];
-  popularity: number | null;
-  in_titles: boolean;
-}
+type KeywordRow = components['schemas']['KeywordItemOut'];
 
 /** Aba Palavras-chave (F4-T04, rota /p/:slug/strategy): pesquisar, ordenar e criar ideias. */
 export default function KeywordsTab() {
   useEventStream(undefined, KEYWORD_RULES);
   const { slug = '' } = useParams();
   const queryClient = useQueryClient();
-  const projects = api.useQuery('get', '/api/v1/projects', { params: { query: { limit: 100 } } });
-  const project = projects.data?.items.find((item) => item.slug === slug);
-  const projectId = project?.id ?? '';
+  const toast = useToast();
+  const { projects, projectId, notFound } = useProjectBySlug(slug);
 
   const report = api.useQuery(
     'get',
@@ -49,7 +48,13 @@ export default function KeywordsTab() {
     { params: { path: { project_id: projectId } } },
     { enabled: projectId !== '' },
   );
-  const jobs = api.useQuery('get', '/api/v1/jobs', { params: { query: { limit: 50 } } });
+  // Só os jobs deste projeto (o SSE `job.updated` refaz a consulta).
+  const jobs = api.useQuery(
+    'get',
+    '/api/v1/jobs',
+    { params: { query: { project_id: projectId, limit: 50 } } },
+    { enabled: projectId !== '' },
+  );
   const search = api.useMutation('post', SEARCH_PATH);
   const createIdea = api.useMutation('post', CREATE_IDEA_PATH);
 
@@ -58,17 +63,16 @@ export default function KeywordsTab() {
   const [jobId, setJobId] = useState<string | null>(null);
   const [sortKey, setSortKey] = useState<SortKey>('score');
   const [sortDesc, setSortDesc] = useState(true);
-  const [createdTerm, setCreatedTerm] = useState<string | null>(null);
 
   // Job de pesquisa em andamento (o SSE atualiza a lista de jobs). Job terminal não trava o botão.
   const runningJob = (jobs.data?.items ?? []).find(
     (job) => job.id === jobId && (job.status === 'queued' || job.status === 'leased'),
-  ) as { progress: number | null; progress_message: string | null } | undefined;
+  );
   const jobRunning = runningJob !== undefined;
 
   const data = report.data;
   const rows = useMemo<KeywordRow[]>(() => {
-    const items = (data?.items ?? []) as KeywordRow[];
+    const items: KeywordRow[] = data?.items ?? [];
     const sorted = [...items].sort((left, right) => {
       if (sortKey === 'term') return left.term.localeCompare(right.term, 'pt-BR');
       const leftValue = sortKey === 'score' ? left.score : (left.popularity ?? -1);
@@ -89,28 +93,40 @@ export default function KeywordsTab() {
 
   function startSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    runSearch();
+  }
+
+  /** Mesma ação do botão "Pesquisar" do cabeçalho; semente inválida foca o campo. */
+  function runSearch() {
     const trimmed = seed.trim().replace(/\s+/g, ' ');
     if (trimmed.length < MIN_SEED || trimmed.length > MAX_SEED) {
       setSeedError(t('strategy.keywords.seedHint'));
+      document.getElementById('keyword-seed')?.focus();
       return;
     }
     setSeedError(null);
+    if (search.isPending || jobRunning) return; // evita busca duplicada (Enter repetido)
+    search.reset();
+    createIdea.reset();
     search.mutate(
       { params: { path: { project_id: projectId } }, body: { seed: trimmed } },
       {
         onSuccess: (result) => {
           setJobId(result.job_id);
+          void queryClient.invalidateQueries({ queryKey: ['get', '/api/v1/jobs'] });
+          void queryClient.invalidateQueries({ queryKey: ['get', KEYWORDS_PATH] });
         },
       },
     );
   }
 
   function createFromRow(term: string) {
+    createIdea.reset();
     createIdea.mutate(
       { params: { path: { project_id: projectId } }, body: { term } },
       {
         onSuccess: () => {
-          setCreatedTerm(term);
+          toast.show(fill(t('strategy.keywords.ideaCreatedFor'), { term }), 'success');
           void queryClient.invalidateQueries({
             queryKey: ['get', '/api/v1/projects/{project_id}/ideas'],
           });
@@ -121,7 +137,21 @@ export default function KeywordsTab() {
 
   const actionError = search.error ?? createIdea.error ?? null;
 
-  if (projects.isError) return <QueryError message={t('strategy.keywords.loadError')} />;
+  if (projects.isError) {
+    return (
+      <QueryError
+        message={t('strategy.keywords.loadError')}
+        onRetry={() => void projects.refetch()}
+      />
+    );
+  }
+  if (notFound) {
+    return (
+      <p role="status" className="text-sm text-muted">
+        {t('strategy.posting.projectNotFound')}
+      </p>
+    );
+  }
   if (report.isError) {
     return (
       <QueryError
@@ -153,7 +183,7 @@ export default function KeywordsTab() {
   return (
     <section className="space-y-6 p-4">
       <header className="space-y-1">
-        <h1 className="text-2xl font-semibold">{t('strategy.keywords.title')}</h1>
+        <h2 className="text-xl font-semibold">{t('strategy.keywords.title')}</h2>
         <p className="text-sm text-muted">
           {data?.youtube_suggest
             ? t('strategy.keywords.youtubeOn')
@@ -174,7 +204,7 @@ export default function KeywordsTab() {
             }}
             aria-invalid={seedError !== null}
             aria-describedby={seedError ? 'keyword-seed-error' : undefined}
-            className="min-w-[16rem] flex-1 rounded-[var(--radius-control)] border border-border bg-surface px-3 py-2"
+            className="w-full min-w-0 flex-1 rounded-[var(--radius-control)] border border-border bg-surface px-3 py-2 sm:w-auto"
           />
           <button
             type="submit"
@@ -185,14 +215,14 @@ export default function KeywordsTab() {
           </button>
         </div>
         {seedError ? (
-          <p id="keyword-seed-error" role="alert" className="text-sm text-danger">
+          <p id="keyword-seed-error" role="alert" className="text-sm text-danger-fg">
             {seedError}
           </p>
         ) : null}
       </form>
 
       {actionError ? (
-        <p role="alert" className="text-danger">
+        <p role="alert" className="text-danger-fg">
           {problemMessage(actionError) ?? t('problem.generic')}
         </p>
       ) : null}
@@ -210,17 +240,14 @@ export default function KeywordsTab() {
         </p>
       ))}
 
-      {createdTerm ? (
-        <p role="status" className="text-sm">
-          {t('strategy.keywords.ideaCreated')}
-        </p>
-      ) : null}
-
-      {rows.length === 0 && !report.isLoading ? (
-        <div className="space-y-1">
-          <h2 className="font-medium">{t('strategy.keywords.empty.title')}</h2>
-          <p className="text-sm text-muted">{t('strategy.keywords.empty.description')}</p>
-        </div>
+      {report.isPending ? (
+        <LoadingBlock className="h-32" />
+      ) : rows.length === 0 ? (
+        <EmptyState
+          title={t('strategy.keywords.empty.title')}
+          description={t('strategy.keywords.empty.description')}
+          action={{ label: t('strategy.keywords.empty.action'), onClick: runSearch }}
+        />
       ) : (
         <table className="w-full text-left">
           <caption className="sr-only">{t('strategy.keywords.title')}</caption>
@@ -266,6 +293,7 @@ export default function KeywordsTab() {
                       createFromRow(row.term);
                     }}
                     disabled={createIdea.isPending}
+                    className="rounded-[var(--radius-control)] border border-border px-3 py-1 text-text hover:bg-surface-2 disabled:opacity-50"
                     aria-label={`${t('strategy.keywords.createIdea')}: ${row.term}`}
                   >
                     {t('strategy.keywords.createIdea')}

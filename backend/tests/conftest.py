@@ -16,6 +16,11 @@ from autochannel.db.engine import create_engine
 from autochannel.db.models.user import User
 
 LOCAL_BASE_URL = "http://127.0.0.1:8000"
+# Perfil hybrid (F6-T05): domínio fictício e valores de teste inventados (nunca reais).
+HYBRID_PUBLIC_HOST = "painel.teste.local"
+HYBRID_BASE_URL = f"https://{HYBRID_PUBLIC_HOST}"
+HYBRID_SETUP_TOKEN = "token-de-configuracao-de-teste-0000000000"  # noqa: S105
+HYBRID_PASSWORD = "senha-do-painel-0000"  # noqa: S105  (senha de teste, inventada)
 
 
 def migrated_db_url(tmp_path: Path, name: str = "app.db") -> str:
@@ -71,13 +76,29 @@ def local_client(local_security: SecuritySettings, tmp_path: Path) -> TestClient
 
 
 @pytest.fixture(autouse=True, scope="session")
-def _no_real_aws_credentials() -> Iterator[None]:
-    """Guarda da F6 (regra 1): nenhum teste usa credencial AWS real, nem perfil do usuário."""
-    with pytest.MonkeyPatch.context() as mp:
-        mp.setenv("AWS_ACCESS_KEY_ID", "testing")
-        mp.setenv("AWS_SECRET_ACCESS_KEY", "testing")
-        mp.setenv("AWS_SECURITY_TOKEN", "testing")
-        mp.setenv("AWS_SESSION_TOKEN", "testing")
-        mp.setenv("AWS_DEFAULT_REGION", "us-east-1")
-        mp.delenv("AWS_PROFILE", raising=False)
+def _aws_test_guard() -> Iterator[None]:
+    """Testes nunca usam credenciais AWS reais (F6-T02, regra 1 da F6)."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("AWS_ACCESS_KEY_ID", "testing")
+        patch.setenv("AWS_SECRET_ACCESS_KEY", "testing")
+        patch.setenv("AWS_SECURITY_TOKEN", "testing")
+        patch.setenv("AWS_SESSION_TOKEN", "testing")
+        patch.setenv("AWS_DEFAULT_REGION", "us-east-1")
+        patch.delenv("AWS_PROFILE", raising=False)
         yield
+
+
+def hybrid_security() -> SecuritySettings:
+    """Segurança do perfil hybrid: Host fixo no domínio público, sem token de instância."""
+    return build_security_settings(8000, deploy_profile="hybrid", public_host=HYBRID_PUBLIC_HOST)
+
+
+def complete_hybrid_setup(client: TestClient) -> str:
+    """Faz a configuração inicial do painel e devolve o código de recuperação."""
+    response = client.post(
+        "/api/v1/auth/setup",
+        json={"setup_token": HYBRID_SETUP_TOKEN, "password": HYBRID_PASSWORD},
+    )
+    assert response.status_code == 200, response.text
+    code: str = response.json()["recovery_code"]
+    return code

@@ -98,6 +98,40 @@ async function createKek(vault: SecretVault, file: string): Promise<string> {
 }
 
 /**
+ * Guarda um segredo (ex.: token do agente, F6-T05) cifrado pelo cofre, na escrita atômica.
+ * Mesmo mecanismo da KEK: o texto puro não vai ao disco.
+ */
+export async function saveSecret(vault: SecretVault, file: string, plain: string): Promise<void> {
+  if (!(await vault.isAvailable())) {
+    throw new KekUnavailableError();
+  }
+  await writeAtomic(file, await vault.encrypt(plain));
+}
+
+/**
+ * Lê um segredo guardado por `saveSecret`. Arquivo ausente ou ilegível devolve `null`: o usuário
+ * informa o valor de novo, e o arquivo ilegível não é apagado.
+ */
+export async function loadSecret(vault: SecretVault, file: string): Promise<string | null> {
+  if (!existsSync(file)) return null;
+  try {
+    const blob = await fs.readFile(file);
+    if (blob.length === 0) return null;
+    const decrypted = await vault.decrypt(blob);
+    if (decrypted.shouldReEncrypt) {
+      try {
+        await writeAtomic(file, await vault.encrypt(decrypted.plain));
+      } catch {
+        // Blob antigo continua legível: tenta de novo no próximo início.
+      }
+    }
+    return decrypted.plain;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Copia o `kek.bin` ilegível para `kek.bin.<data>.bak` ao lado dele. Se a cópia falhar, a KEK
  * nova não é criada: o erro sobe e o arquivo original continua intacto.
  */

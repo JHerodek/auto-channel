@@ -30,7 +30,7 @@ class FakeMeta:
         self.calls.append(f"{request.method} {path}")
         if request.method == "POST" and path.endswith("/media") and "media_publish" not in path:
             return httpx.Response(
-                200, json={"id": "cont-1", "uri": f"https://{UPLOAD}/ig-api-upload/v21.0/cont-1"}
+                200, json={"id": "111", "uri": f"https://{UPLOAD}/ig-api-upload/v21.0/111"}
             )
         if request.url.host == UPLOAD:
             self.uploads.append(request)
@@ -41,7 +41,7 @@ class FakeMeta:
         if request.method == "GET":
             return httpx.Response(200, json={"status_code": self.final_status, "status": "boom"})
         if path.endswith("/media_publish"):
-            return httpx.Response(200, json={"id": "media-9"})
+            return httpx.Response(200, json={"id": "999"})
         raise AssertionError(f"chamada inesperada: {request.method} {request.url}")
 
 
@@ -75,7 +75,7 @@ def _pub(
 
 
 def _publisher() -> InstagramPublisher:
-    return InstagramPublisher(login_type=LOGIN, ig_user_id="ig-1", poll_interval_s=0)
+    return InstagramPublisher(login_type=LOGIN, ig_user_id="1784", poll_interval_s=0)
 
 
 async def test_happy_path_creates_uploads_waits_and_publishes(tmp_path: Path) -> None:
@@ -84,18 +84,18 @@ async def test_happy_path_creates_uploads_waits_and_publishes(tmp_path: Path) ->
 
     result = await _publisher().upload(_pub(tmp_path / "reel.mp4"), _ctx(meta, saved))
 
-    assert result.external_id == "media-9"
+    assert result.external_id == "999"
     assert meta.calls == [
-        "POST /v21.0/ig-1/media",
-        "POST /ig-api-upload/v21.0/cont-1",
-        "GET /v21.0/cont-1",
-        "POST /v21.0/ig-1/media_publish",
+        "POST /v21.0/1784/media",
+        "POST /ig-api-upload/v21.0/111",
+        "GET /v21.0/111",
+        "POST /v21.0/1784/media_publish",
     ]
     upload = meta.uploads[0]
     assert upload.headers["Authorization"] == f"OAuth {STUB_TOKEN}"
     assert upload.headers["offset"] == "0"
     assert upload.headers["file_size"] == str(len(upload.content))
-    assert saved[0]["container_id"] == "cont-1"  # gravado antes dos bytes
+    assert saved[0]["container_id"] == "111"  # gravado antes dos bytes
 
 
 async def test_failed_upload_is_retryable_and_the_resume_keeps_the_container(
@@ -110,8 +110,8 @@ async def test_failed_upload_is_retryable_and_the_resume_keeps_the_container(
         await _publisher().upload(_pub(path), _ctx(meta, saved))
     resumed = await _publisher().upload(_pub(path), _ctx(meta, [], resume=saved[-1]))
 
-    assert resumed.external_id == "media-9"
-    assert meta.calls.count("POST /v21.0/ig-1/media") == 1  # o contêiner não foi refeito
+    assert resumed.external_id == "999"
+    assert meta.calls.count("POST /v21.0/1784/media") == 1  # o contêiner não foi refeito
 
 
 async def test_error_status_fails_with_the_meta_message(tmp_path: Path) -> None:
@@ -127,12 +127,12 @@ async def test_error_status_fails_with_the_meta_message(tmp_path: Path) -> None:
 
 def test_login_type_has_no_default() -> None:
     with pytest.raises(TypeError):
-        InstagramPublisher(ig_user_id="ig-1")  # type: ignore[call-arg]
+        InstagramPublisher(ig_user_id="1784")  # type: ignore[call-arg]
 
 
 def test_unknown_login_type_is_refused() -> None:
     with pytest.raises(PermanentError):
-        InstagramPublisher(login_type="outro", ig_user_id="ig-1")
+        InstagramPublisher(login_type="outro", ig_user_id="1784")
 
 
 async def test_validate_checks_duration_orientation_and_caption(tmp_path: Path) -> None:
@@ -153,7 +153,7 @@ async def test_validate_checks_duration_orientation_and_caption(tmp_path: Path) 
         ({"error": {"code": 190, "message": "x"}}, "reconecte a conta"),
         ({"error": {"code": 200, "message": "x"}}, "revisão da Meta"),
         ({"error": {"code": 4, "message": "x"}}, "tentada de novo"),
-        ({"error": {"code": 999, "message": "algo"}}, "algo"),
+        ({"error": {"code": 999, "message": "algo"}}, "recusou a publicação"),
         ({}, "recusou a publicação"),
     ],
 )
@@ -161,5 +161,56 @@ def test_meta_errors_become_actionable_messages(body: dict[str, Any], expected: 
     assert expected in user_message(body)
 
 
-def test_status_error_mentions_the_failure() -> None:
-    assert "falhou" in status_error_message({"status": "bad codec"})
+def test_status_error_mentions_the_failure_without_the_raw_detail() -> None:
+    message = status_error_message({"status": "bad codec"})
+    assert "falhou" in message
+    assert "bad codec" not in message  # o detalhe cru vai só ao log
+
+
+def test_raw_meta_message_never_reaches_the_user() -> None:
+    assert "algo" not in user_message({"error": {"code": 999, "message": "algo"}})
+
+
+async def test_retry_after_a_publish_that_reached_meta_does_not_publish_twice(
+    tmp_path: Path,
+) -> None:
+    publishes: list[int] = []
+    container = {"status": "FINISHED"}
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if request.url.host == UPLOAD:
+            return httpx.Response(200, json={"success": True})
+        if request.method == "POST" and path.endswith("/media_publish"):
+            publishes.append(1)
+            container["status"] = "PUBLISHED"  # a Meta publicou...
+            return httpx.Response(503)  # ...e a resposta se perdeu na rede
+        if request.method == "POST" and path.endswith("/media"):
+            return httpx.Response(
+                200, json={"id": "111", "uri": f"https://{UPLOAD}/ig-api-upload/v21.0/111"}
+            )
+        if request.method == "GET":
+            return httpx.Response(200, json={"status_code": container["status"]})
+        raise AssertionError(f"chamada inesperada: {request.method} {request.url}")
+
+    saved: list[dict[str, Any]] = []
+
+    async def save(state: dict[str, Any]) -> None:
+        saved.append(dict(state))
+
+    def ctx(resume: dict[str, Any] | None) -> UploadContext:
+        return UploadContext(
+            access_token=STUB_TOKEN,
+            save_state=save,
+            resume_state=resume,
+            transport=httpx.MockTransport(handle),
+        )
+
+    publisher, pub = _publisher(), _pub(tmp_path / "a.mp4")
+    with pytest.raises(RetryableError):
+        await publisher.upload(pub, ctx(None))
+    assert saved[-1]["publishing"] is True
+
+    result = await publisher.upload(pub, ctx(saved[-1]))
+    assert result.external_id == "111"  # TODO(F5-T26): o media id não é conhecido nesse caso
+    assert publishes == [1]  # só uma publicação chegou à Meta

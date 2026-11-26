@@ -30,6 +30,7 @@ ASSET_KINDS = frozenset(
         "render",
         "thumbnail",
         "logo",
+        "waveform",
     }
 )
 HASH_BLOCK = 1024 * 1024

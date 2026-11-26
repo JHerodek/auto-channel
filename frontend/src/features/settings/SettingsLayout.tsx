@@ -8,6 +8,7 @@ const SECTIONS = [
   'models',
   'voices',
   'render',
+  'video',
   'storage',
   'system',
   'appearance',

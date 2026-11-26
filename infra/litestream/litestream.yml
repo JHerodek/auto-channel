@@ -1,0 +1,10 @@
+# Réplica contínua do SQLite para o S3 (F6-T04b). Copie para /etc/litestream.yml na instância.
+#
+# Sem credencial neste arquivo: o Litestream usa a cadeia padrão da AWS, que pega o papel IAM
+# da EC2 (perfil de instância, iam.tf). Região e bucket vêm de variáveis de ambiente no
+# EnvironmentFile (/etc/autochannel.env): AWS_REGION e LITESTREAM_BUCKET (saída bucket_name).
+# O prefixo backup/ fica fora de qualquer regra de expiração (s3.tf, storage/lifecycle.py).
+dbs:
+  - path: /var/lib/autochannel/data/autochannel.db
+    replica:
+      url: s3://${LITESTREAM_BUCKET}/backup/autochannel.db

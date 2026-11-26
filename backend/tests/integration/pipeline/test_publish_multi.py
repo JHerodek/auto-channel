@@ -155,6 +155,9 @@ async def test_failure_in_one_platform_does_not_stop_the_other(
     instagram_pub = await _add_instagram(factory, project_id, production_id)
     picker = _PerPlatform(failing="instagram")
     monkeypatch.setattr(publish, "publisher_for", picker)
+    monkeypatch.setattr(
+        publish, "publisher_for_account", lambda account, _pick=picker: _pick(account.platform)
+    )
     ctx = _ctx(factory, project_id, tmp_path)
 
     with pytest.raises(PermanentError):
@@ -185,6 +188,9 @@ async def test_rerunning_a_finished_platform_does_not_send_again(
     instagram_pub = await _add_instagram(factory, project_id, production_id)
     picker = _PerPlatform(failing="none")
     monkeypatch.setattr(publish, "publisher_for", picker)
+    monkeypatch.setattr(
+        publish, "publisher_for_account", lambda account, _pick=picker: _pick(account.platform)
+    )
     ctx = _ctx(factory, project_id, tmp_path)
     payload = {"publication_id": str(instagram_pub)}
 
@@ -206,6 +212,11 @@ async def test_validation_problems_fail_before_any_upload(
     instagram_pub = await _add_instagram(factory, project_id, production_id)
     strict = FakePublisher(platform="instagram", problems=["aspect_not_vertical"])
     monkeypatch.setattr(publish, "publisher_for", lambda platform: strict)
+    monkeypatch.setattr(
+        publish,
+        "publisher_for_account",
+        lambda account, _pick=lambda platform: strict: _pick(account.platform),
+    )
     ctx = _ctx(factory, project_id, tmp_path)
 
     with pytest.raises(PermanentError) as info:

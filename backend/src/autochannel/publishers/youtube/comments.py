@@ -20,10 +20,9 @@ from autochannel.publishers.youtube.upload import UploadAuth, raise_for_status
 COMMENT_THREADS_URL = "https://www.googleapis.com/youtube/v3/commentThreads"
 COMMENTS_URL = "https://www.googleapis.com/youtube/v3/comments"
 PAGE_SIZE = 100
-# Limite por vídeo e por varredura (300 comentários). Protege a cota de upload: na primeira
-# coleta, comentários mais antigos que isso ficam de fora; as varreduras seguintes param no
-# primeiro comentário já conhecido.
+# Page cap per video and sweep (F3-T07a, 0f1feb1): protects the upload quota, 300 comments max.
 MAX_PAGES = 3
+MAX_REPLY_PAGES = 5  # anti-duplicate lookup: up to 500 replies under one comment
 REQUEST_TIMEOUT = httpx.Timeout(60.0, connect=30.0)
 
 BeforePage = Callable[[], Awaitable[None]]
@@ -168,3 +167,50 @@ async def insert_reply(
     if response.status_code not in (200, 201):
         raise_for_status(response)
     return str(response.json()["id"])
+
+
+def _same_text(left: str, right: str) -> bool:
+    return " ".join(left.split()) == " ".join(right.split())
+
+
+async def find_own_reply(
+    client: httpx.AsyncClient,
+    auth: UploadAuth,
+    parent_id: str,
+    own_channel_id: str,
+    text: str,
+    *,
+    before_next_page: BeforePage | None = None,
+) -> str | None:
+    """Id da resposta do PRÓPRIO canal com este texto sob `parent_id`, se já existir.
+
+    Evita resposta duplicada quando o `comments.insert` deu certo mas a resposta HTTP se perdeu.
+    Pagina com `pageToken` (até `MAX_REPLY_PAGES` páginas de 100). A cota da 1ª página é do
+    chamador; `before_next_page` é chamado antes de cada página seguinte (1 unidade cada).
+    """
+    page_token: str | None = None
+    for page in range(MAX_REPLY_PAGES):
+        if page > 0 and before_next_page is not None:
+            await before_next_page()
+        params = {
+            "part": "snippet",
+            "parentId": parent_id,
+            "maxResults": str(PAGE_SIZE),
+            "textFormat": "plainText",
+        }
+        if page_token:
+            params["pageToken"] = page_token
+        response = await send_authorized(client, auth, "GET", COMMENTS_URL, params=params)
+        if response.status_code != 200:
+            raise_for_status(response)
+        payload = response.json()
+        for item in payload.get("items", []):
+            snippet = item.get("snippet") or {}
+            author = (snippet.get("authorChannelId") or {}).get("value", "")
+            shown = str(snippet.get("textOriginal") or snippet.get("textDisplay") or "")
+            if own_channel_id and author == own_channel_id and _same_text(shown, text):
+                return str(item["id"])
+        page_token = payload.get("nextPageToken")
+        if not page_token:
+            break
+    return None

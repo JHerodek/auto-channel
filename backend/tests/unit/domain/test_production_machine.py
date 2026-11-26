@@ -24,6 +24,9 @@ VALID: list[tuple[ProductionStatus, str, dict[str, Any], ProductionStatus, list[
     (S.PRODUCING, "render_ready", {"have_seo": True, "have_thumbnail": True}, S.REVIEW, []),
     (S.REVIEW, "schedule", {}, S.SCHEDULED, ["publish.schedule"]),
     (S.SCHEDULED, "start_publish", {}, S.PUBLISHING, ["publish.upload"]),
+    (S.REVIEW, "start_distribution", {}, S.PUBLISHING, []),  # F5-T19: matriz de distribuição
+    (S.SCHEDULED, "start_distribution", {}, S.PUBLISHING, []),
+    (S.PUBLISHED, "reopen_distribution", {}, S.PUBLISHING, []),  # F5-T31: retry após fechar
     (S.PUBLISHING, "published", {}, S.PUBLISHED, []),
     (S.REVIEW, "export", {}, S.EXPORTED, ["export.package"]),
 ]
@@ -123,3 +126,11 @@ def test_stock_job_carries_the_stock_rate_key() -> None:
 
     jobs = {job.type: job for job in result.jobs}
     assert jobs["assets.resolve"].rate_key == STOCK_RATE_KEY
+
+
+@pytest.mark.parametrize("origin", [S.PRODUCING, S.PUBLISHING, S.PUBLISHED, S.IDEA])
+def test_start_distribution_is_refused_outside_review_or_scheduled(
+    origin: ProductionStatus,
+) -> None:
+    with pytest.raises(DomainError):
+        transition(ProductionState(origin), "start_distribution", now=NOW)

@@ -76,3 +76,75 @@ async def test_composite_keeps_working_when_one_provider_fails() -> None:
     found = await composite.search("calm night", min_width=720, orientation="landscape")
 
     assert [c.provider for c in found] == ["pixabay"]
+
+
+async def test_client_error_is_a_provider_error_and_the_composite_falls_back() -> None:
+    from autochannel.providers.llm.errors import ProviderRequestError
+
+    bad = PixabayProvider("test-key-0000", transport=_transport(status=400))
+    with pytest.raises(ProviderRequestError):
+        await bad.search("calm night", min_width=720, orientation="landscape")
+
+    class Other:
+        name = "pexels"
+
+        async def search(self, *args: object, **kwargs: object) -> list[object]:
+            return []
+
+    composite = MultiStockProvider([bad, PixabayProvider("test-key-0000", transport=_transport())])
+    found = await composite.search("calm night", min_width=720, orientation="landscape")
+    assert [c.provider for c in found] == ["pixabay"]
+
+
+async def test_not_found_does_not_crash_the_composite() -> None:
+    failing = PixabayProvider("test-key-0000", transport=_transport(status=404))
+    healthy = PixabayProvider("test-key-0000", transport=_transport())
+    composite = MultiStockProvider([failing, healthy])
+    assert len(await composite.search("x", min_width=720, orientation="landscape")) == 1
+
+
+async def test_composite_also_survives_a_raw_http_error() -> None:
+    class Raw:
+        name = "pexels"
+
+        async def search(self, *args: object, **kwargs: object) -> list[object]:
+            raise httpx.ReadError("boom")
+
+    healthy = PixabayProvider("test-key-0000", transport=_transport())
+    composite = MultiStockProvider([Raw(), healthy])  # type: ignore[list-item]
+    assert len(await composite.search("x", min_width=720, orientation="landscape")) == 1
+
+
+async def test_long_query_is_truncated_to_the_api_limit() -> None:
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.url.params["q"])
+        return httpx.Response(200, json={"hits": []})
+
+    provider = PixabayProvider("test-key-0000", transport=httpx.MockTransport(handler))
+    await provider.search("a" * 300, min_width=720, orientation="landscape")
+    assert len(seen[0]) == 100
+
+
+async def test_preview_is_the_documented_thumbnail_of_a_variant() -> None:
+    with_thumb = {
+        **HIT,
+        "videos": {
+            **HIT["videos"],
+            "small": {**HIT["videos"]["medium"], "thumbnail": "https://cdn.example/small.jpg"},
+            "large": {**HIT["videos"]["medium"], "thumbnail": "https://cdn.example/large.jpg"},
+        },
+    }
+    provider = PixabayProvider("test-key-0000", transport=_transport(body={"hits": [with_thumb]}))
+    found = await provider.search("x", min_width=720, orientation="landscape")
+    assert found[0].preview_url == "https://cdn.example/small.jpg"  # a menor serve de prévia
+
+
+async def test_preview_is_empty_when_the_api_gives_no_thumbnail() -> None:
+    """`picture_id` não consta na API de vídeos: nada de URL inventada a partir dele."""
+    legacy = PixabayProvider(
+        "test-key-0000", transport=_transport(body={"hits": [{**HIT, "picture_id": "123456"}]})
+    )
+    found = await legacy.search("x", min_width=720, orientation="landscape")
+    assert found[0].preview_url == ""

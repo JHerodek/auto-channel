@@ -31,14 +31,14 @@ function json(body: unknown, status = 200): Response {
 }
 
 /** Fake do backend: a lista reflete o último apply/revert, como o servidor faria. */
-function stubInsightsApi() {
+function stubInsightsApi(empty = false) {
   let applied = false;
   const posted: string[] = [];
   vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(urlOf(input), 'http://localhost');
     const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
     if (url.pathname === `/api/v1/projects/${PROJECT_ID}/insights` && method === 'GET') {
-      return Promise.resolve(json([insight(applied)]));
+      return Promise.resolve(json(empty ? [] : [insight(applied)]));
     }
     if (url.pathname.endsWith('/actions/apply') && method === 'POST') {
       posted.push(url.pathname);
@@ -74,7 +74,7 @@ describe('InsightsPanel', () => {
     const user = userEvent.setup();
     renderPanel();
 
-    await user.click(await screen.findByRole('button', { name: 'Aplicar ao prompt' }));
+    await user.click(await screen.findByRole('button', { name: /^Aplicar ao prompt/ }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(INSTRUCTION)).toBeInTheDocument();
     expect(posted).toHaveLength(0);
@@ -90,7 +90,7 @@ describe('InsightsPanel', () => {
     const user = userEvent.setup();
     renderPanel();
 
-    await user.click(await screen.findByRole('button', { name: 'Aplicar ao prompt' }));
+    await user.click(await screen.findByRole('button', { name: /^Aplicar ao prompt/ }));
     await user.click(
       within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancelar' }),
     );
@@ -104,13 +104,22 @@ describe('InsightsPanel', () => {
     const user = userEvent.setup();
     renderPanel();
 
-    await user.click(await screen.findByRole('button', { name: 'Aplicar ao prompt' }));
+    await user.click(await screen.findByRole('button', { name: /^Aplicar ao prompt/ }));
     await user.click(
       within(await screen.findByRole('dialog')).getByRole('button', { name: 'Aplicar' }),
     );
-    await user.click(await screen.findByRole('button', { name: 'Desfazer' }));
+    await user.click(await screen.findByRole('button', { name: /^Desfazer/ }));
 
-    expect(await screen.findByRole('button', { name: 'Aplicar ao prompt' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /^Aplicar ao prompt/ })).toBeInTheDocument();
     expect(posted.at(-1)).toBe(`/api/v1/projects/${PROJECT_ID}/insights/i1/actions/revert`);
+  });
+
+  it('explica quando os insights chegam (D+7) no estado vazio, sem ação', async () => {
+    stubInsightsApi(true);
+    renderPanel();
+
+    expect(await screen.findByText('Ainda não há insights de retenção')).toBeInTheDocument();
+    expect(screen.getByText(/D\+7/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Aplicar/ })).not.toBeInTheDocument();
   });
 });

@@ -15,13 +15,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { createMainWindow } from "./window";
 import { defaultConfig, loadConfig, saveConfig, type DesktopConfig } from "./desktop-config";
-import { createTray } from "./tray";
+import { createTray, setTrayAgentLabel } from "./tray";
 import { shouldHideOnClose } from "./tray-menu";
 import { hasActiveWork, requestQuit, type QuitChoice } from "./quit";
 import { applyAutoStart, startsHidden } from "./autostart";
 import { type AppNotification, handleSseEvent, subscribeEvents } from "./notifications";
 import { assertTrustedSender } from "./security";
-import { IPC } from "../shared/ipc";
+import { type AgentStatus, IPC } from "../shared/ipc";
 import { Logs } from "./logging";
 import { resolvePaths } from "./paths";
 import { errorScreenUrl, loadingScreenUrl } from "./screens";
@@ -34,7 +34,15 @@ import { LEGAL_NAMES } from "../shared/ipc";
 import { repairInstallation } from "./repair";
 import { componentsState, createDesktopShortcut } from "./system-components";
 import { runToolWithCode } from "./sidecar/exec";
-import { loadOrCreateKek } from "./secrets";
+import { loadOrCreateKek, loadSecret, saveSecret } from "./secrets";
+import { AgentProcess, type AgentState } from "./agent";
+import {
+  AgentConfigureSchema,
+  normalizePanelUrl,
+  validateSigningKey,
+  validateToken,
+} from "./agent-settings";
+import { agentTrayLabel } from "./tray-menu";
 import { canStartBackend, singleFlight } from "./startGuard";
 import { SafeStorageVault } from "./vault";
 import { UpdateController } from "./updater";
@@ -58,6 +66,118 @@ let backendPort: number | undefined;
 let backendToken: string | undefined;
 // Atualização automática (F2-T09): só existe no app empacotado.
 let updates: UpdateController | undefined;
+// Modo agente (F6-T05): um processo `autochannel agent run` por vez, iniciado pela preferência.
+let agent: AgentProcess | undefined;
+let agentDetail = "";
+
+/** Pastas do modo agente, dentro de `%APPDATA%\Auto-Channel`. Os segredos ficam cifrados aqui. */
+function agentPaths(): { tokenFile: string; keyFile: string; runDir: string; workDir: string } {
+  const base = app.getPath("userData");
+  return {
+    tokenFile: path.join(base, "agent-token.bin"),
+    keyFile: path.join(base, "agent-key.bin"),
+    runDir: path.join(base, "agent-run"),
+    workDir: path.join(base, "agent-work"),
+  };
+}
+
+function agentProcess(): AgentProcess {
+  agent ??= new AgentProcess({
+    exe: resolvePaths(pathsInput()).backendExe,
+    secretsDir: agentPaths().runDir,
+    workDir: agentPaths().workDir,
+    onState: (_state: AgentState, detail: string) => {
+      agentDetail = detail;
+      refreshAgentTray();
+    },
+  });
+  return agent;
+}
+
+/** Lê token e chave do cofre e sobe o agente. Sem URL ou segredos, só informa o que falta. */
+async function startAgent(): Promise<void> {
+  const paths = agentPaths();
+  const vault = new SafeStorageVault();
+  const token = await loadSecret(vault, paths.tokenFile);
+  const signingKey = await loadSecret(vault, paths.keyFile);
+  const url = desktopConfig.agentUrl;
+  if (!url || token === null || signingKey === null) {
+    agentDetail = "Informe a URL, o token e a chave do agente.";
+    return;
+  }
+  try {
+    await agentProcess().start(url, { token, signingKey });
+  } catch {
+    agentDetail = "Não foi possível iniciar o agente.";
+  }
+}
+
+/** Ações do menu da bandeja (as mesmas de sempre). */
+function trayHandlers(): {
+  open: () => void;
+  queue: () => void;
+  quit: () => void;
+  toggleWindow: () => void;
+} {
+  return { open: showWindow, queue: openQueue, quit: requestQuitApp, toggleWindow };
+}
+
+/** Atualiza o texto do estado do agente no menu da bandeja (quando a bandeja já existe). */
+function refreshAgentTray(): void {
+  if (!tray) return;
+  const view = agentStatusView();
+  setTrayAgentLabel(tray, trayHandlers(), agentTrayLabel(view));
+}
+
+function agentStatusView(): AgentStatus {
+  const paths = agentPaths();
+  return {
+    enabled: desktopConfig.agentMode,
+    url: desktopConfig.agentUrl,
+    state: agent?.state ?? "stopped",
+    detail: agentDetail,
+    hasSecrets: fs.existsSync(paths.tokenFile) && fs.existsSync(paths.keyFile),
+  };
+}
+
+/** Grava a preferência e os segredos novos (cifrados) e reinicia o agente com eles. */
+async function configureAgent(raw: unknown): Promise<AgentStatus> {
+  const parsed = AgentConfigureSchema.safeParse(raw);
+  if (!parsed.success) throw new Error("Dados do modo agente inválidos.");
+  const input = parsed.data;
+  const url = input.url.trim() === "" ? "" : normalizePanelUrl(input.url);
+  if (url === null) {
+    throw new Error("A URL do painel precisa ser HTTPS (ex.: https://painel.exemplo.com).");
+  }
+  const paths = agentPaths();
+  const vault = new SafeStorageVault();
+  if (input.token) {
+    if (!validateToken(input.token)) {
+      throw new Error("O token do agente não está no formato esperado (acag_...).");
+    }
+    await saveSecret(vault, paths.tokenFile, input.token);
+  }
+  if (input.signingKey) {
+    if (!validateSigningKey(input.signingKey)) {
+      throw new Error("A chave de assinatura precisa ser base64 de 32 bytes.");
+    }
+    await saveSecret(vault, paths.keyFile, input.signingKey);
+  }
+  desktopConfig = {
+    ...desktopConfig,
+    agentMode: input.enabled,
+    agentUrl: url || desktopConfig.agentUrl,
+  };
+  await saveConfig(desktopConfigFile(), desktopConfig);
+  // Reinicia para valer os segredos novos: o processo antigo termina antes do novo começar.
+  await agent?.stop();
+  agentDetail = "";
+  if (input.enabled) {
+    await startAgent();
+  }
+  refreshAgentTray();
+  return agentStatusView();
+}
 
 function trusted(event: IpcMainInvokeEvent): void {
   assertTrustedSender(event.senderFrame?.url ?? "", currentUrl);
@@ -141,6 +261,7 @@ async function quitApp(): Promise<void> {
   quitting = true;
   notificationsAbort?.abort();
   try {
+    await agent?.stop();
     await supervisor?.stop();
   } finally {
     tray?.destroy();
@@ -279,6 +400,14 @@ if (!app.requestSingleInstanceLock()) {
     });
   });
   ipcMain.handle(IPC.gpuInfo, () => detectGpu());
+  ipcMain.handle(IPC.agentStatus, (event) => {
+    trusted(event);
+    return agentStatusView();
+  });
+  ipcMain.handle(IPC.agentConfigure, async (event, input: unknown) => {
+    trusted(event);
+    return configureAgent(input);
+  });
   ipcMain.handle(IPC.createShortcut, (event) => {
     trusted(event);
     return createDesktopShortcut(shell, app, process.execPath);
@@ -410,6 +539,9 @@ if (!app.requestSingleInstanceLock()) {
     });
 
     desktopConfig = await loadConfig(desktopConfigFile());
+    if (desktopConfig.agentMode) {
+      await startAgent();
+    }
     // Auto-início (F2-T06, passo 4): aplica a preferência e abre só na bandeja se veio com --hidden.
     applyAutoStart(desktopConfig.autoStart, app.isPackaged, (settings) => {
       app.setLoginItemSettings(settings);
@@ -428,12 +560,11 @@ if (!app.requestSingleInstanceLock()) {
         requestQuitApp();
       }
     });
-    tray = createTray(path.join(paths.resourcesDir, "icons", "tray.png"), {
-      open: showWindow,
-      queue: openQueue,
-      quit: requestQuitApp,
-      toggleWindow,
-    });
+    tray = createTray(
+      path.join(paths.resourcesDir, "icons", "tray.png"),
+      trayHandlers(),
+      agentTrayLabel(agentStatusView()),
+    );
     if (app.isPackaged) {
       autoUpdater.logger = log;
       updates = new UpdateController(autoUpdater, {

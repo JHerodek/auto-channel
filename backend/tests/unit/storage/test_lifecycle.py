@@ -3,20 +3,20 @@ from moto import mock_aws
 
 from autochannel.storage.lifecycle import lifecycle_rules
 
-BUCKET = "auto-channel-lifecycle-test"
+
+def test_rules_have_no_expiration_for_backup_prefix() -> None:
+    for rule in lifecycle_rules():
+        assert rule.get("Filter", {}).get("Prefix", "") != "backup/"
 
 
-def test_moto_applies_three_lifecycle_rules() -> None:
+def test_moto_accepts_and_returns_three_rules() -> None:
     with mock_aws():
         client = boto3.client("s3", region_name="us-east-1")
-        client.create_bucket(Bucket=BUCKET)
+        client.create_bucket(Bucket="autochannel-lifecycle")
         client.put_bucket_lifecycle_configuration(
-            Bucket=BUCKET, LifecycleConfiguration={"Rules": lifecycle_rules()}
+            Bucket="autochannel-lifecycle",
+            LifecycleConfiguration={"Rules": lifecycle_rules()},
         )
-        stored = client.get_bucket_lifecycle_configuration(Bucket=BUCKET)["Rules"]
-    assert {rule["ID"] for rule in stored} == {"render-1d", "ephemeral-1d", "abort-multipart"}
-
-
-def test_no_rule_touches_backup_prefix() -> None:
-    for rule in lifecycle_rules():
-        assert "backup/" not in str(rule)
+        rules = client.get_bucket_lifecycle_configuration(Bucket="autochannel-lifecycle")["Rules"]
+    assert len(rules) == 3
+    assert {r["ID"] for r in rules} == {"render-1d", "ephemeral-1d", "abort-multipart"}

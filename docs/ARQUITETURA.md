@@ -84,7 +84,7 @@ O perfil é escolhido por variável de ambiente: `DEPLOY_PROFILE=desktop|dev|hyb
 
 ### 2.4 Orçamento da AWS (somente F6, opcional)
 
-> ⚠️ **O que é gratuito e por quanto tempo.** Desde **15/07/2025**, contas AWS novas entram no **Free Plan baseado em créditos** (até US$ 200, por 6 meses ou até os créditos acabarem). Contas mais antigas mantêm o Free Tier clássico de **12 meses** (EC2, EBS, S3, ECR). **Só o Lambda (400.000 GB-s + 1 M req/mês) e o CloudFront são *always free*.** Passado o período, EC2 + EBS + S3 + IPv4 custam alguns dólares por mês. Isso é uma **exceção explícita** ao orçamento zero, aceita só se você ativar a F6. Confirme os valores em <https://aws.amazon.com/free/>.
+> ⚠️ **O que é gratuito e por quanto tempo.** Desde **15/07/2025**, contas AWS novas entram no **Free Plan baseado em créditos** (até US$ 200, por 6 meses ou até os créditos acabarem). Contas mais antigas mantêm o Free Tier clássico de **12 meses** (EC2, EBS, S3, ECR). **Só o Lambda (400.000 GB-s + 1 M req/mês) e o CloudFront são *always free*.** Passado o período, EC2 + EBS + S3 + IPv4 custam cerca de **US$ 14/mês** na estimativa do [guia de implantação](../docs/guias/implantacao-aws.md) (preços não confirmados online; revisar antes de ativar). Isso é uma **exceção explícita** ao orçamento zero, aceita só se você ativar a F6. Confirme os valores em <https://aws.amazon.com/free/>.
 
 | Recurso | Uso | Gratuidade | Cuidados |
 |---|---|---|---|
@@ -100,6 +100,8 @@ O perfil é escolhido por variável de ambiente: `DEPLOY_PROFILE=desktop|dev|hyb
 Orçamento de RAM do EC2 (1 GiB + 2 GB de swap): Caddy ~30 MB · processo Auto-Channel ~250 MB · Litestream ~20 MB · SO ~250 MB.
 
 **Regras fixas do IaC:** nenhum recurso em subnet privada que exija NAT, Lambda sem `vpc_config`, nenhuma função acessa o banco e nenhum KMS CMK.
+
+**Decisões do disparo ao Lambda (F6-T03b):** o segredo do callback (HMAC) é global, vem do ambiente do servidor (`LAMBDA_CALLBACK_SECRET`, preenchido pelo OpenTofu a partir do SSM SecureString) e nunca vai ao banco, à resposta da API nem ao log; o cliente da função não usa `boto3`. A cota mensal `render.lambda_monthly_gb_s` tem padrão 300.000 GB-s, com folga sob o *always free* citado acima, e o preço não foi confirmado online em 25/11/2026 (página da AWS fora da rede permitida). Teto de concorrência `render.lambda_max_concurrency`, padrão 5.
 
 ---
 
@@ -205,6 +207,7 @@ flowchart TD
   CK -->|aprovação final| I[publish.schedule]
   I --> J[publish.upload<br/>upload direto por plataforma]
   J --> K[analytics.collect]
+  K -->|d7 com curva de retenção| M[insights.generate]
   J --> L[engagement.fetch_comments]
 ```
 
@@ -227,6 +230,8 @@ Códigos em inglês; a UI exibe rótulos em português.
 
 Toda transição passa pelo `domain.ProductionStateMachine`, que valida pré-condições, grava `audit_logs` e enfileira os próximos jobs **na mesma transação**.
 
+**Distribuição em várias redes (F5-T19):** agendar pela matriz aplica `start_distribution` (`REVIEW`/`SCHEDULED` → `PUBLISHING`, sem jobs: os envios são enfileirados na mesma transação). A produção só vai a `PUBLISHED` quando **toda** publicação da matriz chegou a um estado final (enviada, falha ou cancelada) e ao menos uma foi enviada; com todas falhas ela fica em `PUBLISHING`. Quem dispara o fechamento é o fim do envio, a falha tardia do `publish.poll` e o cancelamento (`pipeline/distribution_state.py`). Tentar de novo uma publicação depois de a produção já estar `PUBLISHED` a reabre (`reopen_distribution`, F5-T31) e o fim do envio a fecha de novo.
+
 **Falha de job:** quando um job com `payload.production_id` falha de vez (`failed` ou `dead`, inclusive lease expirado sem tentativas), o worker aplica o evento `fail` na produção, com o tipo do job como passo, na mesma transação que grava a falha do job; a produção vai a `FAILED` e a ação `retry` volta ao estado do passo. Tentativas com retry pendente não alteram a produção. Produção que não está em `SCRIPTING`/`PRODUCING`/`PUBLISHING` (arquivada, em revisão, já `FAILED`) é deixada como está. `script.generate` aplica `start_script` no início, para a primeira geração já estar em `SCRIPTING`.
 
 ### 4.3 Fila no banco
@@ -248,13 +253,14 @@ Toda transição passa pelo `domain.ProductionStateMachine`, que valida pré-con
 
 1. **Áudio mestre primeiro (`audio.master`).** O passo concatena a narração de todas as cenas, mixa a trilha com *ducking* (`sidechaincompress`), normaliza o volume (`loudnorm`, alvo de -14 LUFS configurável) e grava um arquivo único. As fronteiras de cada cena são **medidas no áudio real** (`ffprobe`), nunca estimadas pelo roteiro.
 2. **Grade de quadros.** As fronteiras são convertidas para quadros pela regra cumulativa `frame_i = round(t_i × fps)`, e a cena *i* recebe `frame_{i+1} − frame_i` quadros exatos. A soma dos segmentos é igual à duração do áudio ± 1 quadro, sem acumular desvio.
-3. **Segmentos só de vídeo, sem áudio.** Cada cena é renderizada com o número exato de quadros (`-frames:v`) e **normalização rígida**, igual para todo segmento, inclusive os de junção: mesmo encoder e preset, `fps` constante, `-video_track_timescale 90000`, `yuv420p`, resolução, perfil/nível H.264, GOP fechado e keyframe no primeiro quadro. Os parâmetros vêm do perfil de render e entram no hash.
+3. **Segmentos só de vídeo, sem áudio.** Cada cena é renderizada com o número exato de quadros (`-frames:v`) e **normalização rígida**, igual para todo segmento, inclusive os de junção: mesmo encoder e preset, `fps` constante, `-video_track_timescale 90000`, `yuv420p`, resolução, perfil/nível H.264, GOP fechado e keyframe no primeiro quadro. A **cor** também é normalizada: o fim de todo grafo converte matriz e faixa para BT.709 com faixa limitada (`scale=out_color_matrix=bt709:out_range=tv`; fonte sem tag é lida como BT.601) e marca o quadro com `setparams` (primárias e transferência BT.709, só marcadas, sem conversão de gamute, que é cara demais para hardware limitado); o encode grava `-colorspace`/`-color_primaries`/`-color_trc`/`-color_range`. Assim todo segmento sai com as mesmas tags, seja qual for a fonte, e o filtergraph não é reiniciado na troca de segmento. Os parâmetros vêm do perfil de render e entram no hash, junto com a versão da receita de cor (`COLOR_RECIPE_VERSION`).
 4. **Legendas por segmento.** As *cues* ASS são cortadas na fronteira da cena: uma frase nunca atravessa duas cenas, porque o chunker de legendas quebra na fronteira. Cada segmento queima só as suas cues, em tempo local.
-5. **Transições em segmentos de junção.** Uma transição de duração *d* entre A e B gera um segmento próprio J(A,B) com o `xfade` entre os últimos *d* de A e os primeiros *d* de B. A e B são renderizados já sem esses trechos. Editar A invalida só A, J(A−1,A) e J(A,B), **nunca a cascata inteira**.
-6. **Hash independente de posição:** `segment_hash = H(insumos da cena, cues locais, duração em quadros, transição de entrada e saída, perfil de render, versão do FFmpeg)`. O início absoluto não entra no hash, então mover, aparar outra cena ou inserir cena antes não invalida o segmento.
+5. **Transições em segmentos de junção.** Uma transição de duração *d* entre A e B gera um segmento próprio J(A,B) de *d* quadros com o `xfade` entre A[fim−*d*/2 : fim+*d*/2] e B[início−*d*/2 : início+*d*/2] (sobras do clipe fonte ou o quadro repetido). O `xfade` usa `duration = (d − 1)/fps` e `offset = 0`, para que o último quadro de J já seja 100% B (com `d/fps` sobraria um resto de A e o corte para B seria visível). A e B são renderizados já sem os *d*/2 quadros de cada lado. O hash de J cobre só o que aparece nele (clipes, pontos da fonte, tipo e duração da transição, perfil), sem legendas nem textos: trocar ou aparar o clipe de A invalida só A, J(A−1,A) e J(A,B), **nunca a cascata inteira**; mexer só na legenda de A invalida só A.
+6. **Hash independente de posição:** `segment_hash = H(insumos da cena, cues locais, duração em quadros, transição de entrada e saída, perfil de render (com a receita de cor), versão do FFmpeg)`. O início absoluto não entra no hash, então mover, aparar outra cena ou inserir cena antes não invalida o segmento.
 7. **Montagem:** `concat demuxer -c copy` dos segmentos de vídeo + mux do áudio mestre (`-c:v copy -c:a aac`) com `-shortest` desligado. Ao final, uma checagem compara a duração de vídeo e de áudio (tolerância de 1 quadro) e falha o job se divergirem.
-8. **Backends:** `inline` (desktop, padrão), `agent` (F6) ou `lambda` (F6), escolhidos em ordem configurável.
-9. **Lambda (estimativa a validar):** uma cena de 8 s em 720p usa ~30–60 GB-s com 3 GB de RAM, o que dá centenas de produções/mês dentro do *always free*.
+8. **Áudio que segue a edição (ADR-019).** Quando o editor muda duração ou ordem dos clipes, o mestre é remontado: cada clipe é uma peça com o trecho da narração da sua cena (`scene_offset` + `frame_count`, silêncio no que passar), cortada por amostra na grade cumulativa. As fronteiras são medidas de novo nas peças, e o mestre tem exatamente os quadros da timeline. Junção com transição de vídeo (xfade de `d` quadros) vira *crossfade* de áudio (`acrossfade`, curva triangular) da mesma duração, centrado na fronteira como o segmento de junção: a peça de saída continua `d/2` quadros além do fim e a de entrada começa `d/2` antes (narração da cena ou silêncio), e as duas se sobrepõem em `d` quadros; a soma das peças não muda. Corte sem transição continua seco.
+9. **Backends:** `inline` (desktop, padrão), `agent` (F6) ou `lambda` (F6), escolhidos em ordem configurável.
+10. **Lambda (estimativa a validar):** uma cena de 8 s em 720p usa ~30–60 GB-s com 3 GB de RAM, o que dá centenas de produções/mês dentro do *always free*.
 
 ### 4.5 Processo e capacidades
 
@@ -328,7 +334,9 @@ O job `storage.cleanup` roda diariamente. A tela Configurações › Armazenamen
 
 **Edição por cena:** trocar termo, resultado ou clipe próprio → re-render só do segmento e das junções vizinhas.
 
-**Editor de timeline (F3):** a timeline gerada vira um documento editável (`timeline_drafts`). Aparar, dividir, mover, textos, transições e áudio usam as regras de §4.4: hash independente de posição e transições em segmentos de junção. A prévia usa proxies de baixa resolução e o mesmo documento do render final. **Renderizar trecho** gera uma prévia fiel de alguns segundos. Ao regenerar roteiro ou narração, as edições manuais são reaplicadas (*rebase*) e os conflitos são sinalizados.
+**Editor de timeline (F3):** a timeline gerada vira um documento editável (`timeline_drafts`). Aparar, dividir, mover, textos, transições e áudio usam as regras de §4.4: hash independente de posição e transições em segmentos de junção. A prévia usa proxies de baixa resolução e o mesmo documento do render final. **Renderizar trecho** gera uma prévia fiel de até 10 s, com o mesmo compilador do render final. Clipes em loop entram no laço na posição da cena (o trecho e o final leem os mesmos quadros); legendas e o zoom do Ken Burns continuam de onde o trecho começa; uma transição que cruza a borda faz o trecho ser montado com margem de 2× a duração da junção e cortado de volta com precisão de quadro (o áudio sai exato no intervalo pedido); o MP4 do trecho anterior é apagado ao ficar pronto. Ao regenerar roteiro ou narração, as edições manuais são reaplicadas (*rebase*) e os conflitos são sinalizados. O `GET` da timeline só lê: mostra o *rebase* calculado em memória (com a versão que ele vai ter) e a primeira escrita o grava (ADR-019). Cena travada (`scenes.locked`, F3-T03) nunca é substituída por uma reescrita: só casa com ela mesma intacta (mesmo `content_hash`); se voltou mudada, as edições dela viram o conflito `scene_locked_changed` (com a cena), sem ir para outra cena nem sumir. As operações do editor são `trim`, `split`, `move`, `delete`, `add_text`, `edit_text` (troca texto e/ou estilo no lugar), `set_transition`, `set_volume` e `set_audio`; o desfazer guarda só o delta de cada operação. Os tipos de transição oferecidos vêm de `GET /api/v1/render/transitions`, que lê `ffmpeg -h filter=xfade` do FFmpeg fixado.
+
+**Áudio e render final do editor (ADR-019):** aparar, excluir, mover e dividir não são bloqueados. O áudio mestre é **remontado a partir dos clipes**: cada clipe leva o trecho da narração da sua cena (`scene_offset` avança no aparo de início e na 2ª metade de uma divisão), e as fronteiras são medidas de novo, mantendo vídeo = áudio ± 1 quadro. Transições entre clipes fazem *crossfade* da narração com a duração da transição, sem mudar o total de quadros. Toda mudança do documento (operação, incluindo `set_transition`, desfazer, refazer, restaurar, *rebase*) compara a mixagem derivada com `audio_masters.mix_params` e só então pede o `audio.master`, que lê o rascunho atual quando roda. O render final (`timeline.build` sem `draft_id`, re-render de cena e **Renderizar versão editada**) sai do rascunho atual e grava `timeline_draft_id`; agendar e exportar recusam enquanto há edição sem render. O Short tem rascunho próprio (`?variant=short_9x16`).
 
 **Cortes verticais:** roteiro de Short derivado; reenquadramento por *crop* inteligente ou fundo desfocado.
 
@@ -366,7 +374,7 @@ O storyboard e o roteiro são portões opcionais em qualquer nível.
 
 | Plataforma | Upload | OAuth | Agendamento nativo | Restrições críticas (verificar na implantação) |
 |---|---|---|---|---|
-| YouTube / Shorts | Resumable (`videos.insert`) | Loopback (cliente "Desktop app"), PKCE | **Sim** (`publishAt`, exige `private`) | Cota de 10.000 unidades/dia por projeto do Google Cloud (`videos.insert` ≈ 1.600). **Projetos sem auditoria: vídeos travados como privados**, então a auditoria é pedida na F0 (§5.6). Escopos pedidos de uma vez: `youtube.upload`, `youtube.force-ssl` (comentários), `yt-analytics.readonly` e `yt-analytics-monetary.readonly` (receita) |
+| YouTube / Shorts | Resumable (`videos.insert`) | Loopback (cliente "Desktop app"), PKCE | **Sim** (`publishAt`, exige `private`) | Cota de 10.000 unidades/dia por projeto do Google Cloud (`videos.insert` ≈ 1.600). **Projetos sem auditoria: vídeos travados como privados**, então a auditoria é pedida na F0 (§5.6). Escopos da conexão inicial: `youtube.upload`, `youtube.force-ssl` (comentários) e `yt-analytics.readonly`. O escopo de receita `yt-analytics-monetary.readonly` é pedido **só na ativação do painel de receita** (`POST …/revenue/actions/enable`, autorização incremental com `include_granted_scopes=true`; a conexão inicial não o pede) |
 | TikTok | **`FILE_UPLOAD`** em partes (`PULL_FROM_URL` exige domínio verificado, então não é usado) | Redirect HTTPS (relay estático, ADR-013) | Não (o agendador publica) | Sem auditoria, só `SELF_ONLY` |
 | Instagram Reels | **Upload resumable** (`upload_type=resumable` + `rupload.facebook.com`) | Relay HTTPS | Não | Conta Business/Creator; a doc da Meta cita Facebook Login for Business para resumable, **validar no spike**. Fallback: URL pública temporária |
 | Facebook (Página) | Upload resumable de vídeo/reel | Relay HTTPS | Sim | Permissões de Página com app review |
@@ -374,6 +382,7 @@ O storyboard e o roteiro são portões opcionais em qualquer nível.
 
 - **Cliente OAuth por projeto** opcional (isola cota e risco entre canais).
 - **QuotaMeter genérico** (F1, regras do YouTube), generalizado por plataforma na F5, com reagendamento automático quando a cota acaba.
+  - **Cota do YouTube é da instalação (decisão de 25/11/2026, F5-T22):** o limite de 10.000 unidades/dia pertence ao projeto do Google Cloud (o cliente OAuth), compartilhado por todos os canais que usam o mesmo cliente. A tela Publicações mostra o uso agregado da instalação, inclusive o de outros projetos; isso é o comportamento correto, e não um vazamento. Com um cliente OAuth próprio por projeto o número passa a ser exato por projeto; sem ele, a contagem é conservadora (conta a mais, nunca a menos). TikTok, Instagram e Facebook têm cota **por conta**, isolada por projeto.
 - **URL pública temporária (fallback):** túnel efêmero que expõe **um único arquivo**, com token aleatório na URL e encerramento após o download ou após 15 min. Na F6, URL pré-assinada do S3.
 
 ### 5.6 Pré-requisitos do YouTube (trilha externa, a partir da F0)
@@ -492,14 +501,15 @@ PC do usuário: app desktop em modo agente ──HTTPS de saída──> API púb
 | ADR-010 | Agendamento nativo da plataforma sempre que existir | Aceito |
 | ADR-011 | App desktop Electron como instalação principal; **instalação por usuário**; componentes geridos no app; reparo = reinstalar arquivos + `--repair` | Aceito (revisado) |
 | ADR-012 | Usuário local único, sem papéis; **login opcional, desligado por padrão** (controle de acesso, sem criptografar a KEK), obrigatório na F6; botão Sair (encerrar sessão / sair do app); API local protegida por bind em `127.0.0.1`, token por instância, allowlist de Host e validação de Origin | Aceito (revisado) |
-| ADR-013 | OAuth: callback loopback tratado pela própria API; relay HTTPS estático (GitHub Pages) para plataformas que exigem HTTPS; todos os escopos do YouTube na primeira conexão | Aceito |
+| ADR-013 | OAuth: callback loopback tratado pela própria API; relay HTTPS estático (GitHub Pages) para plataformas que exigem HTTPS; escopos do YouTube na conexão e o escopo de receita só na ativação da receita (incremental, ver ADR-017) | Aceito |
 | ADR-014 | Publicação por upload direto (resumable ou em partes); URL pública temporária só como fallback | Aceito |
 | ADR-015 | FFmpeg: build GPL distribuído como executável separado, com aviso e oferta de fonte, e versão fixada com checksum (`ffmpeg.lock`) em dev, CI e app | Aceito (validar com orientação jurídica, se necessário) |
 | ADR-016 | Legendas: alinhamento forçado com faster-whisper como caminho universal; timings nativos do TTS quando existirem | Aceito |
-| ADR-017 | Receita: `revenue_entries` com três fontes (YouTube Analytics API se confirmada, CSV do Studio, manual); escopo monetário pedido na primeira conexão | Proposto (aguarda spike F4-T09) |
+| ADR-017 | Receita: `revenue_entries` com três fontes (YouTube Analytics API se confirmada, CSV do Studio, manual); escopo monetário pedido só na ativação do painel de receita (autorização incremental) | Proposto (aguarda spike F4-T09) |
 | ADR-018 | Manual do usuário dentro do app: Markdown versionado em `docs/manual/`, empacotado no app, com busca offline e ajuda contextual por tela | Aceito |
+| ADR-019 | Editor de timeline: o áudio mestre é remontado a partir dos clipes (narração cortada e reordenada por cena, fronteiras medidas de novo) e o render final, a aprovação e a publicação usam o rascunho atual | Aceito |
 
-Os ADRs completos ficarão em `docs/adr/NNNN-titulo.md` (0001 a 0018).
+Os ADRs completos ficarão em `docs/adr/NNNN-titulo.md` (0001 a 0019).
 
 ---
 

@@ -32,11 +32,12 @@ function json(body: unknown, status = 200): Response {
 let patches: unknown[] = [];
 
 function installFetch(toRender: number) {
-  const fake = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
-    const url = new URL(urlOf(input), 'http://localhost').pathname;
-    const method = (init?.method ?? 'GET').toUpperCase();
+  const fake = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = input instanceof Request ? input : null;
+    const url = new URL(request?.url ?? urlOf(input), 'http://localhost').pathname;
+    const method = (request?.method ?? init?.method ?? 'GET').toUpperCase();
     if (method === 'PATCH' && url.endsWith('/scenes/s1')) {
-      patches.push(JSON.parse(typeof init?.body === 'string' ? init.body : '{}'));
+      patches.push(JSON.parse(request ? await request.text() : '{}'));
       return json({ ...SCENES[0], locked: true });
     }
     if (url.endsWith('/scenes')) return json(SCENES);
@@ -49,6 +50,8 @@ function installFetch(toRender: number) {
         disclaimer: '',
         scenes: [
           {
+            id: 's1',
+            position: 0,
             section: 'hook',
             narration_text: 'Durma bem todas as noites',
             caption_text: '',
@@ -117,5 +120,48 @@ describe('ScenesTab', () => {
     const { container } = renderTab();
     await screen.findByRole('button', { name: 'Livre' });
     expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it('liga a narração pelo id da cena, mesmo com cena removida ou reordenada', async () => {
+    const scene = (id: string, position: number) => ({ ...SCENES[0], id, position });
+    const sceneScript = (id: string, position: number, narration: string) => ({
+      id,
+      position,
+      section: 'body',
+      narration_text: narration,
+      caption_text: '',
+      visual_query_en: '',
+      target_duration_s: 5,
+      content_hash: `h${String(position)}`,
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        const url = new URL(urlOf(input instanceof Request ? input.url : input), 'http://localhost')
+          .pathname;
+        if (url.endsWith('/scenes')) return json([scene('sB', 0), scene('sA', 1)]);
+        if (url.endsWith('/render-plan')) return json({ total: 2, to_render: 0, cached: 2 });
+        if (url.endsWith('/script')) {
+          return json({
+            hook: '',
+            summary: '',
+            cta: '',
+            disclaimer: '',
+            scenes: [
+              sceneScript('sX', 0, 'Narração da cena removida'),
+              sceneScript('sA', 1, 'Narração da cena A'),
+              sceneScript('sB', 2, 'Narração da cena B'),
+            ],
+          });
+        }
+        return json({ code: 'not_found' }, 404);
+      }),
+    );
+    renderTab();
+
+    const articles = await screen.findAllByRole('article');
+    expect(await within(articles[0] as HTMLElement).findByText(/cena B/)).toBeInTheDocument();
+    expect(within(articles[1] as HTMLElement).getByText(/cena A/)).toBeInTheDocument();
+    expect(screen.queryByText(/cena removida/)).not.toBeInTheDocument();
   });
 });

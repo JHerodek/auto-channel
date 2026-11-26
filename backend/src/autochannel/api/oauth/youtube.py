@@ -7,6 +7,7 @@ PKCE e no prazo curto. Nenhuma outra rota é isentada.
 
 import html
 import secrets
+import uuid
 from datetime import timedelta
 from typing import Any, cast
 
@@ -17,6 +18,7 @@ from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 from sqlalchemy import delete, select, update
 from sqlalchemy.engine import CursorResult
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from autochannel.api.deps import ProjectContextDep, SessionDep
 from autochannel.audit.service import audit_request
@@ -24,6 +26,7 @@ from autochannel.db.base import utcnow
 from autochannel.db.models.oauth_state import OAuthState
 from autochannel.db.models.social_account import SocialAccount
 from autochannel.domain.errors import DomainError
+from autochannel.pipeline.youtube_account_data import purge_account_data
 from autochannel.providers.llm.errors import LLMError
 from autochannel.publishers.youtube.auth import (
     SCOPES,
@@ -31,6 +34,7 @@ from autochannel.publishers.youtube.auth import (
     build_authorize_url,
     exchange_code,
     fetch_own_channel,
+    granted_scopes,
     new_pkce,
     revoke_quietly,
 )
@@ -62,18 +66,28 @@ def _page(title: str, message: str, status: int = 200) -> HTMLResponse:
         f"<h1>{html.escape(title)}</h1><p>{html.escape(message)}</p>"
         "<p>Você pode fechar esta janela.</p></html>"
     )
-    return HTMLResponse(body, status_code=status)
+    # O `code` e o `state` ficam na URL do pedido: a resposta não pode ir para cache.
+    return HTMLResponse(body, status_code=status, headers={"Cache-Control": "no-store"})
 
 
-@start_router.post("/start")
-async def start(
-    session: SessionDep, context: ProjectContextDep, request: Request
+async def begin_authorization(
+    session: AsyncSession,
+    request: Request,
+    project_id: uuid.UUID,
+    *,
+    scopes: tuple[str, ...],
+    include_granted_scopes: bool,
 ) -> dict[str, Any]:
-    client_id, _ = await load_client(session, request.app.state.kek, context.project_id)
+    """Cria o pedido OAuth (state + PKCE) e devolve a URL de consentimento com os `scopes`.
+
+    É o fluxo único da conexão inicial (`SCOPES`) e da ativação da receita (`REVENUE_SCOPES`,
+    com `include_granted_scopes` para o Google somar aos escopos já concedidos).
+    """
+    client_id, _ = await load_client(session, request.app.state.kek, project_id)
     now = utcnow()
     await session.execute(
         delete(OAuthState).where(
-            OAuthState.project_id == context.project_id,
+            OAuthState.project_id == project_id,
             (OAuthState.used_at.is_not(None)) | (OAuthState.expires_at < now),
         )
     )
@@ -82,7 +96,7 @@ async def start(
     session.add(
         OAuthState(
             state=state,
-            project_id=context.project_id,
+            project_id=project_id,
             platform=PLATFORM,
             code_verifier=pkce.verifier,
             created_at=now,
@@ -96,12 +110,23 @@ async def start(
         redirect_uri=redirect_uri,
         state=state,
         code_challenge=pkce.challenge,
+        scopes=scopes,
+        include_granted_scopes=include_granted_scopes,
     )
     return {
         "authorize_url": url,
-        "scopes": list(SCOPES),
+        "scopes": list(scopes),
         "expires_in_s": int(STATE_TTL.total_seconds()),
     }
+
+
+@start_router.post("/start")
+async def start(
+    session: SessionDep, context: ProjectContextDep, request: Request
+) -> dict[str, Any]:
+    return await begin_authorization(
+        session, request, context.project_id, scopes=SCOPES, include_granted_scopes=False
+    )
 
 
 @start_router.post("/actions/disconnect", response_model=DisconnectOut)
@@ -159,6 +184,25 @@ async def disconnect(
             before={"platform": PLATFORM, "status": "connected"},
             after={"platform": PLATFORM, "status": DISCONNECTED},
         )
+        # A conta já está desconectada no banco (flush) antes da exclusão, que conta as demais.
+        await session.flush()
+        purged = await purge_account_data(
+            session, project_id=context.project_id, account_id=account.id
+        )
+        await audit_request(
+            session,
+            request,
+            action="youtube.analytics.purge",
+            entity="social_account",
+            entity_id=account.external_account_id,
+            project_id=context.project_id,
+            after={
+                "snapshots": purged.snapshots,
+                "revenue_entries": purged.revenue_entries,
+                "strategy_reports": purged.strategy_reports,
+                "channel_revenue_purged": purged.channel_revenue_purged,
+            },
+        )
     return DisconnectOut(
         status=DISCONNECTED,
         disconnected_accounts=len(accounts),
@@ -179,20 +223,28 @@ async def callback(
     if not state or not code:
         return _page("Conexão inválida", "Pedido sem código ou sem estado.", 400)
     row = await session.get(OAuthState, state)
-    if row is None:
+    # Um `state` de outra rede (TikTok, X...) não pode ser gasto aqui.
+    if row is None or row.platform != PLATFORM:
         return _page("Conexão inválida", "Este pedido não existe. Inicie a conexão de novo.", 400)
     if row.used_at is not None:
         return _page("Conexão já usada", "Este pedido já foi concluído.", 400)
     if row.expires_at.replace(tzinfo=None) < utcnow().replace(tzinfo=None):
         return _page("Conexão expirada", "Inicie a conexão de novo pelo app.", 400)
     # Consumo atômico: só uma requisição vence, mesmo que o mesmo state chegue duas vezes.
+    now = utcnow()
     consumed = await session.execute(
         update(OAuthState)
-        .where(OAuthState.state == state, OAuthState.used_at.is_(None))
-        .values(used_at=utcnow())
+        .where(
+            OAuthState.state == state,
+            OAuthState.used_at.is_(None),
+            OAuthState.platform == PLATFORM,  # as condições valem no próprio UPDATE
+            # Sem fuso, como as datas que o SQLite devolve (a avaliação do UPDATE é em Python).
+            OAuthState.expires_at >= now.replace(tzinfo=None),
+        )
+        .values(used_at=now)
     )
     if cast(CursorResult[Any], consumed).rowcount != 1:
-        return _page("Conexão já usada", "Este pedido já foi concluído.", 400)
+        return _page("Conexão já usada", "Este pedido já foi concluído ou expirou.", 400)
     project_id = row.project_id
     client_id, client_secret = await load_client(session, request.app.state.kek, project_id)
     redirect_uri = f"{request.app.state.oauth_base_url}{CALLBACK_PATH}"
@@ -212,6 +264,8 @@ async def callback(
         logger.warning("oauth.youtube.exchange_failed", error_type=type(error).__name__)
         return _page("Conexão não concluída", "Falha ao falar com o Google. Tente de novo.", 502)
 
+    # Os escopos reais do consentimento (inclui o monetário quando a receita foi ativada).
+    scopes = list(granted_scopes(tokens.scope))
     vault = CredentialService(session, request.app.state.kek)
     view = await vault.store(
         ScopeRef("project", project_id),
@@ -219,7 +273,7 @@ async def callback(
         "oauth_token",
         title or channel_id,
         tokens.refresh_token,
-        scopes=list(SCOPES),
+        scopes=scopes,
     )
     now = utcnow()
     account = await session.scalar(
@@ -242,7 +296,7 @@ async def callback(
     previous_credential = account.credential_id
     account.display_name = title or channel_id
     account.credential_id = view.id
-    account.scopes = list(SCOPES)
+    account.scopes = scopes
     account.status = "connected"
     account.updated_at = now
     if previous_credential is not None and previous_credential != view.id:

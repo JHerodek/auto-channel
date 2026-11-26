@@ -27,7 +27,7 @@ from autochannel.jobs.queue import enqueue
 from autochannel.jobs.registry import JobContext, job_handler
 from autochannel.jobs.types import Capability
 from autochannel.render.captions import Cue, caption_style_from_brand, write_ass
-from autochannel.render.diff import scene_digest
+from autochannel.render.diff import junction_digest
 from autochannel.render.errors import RenderError
 from autochannel.render.ffmpeg.binaries import ffmpeg_path
 from autochannel.render.ffmpeg.run import run_checked
@@ -38,7 +38,7 @@ from autochannel.render.ffmpeg.segment import (
     render_segment,
 )
 from autochannel.render.ffmpeg.transitions import build_handle_args, build_junction_args
-from autochannel.render.hashing import junction_hash, segment_hash
+from autochannel.render.hashing import segment_hash
 from autochannel.render.junctions import JunctionPiece, Piece, ScenePiece, build_montage
 from autochannel.render.overlays import localize
 from autochannel.render.profile import RenderProfile, build_profile
@@ -115,36 +115,37 @@ async def _mark_segments_done_if_complete(session: AsyncSession, render: Render)
 
 @dataclass(frozen=True)
 class SegmentPlan:
-    """Tudo que um segmento precisa para ser renderizado, seja aqui, num agente ou no Lambda (F6).
-
-    `ass_text` é None quando a cena não tem legenda nem texto sobreposto. `cached_asset_id`
-    preenchido quer dizer que o cache já resolveu: nada a renderizar, só ligar o registro.
-    """
+    """Tudo que o render de uma cena precisa, já resolvido (F6-T01b, passo 3a)."""
 
     render_id: uuid.UUID
     project_id: uuid.UUID
     scene_id: uuid.UUID
     position: int
-    frame_count: int
     spec: SceneSpec
     profile: RenderProfile
     vertical_mode: str | None
     digest: str
     clip_path: Path
-    ass_text: str | None
-    cached_asset_id: uuid.UUID | None = None
+    ass_text: str | None  # None = sem legenda nem texto sobreposto
 
 
-async def prepare_segment(ctx: JobContext, payload: dict[str, Any]) -> SegmentPlan:
-    """Passos de leitura e cache: a cena congelada, o perfil, o hash e a busca no cache."""
+@dataclass(frozen=True)
+class CachedSegment:
+    """O cache resolveu: o segmento já foi ligado ao render; nada a renderizar."""
+
+    digest: str
+
+
+async def prepare_segment(ctx: JobContext, payload: dict[str, Any]) -> SegmentPlan | CachedSegment:
+    """Leitura, hash e cache, sem FFmpeg: o local e o remoto usam o mesmo preparo."""
+    if ctx.storage_root is None:
+        raise PermanentError("storage.not_configured", "raiz do storage não configurada")
+    storage = LocalStorage(ctx.storage_root)
     render_id = uuid.UUID(str(payload["render_id"]))
     scene_id = uuid.UUID(str(payload["scene_id"]))
     # Peça da montagem (F3-T13). O scene_id pode repetir (split); a posição é a chave certa.
     # Sem posição (chamada antiga, só de cena), usa a primeira peça daquela cena.
     payload_position = payload.get("position")
-    if ctx.storage_root is None:
-        raise PermanentError("storage.not_configured", "raiz do storage não configurada")
-    storage = LocalStorage(ctx.storage_root)
 
     # 1) leitura: a cena congelada, o clipe e o perfil
     async with ctx.session_factory() as session:
@@ -204,11 +205,6 @@ async def prepare_segment(ctx: JobContext, payload: dict[str, Any]) -> SegmentPl
         digest = segment_hash(spec, profile, caption_style, vertical_mode)
         project_id = project.id
 
-    ass_text: str | None = None
-    if spec.captions or spec.overlays:
-        cues = [Cue(c.start_s, c.end_s, c.text) for c in spec.captions]
-        ass_text = write_ass(cues, profile, caption_style, overlays=spec.overlays)
-
     # 2) cache entre renders do projeto: mesmo hash, segmento pronto
     async with ctx.session_factory() as session:
         cached_asset = await session.scalar(
@@ -221,48 +217,45 @@ async def prepare_segment(ctx: JobContext, payload: dict[str, Any]) -> SegmentPl
             )
             .limit(1)
         )
+        if cached_asset is not None:
+            render = await session.get(Render, render_id)
+            if render is None:
+                raise PermanentError("render.not_found", "render não existe")
+            await _upsert_segment(
+                session,
+                project_id=project_id,
+                render=render,
+                kind="scene",
+                scene_id=scene_id,
+                position=position,
+                frame_count=entry.frame_count,
+                digest=digest,
+                asset_id=cached_asset,
+            )
+            await _mark_segments_done_if_complete(session, render)
+            await session.commit()
+            return CachedSegment(digest=digest)
 
+    ass_text: str | None = None
+    if spec.captions or spec.overlays:
+        cues = [Cue(c.start_s, c.end_s, c.text) for c in spec.captions]
+        ass_text = write_ass(cues, profile, caption_style, overlays=spec.overlays)
     return SegmentPlan(
         render_id=render_id,
         project_id=project_id,
         scene_id=scene_id,
         position=position,
-        frame_count=entry.frame_count,
         spec=spec,
         profile=profile,
         vertical_mode=vertical_mode,
         digest=digest,
         clip_path=clip_path,
         ass_text=ass_text,
-        cached_asset_id=cached_asset,
     )
 
 
-async def record_cached_segment(ctx: JobContext, plan: SegmentPlan) -> None:
-    """Liga o render ao segmento já existente no cache (nenhum FFmpeg roda)."""
-    if plan.cached_asset_id is None:
-        raise PermanentError("segment.not_cached", "o plano não tem segmento em cache")
-    async with ctx.session_factory() as session:
-        render = await session.get(Render, plan.render_id)
-        if render is None:
-            raise PermanentError("render.not_found", "render não existe")
-        await _upsert_segment(
-            session,
-            project_id=plan.project_id,
-            render=render,
-            kind="scene",
-            scene_id=plan.scene_id,
-            position=plan.position,
-            frame_count=plan.frame_count,
-            digest=plan.digest,
-            asset_id=plan.cached_asset_id,
-        )
-        await _mark_segments_done_if_complete(session, render)
-        await session.commit()
-
-
-async def finalize_segment(ctx: JobContext, plan: SegmentPlan, out: Path) -> uuid.UUID:
-    """Entra o MP4 renderizado no storage (`ingest` com apagamento da origem) e liga ao render."""
+async def finalize_segment(ctx: JobContext, plan: SegmentPlan, out: Path) -> dict[str, Any]:
+    """Ingere o segmento renderizado, liga à peça do render e marca o render se estiver pronto."""
     if ctx.storage_root is None:
         raise PermanentError("storage.not_configured", "raiz do storage não configurada")
     storage = LocalStorage(ctx.storage_root)
@@ -290,20 +283,21 @@ async def finalize_segment(ctx: JobContext, plan: SegmentPlan, out: Path) -> uui
             kind="scene",
             scene_id=plan.scene_id,
             position=plan.position,
-            frame_count=plan.frame_count,
+            frame_count=plan.spec.frame_count,
             digest=plan.digest,
             asset_id=asset.id,
         )
         await _mark_segments_done_if_complete(session, render)
         await session.commit()
-        return asset.id
+        asset_id = asset.id
+    return {"cached": False, "segment_hash": plan.digest, "asset_id": str(asset_id)}
 
 
 def remote_args(plan: SegmentPlan) -> list[str]:
-    """Argumentos do FFmpeg com placeholders no lugar dos caminhos (contrato da F6-1).
+    """Argumentos do FFmpeg para rodar fora do servidor: só placeholders, sem caminho do disco.
 
-    `{input0}` é o clipe, `{input1}` a legenda `.ass`, `{fonts}` a pasta de fontes e `{output}`
-    a saída. Encoder fixo em `libx264`, para o mesmo segmento sair igual em qualquer lugar.
+    `{input0}` é o clipe, `{input1}` o `.ass` (se houver), `{fonts}` a pasta de fontes e `{output}`
+    a saída. O encoder é `libx264`, o mesmo para agente e Lambda (ADR-004 e F6 divergência 6).
     """
     spec = replace(plan.spec, clip_path=Path("{input0}"))
     profile = replace(plan.profile, encoder="libx264")
@@ -325,19 +319,16 @@ async def render_scene_segment(ctx: JobContext, payload: dict[str, Any]) -> dict
     async with ctx.session_factory() as session:
         await ensure_space(session, utcnow())
     if payload.get("kind", "scene") == "junction":
+        storage = LocalStorage(ctx.storage_root)
         return await _render_junction(
-            ctx,
-            LocalStorage(ctx.storage_root),
-            uuid.UUID(str(payload["render_id"])),
-            int(payload["position"]),
+            ctx, storage, uuid.UUID(str(payload["render_id"])), int(payload["position"])
         )
 
     plan = await prepare_segment(ctx, payload)
-    if plan.cached_asset_id is not None:
-        await record_cached_segment(ctx, plan)
+    if isinstance(plan, CachedSegment):
         return {"cached": True, "segment_hash": plan.digest}
 
-    # Renderiza, confere e grava o segmento
+    # 3) renderiza, confere os quadros e grava o segmento
     ctx.storage_root.mkdir(parents=True, exist_ok=True)
     work_dir = Path(tempfile.mkdtemp(prefix="segment-", dir=ctx.storage_root))
     try:
@@ -354,10 +345,9 @@ async def render_scene_segment(ctx: JobContext, payload: dict[str, Any]) -> dict
             fonts_dir=FONTS_DIR,
             vertical_mode=plan.vertical_mode,
         )
-        asset_id = await finalize_segment(ctx, plan, out)
+        return await finalize_segment(ctx, plan, out)
     finally:
         await asyncio.to_thread(shutil.rmtree, work_dir, True)
-    return {"cached": False, "segment_hash": plan.digest, "asset_id": str(asset_id)}
 
 
 def _piece_at(
@@ -406,28 +396,11 @@ async def _render_junction(
         profile = await build_profile(RenderSettings.model_validate(render_values), video_settings)
         tl_profile = render.timeline["profile"]
         profile = replace(profile, width=int(tl_profile["width"]), height=int(tl_profile["height"]))
-        vertical_mode = video_settings.vertical_mode if profile.height > profile.width else None
         clip_a_path, clip_a = await _clip_path(session, storage, entry_a.clip.asset_id)
         clip_b_path, clip_b = await _clip_path(session, storage, entry_b.clip.asset_id)
-        kit = await session.scalar(select(BrandKit).where(BrandKit.project_id == project.id))
-        caption_style = caption_style_from_brand(
-            kit.colors if kit else None, kit.fonts if kit else None
-        )
-        digest_a = scene_digest(
-            entry_a,
-            profile,
-            clip_a.sha256,
-            caption_style=caption_style,
-            vertical_mode=vertical_mode,
-        )
-        digest_b = scene_digest(
-            entry_b,
-            profile,
-            clip_b.sha256,
-            caption_style=caption_style,
-            vertical_mode=vertical_mode,
-        )
-        digest = junction_hash(digest_a, digest_b, junction.d, junction.kind, profile)
+        # só o que J mostra (clipes, pontos da fonte, transição, perfil): legenda fora
+        shas = {entry_a.clip.asset_id: clip_a.sha256, entry_b.clip.asset_id: clip_b.sha256}
+        digest = junction_digest(junction, profile, shas)
         project_id = project.id
 
     # 2) cache: a mesma junção já renderizada em outro render do projeto

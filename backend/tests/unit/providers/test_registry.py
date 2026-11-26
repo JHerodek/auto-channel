@@ -38,8 +38,8 @@ class FakeSettings:
     async def resolve_for(
         self, namespace: str, project_id: uuid.UUID | None = None, **_: Any
     ) -> ResolvedSettings:
-        assert namespace == "ai"
-        return ResolvedSettings(values=self._values)
+        assert namespace in ("ai", "video")
+        return ResolvedSettings(values=self._values if namespace == "ai" else {})
 
 
 def _registry(creds: Any, settings: Any, *, allow_fake: bool) -> ProviderRegistry:
@@ -108,12 +108,15 @@ async def test_gemini_alone_without_fallback_url() -> None:
 
 
 async def test_stock_uses_pexels_when_a_key_exists() -> None:
+    from autochannel.providers.stock.cache import CachedStockProvider
     from autochannel.providers.stock.pexels import PexelsProvider
 
     pexels_id = uuid.uuid4()
     creds: Any = FakeCredentials({"project": [_Cred(pexels_id, "pexels")]}, {pexels_id: "k-0000"})
     provider = await _registry(creds, FakeSettings(AI), allow_fake=False).stock(PROJECT)
-    assert isinstance(provider, PexelsProvider)
+    # a busca vem em cache de 24 h (exigência do Pixabay), por cima do provedor real
+    assert isinstance(provider, CachedStockProvider)
+    assert isinstance(provider.inner, PexelsProvider)
 
 
 async def test_stock_falls_back_to_fake_only_in_dev() -> None:
@@ -124,6 +127,35 @@ async def test_stock_falls_back_to_fake_only_in_dev() -> None:
     assert isinstance(dev, FakeStockProvider)
     with pytest.raises(DomainError):
         await _registry(creds, FakeSettings(AI), allow_fake=False).stock(PROJECT)
+
+
+class _StockSettings:
+    def __init__(self, order: list[str]) -> None:
+        self._order = order
+
+    async def resolve_for(
+        self, namespace: str, project_id: uuid.UUID | None = None, **_: Any
+    ) -> ResolvedSettings:
+        return ResolvedSettings(values={"stock_order": self._order})
+
+
+async def test_stock_order_setting_orders_the_providers() -> None:
+    from autochannel.providers.stock.multi import MultiStockProvider
+
+    ids = {"pexels": uuid.uuid4(), "pixabay": uuid.uuid4()}
+    creds: Any = FakeCredentials(
+        {"project": [_Cred(i, n) for n, i in ids.items()]}, {i: "k-0000" for i in ids.values()}
+    )
+    for order in (["pexels", "pixabay"], ["pixabay", "pexels"]):
+        provider = await _registry(creds, _StockSettings(order), allow_fake=False).stock(PROJECT)
+        assert isinstance(provider, MultiStockProvider)
+        assert [p.name for p in provider.providers] == order
+
+
+def test_video_settings_default_stock_order() -> None:
+    from autochannel.settings.schemas import VideoSettings
+
+    assert VideoSettings().stock_order == ["pexels", "pixabay"]
 
 
 class VoiceSettingsFake:

@@ -1,1 +1,1 @@
-"""Rotas do Render Agent (F6)."""
+"""Rotas dos agentes de render (F6). Só existem no perfil `hybrid`."""

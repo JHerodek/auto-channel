@@ -2,7 +2,8 @@ import json
 import os
 from pathlib import Path
 
-from autochannel.render.ffmpeg.segment import build_segment_args, escape_filter_path
+from autochannel.render.ffmpeg.argcheck import escape_filter_path
+from autochannel.render.ffmpeg.segment import build_segment_args
 from autochannel.render.profile import RenderProfile
 from autochannel.render.scene_spec import SceneSpec
 
@@ -51,10 +52,37 @@ def test_clip_shorter_than_the_scene_loops_before_the_input() -> None:
 
 
 def test_in_point_is_seeked_before_the_input() -> None:
-    args = build_segment_args(_spec(in_s=2.5), RenderProfile(), "out.mp4")
+    # clipe longo o bastante para não entrar em loop: o ponto de entrada é um -ss comum
+    args = build_segment_args(_spec(in_s=2.5, clip_duration_s=10.0), RenderProfile(), "out.mp4")
 
     assert args[args.index("-ss") + 1] == "2.5"
     assert args.index("-ss") < args.index("-i")
+
+
+def test_a_looped_entry_is_trimmed_after_the_loop_not_seeked() -> None:
+    # entrada além do fim da fonte (laço): o trim vem depois do laço, da posição da cena
+    args = build_segment_args(
+        _spec(in_s=1.5, clip_duration_s=1.0, frame_count=30), RenderProfile(), "out.mp4"
+    )
+
+    assert "-ss" not in args
+    assert args[args.index("-stream_loop") + 1] == "-1"
+    graph = args[args.index("-vf") + 1]
+    assert graph.index("fps=") < graph.index("trim=start_frame=45")
+
+
+def test_ken_burns_continues_the_zoom_of_a_trimmed_image() -> None:
+    spec = _spec(
+        motion="ken_burns",
+        clip_path=Path("foto.jpg"),
+        frame_count=30,
+        zoom_head=30,
+        zoom_total=60,
+    )
+
+    args = build_segment_args(spec, RenderProfile(), "out.mp4")
+
+    assert "(on+30)/60" in args[args.index("-vf") + 1]
 
 
 def test_ken_burns_zooms_an_image_for_exactly_the_scene_frames() -> None:

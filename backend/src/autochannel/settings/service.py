@@ -1,6 +1,7 @@
 """Persistência das camadas de configuração e resolução para um projeto ou produção."""
 
 import uuid
+from decimal import Decimal
 from typing import Any
 
 from pydantic import ValidationError
@@ -8,6 +9,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
+from autochannel.db.models.budget import Budget
+from autochannel.db.models.project import Project
 from autochannel.db.models.setting import Setting
 from autochannel.domain.errors import DomainError
 from autochannel.settings.registry import REGISTRY, NamespaceSpec, Scope
@@ -124,7 +127,60 @@ class SettingsService:
             row.version = row.version + 1
             row.updated_by = updated_by
         await self._session.flush()
+        if namespace == "video_gen":
+            await self._mirror_veo_budget(scope, scope_id, value)
         return row
+
+    async def _mirror_veo_budget(
+        self, scope: Scope, scope_id: uuid.UUID | None, value: dict[str, Any]
+    ) -> None:
+        """Espelha `veo.monthly_cap_usd` num orçamento mensal do provedor `veo` (F3-T23, passo 2).
+
+        Projeto: o orçamento desse projeto. Global: o orçamento de todos os projetos.
+        """
+        veo = value.get("veo")
+        if scope is Scope.PRODUCTION or not isinstance(veo, dict) or "monthly_cap_usd" not in veo:
+            return
+        limit = Decimal(str(veo["monthly_cap_usd"]))
+        if scope is Scope.PROJECT:
+            project_ids = [scope_id] if scope_id is not None else []
+        else:
+            # o teto do projeto vence o global: projetos com teto próprio não são tocados
+            own_cap = {
+                row.scope_id
+                for row in await self._session.scalars(
+                    select(Setting).where(
+                        Setting.scope_type == Scope.PROJECT.value, Setting.namespace == "video_gen"
+                    )
+                )
+                if isinstance(row.value.get("veo"), dict) and "monthly_cap_usd" in row.value["veo"]
+            }
+            project_ids = [
+                pid for pid in await self._session.scalars(select(Project.id)) if pid not in own_cap
+            ]
+        for project_id in project_ids:
+            budget = await self._session.scalar(
+                select(Budget).where(
+                    Budget.project_id == project_id,
+                    Budget.provider == "veo",
+                    Budget.period == "monthly",
+                )
+            )
+            if budget is None:
+                self._session.add(
+                    Budget(
+                        project_id=project_id,
+                        provider="veo",
+                        period="monthly",
+                        limit_usd=limit,
+                        alert_pct=80,
+                        on_exceed="block_paid",
+                        is_active=True,
+                    )
+                )
+            else:
+                budget.limit_usd = limit
+        await self._session.flush()
 
     async def delete_layer(self, scope: Scope, scope_id: uuid.UUID | None, namespace: str) -> None:
         spec = get_spec(namespace)

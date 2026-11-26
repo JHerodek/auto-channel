@@ -1,1 +1,1 @@
-"""Render Agent (F6): protocolo, token e presença. Sem I/O de rede aqui."""
+"""Render Agent (F6): tokens, assinatura e presença dos agentes de render no perfil `hybrid`."""

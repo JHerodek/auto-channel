@@ -9,7 +9,12 @@ import re
 import unicodedata
 
 FLAG_ORDER: tuple[str, ...] = ("crisis", "health", "abuse", "spam")
+# As regras abaixo são em português. Em outro idioma elas não enxergam crise nem saúde, então o
+# comentário vai para revisão humana (fail-closed) em vez de receber rascunho automático.
+UNSUPPORTED_LANGUAGE_FLAG = "unsupported_language"
+SUPPORTED_LANGUAGES = frozenset({"pt"})
 
+# Expanded in F3-T07a (0f1feb1); covered by tests/unit/pipeline/test_engagement_risk.py.
 _CRISIS = (
     re.compile(r"quero morrer"),
     re.compile(r"vou me matar"),
@@ -60,8 +65,17 @@ def _is_spam(normalized: str) -> bool:
     return _LINK.search(normalized) is not None and _SCAM_WORD.search(normalized) is not None
 
 
-def classify(text: str) -> list[str]:
-    """Flags de risco do texto, na ordem de `FLAG_ORDER`. Lista vazia quando não há risco."""
+def has_rules_for(language: str | None) -> bool:
+    primary = (language or "").replace("_", "-").split("-")[0].lower()
+    return primary in SUPPORTED_LANGUAGES
+
+
+def classify(text: str, language: str | None = "pt-BR") -> list[str]:
+    """Flags de risco do texto, na ordem de `FLAG_ORDER`. Lista vazia quando não há risco.
+
+    Idioma sem regras (ou desconhecido) devolve `unsupported_language` além das flags que as
+    regras em português acharem: revisão humana, nunca resposta automática.
+    """
     normalized = _normalize(text)
     checks = {
         "crisis": _matches(_CRISIS, normalized),
@@ -69,4 +83,7 @@ def classify(text: str) -> list[str]:
         "abuse": _matches(_ABUSE, normalized),
         "spam": _is_spam(normalized),
     }
-    return [flag for flag in FLAG_ORDER if checks[flag]]
+    flags = [flag for flag in FLAG_ORDER if checks[flag]]
+    if not has_rules_for(language):
+        flags.append(UNSUPPORTED_LANGUAGE_FLAG)
+    return flags

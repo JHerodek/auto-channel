@@ -4,6 +4,8 @@ import { api } from '@/api/client';
 import { t } from '@/lib/i18n';
 import { problemMessage } from '@/lib/problem';
 
+import { AgentModeSection } from './AgentModeSection';
+
 type ComponentsState = { shortcut: boolean; autoStart: boolean };
 type Bridge = {
   createShortcut?: () => Promise<string>;
@@ -128,6 +130,8 @@ export default function SystemPage() {
   return (
     <main className="mx-auto max-w-2xl space-y-6 p-4">
       <h1 className="text-xl font-semibold">{t('system.title')}</h1>
+
+      <AgentModeSection />
 
       <section aria-labelledby="system-components" className="space-y-3">
         <h2 id="system-components" className="text-lg font-semibold">

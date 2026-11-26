@@ -6,6 +6,8 @@ O download vai para o provedor que devolveu o candidato.
 
 from pathlib import Path
 
+import httpx
+
 from autochannel.jobs.errors import PermanentError
 from autochannel.providers.llm.errors import LLMError
 from autochannel.providers.stock.port import StockCandidate, StockMediaProvider
@@ -36,7 +38,10 @@ class MultiStockProvider:
                         query, min_width=min_width, orientation=orientation, per_page=per_page
                     )
                 )
-            except LLMError as error:  # limite, indisponível ou chave recusada: os outros seguem
+            except (
+                LLMError,
+                httpx.HTTPError,
+            ) as error:  # limite, 4xx, rede ou chave: os outros seguem
                 last_error = error
         if not found and last_error is not None:
             raise last_error

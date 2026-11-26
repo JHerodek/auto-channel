@@ -7,16 +7,18 @@ Assim não há token vencido para cachear, ao custo de uma ida ao Google por pub
 import uuid
 
 import httpx
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from autochannel.db.models.social_account import SocialAccount
 from autochannel.domain.errors import DomainError
 from autochannel.jobs.errors import PermanentError
+from autochannel.pipeline.youtube_account_data import purge_account_data
 from autochannel.providers.llm.errors import (
     ProviderAuthError,
     ProviderUnavailableError,
     RateLimitedError,
 )
+from autochannel.publishers.account_ref import TokenAccount
 from autochannel.publishers.youtube.auth import (
     TOKEN_ENDPOINT,
     parse_client_payload,
@@ -86,16 +88,32 @@ class RevokedGrantError(Exception):
 
 
 async def access_token_for(
-    session: AsyncSession,
+    session: AsyncSession | None,
     kek: KekProvider,
-    account: SocialAccount,
+    account: TokenAccount,
     transport: httpx.AsyncBaseTransport | None = None,
+    *,
+    session_factory: async_sessionmaker[AsyncSession] | None = None,
 ) -> str:
-    """Access token da conta. Revogação marca a conta e pede reconexão (PermanentError)."""
-    client_id, client_secret = await load_client(session, kek, account.project_id)
-    if account.credential_id is None:
-        raise PermanentError("youtube.no_credential", "conta sem credencial, reconecte")
-    refresh = await CredentialService(session, kek).reveal(account.credential_id)
+    """Access token da conta. Revogação marca a conta e pede reconexão (PermanentError).
+
+    Com `session_factory`, o cofre é lido numa sessão curta que fecha antes do HTTP, e a revogação
+    é gravada noutra: o lock de escrita do SQLite não fica preso durante a rede (F5-T28). Sem ela,
+    usa a `session` recebida, que quem chama controla (comentários, analytics, receita).
+    """
+    if session_factory is None:
+        if session is None:
+            raise ValueError("sem session_factory, a sessão de quem chama é obrigatória")
+        client_id, client_secret = await load_client(session, kek, account.project_id)
+        if account.credential_id is None:
+            raise PermanentError("youtube.no_credential", "conta sem credencial, reconecte")
+        refresh = await CredentialService(session, kek).reveal(account.credential_id)
+    else:
+        async with session_factory() as short:
+            client_id, client_secret = await load_client(short, kek, account.project_id)
+            if account.credential_id is None:
+                raise PermanentError("youtube.no_credential", "conta sem credencial, reconecte")
+            refresh = await CredentialService(short, kek).reveal(account.credential_id)
     try:
         return await refresh_access_token(
             client_id=client_id,
@@ -104,6 +122,55 @@ async def access_token_for(
             transport=transport,
         )
     except RevokedGrantError as error:
-        account.status = "revoked"
-        await session.flush()
+        await mark_revoked(session, session_factory, account.id)
+        await _purge_revoked_data(session, session_factory, account)
         raise PermanentError("youtube.token_revoked", str(error)) from error
+
+
+async def _purge_revoked_data(
+    session: AsyncSession | None,
+    session_factory: async_sessionmaker[AsyncSession] | None,
+    account: TokenAccount,
+) -> None:
+    """Sem acesso, os dados da API do Google não podem ficar. O CSV e os lançamentos manuais do
+    usuário ficam. Na sessão de quem chama, ela é gravada junto com a conta; com `session_factory`,
+    numa sessão curta própria, para não segurar o lock de escrita durante a rede."""
+    if session_factory is None:
+        if session is None:
+            raise ValueError("sem session_factory, a sessão de quem chama é obrigatória")
+        await purge_account_data(
+            session,
+            project_id=account.project_id,
+            account_id=account.id,
+            include_user_imports=False,
+        )
+        return
+    async with session_factory() as short:
+        await purge_account_data(
+            short,
+            project_id=account.project_id,
+            account_id=account.id,
+            include_user_imports=False,
+        )
+        await short.commit()
+
+
+async def mark_revoked(
+    session: AsyncSession | None,
+    session_factory: async_sessionmaker[AsyncSession] | None,
+    account_id: uuid.UUID,
+) -> None:
+    """Marca a conta como revogada: na sessão de quem chama, ou numa sessão curta própria."""
+    if session_factory is None:
+        if session is None:
+            raise ValueError("sem session_factory, a sessão de quem chama é obrigatória")
+        row = await session.get(SocialAccount, account_id)
+        if row is not None:
+            row.status = "revoked"
+            await session.flush()
+        return
+    async with session_factory() as short:
+        row = await short.get(SocialAccount, account_id)
+        if row is not None:
+            row.status = "revoked"
+            await short.commit()

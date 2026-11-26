@@ -32,7 +32,7 @@ class DeferredError(Exception):
 _SECRET_PARAM = re.compile(
     r"(?i)\b(api_?key|key|token|access_token|secret|password|auth)=([^&\s\"']+)"
 )
-_BEARER = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]+")
+_AUTH_SCHEME = re.compile(r"(?i)\b(Bearer|OAuth)\s+[A-Za-z0-9._~+/=-]+")  # Meta usa OAuth no upload
 MAX_ERROR_MESSAGE = 500
 
 
@@ -43,7 +43,7 @@ def sanitize_error_message(message: str, limit: int = MAX_ERROR_MESSAGE) -> str:
     fica só no log estruturado, nunca em `jobs.error`, que a API devolve.
     """
     cleaned = _SECRET_PARAM.sub(r"\1=***", message)
-    cleaned = _BEARER.sub("Bearer ***", cleaned)
+    cleaned = _AUTH_SCHEME.sub(r"\1 ***", cleaned)
     if len(cleaned) > limit:
         cleaned = cleaned[: limit - 1] + "…"
     return cleaned

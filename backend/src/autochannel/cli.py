@@ -2,15 +2,20 @@
 
 import argparse
 import asyncio
-import contextlib
 import sys
+import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 
+import httpx
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from autochannel import __version__
+from autochannel.agent.client import AgentClient
+from autochannel.agent.config import AgentConfig, AgentConfigError, load_agent_config
+from autochannel.agent.runner import AgentRunner
+from autochannel.agent.service import AgentFatalError, run_loop
 from autochannel.api.auth.service import reset_login
 from autochannel.audit.service import record
 from autochannel.backup.create import create_backup_sync
@@ -134,26 +139,32 @@ def restore_command(archive: Path, data_dir: Path | None) -> int:
     return 0
 
 
-def _read_secret_file(path: Path) -> str:
-    """Segredos vêm de arquivo, nunca de argumento (a lista de processos os mostraria)."""
-    if not path.is_file():
-        raise SystemExit(f"arquivo de segredo não encontrado: {path}")
-    return path.read_text(encoding="utf-8").strip()
+async def _run_agent(config: AgentConfig, work_root: Path) -> None:
+    """Laço do agente de render (F6-T05): pede trabalho até ser interrompido."""
+    stop = asyncio.Event()
+    timeout = httpx.Timeout(60.0, connect=10.0)  # o lease fica aberto até ~25 s no servidor
+    async with httpx.AsyncClient(timeout=timeout) as http:
+        client = AgentClient(config.base_url, config.token, config.signing_key, http)
+        await run_loop(AgentRunner(client, work_root=work_root), stop=stop)
 
 
-def agent_run_command(url: str, token_file: Path, signing_key_file: Path) -> int:
-    from autochannel.agent.client import AgentClient
-    from autochannel.agent.loop import run_agent_loop
-    from autochannel.agent.runner import AgentRunner
-    from autochannel.pipeline.render_segments import FONTS_DIR
-
-    token = _read_secret_file(token_file)
-    key_b64 = _read_secret_file(signing_key_file)
-    client = AgentClient.from_b64_key(url, token, key_b64)
-    runner = AgentRunner(client, FONTS_DIR)
-    print("Agente rodando. Ctrl+C para parar.")
-    with contextlib.suppress(KeyboardInterrupt):  # Ctrl+C encerra sem traceback
-        asyncio.run(run_agent_loop(runner))
+def agent_run_command(
+    url: str, token_file: Path, signing_key_file: Path, work_dir: Path | None
+) -> int:
+    """`agent run`: segredos por arquivo. Código 2 = configuração, 3 = token recusado."""
+    try:
+        config = load_agent_config(url, token_file, signing_key_file)
+    except AgentConfigError as error:
+        print(f"Agente não iniciado: {error}", file=sys.stderr)
+        return 2
+    root = work_dir or Path(tempfile.gettempdir()) / "autochannel-agent"
+    try:
+        asyncio.run(_run_agent(config, root))
+    except AgentFatalError as error:
+        print(f"Agente parado: {error}. Gere um novo agente na tela Agentes.", file=sys.stderr)
+        return 3
+    except KeyboardInterrupt:
+        return 0
     return 0
 
 
@@ -187,12 +198,13 @@ def main(argv: list[str] | None = None) -> int:
     # SUPPRESS: sem --data-dir aqui, vale o valor do nível superior (ou o padrão).
     repair_parser.add_argument("--data-dir", type=Path, default=argparse.SUPPRESS)
     subparsers.add_parser("reset-login", help="desliga o login local (sem senha)")
-    agent_parser = subparsers.add_parser("agent", help="modo agente de render (F6)")
-    agent_sub = agent_parser.add_subparsers(dest="agent_command")
-    agent_run = agent_sub.add_parser("run", help="roda este PC como agente de render")
-    agent_run.add_argument("--url", required=True, help="endereço HTTPS do painel")
+    agent_parser = subparsers.add_parser("agent", help="agente de render (F6-T05)")
+    agent_commands = agent_parser.add_subparsers(dest="agent_command", required=True)
+    agent_run = agent_commands.add_parser("run", help="roda o agente em laço (só saída HTTPS)")
+    agent_run.add_argument("--url", required=True, help="URL do painel, ex.: https://painel.x.com")
     agent_run.add_argument("--token-file", type=Path, required=True)
     agent_run.add_argument("--signing-key-file", type=Path, required=True)
+    agent_run.add_argument("--work-dir", type=Path, default=None)
     subparsers.add_parser("migrate", help="aplica as migrações do banco (alembic upgrade head)")
     subparsers.add_parser("seed-dev", help="cria dados FAKE de gasto (só perfil dev)")
     restore_parser = subparsers.add_parser("restore", help="restaura um backup .zip (offline)")
@@ -208,19 +220,21 @@ def main(argv: list[str] | None = None) -> int:
         return backup_command(args.data_dir, args.out, args.scope)
     if args.command == "checkpoint":
         return checkpoint_command(getattr(args, "data_dir", None))
-    if args.command == "agent" and args.agent_command == "run":
-        return agent_run_command(args.url, args.token_file, args.signing_key_file)
     if args.command == "reset-login":
-        if get_settings().deploy_profile == "hybrid":
+        settings = get_settings()
+        if settings.deploy_profile == "hybrid":
+            # Painel online (F6-T05): o login é obrigatório. Quem perdeu a senha usa o código.
             print(
                 "No painel online o login é obrigatório; use o código de recuperação "
                 "para trocar a senha.",
                 file=sys.stderr,
             )
             raise SystemExit(2)
-        return reset_login_command(get_settings().database_url)
+        return reset_login_command(settings.database_url)
     if args.command == "restore":
         return restore_command(args.archive, args.data_dir)
+    if args.command == "agent":
+        return agent_run_command(args.url, args.token_file, args.signing_key_file, args.work_dir)
     if args.command == "migrate":
         upgrade_to_head()
         print("Banco atualizado.")

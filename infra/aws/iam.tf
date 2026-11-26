@@ -1,16 +1,12 @@
-# Papel da instância EC2. Sem chaves de acesso de usuário IAM: o app usa o papel.
-# Nada de Action/Resource "*" em ação de dados (o teste de regras fixas recusa).
+# Papel da instância EC2 (IAM mínimo). Cada permissão de dados tem Resource explícito;
+# nunca "*" em ação de dados. Não cria chave de acesso de usuário IAM.
 
 data "aws_partition" "current" {}
 
-locals {
-  partition = data.aws_partition.current.partition
-  account   = data.aws_caller_identity.current.account_id
-}
+data "aws_region" "current" {}
 
 data "aws_iam_policy_document" "ec2_assume" {
   statement {
-    effect  = "Allow"
     actions = ["sts:AssumeRole"]
 
     principals {
@@ -25,66 +21,85 @@ resource "aws_iam_role" "ec2" {
   assume_role_policy = data.aws_iam_policy_document.ec2_assume.json
 }
 
-# 1) S3: só a área de troca (render/) e o backup do Litestream (backup/).
+# 1. S3: objetos só em render/ e backup/ (o bucket não tem projects/*).
+data "aws_iam_policy_document" "ec2_s3_objects" {
+  statement {
+    sid = "TransferObjects"
+    actions = [
+      "s3:GetObject",
+      "s3:PutObject",
+      "s3:DeleteObject",
+      "s3:PutObjectTagging",
+    ]
+
+    resources = [
+      "${aws_s3_bucket.transfer.arn}/render/*",
+      "${aws_s3_bucket.transfer.arn}/backup/*",
+    ]
+  }
+
+  statement {
+    sid       = "ListTransferPrefixes"
+    actions   = ["s3:ListBucket"]
+    resources = [aws_s3_bucket.transfer.arn]
+
+    condition {
+      test     = "StringLike"
+      variable = "s3:prefix"
+      values   = ["render/*", "backup/*"]
+    }
+  }
+}
+
 resource "aws_iam_role_policy" "ec2_s3" {
-  name = "s3-render-and-backup"
-  role = aws_iam_role.ec2.id
-
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [
-      {
-        Sid    = "ObjectsRenderAndBackup"
-        Effect = "Allow"
-        Action = [
-          "s3:GetObject",
-          "s3:PutObject",
-          "s3:DeleteObject",
-          "s3:PutObjectTagging",
-        ]
-        Resource = [
-          "${aws_s3_bucket.storage.arn}/render/*",
-          "${aws_s3_bucket.storage.arn}/backup/*",
-        ]
-      },
-      {
-        Sid      = "ListPrefixesOnly"
-        Effect   = "Allow"
-        Action   = ["s3:ListBucket"]
-        Resource = aws_s3_bucket.storage.arn
-        Condition = {
-          StringLike = { "s3:prefix" = ["render/*", "backup/*"] }
-        }
-      },
-    ]
-  })
+  name   = "transfer-bucket"
+  role   = aws_iam_role.ec2.id
+  policy = data.aws_iam_policy_document.ec2_s3_objects.json
 }
 
-# 2) SSM Parameter Store: KEK e segredos de infra (parâmetros standard, chave gerenciada pela AWS).
-resource "aws_iam_role_policy" "ec2_ssm_params" {
-  name = "ssm-auto-channel-params"
-  role = aws_iam_role.ec2.id
+# 2. SSM Parameter Store: só os parâmetros do projeto (KEK e segredos de infra).
+data "aws_iam_policy_document" "ec2_ssm_parameters" {
+  statement {
+    sid     = "ReadProjectParameters"
+    actions = ["ssm:GetParameter"]
 
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [
-      {
-        Sid      = "ReadInfraParameters"
-        Effect   = "Allow"
-        Action   = ["ssm:GetParameter"]
-        Resource = "arn:${local.partition}:ssm:${var.region}:${local.account}:parameter/auto-channel/*"
-      },
+    resources = [
+      "arn:${data.aws_partition.current.partition}:ssm:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:parameter/auto-channel/*",
     ]
-  })
+  }
 }
 
-# 3) Acesso por Session Manager (sem porta 22 aberta).
+resource "aws_iam_role_policy" "ec2_ssm_parameters" {
+  name   = "project-parameters"
+  role   = aws_iam_role.ec2.id
+  policy = data.aws_iam_policy_document.ec2_ssm_parameters.json
+}
+
+# 3. Acesso por Session Manager (sem abrir a porta 22).
 resource "aws_iam_role_policy_attachment" "ec2_ssm_core" {
   role       = aws_iam_role.ec2.name
-  policy_arn = "arn:${local.partition}:iam::aws:policy/AmazonSSMManagedInstanceCore"
+  policy_arn = "arn:${data.aws_partition.current.partition}:iam::aws:policy/AmazonSSMManagedInstanceCore"
 }
 
 resource "aws_iam_instance_profile" "ec2" {
   name = "${var.project_name}-ec2"
   role = aws_iam_role.ec2.name
+}
+
+# 4. Disparo da função de render (F6-T04b): só esta função, só invocação. Sem URL pública.
+data "aws_iam_policy_document" "ec2_lambda_invoke" {
+  statement {
+    sid     = "InvokeRenderFunction"
+    actions = ["lambda:InvokeFunction"]
+
+    resources = [
+      "arn:${data.aws_partition.current.partition}:lambda:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:function:${var.project_name}-render",
+    ]
+  }
+}
+
+resource "aws_iam_role_policy" "ec2_lambda_invoke" {
+  name   = "invoke-render"
+  role   = aws_iam_role.ec2.id
+  policy = data.aws_iam_policy_document.ec2_lambda_invoke.json
 }

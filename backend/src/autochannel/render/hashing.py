@@ -16,6 +16,9 @@ from autochannel.render.scene_spec import SceneSpec
 # antigo de imagens não pode ser servido. 2 = pré-escala cortada na proporção do vídeo.
 KEN_BURNS_RECIPE_VERSION = 2
 
+# Versão da receita dos textos sobrepostos (estilos, fade e escape do ASS). Mudou, sobe aqui.
+OVERLAY_RECIPE_VERSION = 2
+
 # Versão da receita da junção (F3-T13): sobras com tpad + xfade. Mudou a receita, sobe aqui.
 JUNCTION_RECIPE_VERSION = 1
 
@@ -39,12 +42,22 @@ def segment_hash(
     )
     if scene.motion == "ken_burns":
         extra["ken_burns_recipe"] = KEN_BURNS_RECIPE_VERSION
+        # o zoom só entra no hash quando um trecho o desloca (F3-T21): cenas inteiras mantêm o hash
+        if scene.zoom_head or (scene.zoom_total not in (None, scene.frame_count)):
+            extra["ken_burns_zoom"] = [scene.zoom_head, scene.zoom_total or scene.frame_count]
+    if scene.loop and scene.in_s > 0 and vertical_mode is None:  # trim após o laço (F3-T21)
+        extra["loop_entry"] = 1
     if vertical_mode is not None:  # só o 9:16 (F3-T01); o 16:9 mantém o hash
         extra["vertical_mode"] = vertical_mode
     if scene.overlays:  # textos sobrepostos entram só quando existem (F3-T12)
         extra["overlays"] = {
-            "version": 1,
-            "items": [[o.start_s, o.end_s, o.text, o.preset] for o in scene.overlays],
+            # 2 = BorderStyle no Format (faixa do lower_third), fade só nas bordas reais do texto
+            # e escape de controles/barra invertida: o cache da versão 1 é refeito uma vez
+            "version": OVERLAY_RECIPE_VERSION,
+            "items": [
+                [o.start_s, o.end_s, o.text, o.preset, o.fade_in, o.fade_out]
+                for o in scene.overlays
+            ],
         }
     return sha256_json(
         {
@@ -66,18 +79,27 @@ def segment_hash(
 
 
 def junction_hash(
-    from_digest: str, to_digest: str, d: int, kind: str, profile: RenderProfile
+    a_clip_sha256: str,
+    a_tail_from_s: float,
+    b_clip_sha256: str,
+    b_head_from_s: float,
+    d: int,
+    kind: str,
+    profile: RenderProfile,
 ) -> str:
     """Hash do segmento de junção J(A,B) (F3-T13, passo 3).
 
-    Depende só dos hashes das duas cenas (que já ignoram a posição), da duração `d`, do tipo de
-    transição e do perfil. Editar A muda J(anterior,A) e J(A,B); B e J(B,C) ficam iguais.
+    Só o que entra nos quadros de J: o clipe de cada lado e o ponto da fonte onde o trecho
+    começa (que já resume in/out e duração da cena), a duração `d`, o tipo de transição e o
+    perfil (resolução, fps, cor, encoder). Legendas, textos sobrepostos e o movimento da cena não
+    são queimados em J e ficam de fora: mexer só na legenda de A invalida A, não as junções. A
+    posição na timeline também não entra (ADR-004).
     """
     return sha256_json(
         {
             "kind": "junction",
-            "from": from_digest,
-            "to": to_digest,
+            "from": {"clip_asset_sha": a_clip_sha256, "from_s": round(a_tail_from_s, 6)},
+            "to": {"clip_asset_sha": b_clip_sha256, "from_s": round(b_head_from_s, 6)},
             "d": d,
             "transition": kind,
             "profile": profile.hash(),

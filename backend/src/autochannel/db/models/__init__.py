@@ -13,6 +13,7 @@ from autochannel.db.models.credential import Credential
 from autochannel.db.models.idea import Idea
 from autochannel.db.models.job import Job
 from autochannel.db.models.job_event import JobEvent
+from autochannel.db.models.monetization_link import MonetizationLink
 from autochannel.db.models.oauth_state import OAuthState
 from autochannel.db.models.production import Production
 from autochannel.db.models.project import Project
@@ -22,6 +23,7 @@ from autochannel.db.models.rate_bucket import RateBucket
 from autochannel.db.models.render import Render
 from autochannel.db.models.render_agent import RenderAgent
 from autochannel.db.models.render_segment import RenderSegment
+from autochannel.db.models.revenue_entry import RevenueEntry
 from autochannel.db.models.scene import Scene
 from autochannel.db.models.script import Script
 from autochannel.db.models.seo_metadata import SeoMetadata
@@ -29,6 +31,7 @@ from autochannel.db.models.series import Series
 from autochannel.db.models.session import AuthSession
 from autochannel.db.models.setting import Setting
 from autochannel.db.models.social_account import SocialAccount
+from autochannel.db.models.stock_search_cache import StockSearchCache
 from autochannel.db.models.strategy_report import StrategyReport
 from autochannel.db.models.thumbnail import Thumbnail, ThumbnailTemplate
 from autochannel.db.models.timeline_draft import TimelineDraft
@@ -52,6 +55,7 @@ __all__ = [
     "Idea",
     "Job",
     "JobEvent",
+    "MonetizationLink",
     "OAuthState",
     "Production",
     "Project",
@@ -61,12 +65,14 @@ __all__ = [
     "Render",
     "RenderAgent",
     "RenderSegment",
+    "RevenueEntry",
     "Scene",
     "Script",
     "SeoMetadata",
     "Series",
     "Setting",
     "SocialAccount",
+    "StockSearchCache",
     "StrategyReport",
     "Thumbnail",
     "ThumbnailTemplate",

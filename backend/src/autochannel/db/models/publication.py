@@ -48,6 +48,10 @@ class Publication(IdMixin, ProjectScopedMixin, TimestampMixin, Base):
     scheduled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
     # Momento em que o vídeo ficou no ar: ponto de partida do analytics (F4-T01).
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    # Instante em que passou a ocupar a cota da conta; gravado uma vez, ao iniciar o envio (F5-T22).
+    quota_consumed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), default=None
+    )
     use_native_schedule: Mapped[bool] = mapped_column(Boolean, default=True)
     external_id: Mapped[str | None] = mapped_column(String(64), default=None)
     url: Mapped[str] = mapped_column(String(255), default="")

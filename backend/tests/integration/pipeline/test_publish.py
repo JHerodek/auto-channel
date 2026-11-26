@@ -29,6 +29,7 @@ from autochannel.publishers.base import (
 )
 from autochannel.publishers.errors import AuthRejectedError
 from autochannel.publishers.fake import FakePublisher
+from autochannel.publishers.youtube.tokens import mark_revoked
 
 NOW = datetime(2026, 11, 18, 12, 0, tzinfo=UTC)
 STUB_CREDENTIAL = "test-key-0000"  # valor inventado, só para os testes
@@ -317,9 +318,11 @@ async def test_revoked_token_persists_the_revoked_status_of_the_account(
         factory, tmp_path, status="PUBLISHING", audited=True
     )
 
-    async def revoked(session: AsyncSession, kek: object, account: SocialAccount) -> str:
-        account.status = "revoked"
-        await session.flush()
+    async def revoked(
+        session: AsyncSession | None, kek: object, account: SocialAccount, **kwargs: object
+    ) -> str:
+        # Como o provedor real: sem sessão de quem chama, grava a revogação numa sessão curta.
+        await mark_revoked(session, kwargs.get("session_factory"), account.id)  # type: ignore[arg-type]
         raise PermanentError("youtube.token_revoked", "revogado")
 
     sent: list[object] = []

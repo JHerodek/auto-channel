@@ -407,3 +407,19 @@ async def test_previous_applied_version_is_never_changed(
     async with factory() as session:
         active = await get_active_template(session, "script_long", ids["project"])
         assert active.id == first_id
+
+
+async def test_generation_refuses_a_publication_of_another_project(
+    engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from autochannel.jobs.errors import PermanentError
+
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    ids = await _seed(factory)
+    _patch_llm(monkeypatch, FakeLLMProvider([{"insights": [GROUNDED]}]))
+
+    with pytest.raises(PermanentError) as info:
+        await insights_job.generate_insights(
+            _ctx(factory, uuid.uuid4()), {"publication_id": str(ids["pub"])}
+        )
+    assert info.value.code == "publication.not_found"

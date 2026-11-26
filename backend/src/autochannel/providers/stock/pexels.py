@@ -5,7 +5,6 @@ Assim o 4K nunca entra num render 720p. Campos conferidos na documentação do P
 resposta real só é validada com uma chave de verdade (ainda não criada).
 """
 
-import asyncio
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -14,9 +13,11 @@ import httpx
 
 from autochannel.providers.llm.errors import (
     ProviderAuthError,
+    ProviderRequestError,
     ProviderUnavailableError,
     RateLimitedError,
 )
+from autochannel.providers.stock.download import download_to_file
 from autochannel.providers.stock.port import StockCandidate
 
 BASE_URL = "https://api.pexels.com"
@@ -70,7 +71,8 @@ class PexelsProvider:
             raise ProviderAuthError(str(response.status_code))
         if response.status_code >= 500:
             raise ProviderUnavailableError(str(response.status_code))
-        response.raise_for_status()
+        if response.status_code >= 400:
+            raise ProviderRequestError(f"Pexels respondeu {response.status_code}")
         candidates: list[StockCandidate] = []
         for video in response.json().get("videos", []):
             variant = pick_variant(video.get("video_files", []), min_width)
@@ -95,20 +97,9 @@ class PexelsProvider:
         return candidates
 
     async def download(self, candidate: StockCandidate, dest: Path) -> Path:
-        async with httpx.AsyncClient(timeout=120.0, transport=self.transport) as client:
-            handle = await asyncio.to_thread(dest.open, "wb")
-            try:
-                async with client.stream("GET", candidate.download_url) as response:
-                    response.raise_for_status()
-                    async for chunk in response.aiter_bytes():
-                        await asyncio.to_thread(handle.write, chunk)
-            except httpx.TransportError as error:
-                await asyncio.to_thread(handle.close)
-                await asyncio.to_thread(dest.unlink, True)
-                raise ProviderUnavailableError(str(error)) from error
-            finally:
-                await asyncio.to_thread(handle.close)
-        return dest
+        return await download_to_file(
+            candidate.download_url, dest, provider=self.name, transport=self.transport
+        )
 
 
 def _retry_after(response: httpx.Response) -> float | None:

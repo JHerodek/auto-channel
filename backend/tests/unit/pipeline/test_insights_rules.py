@@ -48,7 +48,31 @@ def _insight(finding: str, evidence: list[str]) -> InsightOut:
 
 
 def test_numbers_in_reads_decimal_comma_and_percent() -> None:
-    assert numbers_in("cena 2: 0,82 → 0,55 (27%)") == [2.0, 0.82, 0.55, 27.0]
+    assert numbers_in("cena 2: 0,82 → 0,55 (27%)") == [0.82, 0.55, 27.0]
+
+
+def test_numbers_in_reads_pt_br_thousands_separator() -> None:
+    assert numbers_in("1.240 visualizações") == [1240.0]
+    assert numbers_in("12.345,6 minutos") == [12345.6]
+    assert numbers_in("retenção 0.82") == [0.82]
+
+
+def test_insight_citing_views_with_thousands_dot_is_grounded() -> None:
+    allowed = allowed_numbers(format_drops(DROPS, INDEX_OF), DROPS, 1240, 300.0)
+    insight = _insight("Com 1.240 visualizações, a queda foi de 27%", ["cena 2: 0,82 → 0,55"])
+
+    assert filter_insights([insight], allowed) == ([insight], 0)
+
+
+def test_scene_index_is_not_an_allowed_metric() -> None:
+    allowed = allowed_numbers(format_drops(DROPS, INDEX_OF), DROPS, 112, 300.0)
+    assert 2.0 not in allowed
+    invented = _insight("A cena 2 perdeu 2 pontos", ["cena 2: 0,82 → 0,55"])
+
+    kept, discarded = filter_insights([invented], allowed)
+
+    assert kept == []
+    assert discarded == 1
 
 
 def test_format_drops_is_one_line_per_scene_with_pt_br_numbers() -> None:
@@ -104,3 +128,15 @@ def test_retention_analysis_seed_renders_with_every_declared_variable() -> None:
 
 def test_seed_directory_contains_the_retention_seed() -> None:
     assert Path(SEEDS_DIR / "retention_analysis.json").is_file()
+
+
+def test_append_directive_neutralizes_jinja_delimiters_and_newlines() -> None:
+    from autochannel.providers.llm.prompts.render import render
+
+    payload = "{{ cycler.__init__.__globals__.os.getpid() }}\n{% if 1 %}x{% endif %}{# c #}"
+    prompt = append_directive("Sistema {{ language }}", payload)
+    assert "\n- " in prompt
+    assert prompt.count("\n") == 3
+    out = render(prompt, {"language": "pt-BR"})
+    assert out.startswith("Sistema pt-BR")
+    assert "{ { cycler" in out

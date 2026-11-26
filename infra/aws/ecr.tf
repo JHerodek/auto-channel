@@ -1,24 +1,32 @@
-# Repositório da imagem do render Lambda (contrato em F6-T03a). Free Tier do ECR: 500 MB.
+# Repositório da imagem de render por segmento (infra/lambda-render/Dockerfile), F6-T04b.
+# Tags IMUTÁVEIS: a função aponta para um digest (@sha256:...) e nenhuma tag é reescrita.
+# Criptografia AES256 (SSE do próprio ECR), sem KMS com chave do cliente.
 
-resource "aws_ecr_repository" "lambda_render" {
-  name                 = "${var.project_name}-lambda-render"
+resource "aws_ecr_repository" "render" {
+  name                 = "${var.project_name}-render"
   image_tag_mutability = "IMMUTABLE"
-  force_delete         = false
+
+  # Desligado de propósito: apagar o repositório com imagens exige esvaziá-lo antes.
+  force_delete = false
 
   image_scanning_configuration {
     scan_on_push = true
   }
+
+  encryption_configuration {
+    encryption_type = "AES256"
+  }
 }
 
-# Mantém só as 3 últimas imagens.
-resource "aws_ecr_lifecycle_policy" "lambda_render" {
-  repository = aws_ecr_repository.lambda_render.name
+# Mantém só as 3 imagens mais recentes (Free Tier do ECR: 500 MB).
+resource "aws_ecr_lifecycle_policy" "render" {
+  repository = aws_ecr_repository.render.name
 
   policy = jsonencode({
     rules = [
       {
         rulePriority = 1
-        description  = "Manter so as 3 ultimas imagens"
+        description  = "Mantem as 3 imagens mais recentes"
         selection = {
           tagStatus   = "any"
           countType   = "imageCountMoreThan"
@@ -30,9 +38,4 @@ resource "aws_ecr_lifecycle_policy" "lambda_render" {
       },
     ]
   })
-}
-
-output "ecr_repository_url" {
-  description = "URL do repositório ECR (para o docker push feito pelo usuário)"
-  value       = aws_ecr_repository.lambda_render.repository_url
 }

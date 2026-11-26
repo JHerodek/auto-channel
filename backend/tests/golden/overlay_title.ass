@@ -1,0 +1,15 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1280
+PlayResY: 720
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, OutlineColour, BackColour, Bold, BorderStyle, Outline, Shadow, Alignment, MarginV
+Style: Default,Inter,42,&H00FFFFFF,&H00000000,&H80000000,1,1,3,0,2,48
+Style: OverlayTitle,Inter,50,&H00FFFFFF,&H00000000,&H00000000,1,1,3,0,8,48
+Style: OverlayLowerThird,Inter,36,&H00FFFFFF,&H80000000,&H80000000,0,3,3,0,1,48
+Style: OverlayCaptionTop,Inter,36,&H00FFFFFF,&H00000000,&H00000000,0,1,3,0,8,48
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 1,0:00:00.50,0:00:02.00,OverlayTitle,,0,0,0,,{\fad(267,267)}3 ALIMENTOS

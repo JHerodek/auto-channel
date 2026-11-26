@@ -51,6 +51,15 @@ describe('RetentionChart', () => {
     expect(within(table).getAllByRole('row')).toHaveLength(DROPS.length + 1);
   });
 
+  it('esconde o gráfico do leitor de tela; a tabela sr-only é a alternativa', () => {
+    const { container } = render(<RetentionChart curve={CURVE} markers={MARKERS} drops={DROPS} />);
+    const hidden = container.querySelector('figure > div[aria-hidden="true"]');
+    expect(hidden).not.toBeNull();
+    expect(
+      screen.getByRole('table', { name: 'Retenção no início e no fim de cada cena' }),
+    ).toBeInTheDocument();
+  });
+
   it('ao escolher uma cena mostra a narração dela', async () => {
     render(<RetentionChart curve={CURVE} markers={MARKERS} drops={DROPS} />);
     await userEvent.click(screen.getByRole('button', { name: /Cena 2/ }));

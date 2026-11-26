@@ -10,7 +10,7 @@ dependencies = [
     "alembic>=1.20.1",
     "apscheduler>=3.10,<4",
     "argon2-cffi>=25.1.0",
-    "boto3>=1.44.12",
+    "boto3>=1.44.11",
     "cryptography>=50.0.2",
     "edge-tts>=7.3.1",
     "fastapi>=0.115",
@@ -70,12 +70,28 @@ quote-style = "double"
 [tool.mypy]
 python_version = "3.12"
 strict = true
-mypy_path = "src"
+# Módulos do Lambda (F6-T03a) são importados pelo nome curto nos testes, como o conftest faz.
+mypy_path = ["src", "../infra/lambda-render"]
 files = ["src", "tests"]
 
+# Módulo `argcheck` de topo: a imagem Lambda copia só esse arquivo para a raiz da tarefa
+# (infra/lambda-render/Dockerfile), então ele não tem um nome de pacote único para o mypy. Na
+# árvore do repo o mesmo arquivo é `autochannel.render.ffmpeg.argcheck`, tipado de verdade.
+# O override só relaxa o import do nome curto; o comportamento é coberto pelos testes do Lambda.
 [[tool.mypy.overrides]]
-module = ["apscheduler.*", "faster_whisper.*", "boto3.*", "botocore.*", "moto.*"]
-# APScheduler 3.x não publica stubs nem py.typed. boto3/botocore/moto: sem stubs oficiais no projeto (F6).
+module = ["argcheck"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["apscheduler.*", "faster_whisper.*", "boto3", "boto3.*", "botocore.*"]
+# APScheduler 3.x não publica stubs; boto3/botocore não têm py.typed no projeto (F6-T02).
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["argcheck", "contract", "handler", "signing", "validate"]
+# Módulos da Lambda de render (infra/lambda-render): os testes os importam por `sys.path`, fora do
+# pacote `autochannel`, então o mypy não os encontra (F6-T03a). `signing` é a cópia de
+# `autochannel/agent/signing.py` que a imagem leva (F6-T03b); o original é tipado e testado.
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

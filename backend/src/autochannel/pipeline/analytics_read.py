@@ -14,9 +14,14 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from autochannel.db.models.analytics_snapshot import AnalyticsSnapshot
+from autochannel.db.models.production import Production
 from autochannel.db.models.publication import Publication
+from autochannel.domain.timezones import local_date, safe_zone
 from autochannel.pipeline.analytics_schedule import as_utc
 
+# Janela fixa das somas, deltas e séries: todo vídeo entra com o snapshot d7 (comparável). Quem
+# ainda não tem d7 entra com o snapshot mais recente e é contado em `fallback_count`.
+SUMMARY_WINDOW = "d7"
 SeriesMetric = Literal["views", "watch_time_min", "subs_gained"]
 SortKey = Literal["views", "avg_view_pct", "ctr"]
 
@@ -25,9 +30,10 @@ SortKey = Literal["views", "avg_view_pct", "ctr"]
 class Row:
     publication_id: uuid.UUID
     production_id: uuid.UUID
-    title_hint: str  # id externo do vídeo; o título vem do SEO quando existir
+    title_hint: str  # id externo do vídeo (apoio)
     published_at: datetime
     snapshot: AnalyticsSnapshot
+    title: str = ""  # título de trabalho da produção
 
 
 def pct_delta(current: float, previous: float) -> float | None:
@@ -45,10 +51,13 @@ def weighted_avg(pairs: list[tuple[float, float]]) -> float:
     return sum(value * weight for value, weight in pairs) / total
 
 
-def period_bounds(start: date, end: date) -> tuple[datetime, datetime]:
-    """Período [start, end] inclusivo, em UTC, como intervalo meio-aberto."""
-    lower = datetime.combine(start, time.min, tzinfo=UTC)
-    upper = datetime.combine(end + timedelta(days=1), time.min, tzinfo=UTC)
+def period_bounds(start: date, end: date, tz: str | None = None) -> tuple[datetime, datetime]:
+    """Período [start, end] inclusivo como intervalo meio-aberto, em UTC.
+
+    Os dias são os do fuso `tz` (o do projeto); sem `tz`, os dias UTC."""
+    zone = safe_zone(tz) if tz else UTC
+    lower = datetime.combine(start, time.min, tzinfo=zone).astimezone(UTC)
+    upper = datetime.combine(end + timedelta(days=1), time.min, tzinfo=zone).astimezone(UTC)
     return lower, upper
 
 
@@ -71,23 +80,41 @@ def summarize(rows: list[Row]) -> dict[str, float]:
     }
 
 
-def latest_per_publication(rows: list[Row]) -> list[Row]:
-    """Mantém só o snapshot mais recente de cada publicação (pela data de captura)."""
+def latest_per_publication(rows: list[Row], window: str | None = None) -> list[Row]:
+    """Um snapshot por publicação.
+
+    Sem `window`: o mais recente (pela data de captura), que mistura d1/d7/d28 entre vídeos.
+    Com `window`: o snapshot dessa janela, para comparar vídeos na mesma base; a publicação que
+    ainda não tem a janela cai no snapshot mais recente dela (fallback, ver `fallback_count`)."""
     best: dict[uuid.UUID, Row] = {}
     for row in rows:
         current = best.get(row.publication_id)
-        if current is None or as_utc(row.snapshot.captured_at) > as_utc(
-            current.snapshot.captured_at
-        ):
+        if current is None or _prefer(row, current, window):
             best[row.publication_id] = row
     return list(best.values())
 
 
-def series_by_day(rows: list[Row], metric: SeriesMetric) -> list[tuple[date, float]]:
-    """Soma do métrica por dia de publicação, em ordem de data."""
+def _prefer(candidate: Row, current: Row, window: str | None) -> bool:
+    if window is not None:
+        candidate_hit = candidate.snapshot.window == window
+        current_hit = current.snapshot.window == window
+        if candidate_hit != current_hit:
+            return candidate_hit
+    return as_utc(candidate.snapshot.captured_at) > as_utc(current.snapshot.captured_at)
+
+
+def fallback_count(rows: list[Row], window: str) -> int:
+    """Quantas publicações entraram com outra janela por não terem a `window` ainda."""
+    return sum(1 for row in rows if row.snapshot.window != window)
+
+
+def series_by_day(
+    rows: list[Row], metric: SeriesMetric, tz: str | None = None
+) -> list[tuple[date, float]]:
+    """Soma da métrica por dia de publicação (no fuso `tz`, padrão UTC), em ordem de data."""
     totals: dict[date, float] = {}
     for row in rows:
-        day = as_utc(row.published_at).date()
+        day = local_date(row.published_at, tz) if tz else as_utc(row.published_at).date()
         value = float(getattr(row.snapshot, metric))
         totals[day] = totals.get(day, 0.0) + value
     return sorted(totals.items())
@@ -99,12 +126,19 @@ def sort_rows(rows: list[Row], key: SortKey) -> list[Row]:
 
 
 async def latest_snapshots(
-    session: AsyncSession, project_id: uuid.UUID, start: date, end: date
+    session: AsyncSession,
+    project_id: uuid.UUID,
+    start: date,
+    end: date,
+    *,
+    tz: str | None = None,
+    window: str | None = None,
 ) -> list[Row]:
-    lower, upper = period_bounds(start, end)
+    lower, upper = period_bounds(start, end, tz)
     result = await session.execute(
-        select(AnalyticsSnapshot, Publication)
+        select(AnalyticsSnapshot, Publication, Production.working_title)
         .join(Publication, Publication.id == AnalyticsSnapshot.publication_id)
+        .join(Production, Production.id == Publication.production_id)
         .where(
             AnalyticsSnapshot.project_id == project_id,
             Publication.published_at >= lower,
@@ -118,7 +152,8 @@ async def latest_snapshots(
             title_hint=publication.external_id or "",
             published_at=publication.published_at or lower,
             snapshot=snapshot,
+            title=working_title or "",
         )
-        for snapshot, publication in result.all()
+        for snapshot, publication, working_title in result.all()
     ]
-    return latest_per_publication(rows)
+    return latest_per_publication(rows, window)

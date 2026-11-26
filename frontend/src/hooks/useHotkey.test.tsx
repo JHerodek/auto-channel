@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { useHotkey } from '@/hooks/useHotkey';
+import { useHotkey, useKeyHandler } from '@/hooks/useHotkey';
 
 const KEYS = ['?', 'F1'];
 
@@ -48,5 +48,40 @@ describe('useHotkey', () => {
     fireEvent.keyDown(window, { key: '?', metaKey: true });
 
     expect(onKey).not.toHaveBeenCalled();
+  });
+});
+
+function KeyHarness({ handler }: { handler: (event: KeyboardEvent) => boolean }) {
+  useKeyHandler(handler);
+  return (
+    <>
+      <input aria-label="campo" />
+      <div role="dialog" aria-modal="true">
+        <button type="button">dentro</button>
+      </div>
+    </>
+  );
+}
+
+describe('useKeyHandler', () => {
+  it('passes modified keys and cancels the default when handled', () => {
+    const handler = vi.fn(() => true);
+    render(<KeyHarness handler={handler} />);
+
+    const event = new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, cancelable: true });
+    window.dispatchEvent(event);
+
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(event.defaultPrevented).toBe(true);
+  });
+
+  it('is silent inside text fields and dialogs', () => {
+    const handler = vi.fn(() => true);
+    render(<KeyHarness handler={handler} />);
+
+    fireEvent.keyDown(screen.getByLabelText('campo'), { key: 's' });
+    fireEvent.keyDown(screen.getByRole('button', { name: 'dentro' }), { key: 's' });
+
+    expect(handler).not.toHaveBeenCalled();
   });
 });

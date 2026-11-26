@@ -10,6 +10,8 @@ export const IPC = {
   legalText: "legal:read",
   createShortcut: "components:create-shortcut",
   componentsState: "components:state",
+  agentStatus: "agent:status",
+  agentConfigure: "agent:configure",
 } as const;
 
 export interface AutochannelApi {
@@ -31,6 +33,28 @@ export interface AutochannelApi {
   createShortcut(): Promise<string>;
   /** Atalho na área de trabalho e "Iniciar com o Windows". */
   componentsState(): Promise<{ shortcut: boolean; autoStart: boolean }>;
+  /** Modo agente (F6-T05): estado atual, sem nenhum segredo. */
+  agentStatus(): Promise<AgentStatus>;
+  /** Modo agente: liga ou desliga e grava URL e, se informados, token e chave (cifrados). */
+  agentConfigure(input: AgentConfigureInput): Promise<AgentStatus>;
+}
+
+export interface AgentStatus {
+  enabled: boolean;
+  url: string;
+  state: "stopped" | "running" | "failed";
+  detail: string;
+  /** Há token e chave guardados (o valor nunca sai do processo principal). */
+  hasSecrets: boolean;
+}
+
+export interface AgentConfigureInput {
+  enabled: boolean;
+  url: string;
+  /** Vazio ou ausente mantém o token guardado. */
+  token?: string;
+  /** Chave de assinatura em base64. Vazio ou ausente mantém a guardada. */
+  signingKey?: string;
 }
 
 export type RepairOutcome =

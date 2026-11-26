@@ -8,6 +8,8 @@ import {
   KekUndecryptableError,
   KekUnavailableError,
   loadOrCreateKek,
+  loadSecret,
+  saveSecret,
   type SecretVault,
 } from "./secrets";
 
@@ -183,5 +185,49 @@ describe("vazamento da KEK", () => {
     const out = redact(line, [kek]);
     expect(out).not.toContain(kek);
     expect(out).toContain("***");
+  });
+});
+
+describe("saveSecret / loadSecret (modo agente, F6-T05)", () => {
+  let dir: string;
+  let file: string;
+  let vault: FakeVault;
+
+  beforeEach(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), "ac-secret-"));
+    file = path.join(dir, "agent-token.bin");
+    vault = new FakeVault();
+  });
+
+  afterEach(async () => {
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  it("grava cifrado e lê de volta o mesmo texto", async () => {
+    const token = "acag_" + "x".repeat(43); // inventado
+    await saveSecret(vault, file, token);
+    expect(await loadSecret(vault, file)).toBe(token);
+  });
+
+  it("o texto puro não aparece no arquivo", async () => {
+    const token = "acag_" + "y".repeat(43);
+    await saveSecret(vault, file, token);
+    expect((await fs.readFile(file, "utf8")).includes(token)).toBe(false);
+  });
+
+  it("arquivo ausente devolve null", async () => {
+    expect(await loadSecret(vault, file)).toBeNull();
+  });
+
+  it("arquivo ilegível devolve null e não é apagado", async () => {
+    await fs.writeFile(file, "lixo-que-nao-decifra");
+    expect(await loadSecret(vault, file)).toBeNull();
+    expect(await fs.readFile(file, "utf8")).toBe("lixo-que-nao-decifra");
+  });
+
+  it("sem cofre disponível não grava nada", async () => {
+    vault.available = false;
+    await expect(saveSecret(vault, file, "acag_z")).rejects.toBeInstanceOf(KekUnavailableError);
+    await expect(fs.access(file)).rejects.toThrow();
   });
 });

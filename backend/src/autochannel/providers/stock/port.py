@@ -4,7 +4,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
-STOCK_RATE_KEY = "pexels:default"  # jobs que chamam o banco de mídia passam por este limitador
+# Limitador do JOB que busca mídia (fila). Cada provedor passa, além disso, pelo limitador da
+# própria cota (`throttle.py`, `STOCK_PROVIDER_RATE_KEYS`).
+STOCK_RATE_KEY = "stock:default"
+STOCK_PROVIDER_RATE_KEYS = {"pexels": "pexels:default", "pixabay": "pixabay:default"}
 
 
 @dataclass(frozen=True)

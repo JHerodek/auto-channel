@@ -1,28 +1,29 @@
-"""Regras de lifecycle do bucket S3 como dado (F6-T02).
+"""Regras de lifecycle do bucket de transferência (F6-T02, ARQUITETURA §2.4), como dado.
 
-Única definição: o OpenTofu (`infra/aws/s3.tf`) e os testes leem daqui, para não divergir.
+O OpenTofu (F6-T04a) cria o bucket com esta mesma definição: o teste de T04a compara os números.
 O prefixo `backup/` (Litestream) não entra em nenhuma regra de expiração.
 """
 
 from typing import Any
 
-RENDER_PREFIX = "render/"
-EPHEMERAL_TAG = {"Key": "retention", "Value": "ephemeral"}
-
 
 def lifecycle_rules() -> list[dict[str, Any]]:
-    """Regras no formato de `put_bucket_lifecycle_configuration` (lista de `Rules`)."""
     return [
         {
             "ID": "render-1d",
             "Status": "Enabled",
-            "Filter": {"Prefix": RENDER_PREFIX},
+            "Filter": {"Prefix": "render/"},
             "Expiration": {"Days": 1},
         },
         {
             "ID": "ephemeral-1d",
             "Status": "Enabled",
-            "Filter": {"Tag": EPHEMERAL_TAG},
+            "Filter": {
+                "And": {
+                    "Prefix": "render/",
+                    "Tags": [{"Key": "retention", "Value": "ephemeral"}],
+                }
+            },
             "Expiration": {"Days": 1},
         },
         {

@@ -1,216 +1,302 @@
-"""`complete` e `fail` assinados do agente (F6-T01b). Render real fica fora: o plano é falso."""
+"""`complete` e `fail` assinados do agente (F6-T01b, passo 4), sobre S3 falso (moto)."""
 
 import asyncio
-import base64
 import hashlib
 import json
 import time
 import uuid
-from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-import pytest
-from fastapi.testclient import TestClient
+import httpx
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from autochannel.agent.signing import SIGNATURE_HEADER, TIMESTAMP_HEADER, sign
-from autochannel.api.agents import finish as finish_api
-from autochannel.api.agents import lease as lease_api
-from autochannel.jobs.types import Capability
-from autochannel.storage.transfer import transfer_key
-from tests.integration.api.test_agents_api import (
-    _create_agent,
-    _enqueue,
-    _lease,
-    _make_client,
-    fake_prepare,
-    fake_remote_io,
+from autochannel.db.models.asset import Asset
+from autochannel.db.models.job import Job
+from autochannel.db.models.render_segment import RenderSegment
+from tests.conftest import HYBRID_BASE_URL
+from tests.integration.agent.support import (
+    AGENT_BUCKET,
+    SECURITY,
+    app_state,
+    call,
+    create_agent,
+    hybrid_client,
+    lease,
+    render_video,
+    seed,
+    signed_post,
 )
 
-PAYLOAD_BYTES = b"fake-mp4-bytes" * 100
+
+async def _job_state(factory: async_sessionmaker[AsyncSession], job_id: str) -> dict[str, Any]:
+    async with factory() as session:
+        job = await session.get(Job, uuid.UUID(job_id))
+        assert job is not None
+        run_after = job.run_after
+        if run_after is not None and run_after.tzinfo is None:
+            run_after = run_after.replace(tzinfo=UTC)
+        return {"status": job.status, "run_after": run_after}
 
 
-@pytest.fixture
-def client(tmp_path: Path) -> Iterator[TestClient]:
-    yield from _make_client(tmp_path, "hybrid")
+async def _counts(factory: async_sessionmaker[AsyncSession]) -> tuple[int, int]:
+    async with factory() as session:
+        segments = await session.scalar(select(func.count()).select_from(RenderSegment))
+        assets = await session.scalar(
+            select(func.count()).select_from(Asset).where(Asset.kind == "segment")
+        )
+        return int(segments or 0), int(assets or 0)
 
 
-async def _fake_finalize(ctx: Any, plan: Any, out: Path) -> uuid.UUID:
-    return uuid.uuid4()
-
-
-async def _fake_count(path: Path) -> int:
-    return 90
-
-
-@pytest.fixture(autouse=True)
-def _finish_stubs(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(finish_api, "prepare_segment", fake_prepare)
-    monkeypatch.setattr(finish_api, "finalize_segment", _fake_finalize)
-    monkeypatch.setattr(finish_api, "count_frames", _fake_count)
-    monkeypatch.setattr(lease_api, "prepare_segment", fake_prepare)
-    monkeypatch.setattr(lease_api, "build_remote_io", fake_remote_io)
-
-
-def _project_id(client: TestClient) -> str:
-    response = client.post("/api/v1/projects", json={"name": "Canal Agente"})
-    assert response.status_code == 201, response.text
-    return str(response.json()["id"])
-
-
-def _upload_output(client: TestClient, key: str) -> tuple[str, int]:
-    """Simula o PUT do agente: grava a saída na área de troca (S3 falso, sob moto)."""
-    import tempfile
-
-    transfer = client.app.state.transfer_store  # type: ignore[attr-defined]
-    with tempfile.TemporaryDirectory() as tmp:
-        path = Path(tmp) / "out.mp4"
-        path.write_bytes(PAYLOAD_BYTES)
-        asyncio.run(transfer.upload(path, key))
-    return hashlib.sha256(PAYLOAD_BYTES).hexdigest(), len(PAYLOAD_BYTES)
-
-
-def _signed(
-    client: TestClient,
-    agent: dict[str, Any],
-    job_id: uuid.UUID,
-    body: dict[str, Any],
-    *,
-    ts: int | None = None,
-    key: bytes | None = None,
-) -> dict[str, str]:
-    raw = json.dumps(body).encode()
-    when = int(time.time()) if ts is None else ts
-    secret = key if key is not None else base64.b64decode(agent["signing_key"])
-    signature = sign(secret, ts=when, job_id=str(job_id), body=raw)
+def _leased(client: Any, tmp_path: Path, agent_name: str = "pc-da-sala") -> dict[str, Any]:
+    token, key = create_agent(client, agent_name)
+    project_id, job_id = seed(client, tmp_path, caption=None)
+    response = lease(client, token)
+    assert response.status_code == 200, response.text
+    body = response.json()
     return {
-        "Authorization": f"Bearer {agent['token']}",
+        "token": token,
+        "key": key,
+        "project_id": str(project_id),
+        "job_id": str(job_id),
+        "lease": body,
+        "output_key": body["output"]["key"],
+    }
+
+
+def _produce(client: Any, tmp_path: Path, ctx: dict[str, Any]) -> dict[str, Any]:
+    """Faz o que o agente faria: renderiza e envia a saída para a URL/chave da área de troca."""
+    out = tmp_path / "agent-out.mp4"
+    call(client, render_video, out, 47)
+    data = out.read_bytes()
+    body = {
+        "segment_hash": ctx["lease"]["expect"]["segment_hash"],
+        "frame_count": 47,
+        "sha256": hashlib.sha256(data).hexdigest(),
+        "size_bytes": len(data),
+        "output_key": ctx["output_key"],
+    }
+    ctx["data"] = data
+    ctx["body"] = body
+    return ctx
+
+
+def _upload(s3: Any, ctx: dict[str, Any]) -> None:
+    s3.put_object(Bucket=AGENT_BUCKET, Key=ctx["output_key"], Body=ctx["data"])
+
+
+def test_complete_happy_path_stores_segment_and_cleans_the_area(
+    tmp_path: Path, agent_s3: Any
+) -> None:
+    with hybrid_client(tmp_path, agent_s3) as client:
+        ctx = _produce(client, tmp_path, _leased(client, tmp_path))
+        _upload(agent_s3, ctx)
+        response = signed_post(
+            client, ctx["key"], "complete", ctx["job_id"], ctx["body"], token=ctx["token"]
+        )
+        assert response.status_code == 200, response.text
+        assert response.json() == {"status": "completed"}
+
+        state = call(client, _job_state, app_state(client).session_factory, ctx["job_id"])
+        assert state["status"] == "succeeded"
+        segments, assets = call(client, _counts, app_state(client).session_factory)
+        assert (segments, assets) == (1, 1)
+
+        remaining = agent_s3.list_objects_v2(
+            Bucket=AGENT_BUCKET, Prefix=f"render/{ctx['project_id']}/"
+        )
+        assert "Contents" not in remaining
+
+
+def test_bad_signature_is_401_and_the_job_stays_leased(tmp_path: Path, agent_s3: Any) -> None:
+    with hybrid_client(tmp_path, agent_s3) as client:
+        ctx = _produce(client, tmp_path, _leased(client, tmp_path))
+        _upload(agent_s3, ctx)
+        response = signed_post(
+            client,
+            ctx["key"],
+            "complete",
+            ctx["job_id"],
+            ctx["body"],
+            token=ctx["token"],
+            signature="0" * 64,
+        )
+        assert response.status_code == 401
+        assert response.json()["code"] == "agent.bad_signature"
+        state = call(client, _job_state, app_state(client).session_factory, ctx["job_id"])
+        assert state["status"] == "leased"
+
+
+def test_stale_timestamp_is_rejected(tmp_path: Path, agent_s3: Any) -> None:
+    with hybrid_client(tmp_path, agent_s3) as client:
+        ctx = _produce(client, tmp_path, _leased(client, tmp_path))
+        _upload(agent_s3, ctx)
+        response = signed_post(
+            client,
+            ctx["key"],
+            "complete",
+            ctx["job_id"],
+            ctx["body"],
+            token=ctx["token"],
+            ts=int(datetime.now(UTC).timestamp()) - 600,
+        )
+        assert response.status_code == 401
+        assert response.json()["code"] == "agent.bad_signature"
+
+
+def test_output_key_of_another_job_is_422(tmp_path: Path, agent_s3: Any) -> None:
+    with hybrid_client(tmp_path, agent_s3) as client:
+        ctx = _produce(client, tmp_path, _leased(client, tmp_path))
+        _upload(agent_s3, ctx)
+        other = f"render/{ctx['project_id']}/{uuid.uuid4()}/output.mp4"
+        ctx["body"]["output_key"] = other
+        response = signed_post(
+            client, ctx["key"], "complete", ctx["job_id"], ctx["body"], token=ctx["token"]
+        )
+        assert response.status_code == 422
+        assert response.json()["code"] == "agent.output_mismatch"
+
+
+def test_sha256_divergence_is_422_and_nothing_is_stored(tmp_path: Path, agent_s3: Any) -> None:
+    with hybrid_client(tmp_path, agent_s3) as client:
+        ctx = _produce(client, tmp_path, _leased(client, tmp_path))
+        _upload(agent_s3, ctx)
+        ctx["body"]["sha256"] = "0" * 64
+        response = signed_post(
+            client, ctx["key"], "complete", ctx["job_id"], ctx["body"], token=ctx["token"]
+        )
+        assert response.status_code == 422
+        assert response.json()["code"] == "agent.output_mismatch"
+        state = call(client, _job_state, app_state(client).session_factory, ctx["job_id"])
+        assert state["status"] == "leased"
+        assert call(client, _counts, app_state(client).session_factory) == (0, 0)
+
+
+def test_duplicate_complete_has_one_effect(tmp_path: Path, agent_s3: Any) -> None:
+    with hybrid_client(tmp_path, agent_s3) as client:
+        ctx = _produce(client, tmp_path, _leased(client, tmp_path))
+        _upload(agent_s3, ctx)
+        first = signed_post(
+            client, ctx["key"], "complete", ctx["job_id"], ctx["body"], token=ctx["token"]
+        )
+        second = signed_post(
+            client, ctx["key"], "complete", ctx["job_id"], ctx["body"], token=ctx["token"]
+        )
+        assert first.status_code == 200
+        assert second.status_code == 200
+        assert second.json() == {"status": "already_completed"}
+        assert call(client, _counts, app_state(client).session_factory) == (1, 1)
+
+
+def test_another_agent_cannot_complete_the_job(tmp_path: Path, agent_s3: Any) -> None:
+    with hybrid_client(tmp_path, agent_s3) as client:
+        ctx = _produce(client, tmp_path, _leased(client, tmp_path))
+        _upload(agent_s3, ctx)
+        other_token, other_key = create_agent(client, "pc-do-quarto")
+        response = signed_post(
+            client, other_key, "complete", ctx["job_id"], ctx["body"], token=other_token
+        )
+        assert response.status_code == 409
+        assert response.json()["code"] == "jobs.lease_lost"
+
+
+def test_retryable_fail_goes_back_to_the_queue_with_a_delay(tmp_path: Path, agent_s3: Any) -> None:
+    with hybrid_client(tmp_path, agent_s3) as client:
+        ctx = _leased(client, tmp_path)
+        response = signed_post(
+            client,
+            ctx["key"],
+            "fail",
+            ctx["job_id"],
+            {"code": "ffmpeg_error", "message": "saiu com código 1", "retryable": True},
+            token=ctx["token"],
+        )
+        assert response.status_code == 200, response.text
+        state = call(client, _job_state, app_state(client).session_factory, ctx["job_id"])
+        assert state["status"] == "queued"
+        assert state["run_after"] is not None
+        assert state["run_after"] > datetime.now(UTC)
+
+
+def test_permanent_fail_marks_the_job_failed(tmp_path: Path, agent_s3: Any) -> None:
+    with hybrid_client(tmp_path, agent_s3) as client:
+        ctx = _leased(client, tmp_path)
+        response = signed_post(
+            client,
+            ctx["key"],
+            "fail",
+            ctx["job_id"],
+            {"code": "render.frame_mismatch", "message": "quadros", "retryable": False},
+            token=ctx["token"],
+        )
+        assert response.status_code == 200, response.text
+        state = call(client, _job_state, app_state(client).session_factory, ctx["job_id"])
+        assert state["status"] == "failed"
+
+
+def test_fail_with_bad_signature_is_401(tmp_path: Path, agent_s3: Any) -> None:
+    with hybrid_client(tmp_path, agent_s3) as client:
+        ctx = _leased(client, tmp_path)
+        response = signed_post(
+            client,
+            ctx["key"],
+            "fail",
+            ctx["job_id"],
+            {"code": "x", "message": "", "retryable": True},
+            token=ctx["token"],
+            signature="f" * 64,
+        )
+        assert response.status_code == 401
+
+
+def test_segment_hash_from_the_wrong_render_is_422(tmp_path: Path, agent_s3: Any) -> None:
+    with hybrid_client(tmp_path, agent_s3) as client:
+        ctx = _produce(client, tmp_path, _leased(client, tmp_path))
+        _upload(agent_s3, ctx)
+        ctx["body"]["segment_hash"] = "a" * 64
+        response = signed_post(
+            client, ctx["key"], "complete", ctx["job_id"], ctx["body"], token=ctx["token"]
+        )
+        assert response.status_code == 422
+        assert response.json()["code"] == "agent.segment_mismatch"
+
+
+async def _complete_concurrently(client: Any, ctx: dict[str, Any]) -> list[str]:
+    """Dois `complete` assinados do mesmo job, no mesmo loop, sem ordem entre eles."""
+    raw = json.dumps(ctx["body"], separators=(",", ":"), sort_keys=True).encode()
+    ts = int(time.time())
+    headers = {
+        "Authorization": f"Bearer {ctx['token']}",
         "Content-Type": "application/json",
-        TIMESTAMP_HEADER: str(when),
-        SIGNATURE_HEADER: signature,
+        TIMESTAMP_HEADER: str(ts),
+        SIGNATURE_HEADER: sign(ctx["key"], ts=ts, job_id=ctx["job_id"], body=raw),
     }
+    url = f"/api/v1/agents/jobs/{ctx['job_id']}/complete"
+    transport = httpx.ASGITransport(app=client.app)
+    async with httpx.AsyncClient(
+        transport=transport,
+        base_url=HYBRID_BASE_URL,
+        cookies={"ac_token": SECURITY.token},
+    ) as http:
+        responses = await asyncio.gather(
+            http.post(url, content=raw, headers=headers),
+            http.post(url, content=raw, headers=headers),
+        )
+    for response in responses:
+        assert response.status_code == 200, response.text
+    return [str(response.json()["status"]) for response in responses]
 
 
-def _post_signed(
-    client: TestClient,
-    path: str,
-    job_id: uuid.UUID,
-    agent: dict[str, Any],
-    body: dict[str, Any],
-    **kw: Any,
-) -> Any:
-    raw = json.dumps(body).encode()
-    headers = _signed(client, agent, job_id, body, **kw)
-    return client.post(path, content=raw, headers=headers)
-
-
-def _setup_leased_job(client: TestClient) -> tuple[dict[str, Any], uuid.UUID, str]:
-    agent = _create_agent(client)
-    project_id = _project_id(client)
-    job_id = _enqueue(client, "render.segment", Capability.FFMPEG, project_id=uuid.UUID(project_id))
-    lease = _lease(client, agent["token"])
-    assert lease.status_code == 200, lease.text
-    return agent, job_id, project_id
-
-
-def test_complete_is_accepted_and_repeat_is_idempotent(client: TestClient) -> None:
-    agent, job_id, project_id = _setup_leased_job(client)
-    key = transfer_key(uuid.UUID(project_id), job_id, "output.mp4")
-    sha, size = _upload_output(client, key)
-    body = {
-        "segment_hash": "digest-1",
-        "frame_count": 90,
-        "sha256": sha,
-        "size_bytes": size,
-        "output_key": key,
-    }
-    first = _post_signed(client, f"/api/v1/agents/jobs/{job_id}/complete", job_id, agent, body)
-    assert first.status_code == 200, first.text
-    second = _post_signed(client, f"/api/v1/agents/jobs/{job_id}/complete", job_id, agent, body)
-    assert second.status_code == 200
-
-
-def test_bad_signature_is_401_and_job_stays_leased(client: TestClient) -> None:
-    agent, job_id, project_id = _setup_leased_job(client)
-    key = transfer_key(uuid.UUID(project_id), job_id, "output.mp4")
-    sha, size = _upload_output(client, key)
-    body = {
-        "segment_hash": "digest-1",
-        "frame_count": 90,
-        "sha256": sha,
-        "size_bytes": size,
-        "output_key": key,
-    }
-    wrong = b"w" * 32
-    response = _post_signed(
-        client, f"/api/v1/agents/jobs/{job_id}/complete", job_id, agent, body, key=wrong
-    )
-    assert response.status_code == 401
-    assert response.json()["code"] == "agent.bad_signature"
-    heartbeat = client.post(
-        f"/api/v1/agents/jobs/{job_id}/heartbeat",
-        json={"progress": 0.5},
-        headers={"Authorization": f"Bearer {agent['token']}"},
-    )
-    assert heartbeat.status_code == 200
-
-
-def test_stale_timestamp_is_refused(client: TestClient) -> None:
-    agent, job_id, project_id = _setup_leased_job(client)
-    key = transfer_key(uuid.UUID(project_id), job_id, "output.mp4")
-    sha, size = _upload_output(client, key)
-    body = {
-        "segment_hash": "digest-1",
-        "frame_count": 90,
-        "sha256": sha,
-        "size_bytes": size,
-        "output_key": key,
-    }
-    response = _post_signed(
-        client,
-        f"/api/v1/agents/jobs/{job_id}/complete",
-        job_id,
-        agent,
-        body,
-        ts=int(time.time()) - 400,
-    )
-    assert response.status_code == 401
-
-
-def test_output_key_of_another_job_is_422(client: TestClient) -> None:
-    agent, job_id, project_id = _setup_leased_job(client)
-    other_key = transfer_key(uuid.UUID(project_id), uuid.uuid4(), "output.mp4")
-    body = {
-        "segment_hash": "digest-1",
-        "frame_count": 90,
-        "sha256": "a" * 64,
-        "size_bytes": 1,
-        "output_key": other_key,
-    }
-    response = _post_signed(client, f"/api/v1/agents/jobs/{job_id}/complete", job_id, agent, body)
-    assert response.status_code == 422
-    assert response.json()["code"] == "agent.output_mismatch"
-
-
-def test_wrong_sha256_is_422(client: TestClient) -> None:
-    agent, job_id, project_id = _setup_leased_job(client)
-    key = transfer_key(uuid.UUID(project_id), job_id, "output.mp4")
-    _sha, size = _upload_output(client, key)
-    body = {
-        "segment_hash": "digest-1",
-        "frame_count": 90,
-        "sha256": "b" * 64,
-        "size_bytes": size,
-        "output_key": key,
-    }
-    response = _post_signed(client, f"/api/v1/agents/jobs/{job_id}/complete", job_id, agent, body)
-    assert response.status_code == 422
-    assert response.json()["code"] == "agent.output_mismatch"
-
-
-def test_fail_is_signed_and_accepted(client: TestClient) -> None:
-    agent, job_id, _project_id = _setup_leased_job(client)
-    body = {"code": "ffmpeg_error", "message": "boom", "retryable": True}
-    response = _post_signed(client, f"/api/v1/agents/jobs/{job_id}/fail", job_id, agent, body)
-    assert response.status_code == 200
-    assert response.json() == {"status": "failed"}
+def test_concurrent_completes_ingest_the_segment_once(tmp_path: Path, agent_s3: Any) -> None:
+    with hybrid_client(tmp_path, agent_s3) as client:
+        ctx = _produce(client, tmp_path, _leased(client, tmp_path))
+        _upload(agent_s3, ctx)
+        statuses = call(client, _complete_concurrently, client, ctx)
+        # Um conclui de verdade; o outro vê o job `succeeded` sob a trava e não faz nada.
+        assert sorted(statuses) == ["already_completed", "completed"]
+        assert call(client, _counts, app_state(client).session_factory) == (1, 1)
+        state = call(client, _job_state, app_state(client).session_factory, ctx["job_id"])
+        assert state["status"] == "succeeded"

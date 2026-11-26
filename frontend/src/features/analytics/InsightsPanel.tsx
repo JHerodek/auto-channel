@@ -7,7 +7,12 @@ import type { components } from '@/api/schema';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { EmptyState } from '@/components/EmptyState';
 import { QueryError } from '@/components/QueryError';
+import { useToast } from '@/components/Toaster';
+import { fill } from '@/lib/format';
 import { t } from '@/lib/i18n';
+import { problemMessage } from '@/lib/problem';
+
+import { LoadingBlock } from '../charts/LoadingBlock';
 
 export const INSIGHTS_PATH = '/api/v1/projects/{project_id}/insights';
 const APPLY_PATH = `${INSIGHTS_PATH}/{insight_id}/actions/apply`;
@@ -22,7 +27,8 @@ interface InsightsPanelProps {
 export function InsightsPanel({ projectId }: InsightsPanelProps) {
   const queryClient = useQueryClient();
   const [pending, setPending] = useState<Insight | null>(null);
-  const [actionFailed, setActionFailed] = useState(false);
+  const [failure, setFailure] = useState<{ finding: string; cause: string | null } | null>(null);
+  const toast = useToast();
   const insights = api.useQuery(
     'get',
     INSIGHTS_PATH,
@@ -32,23 +38,35 @@ export function InsightsPanel({ projectId }: InsightsPanelProps) {
   const apply = api.useMutation('post', APPLY_PATH);
   const revert = api.useMutation('post', REVERT_PATH);
 
+  const busy = apply.isPending || revert.isPending;
+
+  /** Aplicar/desfazer muda o prompt do roteiro: refaz os insights e qualquer consulta de prompt. */
   function refresh() {
     void queryClient.invalidateQueries({ queryKey: ['get', INSIGHTS_PATH] });
+    void queryClient.invalidateQueries({
+      predicate: (query) => JSON.stringify(query.queryKey).includes('prompt'),
+    });
+  }
+
+  function fail(insight: Insight, error: unknown) {
+    setFailure({ finding: insight.finding, cause: problemMessage(error) });
   }
 
   function confirmApply() {
     if (pending === null) return;
+    const insight = pending;
     apply.mutate(
       { params: { path: { project_id: projectId, insight_id: pending.id } } },
       {
         onSuccess: () => {
           setPending(null);
-          setActionFailed(false);
+          setFailure(null);
           refresh();
+          toast.show(t('insights.applied.toast'), 'success');
         },
-        onError: () => {
+        onError: (error) => {
           setPending(null);
-          setActionFailed(true);
+          fail(insight, error);
         },
       },
     );
@@ -59,11 +77,12 @@ export function InsightsPanel({ projectId }: InsightsPanelProps) {
       { params: { path: { project_id: projectId, insight_id: insight.id } } },
       {
         onSuccess: () => {
-          setActionFailed(false);
+          setFailure(null);
           refresh();
+          toast.show(t('insights.reverted.toast'), 'success');
         },
-        onError: () => {
-          setActionFailed(true);
+        onError: (error) => {
+          fail(insight, error);
         },
       },
     );
@@ -72,14 +91,14 @@ export function InsightsPanel({ projectId }: InsightsPanelProps) {
   const rows = insights.data ?? [];
   let body;
   if (insights.isPending) {
-    body = <p className="text-muted">{t('insights.loading')}</p>;
+    body = <LoadingBlock className="h-24" label={t('insights.loading')} />;
   } else if (insights.isError) {
     body = (
       <QueryError message={t('insights.load.failed')} onRetry={() => void insights.refetch()} />
     );
   } else if (rows.length === 0) {
     body = (
-      <EmptyState title={t('insights.empty.title')} description={t('insights.empty.description')} />
+      <EmptyState title={t('insights.empty.title')} description={t('insights.empty.whenArrive')} />
     );
   } else {
     body = (
@@ -109,7 +128,9 @@ export function InsightsPanel({ projectId }: InsightsPanelProps) {
               {insight.applied ? (
                 <button
                   type="button"
-                  className="rounded-md border border-border px-3 py-1.5 text-sm text-text"
+                  aria-label={`${t('insights.revert')}: ${insight.finding}`}
+                  disabled={busy}
+                  className="rounded-md border border-border px-3 py-1.5 text-sm text-text disabled:opacity-50"
                   onClick={() => {
                     undo(insight);
                   }}
@@ -119,7 +140,9 @@ export function InsightsPanel({ projectId }: InsightsPanelProps) {
               ) : (
                 <button
                   type="button"
-                  className="rounded-md border border-border px-3 py-1.5 text-sm text-text"
+                  aria-label={`${t('insights.apply')}: ${insight.finding}`}
+                  disabled={busy}
+                  className="rounded-md border border-border px-3 py-1.5 text-sm text-text disabled:opacity-50"
                   onClick={() => {
                     setPending(insight);
                   }}
@@ -139,9 +162,10 @@ export function InsightsPanel({ projectId }: InsightsPanelProps) {
       <h2 id="insights-title" className="text-lg font-semibold text-text">
         {t('insights.title')}
       </h2>
-      {actionFailed ? (
+      {failure ? (
         <p role="alert" className="text-sm text-danger-fg">
-          {t('insights.action.failed')}
+          {fill(t('insights.action.failedFor'), { finding: failure.finding })}
+          {failure.cause ? ` ${failure.cause}` : ''}
         </p>
       ) : null}
       {body}

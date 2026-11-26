@@ -165,7 +165,7 @@ export function ListView({ productions, selected, onToggle, onToggleAll, onOpen 
                   <td className="p-2">
                     {t(`pipeline.status.${item.status}`)}
                     {column === 'attention' ? (
-                      <span className="ml-2 text-danger">{t('pipeline.list.attention')}</span>
+                      <span className="ml-2 text-danger-fg">{t('pipeline.list.attention')}</span>
                     ) : null}
                   </td>
                   <td className="p-2 text-muted">{timeAgo(item.updated_at)}</td>

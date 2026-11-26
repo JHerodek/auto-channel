@@ -136,7 +136,7 @@ export default function IdeasPage() {
       </header>
 
       {actionError ? (
-        <p role="alert" className="text-danger">
+        <p role="alert" className="text-danger-fg">
           {problemMessage(actionError) ?? t('problem.generic')}
         </p>
       ) : null}
@@ -230,7 +230,7 @@ export default function IdeasPage() {
           </button>
         </div>
         {draftError ? (
-          <p id="manual-idea-error" role="alert" className="text-danger">
+          <p id="manual-idea-error" role="alert" className="text-danger-fg">
             {draftError}
           </p>
         ) : null}

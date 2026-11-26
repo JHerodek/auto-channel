@@ -13,6 +13,7 @@ Regras do Media Transfer Guide, conferidas em 24/11/2026 (ver `chunks.py`). O `u
 from typing import Any
 
 import httpx
+import structlog
 
 from autochannel.jobs.errors import PermanentError, RetryableError
 from autochannel.publishers.base import (
@@ -24,6 +25,8 @@ from autochannel.publishers.base import (
 )
 from autochannel.publishers.tiktok.chunks import MIN_CHUNK_BYTES, plan_chunks
 
+logger = structlog.get_logger()
+
 PLATFORM = "tiktok"
 INIT_ENDPOINT = "https://open.tiktokapis.com/v2/post/publish/video/init/"
 STATUS_ENDPOINT = "https://open.tiktokapis.com/v2/post/publish/status/fetch/"
@@ -33,6 +36,15 @@ CHUNK_BYTES = 10 * 1024 * 1024  # dentro de 5 a 64 MB; a última parte absorve o
 MAX_VIDEO_BYTES = 4 * 1024 * 1024 * 1024  # limite geral citado na documentação (4 GB)
 MAX_DURATION_S = 600  # conservador; reconfirmar no console (SPIKE)
 MAX_CAPTION_UTF16 = 2200  # título do Direct Post: até 2200 caracteres UTF-16
+# Limites de publicação: temporários, a tarefa é tentada de novo (F5-T20). A mensagem crua do
+# TikTok vai só ao log; o usuário vê estes textos.
+RETRYABLE_CODES = {
+    "spam_risk_too_many_posts": "o TikTok limitou as publicações da conta: será tentada de novo",
+    "rate_limit_exceeded": "o TikTok limitou as requisições: a publicação será tentada de novo",
+}
+AUTH_CODES = frozenset(
+    {"access_token_invalid", "scope_not_authorized", "token_not_authorized_for_specific_endpoint"}
+)
 
 
 class _UploadUrlExpiredError(Exception):
@@ -50,6 +62,7 @@ class TikTokPublisher:
         max_video_bytes=MAX_VIDEO_BYTES,
         max_duration_s=MAX_DURATION_S,
         formats=frozenset({"short"}),
+        polls_status=True,  # o TikTok processa depois do envio dos bytes
     )
 
     async def validate(self, pub: PublicationInput) -> list[str]:
@@ -73,11 +86,17 @@ class TikTokPublisher:
             raise PermanentError("tiktok.no_video_info", "não foi possível ler o vídeo")
         size = pub.video_info.size_bytes
         chunk = size if size < MIN_CHUNK_BYTES else CHUNK_BYTES
-        ranges = plan_chunks(size, chunk)
+        try:
+            ranges = plan_chunks(size, chunk)
+        except ValueError as error:
+            logger.warning("tiktok.plan_chunks", reason=str(error), size=size)
+            raise PermanentError(
+                "tiktok.file_too_large", "o vídeo não cabe no envio em partes do TikTok"
+            ) from error
         async with httpx.AsyncClient(
             timeout=httpx.Timeout(300.0, connect=30.0), transport=ctx.transport
         ) as client:
-            state = _resumable(ctx.resume_state)
+            state = _resumable(ctx.resume_state, size, chunk, ranges)
             for attempt in range(2):
                 if state is None:
                     state = await self._init(client, ctx, pub, size, chunk, len(ranges))
@@ -96,12 +115,14 @@ class TikTokPublisher:
             body = await _post_json(
                 client, STATUS_ENDPOINT, ctx.access_token, {"publish_id": external_id}
             )
-        data = body.get("data") or {}
+        data = body.get("data")
+        data = data if isinstance(data, dict) else {}
         status = str(data.get("status", ""))
         if status == "PUBLISH_COMPLETE":
             return RemoteStatus(state="done")
         if status == "FAILED":
-            return RemoteStatus(state="failed", detail=str(data.get("fail_reason", "")))
+            logger.warning("tiktok.publish_failed", fail_reason=str(data.get("fail_reason", "")))
+            return RemoteStatus(state="failed", detail="o TikTok não conseguiu publicar o vídeo")
         return RemoteStatus(state="processing", detail=status)
 
     async def _init(
@@ -123,10 +144,16 @@ class TikTokPublisher:
             },
         }
         body = await _post_json(client, INIT_ENDPOINT, ctx.access_token, payload)
-        data = body.get("data") or {}
+        data = body.get("data")
+        publish_id = data.get("publish_id") if isinstance(data, dict) else None
+        upload_url = data.get("upload_url") if isinstance(data, dict) else None
+        if not isinstance(publish_id, str) or not publish_id:
+            raise PermanentError("tiktok.response", "resposta inesperada do TikTok")
+        if not isinstance(upload_url, str) or not upload_url:
+            raise PermanentError("tiktok.response", "resposta inesperada do TikTok")
         state = {
-            "publish_id": str(data["publish_id"]),
-            "upload_url": str(data["upload_url"]),
+            "publish_id": publish_id,
+            "upload_url": upload_url,
             "video_size": size,
             "chunk_size": chunk,
             "bytes_sent": 0,
@@ -157,10 +184,10 @@ class TikTokPublisher:
                     "Content-Range": f"bytes {start}-{end}/{size}",
                 }
                 response = await _put_part(client, str(state["upload_url"]), headers, body)
-                if response.status_code == 201:
-                    return self._result(str(state["publish_id"]))
-                if response.status_code not in (200, 206):
+                if response.status_code not in (200, 201, 206):
                     _raise_for_part(response, start)
+                if end == size - 1:  # a última parte aceita (200, 201 ou 206) fecha o envio
+                    return self._result(str(state["publish_id"]))
                 state["bytes_sent"] = end + 1
                 await ctx.save_state(dict(state))
         raise RetryableError("tiktok.incomplete", "o TikTok não confirmou o fim do envio")
@@ -174,10 +201,21 @@ class TikTokPublisher:
         )
 
 
-def _resumable(resume_state: dict[str, Any] | None) -> dict[str, Any] | None:
-    if resume_state and resume_state.get("upload_url") and resume_state.get("publish_id"):
-        return dict(resume_state)
-    return None
+def _resumable(
+    resume_state: dict[str, Any] | None,
+    size: int,
+    chunk: int,
+    ranges: list[tuple[int, int]],
+) -> dict[str, Any] | None:
+    """Estado salvo só vale se ainda descreve este envio; senão, novo `init` (sem Range torto)."""
+    if not (resume_state and resume_state.get("upload_url") and resume_state.get("publish_id")):
+        return None
+    if resume_state.get("video_size") != size or resume_state.get("chunk_size") != chunk:
+        return None  # o arquivo ou a constante mudaram desde o `init`
+    boundaries = {0} | {start for start, _ in ranges} | {end + 1 for _, end in ranges}
+    if int(resume_state.get("bytes_sent", 0)) not in boundaries:
+        return None  # progresso no meio de uma parte: recomeça do início
+    return dict(resume_state)
 
 
 async def _put_part(
@@ -198,7 +236,8 @@ def _raise_for_part(response: httpx.Response, start: int) -> None:
             "tiktok.upload_rejected", f"TikTok recusou a parte em {start} ({code})"
         )
     if code == 416:
-        raise RetryableError("tiktok.range_mismatch", "progresso do envio fora de sincronia")
+        # Progresso fora de sincronia: a sessão de upload não serve mais; refaz o init uma vez.
+        raise _UploadUrlExpiredError()
     raise RetryableError("tiktok.unavailable", f"TikTok indisponível no envio ({code})")
 
 
@@ -216,14 +255,28 @@ async def _post_json(
     if response.status_code == 429 or response.status_code >= 500:
         raise RetryableError("tiktok.unavailable", f"TikTok indisponível ({response.status_code})")
     try:
-        body: dict[str, Any] = response.json()
+        body = response.json()
     except ValueError as error:
         raise PermanentError("tiktok.response", "resposta inesperada do TikTok") from error
-    err_info = body.get("error") or {}
+    if not isinstance(body, dict):
+        raise PermanentError("tiktok.response", "resposta inesperada do TikTok")
+    err_info = body.get("error")
+    err_info = err_info if isinstance(err_info, dict) else {}
     if response.status_code >= 400 or str(err_info.get("code", "ok")) != "ok":
         code = str(err_info.get("code", response.status_code))
-        message = str(err_info.get("message", "")) or "o TikTok recusou o pedido"
-        raise PermanentError(f"tiktok.{code}", message)
+        logger.warning(
+            "tiktok.api_error",
+            http_status=response.status_code,
+            code=code,
+            message=str(err_info.get("message", ""))[:300],
+        )
+        if code in RETRYABLE_CODES:
+            raise RetryableError(f"tiktok.{code}", RETRYABLE_CODES[code])
+        if code in AUTH_CODES:
+            raise PermanentError(
+                f"tiktok.{code}", "o TikTok recusou a autorização: reconecte a conta"
+            )
+        raise PermanentError(f"tiktok.{code}", "o TikTok recusou o pedido")
     return body
 
 

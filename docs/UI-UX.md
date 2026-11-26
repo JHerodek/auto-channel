@@ -240,7 +240,7 @@
 │          ▮Sh 18:45           (janela ideal)                                          │
 └──────────────────────────────────────────────────────────────────────────────────────┘
 ```
-Arrastar reagenda. As janelas ideais (Estratégia) ficam destacadas. Conflitos de cota da plataforma aparecem com alerta.
+Arrastar reagenda. As janelas ideais (Estratégia) ficam destacadas. No painel "Pronto para publicar", as próximas sugestões de horário (F4-T05) preenchem a data com um clique e informam se vêm dos próprios vídeos ou do padrão do nicho. Conflitos de cota da plataforma aparecem com alerta.
 
 ### 4.6 Comentários (`/p/:slug/engagement`)
 
@@ -287,7 +287,7 @@ Período e plataforma no topo. Cards: views, horas assistidas, inscritos, CTR e 
 
 ### 4.8 Estratégia (`/p/:slug/strategy`)
 
-Abas: **Palavras-chave** (clusters, volume relativo, concorrência, botão "virar ideia"), **Horários** (heatmap dia × hora), **Ganchos e CTAs** (biblioteca com desempenho), **Monetização** (estágio atual frente aos requisitos do YPP, fontes de receita sugeridas, biblioteca de afiliados) e **Relatórios** (histórico de análises geradas).
+Abas: **Palavras-chave** (clusters, volume relativo, concorrência, botão "virar ideia"), **Horários** (heatmap dia × hora, com o valor de cada célula em texto; células sem dado aparecem como "sem dados"), **Ganchos e CTAs** (biblioteca com desempenho), **Monetização** (estágio atual frente aos requisitos do YPP, fontes de receita sugeridas, biblioteca de afiliados) e **Relatórios** (histórico de análises geradas).
 
 ### 4.9 Fila de processamento (`/queue`)
 
@@ -308,6 +308,7 @@ Abas: **Palavras-chave** (clusters, volume relativo, concorrência, botão "vira
 - **Capacidade** mostra o `required_capability` do job (`io`, `ffmpeg`, `gpu`); o filtro ajuda a ver, por exemplo, o que espera GPU (ComfyUI).
 - **Backend** usa os mesmos rótulos do código e dos logs (ADR-004/005): `inline` (render no próprio processo, este PC), `agent` (Render Agent remoto, F6) e `lambda` (AWS Lambda, F6). Jobs `io` mostram `inline`.
 - Jobs sem ficha de rate limit aparecem como **⏸ aguarda** com o horário da próxima ficha (ADR-003); não contam como tentativa.
+- **Aba Agentes** (F6-T01b): aparece ao lado de **Tarefas** só no perfil `hybrid` (`GET /api/v1/system/status` → `deploy_profile`). Tabela de agentes (nome, sistema, GPU, versão, slots, situação `Online`/`Offline`/`Revogado` com texto, visto há). **Novo agente** mostra o token e a chave de assinatura uma única vez, com cópia e a caixa "Já guardei estes dados" obrigatória para fechar; ao fechar, os segredos saem da tela. **Revogar** pede confirmação (`ConfirmDialog`). A aba fica em `?tab=agents`. Atualização por `refetchInterval` de 15 s: o SSE publica só `job.updated`, sem evento de agente (limitação registrada; trocar quando houver `agent.updated`).
 
 ### 4.10 Configurações (global e do projeto)
 

@@ -1,0 +1,12 @@
+# Contexto da imagem do render Lambda (F6-T03a/T03b): só o que o Dockerfile copia.
+# O BuildKit usa este arquivo (ao lado do Dockerfile) em vez do .dockerignore da raiz,
+# que serve ao `docker compose` de desenvolvimento e não pode ser restrito.
+**
+!ffmpeg.lock
+!scripts/fetch-ffmpeg
+!infra/lambda-render/contract.py
+!infra/lambda-render/handler.py
+!infra/lambda-render/validate.py
+!backend/src/autochannel/render/ffmpeg/argcheck.py
+!backend/src/autochannel/agent/signing.py
+!backend/src/autochannel/render/fonts/**

@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from autochannel.db.base import utcnow
 from autochannel.db.models.asset import Asset
+from autochannel.db.models.monetization_link import MonetizationLink
 from autochannel.db.models.production import Production
 from autochannel.db.models.project import Project
 from autochannel.db.models.publication import Publication
@@ -23,6 +24,8 @@ from autochannel.domain.compliance import (
     disclosed_first,
     evaluate,
     has_affiliate_link,
+    is_non_commercial,
+    mentions_link,
     script_similarity,
 )
 from autochannel.domain.errors import DomainError
@@ -33,6 +36,7 @@ from autochannel.settings.schemas import VideoSettings
 from autochannel.settings.service import SettingsService
 
 AI_SOURCES = frozenset({"ai_image", "ai_video"})
+PUBLISHED_STATUSES = ("uploaded", "scheduled_remote", "private_unaudited")
 
 
 async def latest_seo(
@@ -55,7 +59,13 @@ async def _music_facts(
     )
     if not video.music_asset_id:
         return {}
-    asset = await session.get(Asset, uuid.UUID(video.music_asset_id))
+    try:
+        asset_id = uuid.UUID(video.music_asset_id)
+    except ValueError:
+        return {}
+    asset = await session.scalar(
+        select(Asset).where(Asset.id == asset_id, Asset.project_id == project_id)
+    )
     if asset is None:
         return {}
     source = asset.source or {}
@@ -64,11 +74,25 @@ async def _music_facts(
     credit = str(source.get("author", "")).strip()
     return {
         "music_license": license_text,
-        "music_non_commercial": "non" in license_text.lower()
-        and "commercial" in license_text.lower(),
+        "music_non_commercial": is_non_commercial(license_text, bool(source.get("non_commercial"))),
         "music_attribution_required": attribution,
         "music_attribution_in_description": bool(credit) and credit in description,
     }
+
+
+async def _has_ai_scene(session: AsyncSession, scenes: list[Scene]) -> bool:
+    """Há cena cujo visual efetivo é gerado por IA: vale o asset em uso (`source.synthetic`), não só
+    a origem pedida; cena de IA ainda sem asset conta como IA, pois vai gerar."""
+    for scene in scenes:
+        asset_id = scene.asset_override_id or scene.resolved_asset_id
+        if asset_id is None:
+            if scene.visual_source in AI_SOURCES:
+                return True
+            continue
+        asset = await session.get(Asset, asset_id)
+        if asset is not None and bool((asset.source or {}).get("synthetic")):
+            return True
+    return False
 
 
 async def _narration(session: AsyncSession, script_id: uuid.UUID) -> str:
@@ -117,12 +141,15 @@ async def _similar_to_previous(
 
 
 async def _mass_production(session: AsyncSession, project_id: uuid.UUID) -> bool:
-    """5 ou mais publicações criadas nas últimas 24 h."""
+    """5 ou mais produções distintas publicadas nas últimas 24 h (um vídeo em várias redes ou
+    formatos é uma produção só; fila e falha não contam)."""
     since = utcnow() - timedelta(hours=24)
     count = await session.scalar(
-        select(func.count())
-        .select_from(Publication)
-        .where(Publication.project_id == project_id, Publication.created_at >= since)
+        select(func.count(func.distinct(Publication.production_id))).where(
+            Publication.project_id == project_id,
+            Publication.created_at >= since,
+            Publication.status.in_(PUBLISHED_STATUSES),
+        )
     )
     return int(count or 0) >= 5
 
@@ -147,7 +174,19 @@ async def collect_facts(
     credits = await script_credits(session, script.id) if script else []
     authors = [author for author, _ in credits if author]
     music = await _music_facts(session, project.id, description, authors)
-    description_affiliate = has_affiliate_link(description) or bool(extra.get("affiliate_block"))
+    links = (
+        await session.execute(
+            select(MonetizationLink.url, MonetizationLink.disclosure_text).where(
+                MonetizationLink.project_id == project.id, MonetizationLink.is_active.is_(True)
+            )
+        )
+    ).all()
+    disclosures = [disclosure for _, disclosure in links]
+    description_affiliate = (
+        has_affiliate_link(description)
+        or bool(extra.get("affiliate_block"))
+        or mentions_link(description, [url for url, _ in links])
+    )
     return ComplianceFacts(
         **music,
         similar_to_previous=await _similar_to_previous(session, production, script),
@@ -157,8 +196,8 @@ async def collect_facts(
         ),
         mass_production=await _mass_production(session, project.id),
         affiliate_link=description_affiliate,
-        affiliate_disclosed_first=disclosed_first(description),
-        has_ai_scene=any(scene.visual_source in AI_SOURCES for scene in scenes),
+        affiliate_disclosed_first=disclosed_first(description, disclosures),
+        has_ai_scene=await _has_ai_scene(session, scenes),
         synthetic_content=bool(seo and seo.synthetic_content),
         uses_synthetic_voice=True,  # a narração é TTS neste produto
         synthetic_reviewed=bool(extra.get("synthetic_reviewed")),

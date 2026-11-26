@@ -16,6 +16,7 @@ from autochannel.db.models.production import Production
 from autochannel.domain.errors import DomainError
 from autochannel.domain.production import fixed_transitions
 from autochannel.pipeline import productions as service
+from autochannel.pipeline.timeline_mix import ensure_edited_render_current
 
 router = APIRouter(prefix="/projects/{project_id}/productions", tags=["productions"])
 transitions_router = APIRouter(tags=["productions"])
@@ -54,6 +55,8 @@ async def run_bulk_action(body: BulkIn, session: SessionDep, context: ProjectCon
                 raise DomainError(
                     code="production.not_found", title="Produção não encontrada", status=404
                 )
+            if body.event in ("schedule", "export"):
+                await ensure_edited_render_current(session, production_id)
             await service.apply_event(
                 session,
                 project_id=context.project_id,

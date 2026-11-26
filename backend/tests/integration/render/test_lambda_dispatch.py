@@ -1,174 +1,169 @@
-"""Despacho ao Lambda com cliente FALSO (F6-T03b). Nenhuma chamada à AWS."""
+"""Despacho assíncrono ao Lambda com cliente falso (F6-T03b, passo 3)."""
 
 import uuid
-from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
-import boto3
 import pytest
-from botocore.config import Config
-from moto import mock_aws
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
+from tests.integration.agent.support import app_state, call, seed
+from tests.integration.render.lambda_support import (
+    FakeLambdaClient,
+    lambda_client,
+    make_backend,
+)
 
-from autochannel.db.base import Base
+from autochannel.db.base import utcnow
 from autochannel.db.models.job import Job
-from autochannel.db.repositories import projects
-from autochannel.jobs.queue import enqueue
-from autochannel.jobs.types import Capability, JobStatus
-from autochannel.pipeline.render_segments import SegmentPlan
-from autochannel.render.backends import lambda_backend as lb
-from autochannel.render.profile import RenderProfile
-from autochannel.render.scene_spec import SceneSpec
-from autochannel.storage.s3 import S3Storage
-
-BUCKET = "auto-channel-dispatch-test"
-NOW = datetime(2026, 11, 26, 12, 0, tzinfo=UTC)
+from autochannel.db.models.job_event import JobEvent
+from autochannel.pipeline.render_segments import CachedSegment
+from autochannel.render.backends import lambda_backend
+from autochannel.settings.registry import Scope
+from autochannel.settings.service import SettingsService
+from autochannel.usage.service import record_usage
 
 
-class FakeLambdaClient:
-    def __init__(self, status: int = 202) -> None:
-        self.calls: list[dict[str, Any]] = []
-        self.status = status
-
-    def invoke(self, **kwargs: Any) -> dict[str, Any]:
-        self.calls.append(kwargs)
-        return {"StatusCode": self.status}
-
-
-def _plan(project_id: uuid.UUID, clip: Path, digest: str = "digest-1") -> SegmentPlan:
-    spec = SceneSpec(
-        clip_sha256="a" * 64,
-        clip_path=clip,
-        in_s=0.0,
-        motion="fit",
-        frame_count=90,
-        fps=30,
-        clip_duration_s=5.0,
-    )
-    return SegmentPlan(
-        render_id=uuid.uuid4(),
-        project_id=project_id,
-        scene_id=uuid.uuid4(),
-        position=0,
-        frame_count=90,
-        spec=spec,
-        profile=RenderProfile(width=1280, height=720, fps=30),
-        vertical_mode=None,
-        digest=digest,
-        clip_path=clip,
-        ass_text=None,
-    )
-
-
-@pytest.fixture
-async def factory(engine: AsyncEngine) -> async_sessionmaker:
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-    return async_sessionmaker(engine, expire_on_commit=False)
-
-
-@pytest.fixture
-def store() -> Iterator[S3Storage]:
-    with mock_aws():
-        client = boto3.client(
-            "s3", region_name="us-east-1", config=Config(signature_version="s3v4")
-        )
-        client.create_bucket(Bucket=BUCKET)
-        yield S3Storage(BUCKET, client=client)
-
-
-@pytest.fixture
-def settings() -> lb.LambdaSettings:
-    return lb.LambdaSettings(
-        function_name="auto-channel-render",
-        callback_url="https://painel.test/api/v1/render/callback",
-    )
-
-
-async def _project_and_jobs(factory: async_sessionmaker, count: int) -> uuid.UUID:
+async def _snapshot(factory: Any, job_id: uuid.UUID) -> dict[str, Any]:
+    """Campos do job lidos dentro da sessão (depois do fechamento os atributos já expiraram)."""
     async with factory() as session:
-        project = await projects.create(
-            session, {"name": "Canal", "slug": f"canal-{uuid.uuid4().hex[:6]}"}
-        )
-        for _ in range(count):
-            await enqueue(session, "render.segment", {"scene": 1}, now=NOW,
-                          project_id=project.id, required_capability=Capability.FFMPEG)  # fmt: skip
+        job = await session.get(Job, job_id)
+        assert job is not None
+        run_after = job.run_after
+        if run_after is not None and run_after.tzinfo is None:
+            run_after = run_after.replace(tzinfo=UTC)
+        snap = {
+            "status": job.status,
+            "attempts": job.attempts,
+            "run_after": run_after,
+            "payload": dict(job.payload or {}),
+            "result": job.result,
+            "error": job.error,
+        }
         await session.commit()
-        return project.id
+        return snap
 
 
-async def test_dispatch_sends_one_event_without_credentials(
-    factory: async_sessionmaker,
-    store: S3Storage,
-    settings: lb.LambdaSettings,
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    project_id = await _project_and_jobs(factory, 1)
-    clip = tmp_path / "clip.mp4"
-    clip.write_bytes(b"clip")
-    monkeypatch.setattr(lb, "prepare_segment", _fake_prepare(project_id, tmp_path / "clip.mp4"))
-    fake = FakeLambdaClient()
-    handled = await lb.dispatch_once(
-        factory, client=fake, transfer=store, storage_root=tmp_path, settings=settings, now=NOW
-    )
-    assert handled is True
-    assert len(fake.calls) == 1
-    payload = fake.calls[0]["Payload"].decode()
-    assert "AKIA" not in payload
-    assert "aws_secret" not in payload
-    assert "X-Amz-Signature" in payload
+def _state(client: Any, job_id: uuid.UUID) -> dict[str, Any]:
+    result: dict[str, Any] = call(client, _snapshot, app_state(client).session_factory, job_id)
+    return result
 
 
-def _fake_prepare(project_id: uuid.UUID, clip: Path) -> Any:
-    async def _prepare(ctx: Any, payload: dict[str, Any]) -> Any:
-        return _plan(project_id, clip)
-
-    return _prepare
-
-
-async def test_concurrency_limit_stops_the_sixth_dispatch(
-    factory: async_sessionmaker,
-    store: S3Storage,
-    settings: lb.LambdaSettings,
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    project_id = await _project_and_jobs(factory, 6)
-    (tmp_path / "clip.mp4").write_bytes(b"clip")
-    monkeypatch.setattr(lb, "prepare_segment", _fake_prepare(project_id, tmp_path / "clip.mp4"))
-    fake = FakeLambdaClient()
-    results = [
-        await lb.dispatch_once(
-            factory, client=fake, transfer=store, storage_root=tmp_path, settings=settings, now=NOW
-        )
-        for _ in range(6)
-    ]
-    assert results == [True, True, True, True, True, False]
-    assert len(fake.calls) == 5
-
-
-async def test_invoke_failure_requeues_with_retry(
-    factory: async_sessionmaker,
-    store: S3Storage,
-    settings: lb.LambdaSettings,
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    project_id = await _project_and_jobs(factory, 1)
-    (tmp_path / "clip.mp4").write_bytes(b"clip")
-    monkeypatch.setattr(lb, "prepare_segment", _fake_prepare(project_id, tmp_path / "clip.mp4"))
-    await lb.dispatch_once(
-        factory,
-        client=FakeLambdaClient(status=500),
-        transfer=store,
-        storage_root=tmp_path,
-        settings=settings,
-        now=NOW,
-    )
+async def _events_text(factory: Any, job_id: uuid.UUID) -> str:
     async with factory() as session:
-        job = (await session.execute(select(Job))).scalar_one()
-    assert job.status == JobStatus.QUEUED.value
+        rows = (await session.execute(select(JobEvent).where(JobEvent.job_id == job_id))).scalars()
+        parts = [f"{row.message} {row.data}" for row in rows]
+        await session.commit()
+    return " ".join(parts)
+
+
+def test_five_segments_go_out_and_the_sixth_waits(tmp_path: Path, agent_s3: Any) -> None:
+    fake = FakeLambdaClient()
+    with lambda_client(tmp_path, agent_s3) as client:
+        backend = make_backend(client, fake, tmp_path, agent_s3)
+        job_ids = [seed(client, tmp_path, caption=None)[1] for _ in range(6)]
+        results = [call(client, backend.dispatch_once, utcnow()) for _ in range(6)]
+        assert results == [True, True, True, True, True, False]
+        assert len(fake.calls) == 5
+        statuses = [_state(client, job_id)["status"] for job_id in job_ids]
+        assert statuses == ["leased"] * 5 + ["queued"]
+
+
+def test_invoke_error_returns_the_job_to_the_queue_with_a_delay(
+    tmp_path: Path, agent_s3: Any
+) -> None:
+    fake = FakeLambdaClient(status=500)
+    with lambda_client(tmp_path, agent_s3) as client:
+        backend = make_backend(client, fake, tmp_path, agent_s3)
+        job_id = seed(client, tmp_path, caption=None)[1]
+        assert call(client, backend.dispatch_once, utcnow()) is True
+        snap = _state(client, job_id)
+        assert snap["status"] == "queued"
+        assert snap["attempts"] == 1
+        assert snap["run_after"] > utcnow()
+
+
+def test_cached_segment_is_resolved_without_invoking_lambda(
+    tmp_path: Path, agent_s3: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def cached(ctx: Any, payload: dict[str, Any]) -> CachedSegment:
+        return CachedSegment(digest="c" * 64)
+
+    monkeypatch.setattr(lambda_backend, "prepare_segment", cached)
+    fake = FakeLambdaClient()
+    with lambda_client(tmp_path, agent_s3) as client:
+        backend = make_backend(client, fake, tmp_path, agent_s3)
+        job_id = seed(client, tmp_path, caption=None)[1]
+        assert call(client, backend.dispatch_once, utcnow()) is True
+        assert fake.calls == []
+        assert _state(client, job_id)["status"] == "succeeded"
+
+
+def test_no_aws_credential_reaches_job_events_or_rows(tmp_path: Path, agent_s3: Any) -> None:
+    fake = FakeLambdaClient()
+    with lambda_client(tmp_path, agent_s3) as client:
+        backend = make_backend(client, fake, tmp_path, agent_s3)
+        job_id = seed(client, tmp_path, caption=None)[1]
+        call(client, backend.dispatch_once, utcnow())
+        factory = app_state(client).session_factory
+        text = call(client, _events_text, factory, job_id)
+        assert "dispatched_lambda" in text
+        snap = _state(client, job_id)
+        blob = f"{text} {snap['payload']} {snap['result']} {snap['error']}".lower()
+        assert "akia" not in blob
+        assert "aws_secret" not in blob
+        assert "secret" not in blob
+
+
+def test_spent_cap_means_no_dispatch_at_all(tmp_path: Path, agent_s3: Any) -> None:
+    fake = FakeLambdaClient()
+    with lambda_client(tmp_path, agent_s3) as client:
+        backend = make_backend(client, fake, tmp_path, agent_s3)
+        project_id, job_id = seed(client, tmp_path, caption=None)
+
+        async def spend_and_cap() -> None:
+            async with app_state(client).session_factory() as session:
+                await SettingsService(session).put_layer(
+                    Scope.GLOBAL, None, "render", {"lambda_monthly_gb_s": 1.0}
+                )
+                await record_usage(
+                    session,
+                    project_id=project_id,
+                    provider="lambda",
+                    metric="lambda_gb_s",
+                    quantity=Decimal("2"),
+                    cost_usd=Decimal("0"),
+                    job_id=None,
+                    occurred_on=utcnow().date(),
+                )
+                await session.commit()
+
+        call(client, spend_and_cap)
+        assert call(client, backend.dispatch_once, utcnow()) is False
+        assert fake.calls == []
+        assert _state(client, job_id)["status"] == "queued"
+
+
+def test_segment_over_the_cap_goes_back_to_inline_without_an_attempt(
+    tmp_path: Path, agent_s3: Any
+) -> None:
+    fake = FakeLambdaClient()
+    with lambda_client(tmp_path, agent_s3) as client:
+        backend = make_backend(client, fake, tmp_path, agent_s3)
+        job_id = seed(client, tmp_path, caption=None)[1]
+
+        async def cap_low() -> None:
+            async with app_state(client).session_factory() as session:
+                await SettingsService(session).put_layer(
+                    Scope.GLOBAL, None, "render", {"lambda_monthly_gb_s": 1.0}
+                )
+                await session.commit()
+
+        call(client, cap_low)
+        assert call(client, backend.dispatch_once, utcnow()) is True
+        assert fake.calls == []
+        snap = _state(client, job_id)
+        assert snap["status"] == "queued"
+        assert snap["attempts"] == 0
+        assert snap["payload"]["excluded_backends"] == ["lambda"]

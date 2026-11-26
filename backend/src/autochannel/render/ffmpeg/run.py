@@ -39,6 +39,12 @@ async def run(args: list[str], *, timeout_s: float, binary: Path | None = None) 
             process.kill()
         await process.wait()
         raise RenderError(f"{exe.name} passou de {timeout_s:.0f} s e foi encerrado") from error
+    except asyncio.CancelledError:
+        # Cancelado (ex.: o agente recebeu `cancel` no heartbeat): não deixa o processo rodando.
+        with contextlib.suppress(ProcessLookupError):
+            process.kill()
+        await process.wait()
+        raise
     tail = stderr.decode("utf-8", "replace")[-STDERR_TAIL:]
     return Completed(process.returncode or 0, stdout, tail)
 

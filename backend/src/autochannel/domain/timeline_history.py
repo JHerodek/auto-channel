@@ -1,9 +1,11 @@
 """Pilhas de desfazer e refazer do editor (F3-T11b, passo 1): puras, sem I/O.
 
-Cada entrada guarda a operação para frente e a inversa (snapshot). Uma operação nova limpa a
-pilha de refazer. Limite de 200 itens na pilha de desfazer.
+Cada entrada guarda a operação para frente e a inversa (o delta para o documento anterior, não
+o documento inteiro). Uma operação nova limpa a pilha de refazer. Limites: 200 itens na pilha de
+desfazer e `MAX_HISTORY_BYTES` de JSON nas duas pilhas juntas (as entradas mais antigas saem).
 """
 
+import json
 from typing import Any, TypedDict
 
 from autochannel.domain.errors import DomainError
@@ -11,6 +13,7 @@ from autochannel.domain.timeline_doc import Doc, clone
 from autochannel.domain.timeline_ops import apply_op
 
 MAX_HISTORY = 200
+MAX_HISTORY_BYTES = 1_000_000  # o histórico é regravado a cada operação: fica pequeno
 
 
 class Entry(TypedDict):
@@ -30,7 +33,22 @@ def empty_history() -> History:
 def record(history: History, op: dict[str, Any], inverse: dict[str, Any]) -> History:
     """Registra uma operação recém-aplicada; a pilha de refazer some."""
     undo = [*history["undo"], Entry(op=op, inverse=inverse)][-MAX_HISTORY:]
-    return {"undo": undo, "redo": []}
+    return {"undo": _within_budget(undo), "redo": []}
+
+
+def _size(entry: Entry) -> int:
+    return len(json.dumps(entry, separators=(",", ":"), ensure_ascii=False))
+
+
+def _within_budget(undo: list[Entry]) -> list[Entry]:
+    """Tira as entradas mais antigas até o JSON caber em `MAX_HISTORY_BYTES` (fica a última)."""
+    sizes = [_size(entry) for entry in undo]
+    total = sum(sizes)
+    start = 0
+    while total > MAX_HISTORY_BYTES and start < len(undo) - 1:
+        total -= sizes[start]
+        start += 1
+    return undo[start:]
 
 
 def apply_and_record(doc: Doc, history: History, op: dict[str, Any]) -> tuple[Doc, History]:

@@ -2,15 +2,21 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 
-import { apiRequest } from '@/api/pending';
-import type { JobAccepted } from './api';
-import { scenesKey } from './api';
+import { scenesKey, usePickSceneClip, useSearchSceneClip } from './api';
+import { Button } from '@/components/Button';
 import { t } from '@/lib/i18n';
 
 import { isTerminal, readCandidates, useJob } from '../storyboard/job';
 import type { ClipCandidate } from '../storyboard/job';
 
 const PREVIEW_MS = 3000;
+const IMAGE_URL = /\.(jpe?g|png|webp|gif)(\?|#|$)/i;
+
+/** A prévia é vídeo (Pexels) ou só uma imagem de capa (Pixabay); pode faltar. */
+export function previewKind(url: string): 'none' | 'image' | 'video' {
+  if (url.trim() === '') return 'none';
+  return IMAGE_URL.test(url) ? 'image' : 'video';
+}
 
 interface CandidatePickerProps {
   projectId: string;
@@ -53,34 +59,46 @@ function CandidateCard({
     }, PREVIEW_MS);
   }
 
+  const kind = previewKind(candidate.preview_url);
   return (
     <li className="flex flex-col gap-1 rounded-md border border-border p-2">
-      <video
-        ref={video}
-        src={candidate.preview_url}
-        muted
-        preload="metadata"
-        aria-label={t('scenes.picker.previewLabel')}
-        onFocus={preview}
-        onMouseEnter={preview}
-        tabIndex={-1}
-        className="aspect-video w-full rounded bg-surface-2 object-cover"
-      />
+      {kind === 'video' ? (
+        <video
+          ref={video}
+          src={candidate.preview_url}
+          muted
+          preload="metadata"
+          aria-label={t('scenes.picker.previewLabel')}
+          onFocus={preview}
+          onMouseEnter={preview}
+          tabIndex={-1}
+          className="aspect-video w-full rounded bg-surface-2 object-cover"
+        />
+      ) : kind === 'image' ? (
+        <img
+          src={candidate.preview_url}
+          alt={t('scenes.picker.previewLabel')}
+          loading="lazy"
+          className="aspect-video w-full rounded bg-surface-2 object-cover"
+        />
+      ) : (
+        <p className="flex aspect-video w-full items-center justify-center rounded bg-surface-2 text-xs text-muted">
+          {t('scenes.picker.noPreview')}
+        </p>
+      )}
       <p className="text-xs text-muted">
         {t('scenes.picker.by')
           .replace('{author}', candidate.author)
           .replace('{license}', candidate.license)}
       </p>
-      <button
-        type="button"
+      <Button
         disabled={disabled}
         aria-label={t('scenes.picker.useAria').replace('{author}', candidate.author)}
         onFocus={preview}
         onClick={onUse}
-        className="rounded-md border border-border px-2 py-1 text-sm text-text hover:bg-surface-2"
       >
         {t('scenes.picker.use')}
-      </button>
+      </Button>
     </li>
   );
 }
@@ -94,6 +112,8 @@ export function CandidatePicker({
   onPicked,
 }: CandidatePickerProps) {
   const queryClient = useQueryClient();
+  const searchClip = useSearchSceneClip(projectId, productionId);
+  const pickClip = usePickSceneClip(projectId, productionId);
   const [query, setQuery] = useState(initialQuery);
   const [submitted, setSubmitted] = useState('');
   const [searchJobId, setSearchJobId] = useState<string | null>(null);
@@ -124,42 +144,44 @@ export function CandidatePicker({
     }
   }, [pickStatus, projectId, productionId, queryClient]);
 
-  async function search(event: FormEvent<HTMLFormElement>) {
+  function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const term = query.trim();
     if (term === '') return;
     setError(null);
     setSubmitted(term);
     setPickJobId(null);
-    try {
-      const accepted = await apiRequest<JobAccepted>(
-        'POST',
-        `/api/v1/projects/${projectId}/productions/${productionId}/scenes/${sceneId}/actions/search`,
-        { body: { query: term } },
-      );
-      setSearchJobId(accepted.job_id);
-    } catch {
-      setError(t('scenes.picker.failed'));
-    }
+    searchClip.mutate(
+      { sceneId, query: term },
+      {
+        onSuccess: (accepted) => {
+          setSearchJobId(accepted.job_id);
+        },
+        onError: () => {
+          setError(t('scenes.picker.failed'));
+        },
+      },
+    );
   }
 
-  async function pick(externalId: string) {
+  function pick(externalId: string) {
     setError(null);
-    try {
-      const accepted = await apiRequest<JobAccepted>(
-        'POST',
-        `/api/v1/projects/${projectId}/productions/${productionId}/scenes/${sceneId}/actions/pick`,
-        { body: { query: submitted, external_id: externalId } },
-      );
-      setPickJobId(accepted.job_id);
-    } catch {
-      setError(t('scenes.picker.failed'));
-    }
+    pickClip.mutate(
+      { sceneId, query: submitted, externalId },
+      {
+        onSuccess: (accepted) => {
+          setPickJobId(accepted.job_id);
+        },
+        onError: () => {
+          setError(t('scenes.picker.failed'));
+        },
+      },
+    );
   }
 
   return (
     <section aria-label={t('scenes.picker.title')} className="flex flex-col gap-3">
-      <form onSubmit={(event) => void search(event)} className="flex gap-2">
+      <form onSubmit={search} className="flex gap-2">
         <label className="flex-1">
           <span className="sr-only">{t('scenes.term.label')}</span>
           <input
@@ -171,9 +193,9 @@ export function CandidatePicker({
             className="w-full rounded-md border border-border bg-surface px-3 py-2 text-text"
           />
         </label>
-        <button type="submit" disabled={query.trim() === '' || searching}>
+        <Button type="submit" variant="primary" disabled={query.trim() === '' || searching}>
           {t('scenes.picker.search')}
-        </button>
+        </Button>
       </form>
 
       {searching ? <p role="status">{t('scenes.picker.searching')}</p> : null}
@@ -194,7 +216,7 @@ export function CandidatePicker({
               candidate={candidate}
               disabled={picking}
               onUse={() => {
-                void pick(candidate.external_id);
+                pick(candidate.external_id);
               }}
             />
           ))}

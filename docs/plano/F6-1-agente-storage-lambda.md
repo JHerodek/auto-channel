@@ -126,7 +126,7 @@ def transfer_key(project_id: uuid.UUID, job_id: uuid.UUID, name: str) -> str:
     return f"render/{project_id}/{job_id}/{name}"     # ex.: input0.mp4, input1.ass, output.mp4
 ```
 `transfer_key` valida `name` (só `[a-z0-9_.-]`, sem `/` nem `..`). Teste: `transfer_key(p, j, "../x")` → `DomainError`.
-**Verifique:** `uv run mypy src` → sem erros; o teste passa.
+**Verifique:** `uv run mypy` → sem erros; o teste passa.
 
 **Passo 3 — `S3Storage` (arquivo: `storage/s3.py`; ~120 min)**
 `S3Storage(bucket, client=None)` implementa `TransferStore`; o cliente `boto3` é injetável. `boto3` é **síncrono**: toda chamada vai em `asyncio.to_thread`. Só aceita chaves com prefixo `render/` (ou `backup/`, reservado ao Litestream), sem `..` nem caminho absoluto. `upload` usa `upload_file` com `ExtraArgs={"Metadata": {"sha256": ...}, "Tagging": "retention=ephemeral"}` (tags usadas pelo lifecycle); `download` usa `download_file` para um arquivo temporário e renomeia (nunca deixa destino parcial). `presign_get/put` usam `generate_presigned_url("get_object"/"put_object", Params={"Bucket", "Key"}, ExpiresIn=expires_s)`; **limite máximo de 3600 s** (acima → `DomainError("storage.invalid_expiry")`).
@@ -383,5 +383,9 @@ Conferido contra o código no fim da F2 e com a F3 em andamento (F3-T02 concluí
 | 7 | `GET /api/v1/system/status` (`StatusOut`) só tem `credentials_need_reconnect` | T01b passo 6 acrescenta `deploy_profile` e regenera `frontend/openapi.json` |
 | 8 | O despacho ao Lambda pelo próprio worker inline brigaria pelo lease (o worker já é o dono) | T03b passo 3 usa um laço `lambda_dispatcher` no *lifespan* que reserva como `lambda:main` |
 | 9 | `moto` recomenda também `AWS_SECURITY_TOKEN`/`AWS_SESSION_TOKEN` falsos e `mock_aws` ativo antes de criar o cliente | Regra 1 do topo e T02 passo 1 |
+| 10 | O critério "`docker image ls` < ~500 MB" do T03a passo 4 mede o tamanho **descomprimido**: a imagem tem 1,24 GB, por causa da base `public.ecr.aws/lambda/python:3.12` e do FFmpeg de 345 MB. O limite do ECR (Free Tier) conta o **comprimido** | Medido em 26/11/2026: ~315 MB comprimidos (`docker save` + gzip, aproximação). Critério passa a ser o comprimido; o critério descomprimido sai |
+| 10 | (F6-T03b) O `.dockerignore` da raiz serve ao `docker compose` de desenvolvimento (`backend.Dockerfile` e `frontend.Dockerfile` usam o contexto `.`); uma allowlist ali quebraria o dev | Allowlist só da imagem Lambda em `infra/lambda-render/Dockerfile.dockerignore` (BuildKit lê o `<Dockerfile>.dockerignore`); conferida por simulação das regras, sem `docker build` nesta sessão |
+| 11 | (F6-T03b) O handler copia `signing.py` (HMAC) junto com `argcheck.py`, para o callback usar o mesmo código do servidor | `signing.py` entra na imagem; `maximum_retry_attempts = 0` vira requisito da F6-T04b, porque o erro é relançado e o Lambda não pode repetir a invocação |
+| 12 | (F6-T03b) Com agente online, a rota é o agente (T01a), antes da ordem de `RENDER_BACKENDS` | `routing.current_route`; sem agente, vale a ordem com vagas e a cota do momento |
 
 **Estimativa:** T01a passa de 1d para ~1d (+40 min), T01b de 1d para ~1,5d (passo 3a). As demais não mudam.

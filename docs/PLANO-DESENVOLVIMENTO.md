@@ -20,7 +20,7 @@ Princípios da adaptação:
 2. **Cada passo traz o teste junto** e termina com o resultado real do comando, nunca "deve passar".
 3. **Exemplos concretos** (valores, JSON, tabelas de casos) em vez de descrições abstratas; os blocos de código são esboços que o executor confere no Context7 antes de usar.
 4. **Escopo fechado e pontos de parada** explícitos: o executor não decide arquitetura, não troca dependência, não faz commit/push.
-5. **Tarefas com ação humana** (Etapa final: F0-T22 a F0-T24, F1-T30, F2-T16, F4-T09, F5-T03 e F5-T08; push e PR da F0-T06) estão marcadas na ficha como "Ação do usuário".
+5. **Tarefas com ação humana** (Etapa final: F0-T22 a F0-T24, F1-T30, F2-T16, F4-T09, F5-T03, F5-T08, F5-T09, F5-T23 e F5-T26; push e PR da F0-T06) estão marcadas na ficha como "Ação do usuário". Na Fase 5, a lista completa do que depende de você está em "Ações do usuário na Fase 5", dentro da Etapa final.
 6. O cálculo de tempo das fichas é por passo; some os passos para recalibrar a estimativa da tarefa após a F0.
 
 ## 1. Objetivo e escopo
@@ -213,10 +213,10 @@ Fichas passo a passo: [render incremental](plano/F3-1-render-incremental.md) (T0
 - [x] **F3-T05** · Kanban completo: arrastar com validação, visão Lista, ações em massa, teclado · P1 · 1d · F1-T27 · `frontend/src/features/pipeline/`
 - [x] **F3-T06** · Calendário editorial · P1 · 1d · F1-T24a · `frontend/src/features/calendar/`
 - [x] **F3-T07a** · Comentários: varredura agendada + classificação de risco · P0 · 1d · F1-T24a · `pipeline/engagement.py`
-- [ ] **F3-T07b** · Comentários: rascunho por IA, aprovação e envio + tela · P0 · 1d · F3-T07a · `frontend/src/features/engagement/`
-- [ ] **F3-T08** · Séries e playlists · P2 · 0,5d · F1-T24a · `publishers/youtube/playlists.py`
-- [ ] **F3-T09** · Imagem por IA + Pixabay · P2 · 1d · F1-T13 · `providers/image/`, `providers/stock/`
-- [ ] **F3-T10** · Conformidade completa: licenças de trilha, originalidade/YPP, afiliados (evolui F1-T22) · P1 · 1d · F1-T22 · `domain/compliance.py`
+- [x] **F3-T07b** · Comentários: rascunho por IA, aprovação e envio + tela · P0 · 1d · F3-T07a · `frontend/src/features/engagement/`
+- [x] **F3-T08** · Séries e playlists · P2 · 0,5d · F1-T24a · `publishers/youtube/playlists.py`
+- [x] **F3-T09** · Imagem por IA + Pixabay · P2 · 1d · F1-T13 · `providers/image/`, `providers/stock/`
+- [x] **F3-T10** · Conformidade completa: licenças de trilha, originalidade/YPP, afiliados (evolui F1-T22) · P1 · 1d · F1-T22 · `domain/compliance.py`
 
 **Editor de timeline**
 
@@ -224,79 +224,108 @@ Fichas passo a passo: [render incremental](plano/F3-1-render-incremental.md) (T0
 - [x] **F3-T11b** · Desfazer/refazer no servidor + versões por autosave · P0 · 1d · F3-T11a · `domain/timeline_ops.py`
 - [x] **F3-T12** · Compilador: textos sobrepostos (ASS/`drawtext`, presets do brand kit) · P0 · 1d · F3-T11a · `render/ffmpeg/`
 - [x] **F3-T13** · Compilador: **segmentos de junção** com `xfade`, invalidando só as junções vizinhas, com golden tests · P0 · 1d · F3-T11a · `render/ffmpeg/transitions.py`
-- [ ] **F3-T14** · Proxies 360p, miniaturas e forma de onda · P1 · 1d · F3-T02 · `render/proxies.py`
-- [ ] **F3-T15a** · UI: timeline multitrilha (régua, zoom, trilhas) · P0 · 1d · F3-T11a, F3-T14 · `frontend/src/features/editor/`
-- [ ] **F3-T15b** · UI: playhead sincronizado ao player + snap · P0 · 1d · F3-T15a · `frontend/src/features/editor/`
-- [ ] **F3-T16a** · UI: aparar e dividir · P0 · 1d · F3-T15b, F3-T11b · `frontend/src/features/editor/`
-- [ ] **F3-T16b** · UI: mover, excluir (*ripple*), atalhos, desfazer/refazer · P0 · 1d · F3-T16a · `frontend/src/features/editor/`
-- [ ] **F3-T17** · UI: textos com presets e prévia sobre o player · P1 · 1d · F3-T12, F3-T15b · `frontend/src/features/editor/text/`
-- [ ] **F3-T18** · UI: transições com presets · P1 · 1d · F3-T13, F3-T15b · `frontend/src/features/editor/transitions/`
-- [ ] **F3-T19** · Áudio: volume por trilha e clipe, fades, ducking editável (refaz o áudio mestre) · P2 · 1d · F3-T15b, F1-T16 · `render/audio_master.py`, `frontend/src/features/editor/audio/`
-- [ ] **F3-T20** · *Rebase* das edições ao regenerar roteiro ou narração, com conflitos por cena · P1 · 1d · F3-T11b, F3-T03 · `domain/timeline_rebase.py`
-- [ ] **F3-T21** · "Renderizar trecho" (prévia fiel) + E2E do editor · P0 · 1d · F3-T16b, F3-T17, F3-T18 · `frontend/e2e/`
+- [x] **F3-T14** · Proxies 360p, miniaturas e forma de onda · P1 · 1d · F3-T02 · `render/proxies.py`
+- [x] **F3-T15a** · UI: timeline multitrilha (régua, zoom, trilhas) · P0 · 1d · F3-T11a, F3-T14 · `frontend/src/features/editor/`
+- [x] **F3-T15b** · UI: playhead sincronizado ao player + snap · P0 · 1d · F3-T15a · `frontend/src/features/editor/`
+- [x] **F3-T16a** · UI: aparar e dividir · P0 · 1d · F3-T15b, F3-T11b · `frontend/src/features/editor/`
+- [x] **F3-T16b** · UI: mover, excluir (*ripple*), atalhos, desfazer/refazer · P0 · 1d · F3-T16a · `frontend/src/features/editor/`
+- [x] **F3-T17** · UI: textos com presets e prévia sobre o player · P1 · 1d · F3-T12, F3-T15b · `frontend/src/features/editor/text/`
+- [x] **F3-T18** · UI: transições com presets · P1 · 1d · F3-T13, F3-T15b · `frontend/src/features/editor/transitions/`
+- [x] **F3-T19** · Áudio: volume por trilha e clipe, fades, ducking editável (refaz o áudio mestre) · P2 · 1d · F3-T15b, F1-T16 · `render/audio_master.py`, `frontend/src/features/editor/audio/`
+- [x] **F3-T20** · *Rebase* das edições ao regenerar roteiro ou narração, com conflitos por cena · P1 · 1d · F3-T11b, F3-T03 · `domain/timeline_rebase.py`
+- [x] **F3-T21** · "Renderizar trecho" (prévia fiel) + E2E do editor · P0 · 1d · F3-T16b, F3-T17, F3-T18 · `frontend/e2e/`
 
 **Vídeo por IA (opcional; desligado por padrão)**
 
 - [x] **F3-T22** · Porta `VideoGenProvider` + fake + job `assets.generate_video` (operação longa, cache por prompt, download, registro) · P1 · 1d · F1-T13, F0-T20 · `providers/video/`
-- [ ] **F3-T23** · Adaptador **Veo**: namespace `video_gen` (só global e projeto), modelo livre, resolução, duração, áudio, preço/s editável, limites, custo estimado, `usage_records` · P1 · 1d · F3-T22 · `providers/video/veo.py`
-- [ ] **F3-T24** · Adaptador **ComfyUI**: URL, workflows versionados (Wan 2.2 5B, LTX-Video), timeout e cancelamento · P1 · 1d · F3-T22 · `providers/video/comfyui.py`
-- [ ] **F3-T25** · Origem do visual por cena + botão "Gerar com IA" (custo e confirmação) + marcação de conteúdo sintético · P1 · 1d · F3-T23, F3-T03, F1-T22 · `frontend/src/features/production/scenes/`
-- [ ] **F3-T26** · Teste de conexão do ComfyUI com GPU/VRAM detectada no desktop · P2 · 0,5d · F3-T24, F2-T07 · `frontend/src/features/settings/`
-- [ ] **F3-T27** · Regra automática por tipo de cena (ComfyUI → Veo → stock) respeitando o orçamento · P2 · 0,5d · F3-T25, F3-T24 · `pipeline/assets.py`
-- [ ] **F3-T28** · Manual: cenas, editor de timeline (atalhos), vídeo por IA (ComfyUI e Veo, custos), comentários · P1 · 0,5d · F3-T21, F3-T25, F0-T27 · `docs/manual/`
+- [x] **F3-T23** · Adaptador **Veo**: namespace `video_gen` (só global e projeto), modelo livre, resolução, duração, áudio, preço/s editável, limites, custo estimado, `usage_records` · P1 · 1d · F3-T22 · `providers/video/veo.py`
+- [ ] **F3-T24** · Adaptador **ComfyUI**: URL, workflows versionados (Wan 2.2 5B, LTX-Video), timeout e cancelamento · P1 · 1d · F3-T22 · `providers/video/comfyui.py` _(movida para a Etapa final: depende da documentação externa do ComfyUI)_
+- [x] **F3-T25** · Origem do visual por cena + botão "Gerar com IA" (custo e confirmação) + marcação de conteúdo sintético · P1 · 1d · F3-T23, F3-T03, F1-T22 · `frontend/src/features/production/scenes/`
+- [x] **F3-T26** · Teste de conexão do ComfyUI com GPU/VRAM detectada no desktop · P2 · 0,5d · F3-T24, F2-T07 · `frontend/src/features/settings/`
+- [x] **F3-T27** · Regra automática por tipo de cena (ComfyUI → Veo → stock) respeitando o orçamento · P2 · 0,5d · F3-T25, F3-T24 · `pipeline/assets.py`
+- [x] **F3-T28** · Manual: cenas, editor de timeline (atalhos), vídeo por IA (ComfyUI e Veo, custos), comentários · P1 · 0,5d · F3-T21, F3-T25, F0-T27 · `docs/manual/`
 
 ### F4: Inteligência
 
-Fichas passo a passo: [analytics e insights](plano/F4-1-analytics-e-insights.md) (T01–T08), [receita](plano/F4-2-receita.md) (T09–T14).
+Fichas passo a passo: [analytics e insights](plano/F4-1-analytics-e-insights.md) (T01–T08), [receita](plano/F4-2-receita.md) (T09–T14), [fechamento](plano/F4-3-fechamento.md) (T15–T21).
 
 **O que falta fazer na F4:**
 
-- [ ] F4-T04 (palavras-chave): concluir o código e rodar os gates.
-- [ ] F4-T05 a F4-T08 e F4-T10 a F4-T14.
-- [ ] F4-T09: rodar o spike com canal no YPP e decidir o ADR-017.
-- [ ] `publications`: adicionar data real de publicação e trocar a âncora da coleta (hoje `scheduled_at`/`updated_at`).
-- [ ] Confirmar o limite da cota `YOUTUBE_ANALYTICS` (hoje 10.000/dia, provisório).
-- [ ] F4-T07: conferir os limites do YPP na página oficial.
-- [ ] Disparar a geração de insights automaticamente após o snapshot d7.
-- [ ] Trocar o upsert de snapshots por um upsert atômico (há corrida teórica).
-- [ ] Revisar com `platform-compliance` (F4-T01, F4-T10) e `ui-reviewer` (telas).
-- [ ] Revisar ou reverter as alterações em `pipeline/engagement.py` e `publishers/youtube/comments.py`, que estão fora do escopo da F4.
-- [ ] Achar e corrigir o teste que trava na suíte de integração do backend.
-- [ ] Escrever o manual (F4-T14) e remover os `TODO(F4-T14)` do código.
+- [x] **F4-T04** (palavras-chave): código concluído e gates rodados.
+- [x] F4-T11 a F4-T14.
+- [x] `publications`: data real de publicação (`published_at`, migração `2417148b3f1a`) como âncora da coleta; sem data, a publicação não é coletada e o motivo vai em `skipped.no_published_at`.
+- [x] Disparar a geração de insights automaticamente após o snapshot d7 (`insights.generate`, chave `sha256(insights:publicação:d7)`, na mesma transação do snapshot).
+- [x] Trocar o upsert de snapshots por um upsert atômico (há corrida teórica).
+- [x] Revisar com `platform-compliance` (F4-T01, F4-T10) e `ui-reviewer` (telas). A revisão foi feita e os achados corrigíveis já estão corrigidos (commits 46231ff, 120a830, 751bb6b, ded89d9). O que depende de conferência online (política de dados, reconexão com conta real) está na Etapa final, em "Ações do usuário na Fase 4".
+- [x] Revisar ou reverter as alterações em `pipeline/engagement.py` e `publishers/youtube/comments.py`, que estão fora do escopo da F4.
+- [x] Achar e corrigir o teste que trava na suíte de integração do backend. Resolvido: não havia travamento; o ambiente não tinha o FFmpeg fixado (`scripts/fetch-ffmpeg`), o que gerava 65 falhas e 3 erros. Com o FFmpeg instalado, a suíte completa roda em cerca de 10 minutos.
+- [x] Escrever o manual (F4-T14) e remover os `TODO(F4-T14)` do código.
+- [x] Validação independente da F4 (8 revisões: código, segurança, conformidade e UI) e correções P0, P1 e P2 (PRs #96, #98 e #100); fechamento nas tarefas F4-T15 a F4-T20 (ficha F4-3). O que continua do usuário está em "Ações do usuário na Fase 4"; a F4-T21 (menu lateral, Configurações da receita e edição de lançamentos) também foi concluída.
+
+As ações que dependem de você na F4 (spike de receita, limites do YPP e cota do Analytics) estão na Etapa final, em "Ações do usuário na Fase 4".
 
 - [x] **F4-T01** · Coleta do YouTube Analytics (D+1/D+7/D+28) · P0 · 1d · F1-T24a, F1-T23 · `publishers/youtube/analytics.py`
 - [x] **F4-T02a** · Tela Analytics: cards, série temporal, tabela · P0 · 1d · F4-T01 · `frontend/src/features/analytics/`
 - [x] **F4-T02b** · Curva de retenção com marcadores de cena · P1 · 1d · F4-T02a · `frontend/src/features/analytics/`
 - [x] **F4-T03** · Insights de retenção + "aplicar ao prompt" · P1 · 1d · F4-T01, F1-T03 · `pipeline/insights.py`
-- [ ] **F4-T04** · Palavras-chave e tendências · P1 · 1d · F1-T01 · `pipeline/strategy/keywords.py`
-- [ ] **F4-T05** · Heatmap de horários + sugestão de agendamento · P1 · 1d · F4-T01 · `pipeline/strategy/posting_times.py`
-- [ ] **F4-T06** · Ganchos e CTAs com desempenho · P2 · 1d · F4-T01 · `pipeline/strategy/hooks.py`
-- [ ] **F4-T07** · Monetização: estágio frente ao YPP (inscritos e horas do analytics), plano, links de afiliado · P1 · 1d · F4-T01, F1-T21 · `pipeline/strategy/monetization.py`
-- [ ] **F4-T08** · Visão Geral global (projetos, custos, cotas, disco, alertas) · P1 · 1d · F0-T20, F4-T01, F1-T28 · `frontend/src/features/overview/`
+- [x] **F4-T04** · Palavras-chave e tendências · P1 · 1d · F1-T01 · `pipeline/strategy/keywords.py`
+- [x] **F4-T05** · Heatmap de horários + sugestão de agendamento · P1 · 1d · F4-T01 · `pipeline/strategy/posting_times.py`
+- [x] **F4-T06** · Ganchos e CTAs com desempenho · P2 · 1d · F4-T01 · `pipeline/strategy/hooks.py`
+- [x] **F4-T07** · Monetização: estágio frente ao YPP (inscritos e horas do analytics), plano, links de afiliado · P1 · 1d · F4-T01, F1-T21 · `pipeline/strategy/monetization.py`
+- [x] **F4-T08** · Visão Geral global (projetos, custos, cotas, disco, alertas) · P1 · 1d · F0-T20, F4-T01, F1-T28 · `frontend/src/features/overview/`
 
 **Painel de receita (monetização)**
 
-- [ ] **F4-T10** · Tabela `revenue_entries` + coletor diário da API (por dia e por vídeo, D-3 a D-0 regravados porque a receita é estimada e revisada), via rate limiter; 403/fora do YPP vira estado "não monetizado", sem erro; a hipótese da API é validada pelo spike F4-T09 na Etapa final (até lá, fake; o painel já funciona com CSV e lançamentos manuais) · P1 · 1d · F1-T23, F4-T01 · `publishers/youtube/revenue.py`, migração
-- [ ] **F4-T11** · Importação do CSV exportado do YouTube Studio (Analytics › Receita) como fonte alternativa ou complementar, com deduplicação por dia/vídeo · P1 · 1d · F4-T10 · `pipeline/revenue_import.py`
-- [ ] **F4-T12** · Lançamentos manuais e de afiliados/patrocínios/produtos (valor, data, fonte, link de `monetization_links`, vídeo opcional) + conversão de moeda com taxa informada pelo usuário · P1 · 1d · F4-T10, F4-T07 · `api/revenue.py`
-- [ ] **F4-T13** · **Painel de Receita** do projeto: cards (receita do mês, RPM, CPM, receita/vídeo), série temporal por fonte, receita × custo (`usage_records`) = margem, tabela por vídeo; visão consolidada na Visão Geral · P1 · 1d · F4-T10, F4-T12, F4-T08 · `frontend/src/features/revenue/`
-- [ ] **F4-T14** · Manual: analytics, estratégia e **receita** (fontes, importação do CSV do Studio, lançamentos, estimativas) · P1 · 0,5d · F4-T13, F0-T27 · `docs/manual/`
+- [x] **F4-T10** · Tabela `revenue_entries` + coletor diário da API (por dia e por vídeo, D-3 a D-0 regravados porque a receita é estimada e revisada), via rate limiter; 403/fora do YPP vira estado "não monetizado", sem erro; a hipótese da API é validada pelo spike F4-T09 na Etapa final (até lá, fake; o painel já funciona com CSV e lançamentos manuais) · P1 · 1d · F1-T23, F4-T01 · `publishers/youtube/revenue.py`, migração
+- [x] **F4-T11** · Importação do CSV exportado do YouTube Studio (Analytics › Receita) como fonte alternativa ou complementar, com deduplicação por dia/vídeo · P1 · 1d · F4-T10 · `pipeline/revenue_import.py`
+- [x] **F4-T12** · Lançamentos manuais e de afiliados/patrocínios/produtos (valor, data, fonte, link de `monetization_links`, vídeo opcional) + conversão de moeda com taxa informada pelo usuário · P1 · 1d · F4-T10, F4-T07 · `api/revenue.py`
+- [x] **F4-T13** · **Painel de Receita** do projeto: cards (receita do mês, RPM, CPM, receita/vídeo), série temporal por fonte, receita × custo (`usage_records`) = margem, tabela por vídeo; visão consolidada na Visão Geral · P1 · 1d · F4-T10, F4-T12, F4-T08 · `frontend/src/features/revenue/`
+- [x] **F4-T14** · Manual: analytics, estratégia e **receita** (fontes, importação do CSV do Studio, lançamentos, estimativas) · P1 · 0,5d · F4-T13, F0-T27 · `docs/manual/`
+
+**Fechamento da validação (F4-T15 a F4-T21):** ficha em [F4-3](plano/F4-3-fechamento.md). Origem: as revisões independentes da Fase 4; o que é do usuário continua em "Ações do usuário na Fase 4".
+
+- [x] **F4-T15** · Verificação completa com FFmpeg fixado (backend, frontend, e2e), e2e da importação do CSV e das abas da Estratégia, e diagnóstico do CI (jobs falham em ~2 s sem log) · P0 · 1d · F4-T14, F2-T09 · `frontend/e2e/f4-receita-estrategia.spec.ts`
+- [x] **F4-T16** · Editar link de afiliado e ações nos estados vazios de Insights e Palavras-chave · P2 · 0,5d · F4-T14 · `frontend/src/features/strategy/`
+- [x] **F4-T17** · Heatmap sem contar a mesma produção duas vezes, `rate_key` do Analytics e fuso do projeto na receita · P1 · 0,5d · F4-T14 · `api/strategy/router.py`, `pipeline/revenue.py`
+- [x] **F4-T18** · Gasto do mês em decimal na Visão Geral e título do vídeo na curva de retenção · P1 · 0,5d · F4-T14 · `api/overview/router.py`, `frontend/src/features/analytics/`
+- [x] **F4-T19** · Painel de Receita na moeda de exibição (USD ou BRL) e taxa padrão pré-preenchida no lançamento · P1 · 1d · F4-T14 · `frontend/src/features/revenue/`
+- [x] **F4-T20** · Fechamento da Fase 4: conferir "Ações do usuário", atualizar plano e manual e entregar o relatório final · P0 · 0,5d · F4-T15, F4-T16, F4-T17, F4-T18, F4-T19 · `docs/PLANO-DESENVOLVIMENTO.md`
+- [x] **F4-T21** · Acabamentos de navegação e configuração: itens de menu lateral para Analytics, Estratégia e Receita, página de Configurações da receita (moeda de exibição e taxa) e editar ou apagar lançamento manual · P2 · 1,5d · F4-T19 · `frontend/src/app/`, `frontend/src/features/revenue/`
 
 ### F5: Omnichannel
 
-Fichas passo a passo: [publishers](plano/F5-1-publishers.md) (T01–T07), [cota, UI e guias](plano/F5-2-quota-ui-e-guias.md) (T08–T13).
+Fichas passo a passo: [publishers](plano/F5-1-publishers.md) (T01–T07), [cota, UI e guias](plano/F5-2-quota-ui-e-guias.md) (T08–T13), [correções da revisão de 25/11/2026](plano/F5-3-correcoes-da-revisao.md) (T14–T33).
+
+> **F5-T23 e F5-T26 estão na Etapa final** (dependem de acessar a documentação e as contas das redes). A ficha de cada uma continua em [F5-3](plano/F5-3-correcoes-da-revisao.md).
 
 - [x] **F5-T01** · Porta `Publisher` generalizada + matriz de distribuição + `publications` por plataforma · P0 · 1d · F1-T24b · `publishers/base.py`
 - [x] **F5-T02** · SEO por plataforma · P0 · 1d · F5-T01 · `pipeline/seo.py`
 - [x] **F5-T04** · Publisher TikTok: **`FILE_UPLOAD` em partes**; aviso de `SELF_ONLY` sem auditoria; as regras de redirect são validadas no spike F5-T03 (Etapa final), até lá com fake · P1 · 1d · F5-T01, F3-T01 · `publishers/tiktok/`
 - [x] **F5-T05** · Publisher Instagram Reels: **upload resumable** (`rupload`); validar o tipo de login exigido; as regras de redirect são validadas no spike F5-T03 (Etapa final), até lá com fake · P1 · 1d · F5-T01, F3-T01 · `publishers/instagram/`
 - [x] **F5-T06** · Fallback de URL pública temporária: túnel efêmero de um único arquivo, token aleatório, encerra após o download ou em 15 min · P2 · 1d · F5-T05 · `publishers/temp_url.py`
-- [ ] **F5-T07** · Publisher Facebook (Página: upload resumable, agendamento nativo); as regras de redirect são validadas no spike F5-T03 (Etapa final), até lá com fake · P2 · 1d · F5-T01 · `publishers/facebook/`
-- [ ] **F5-T09** · Publisher X (**só se a F5-T08 aprovar**; senão, adaptador desativado e documentado); o spike F5-T08 roda na Etapa final, então o adaptador nasce desativado · P2 · 1d · F5-T01 · `publishers/x/`
+- [x] **F5-T07** · Publisher Facebook (Página: upload resumable, agendamento nativo); as regras de redirect são validadas no spike F5-T03 (Etapa final), até lá com fake · P2 · 1d · F5-T01 · `publishers/facebook/`
 - [x] **F5-T10** · QuotaMeter: regras por plataforma + reagendamento automático (**generaliza a F1-T24b**, sem duplicar) · P0 · 1d · F5-T01, F1-T24b · `publishers/quota.py`
-- [ ] **F5-T11** · Tela Publicações · P1 · 1d · F5-T01 · `frontend/src/features/distribution/`
-- [ ] **F5-T12** · Guia de conexão por plataforma · P1 · 1d · F5-T04, F5-T05 · `docs/guias/conectar-plataformas.md`
-- [ ] **F5-T13** · Manual: conectar e publicar em cada plataforma (resume o guia técnico F5-T12 em linguagem de usuário) · P1 · 0,5d · F5-T12, F0-T27 · `docs/manual/`
+- [x] **F5-T11** · Tela Publicações · P1 · 1d · F5-T01 · `frontend/src/features/distribution/`
+- [x] **F5-T12** · Guia de conexão por plataforma · P1 · 1d · F5-T04, F5-T05 · `docs/guias/conectar-plataformas.md`
+- [x] **F5-T13** · Manual: conectar e publicar em cada plataforma (resume o guia técnico F5-T12 em linguagem de usuário) · P1 · 0,5d · F5-T12, F0-T27 · `docs/manual/`
+- [x] **F5-T14** · Correção P0: ligar Instagram e Facebook ao pipeline (registro, fábrica de contexto por conta, `FORMAT` por plataforma) · P0 · 1d · F5-T05, F5-T07 · `pipeline/publish.py`, `publishers/registry.py`
+- [x] **F5-T15** · Correção P0: `rate_key` em todo `publish.upload` + job `publish.poll` que chama `status()` · P0 · 1d · F5-T10, F5-T14 · `pipeline/publish_poll.py`
+- [x] **F5-T16** · Correção P0: rótulo de conteúdo gerado por IA e legendas completas (aviso, atribuição, hashtags) nas redes sem YouTube · P0 · 1d · F5-T02, F5-T14 · `pipeline/seo.py`
+- [x] **F5-T17** · Correção P0: `redirect_uri` e porta do relay OAuth usam a porta efetiva do servidor (desktop) · P0 · 0,5d · F5-T03 · `server.py`, `api/main.py`
+- [x] **F5-T18** · Falha permanente marca `failed` (sem estado preso) e reserva de cota idempotente · P1 · 0,5d · F5-T10 · `pipeline/publish.py`
+- [x] **F5-T19** · Estado da Produção no fluxo multi-rede via `ProductionStateMachine` · P1 · 0,5d · F5-T14 · `domain/production.py`
+- [x] **F5-T20** · Idempotência e retomada dos publishers (Instagram, Facebook, TikTok) e envio por stream · P1 · 1d · F5-T14, F5-T15 · `publishers/`
+- [x] **F5-T21** · Endurecimento de segurança: `temp_url`, callback YouTube, `repr` de segredos, PKCE da Meta e ADR-013 · P1 · 0,5d · F5-T17 · `publishers/temp_url.py`, `api/oauth/`
+- [x] **F5-T22** · Cota e banco: instante de uso próprio, lock curto, regra de janela única, escopo por projeto · P2 · 1d · F5-T18 · `publishers/quota.py`
+- [x] **F5-T24** · Ajustes da tela Publicações (paginação, estados, toasts, foco, chaves) · P2 · 0,5d · F5-T11 · `frontend/src/features/distribution/`
+- [x] **F5-T25** · Docs e manual: cancelamento, passo a passo por rede, guia e ADR · P1 · 0,5d · F5-T13 · `docs/manual/`
+- [x] **F5-T27** · Rotas de início do OAuth de TikTok, Instagram e Facebook (`start`, fluxos de troca do `code`, cofre e `social_accounts`, desconexão), com serviços simulados; a conexão real é da Etapa final · P1 · 1,5d · F5-T03, F5-T04, F5-T05, F5-T07 · `api/oauth/`, `publishers/*/flow.py`
+- [x] **F5-T28** · Soltar o lock de escrita do SQLite no refresh de token (YouTube, TikTok, Meta) · P2 · 1d · F5-T22 · `publishers/*/tokens.py`
+- [x] **F5-T29** · Tela: conectar e desconectar TikTok, Instagram e Facebook em Contas conectadas · P1 · 1d · F5-T27 · `frontend/src/features/`
+- [x] **F5-T30** · `status` e `platform` como valores fechados (enum) na API e na tela Publicações · P2 · 0,5d · F5-T24 · `domain/distribution.py`, `frontend/src/features/distribution/`
+- [x] **F5-T31** · "Tentar de novo" reabre a produção já publicada (`reopen_distribution`) · P2 · 0,5d · F5-T19 · `pipeline/distribution_state.py`
+- [x] **F5-T32** · Unificar o código duplicado de Instagram e Facebook (`publishers/meta/common.py`) e validar ids só com dígitos ASCII · P2 · 0,5d · F5-T20 · `publishers/meta/common.py`
+- [x] **F5-T33** · Escolher a Página do Facebook no app depois do consentimento, em vez de conectar todas · P2 · 1d · F5-T27, F5-T29 · `publishers/meta/flow.py`, `api/oauth/`, `frontend/src/features/publishing/`
 
 ### F6: Nuvem (opcional; exceção ao orçamento zero após o Free Tier)
 
@@ -305,10 +334,10 @@ Fichas passo a passo: [agente, storage e Lambda](plano/F6-1-agente-storage-lambd
 - [x] **F6-T01a** · Protocolo do Render Agent: lease (long-poll) e heartbeat · P1 · 1d · F3-T02 · `agent/`, `api/agents.py`
 - [x] **F6-T01b** · `complete`/`fail` assinados, URLs pré-assinadas, tela de agentes · P1 · 1,5d · F6-T01a, F6-T02 · `agent/`, `frontend/src/features/queue/`
 - [x] **F6-T02** · `S3Storage` (área de troca `render/`, porta `TransferStore`) com lifecycle · P1 · 1d · F1-T11 · `storage/s3.py`
-- [ ] **F6-T03a** · Imagem Lambda (FFmpeg do `ffmpeg.lock`) com handler por segmento, **sem acesso ao banco** · P1 · 1d · F6-T02, F1-T17b · `infra/lambda-render/`
-- [ ] **F6-T03b** · Disparo assíncrono, callback HMAC, teto mensal de GB-s · P1 · 1d · F6-T03a, F6-T01b · `render/backends/lambda.py`
-- [x] **F6-T04a** · OpenTofu: EC2 micro (`standard`) + EBS + S3 + IAM mínimo; **sem RDS, sem NAT, sem KMS CMK** · P2 · 1d · F6-T02 · `infra/aws/`
-- [x] **F6-T04b** · OpenTofu: Lambda **sem `vpc_config`** + ECR + Litestream para backup do SQLite no S3 · P2 · 1d · F6-T04a, F6-T03a · `infra/aws/`
+- [ ] **F6-T03a** · Imagem Lambda (FFmpeg do `ffmpeg.lock`) com handler por segmento, **sem acesso ao banco** · P1 · 1d · F6-T02, F1-T17b · `infra/lambda-render/` (passos 4–5: build do contêiner pendente; ver relatório)
+- [x] **F6-T03b** · Disparo assíncrono, callback HMAC, teto mensal de GB-s · P1 · 1d · F6-T03a, F6-T01b · `render/backends/lambda.py`
+- [ ] **F6-T04a** · OpenTofu: EC2 micro (`standard`) + EBS + S3 + IAM mínimo; **sem RDS, sem NAT, sem KMS CMK** · P2 · 1d · F6-T02 · `infra/aws/`
+- [ ] **F6-T04b** · OpenTofu: Lambda **sem `vpc_config`** + ECR + Litestream para backup do SQLite no S3 · P2 · 1d · F6-T04a, F6-T03a · `infra/aws/`
 - [ ] **F6-T05** · Perfil `hybrid`: Caddy/HTTPS, **login com senha** (argon2id) no painel online, app desktop como agente · P2 · 1d · F6-T04a, F6-T01b · `infra/`, `autochannel/api/auth/`
 - [x] **F6-T06** · Documentar custos após o Free Tier e o desligamento seguro da F6 · P2 · 0,5d · F6-T04b · `docs/guias/implantacao-aws.md`
 
@@ -317,19 +346,69 @@ Fichas passo a passo: [agente, storage e Lambda](plano/F6-1-agente-storage-lambd
 Tudo aqui exige conta, console ou serviço real do usuário (Google Cloud, GitHub Pages, formulários, redes sociais, canal no YPP, assinatura de código). Por isso fica **por último**: o primeiro uso é local e o código de todas as fases anteriores é testado com fakes. Os IDs não mudaram e a ficha de cada tarefa continua na fase de origem.
 
 - As tarefas de código que dependiam destas passam a depender só do código. Elas usam fakes (nunca chamar API real em teste) e a confirmação real acontece nesta etapa.
-- Ordem sugerida: F0-T23, F0-T22, F0-T24, F1-T30, F5-T03, F5-T08, F4-T09, F2-T16.
+- Ordem sugerida: F0-T23, F0-T22, F0-T24, F1-T30, F5-T03, F5-T08, F5-T09, F5-T26, F5-T23, F4-T09, F2-T16, F3-T24.
 - Sem esta etapa o sistema roda inteiro no computador local. No YouTube, a produção fica privada ou é exportada para publicação manual (F1-T25) até a auditoria ser aprovada.
 - Estimativa da etapa: ~5d, mais o tempo de espera de terceiros (aprovação da auditoria, elegibilidade de assinatura).
 
+- [ ] **F3-T24** · Adaptador **ComfyUI** (movida da F3): validar URL, workflows (Wan 2.2 5B, LTX-Video), timeout e cancelamento contra um ComfyUI real na sua máquina com GPU; o código já sai com fakes · P1 · 1d · F3-T22
 - [ ] **F0-T23** · Site estático gratuito (GitHub Pages): descrição do app, **política de privacidade**, termos de uso e página de relay OAuth reservada (ADR-013) · P0 · 1d · F0-T01 · `site/`
 - [ ] **F0-T22** · Google Cloud: projeto, YouTube Data API v3 + YouTube Analytics API, cliente OAuth "Desktop app", tela de consentimento **"Em produção"** (evita a expiração de refresh token em 7 dias do modo Teste) · P0 · 0,5d · — · `docs/guias/conectar-plataformas.md`
 - [ ] **F0-T24** · **Enviar o formulário de auditoria da YouTube API** com descrição de uso, escopos, links do site e capturas de tela/mockups · P0 · 0,5d · F0-T22, F0-T23 · `docs/guias/conectar-plataformas.md`
 - [ ] **F1-T30** · Auditoria YouTube: gravar screencast do fluxo real e responder ao Google · P1 · 0,5d · F1-T24a, F0-T24 · `docs/guias/conectar-plataformas.md`
-- [ ] **F5-T03** · Spike OAuth (ADR-013): relay HTTPS estático (F0-T23) para o loopback, `state` com porta, PKCE; validar as regras de redirect de TikTok, Meta e X · P0 · 1d · F0-T23, F1-T23 · `site/oauth/`, `docs/adr/0013-*.md`
-- [ ] **F5-T08** · **Spike X**: verificar o tier gratuito atual e a permissão de upload de mídia; registrar a decisão · P1 · 0,5d · F5-T03 · `docs/guias/conectar-plataformas.md`
-- [ ] **F4-T09** · **Spike de receita do YouTube**: com um canal do YPP, verificar se `reports.query` com `yt-analytics-monetary.readonly` devolve `estimatedRevenue`, `estimatedAdRevenue`, `estimatedRedPartnerRevenue`, `grossRevenue`, `cpm`, `playbackBasedCpm`, `monetizedPlaybacks` e `adImpressions` em relatório de **canal** (a doc do Google é contraditória); registrar a decisão em ADR. Sem canal no YPP, a tarefa fica bloqueada e o painel usa só CSV/manual · P1 · 0,5d · F0-T22, F1-T23, F4-T01 · `docs/adr/0017-receita-youtube.md`
+- [ ] **F5-T03** · Spike OAuth (ADR-013): relay HTTPS estático (F0-T23) para o loopback, `state` com porta, PKCE; validar as regras de redirect de TikTok, Meta e X · P0 · 1d · F0-T23, F1-T23 · `site/oauth/`, `docs/adr/0013-*.md` · código dos passos 1 a 3 pronto; passos 4 e 5 são ações do usuário (ver "Ações do usuário na Fase 5")
+- [ ] **F5-T08** · **Spike X**: verificar o tier gratuito atual e a permissão de upload de mídia; registrar a decisão · P1 · 0,5d · F5-T03 · `docs/guias/conectar-plataformas.md` · o roteiro já está escrito; as respostas e a decisão são ações do usuário (ver "Ações do usuário na Fase 5")
+- [ ] **F5-T09** · Publisher X (**só se a F5-T08 aprovar**; senão, adaptador desativado e documentado); depende da decisão do F5-T08 (ação do usuário); até lá, o adaptador segue desativado · P2 · 1d · F5-T01 · `publishers/x/`
+- [ ] **F5-T26** · Verificação oficial de limites, escopos, versão da Graph API e campos de divulgação de IA das redes (exige liberar os domínios das plataformas na rede da sessão) · P1 · 0,5d · F5-T16, F5-T23 · `docs/guias/conectar-plataformas.md` · ação do usuário
+- [ ] **F5-T23** · TikTok: `creator_info`, privacidade por publicação e `audited` na API · P2 · 0,5d · F5-T26, F5-T15 · `publishers/tiktok/` · só depois de confirmar os campos oficiais do `creator_info` (F5-T26, exige acesso à documentação da rede); os três passos da ficha saem juntos
+- [ ] **F4-T09** · **Spike de receita do YouTube**: com um canal do YPP, verificar se `reports.query` com `yt-analytics-monetary.readonly` devolve `estimatedRevenue`, `estimatedAdRevenue`, `estimatedRedPartnerRevenue`, `grossRevenue`, `cpm`, `playbackBasedCpm`, `monetizedPlaybacks` e `adImpressions` em relatório de **canal** (a doc do Google é contraditória); registrar a decisão em ADR. Sem canal no YPP, a tarefa fica bloqueada e o painel usa só CSV/manual · P1 · 0,5d · F0-T22, F1-T23, F4-T01 · `docs/adr/0017-receita-youtube.md` — bloqueada: sem canal no YPP (ação do usuário)
 - [ ] **F2-T17** · Teste de fumaça em VM limpa: instalar, atualizar, reparar (arquivo apagado, banco travado), desinstalar mantendo e removendo, reinstalar sobre dados · P0 · 1d · F2-T10b, F2-T11, F2-T13b, F2-T14, F2-T15 · `docs/guias/instalacao-desktop.md`
 - [ ] **F2-T16** · Assinatura de código: pedir assinatura gratuita para open source (ex.: SignPath Foundation, verificar elegibilidade); publicar SHA-256 de cada instalador · P2 · 0,5d · F2-T09 · `.github/workflows/release.yml`
+
+#### Ações do usuário na Fase 4
+
+O que depende de você para fechar a Fase 4. O código está pronto com fakes; a confirmação real só pode ser feita por você.
+
+- **Spike de receita do YouTube (F4-T09):** com um canal no YPP, rodar `backend/scripts/spike_revenue.py` e colar no chat só a tabela de status HTTP e nomes de colunas (sem valores em dinheiro). Com o resultado, registrar a decisão no ADR-017. Sem canal no YPP, a tarefa continua bloqueada e o painel segue com CSV e lançamentos manuais.
+- **Limites do YPP (F4-T07):** conferir na página oficial do Programa de Parcerias do YouTube os limites de inscritos, horas de exibição e Shorts. Confira também se existe um **nível antecipado** (menos inscritos e horas, com recursos parciais) e os requisitos extras (uploads públicos em 90 dias, verificação em duas etapas, país elegível). Registrar a data e o link em `docs/conformidade/politicas-plataformas.md`, ajustar `YppThresholds` (e modelar o nível antecipado, se existir) e trocar `YPP_VERIFIED_ON` (hoje "pendente") pela data da conferência. A sessão de desenvolvimento não acessa `support.google.com`.
+- **Cota do YouTube Analytics:** confirmar no console do Google Cloud o limite diário da API de Analytics (hoje 10.000/dia, provisório) e registrar a data de verificação em `publishers/quota.py` (o `rate_key` do Analytics já é por conta social; confirmar se a cota vale por cliente OAuth ou por projeto do Google Cloud e ajustar se for o caso).
+- **Reconexão com conta real (escopo de receita):** com uma conta do YouTube, conectar, ativar a receita (escopo `yt-analytics-monetary.readonly`) e confirmar que o refresh token anterior não invalida o grant novo. Registrar o resultado no guia de conexão. Depende da autorização incremental da F4 (ded89d9).
+- **Política de dados da API (prazos de retenção):** conferir o texto vigente da política de dados de usuário dos YouTube API Services, sobretudo os prazos de armazenamento de dados de Analytics e de receita, e ajustar a exclusão ao desconectar (ded89d9) e o manual se o prazo exigir. O código já apaga os dados da API ao desconectar e quando a conta é revogada. Falta decidir, com o texto vigente, se é preciso um **job de expiração** (a política costuma exigir atualizar ou apagar dados autorizados com mais de 30 dias e apagar em até 7 dias após a revogação). Se for, abrir tarefa para ele. A revisão de compliance feita nesta sessão não teve acesso online.
+- **Moeda do canal e métricas de anúncio (CPM, impressões de anúncio):** depois do spike F4-T09, com canal no YPP, decidir a moeda real do canal (hoje USD fixo) e se `cpm` e `adImpressions` entram no painel de receita (hoje "sem dados"). O coletor já envia `currency=USD` explicitamente; confirme na documentação do `reports.query` que a moeda do relatório é essa e remova o `TODO(F4-T09)` de `publishers/youtube/revenue.py`. A moeda de **exibição** do painel (BRL) e a taxa padrão já existem como configurações do namespace `revenue` no backend; ligá-las ao painel é a F4-T19. O que continua sendo seu é confirmar a moeda **real** do canal.
+- **CI do GitHub (jobs falham em ~2 s, sem log):** desde cerca de 14:24 UTC de 25/11/2026 os 4 jobs do `CI` (backend, frontend, docs, desktop) falham em 2 a 4 segundos, sem log (o download devolve 404), na `main` e em todos os PRs; a última execução verde foi a 231 (13:39 UTC). Os mesmos gates passam localmente: backend 2418 testes com cobertura de 86,27%, frontend 825 testes, e2e 16 testes e `check_docs.py`. Parece ser de infraestrutura (runner, faturamento ou cota do Actions): abra a aba Actions e as configurações da conta e reexecute um PR quando voltar ao normal. A sessão de desenvolvimento não vê o log.
+- **Escopos OAuth do YouTube:** hoje a primeira conexão pede upload, `youtube.force-ssl` e `yt-analytics.readonly`. Decidir se vale pedir `force-ssl` e o Analytics só ao ativar comentários, playlists e coleta (autorização incremental, como já é feito para a receita), e conferir o que o formulário de verificação do app OAuth exige para cada escopo sensível ou restrito. Registrar a justificativa de cada escopo em `docs/conformidade/politicas-plataformas.md`.
+- **Divulgação de afiliado e promoção paga:** conferir as regras do YouTube sobre promoção paga (e o campo correspondente em `videos.insert`), as diretrizes da FTC e as do CONAR. O código já exige o aviso na descrição quando há link de afiliado. Decidir se o aviso também deve ser falado ou em tela no vídeo (principalmente em Shorts) e se o app preenche o campo de promoção paga da API. Com a decisão, abrir tarefa.
+- **Decisões de produto da F4:**
+  - publicações `private_unaudited` não recebem `published_at` nem analytics; decidir se há promoção automática quando o vídeo virar público;
+  - CSV do Studio sem coluna de ID de vídeo e com várias linhas na mesma data hoje dá erro explicativo; decidir se deve somar por data;
+  - a linha "Total" é ignorada em qualquer coluna, o que descarta um vídeo cujo título seja literalmente "Total"; decidir se isso é aceitável;
+  - links de afiliado agora exigem `https://` (URLs `http://` dão 422); confirmar que isso é o desejado.
+
+#### Ações do usuário na Fase 5
+
+O que depende de você para fechar a Fase 5. Cada item diz em qual passo da ficha entra. O código dessas tarefas já está pronto com fakes; o que falta é a confirmação real, que só você pode fazer. Nada disto deve ser feito pelo executor sem o seu pedido.
+
+- **Consoles de TikTok, Meta e X (F5-T03, passo 1):** registrar os apps e informar se cada console aceita o `redirect_uri` HTTPS do relay (`https://<usuário>.github.io/…/oauth/<rede>/`). Depende do site no ar (F0-T23).
+- **Matriz de redirect (F5-T03, passo 4):** preencher a tabela de `docs/adr/0013-oauth-relay.md` com Sim, Não ou Incerto, a data e o link da página oficial de cada resposta. "Incerto" é uma resposta válida e vira pergunta ao executor.
+- **Decisão por plataforma (F5-T03, passo 5):** relay ou plano B (dispositivo, código colado no app, ou adiar a rede). Se alguma rede ficar sem caminho, o executor para e volta a você antes de seguir.
+- **Spike do X (F5-T08, passo 2):** responder as cinco perguntas do roteiro em `docs/guias/conectar-plataformas.md` (seção "X (Twitter): spike"), cada resposta com data e link.
+- **Teste manual do X (F5-T08, passo 3, opcional):** um `initialize` de mídia com a sua conta, sem publicar nada. Registrar o código HTTP e o texto do erro, sem tokens.
+- **Decisão sobre o X (F5-T08, passo 4):** implementar (com a autenticação e o custo aceitos) ou não. Se implementar, a F5-T09 segue nos passos 1 a 4; se não, só o passo 5 (adaptador desativado e documentado).
+- **Tipo de login do Instagram (F5-T05, passo 1):** com uma conta Business ou Creator ligada a uma Página e um app Meta, criar um contêiner `upload_type=resumable` para cada tipo de login e registrar qual funcionou. O resultado define o padrão do `login_type`.
+- **Auditoria do TikTok (F5-T04 e F5-T12):** solicitar a auditoria do app no TikTok for Developers. Até aprovada, todo post sai `SELF_ONLY` e a tela avisa.
+- **Página do Facebook e app Meta (F5-T07, passos 1 e 2):** criar a Página e confirmar, na documentação oficial, os endpoints de Reels e as permissões. Se a Meta exigir revisão do app para publicar com contas que não são de testador, essa revisão é sua.
+- **Túnel para URL pública temporária (F5-T06, passos 1 e 3):** escolher o túnel (por exemplo `cloudflared`) e aceitar instalá-lo. Sem essa escolha, o fallback fica desligado.
+- **Publicação real de teste:** só com um pedido explícito seu, na sua conta. Nenhuma publicação real é feita durante o desenvolvimento.
+- **Decisões registradas (adiadas para a auditoria do TikTok):** conferir na documentação oficial do Direct Post o `creator_info`, o consentimento do usuário e o rótulo de conteúdo gerado por IA (`is_aigc`); ver se é exigido antes de solicitar a auditoria. Até lá, o publicador envia `SELF_ONLY` e não há escolha de privacidade. O host de upload do TikTok continua validado só pelo sufixo `tiktokapis.com`, sem lista exata; fechar a lista quando o host oficial for confirmado.
+- **X e relay OAuth (F5-T03 passos 4 e 5, F5-T08):** mandados para a Etapa final, como você decidiu.
+- **Privacidade dos posts no TikTok (F5-T04):** hoje todo post sai `SELF_ONLY`, mesmo após a auditoria. Decidir, depois da aprovação da auditoria, se o app passa a permitir escolher a privacidade por publicação (depende do `creator_info`, ver acima).
+- **Números e endpoints marcados como SPIKE nos guias e publishers (F5-T04, T05, T07, T09, T10):** confirmar na documentação oficial e registrar a data e o link. Inclui o limite de 15 publicações por dia no TikTok, 25 em 24 h no Instagram, 10 por dia na Página do Facebook, a versão v21.0 da Graph API, os escopos de Facebook e Instagram, os 60 dias de validade do token, a janela de agendamento do Facebook e os limites de duração e tamanho. Lista em `docs/guias/conectar-plataformas.md`.
+- **Códigos de erro da Meta (F5-T05 e T07):** confirmar o significado dos códigos 190, 10, 200, 4, 17, 32 e 613 na documentação; hoje o código 200 é traduzido como "revisão do app", o que pode ser mais amplo que isso.
+- **Auditoria do X e preço por uso (F5-T08):** conferir o plano gratuito e o custo por post e por upload na página oficial de preços, antes da decisão.
+- **Liberar o acesso à documentação das redes (F5-T26):** a sessão do agente não abre `developers.tiktok.com`, `developers.facebook.com` e `docs.x.com`. Libere esses três domínios na rede da sessão (ou confira você mesmo as páginas) para fechar a verificação oficial: cotas por rede (TikTok 15/dia e 6 requisições por minuto no `init`, Instagram 25 em 24 h, Facebook 10/dia), limites de duração, tamanho e legenda, versão vigente da Graph API (hoje `v21.0`), escopos mínimos (inclui `pages_read_engagement` do Facebook), formato do `code_challenge` do TikTok, proporção vertical obrigatória no TikTok, e se a Meta aceita PKCE.
+- **Campos de divulgação de conteúdo gerado por IA (F5-T26):** confirmar o campo nativo do TikTok e o rótulo da Meta. Hoje o aviso vai só como texto no fim da legenda (F5-T16).
+- **Política de engajamento da Meta (F5-T26):** o prompt do Instagram pede "uma pergunta para comentários"; conferir se isso é aceitável.
+- **Respostas das redes que o código assume (F5-T26):** o `media_id` do Instagram quando a resposta de `media_publish` se perde; o efeito de repetir o `finish` do Reel do Facebook; o campo do link na resposta de status do TikTok.
+- **TikTok: `creator_info` e privacidade (F5-T23):** depois da T26, implementar `creator_info`, a escolha de privacidade por publicação (coluna `privacy`, campo no agendamento, schema gerado) e o `audited` na API, juntos.
 
 **Passos reais embutidos em tarefas de código.** Não têm ID próprio: a tarefa continua na fase de origem, fecha só com fakes (`MockTransport`, `FakeTunnelProvider`, `FakeLambdaClient`, `tofu validate`) e o passo real roda aqui, depois do uso local. Cada um está marcado como "Etapa final" na ficha.
 
@@ -353,6 +432,32 @@ Tudo aqui exige conta, console ou serviço real do usuário (Google Cloud, GitHu
 | Testar na VM o atalho na área de trabalho, o início com o Windows e o download de uma voz validada (F2-T15, passos 1, 3 e 5) | F2-T15, passo 7 | Código e testes prontos; a execução no Windows e a rede real não foram feitas |
 | Fluxo de backup e restauração no desktop (IPC, diálogos, parada e reinício do supervisor) e revisão do `security-auditor` (zip slip, destino do arquivo, IPC) | F2-T08, passos 5 e 7 | Backend, API e tela `/settings/backup` prontos e testados; a restauração fica desativada fora do desktop. Depende de `runTool` (F2-T07, passo 4), que ainda não existe |
 | `tofu plan`/`apply`, `docker push` ao ECR, primeira invocação real do Lambda, domínio e primeiro `setup` do painel (**só se a F6 for usada**) | F6-T03b, F6-T04a (passo 7), F6-T04b (passo 6), F6-T05 | IaC validada com `tofu validate`; testes com `moto` e `FakeLambdaClient` |
+
+**Pendências da revisão da Fase 3 (PRs #90, #91 e #99, todos mesclados).** A auditoria da F3 foi corrigida nos P0, P1 e P2. O que sobrou fica aqui, em três grupos. Nada abaixo bloqueia o uso local com fakes.
+
+*Exige conta, chave ou GPU (ação do usuário):*
+
+- **Pixabay com chave real:** gravar cassetes (sem a chave, que vai na query) e conferir o `preview_url` (`videos.<tamanho>.thumbnail`), o cache de 24 h e o limite de 100 requisições por 60 s. O contrato foi conferido na documentação oficial em 25/11/2026, mas nunca contra a API real. Em `providers/stock/pixabay.py` e `providers/stock/cache.py`.
+- **Veo com chave real:** confirmar o teto de 300 MB no download em streaming (só vale quando a SDK devolve URI do host Google Files; senão o teto é checado depois de o arquivo estar na memória) e o custo real contra `usage_records`. Em `providers/video/veo.py`.
+- **YouTube real:** conferir a anti-duplicata de resposta (`comments.list`, 1 unidade de cota) e o custo na cota. Em `pipeline/engagement.py`.
+- **F3-T24 (ComfyUI):** já listada acima; precisa de GPU.
+
+*Código sem conta externa, ainda não feito (backlog; cada item pode virar uma tarefa pequena):*
+
+- **Cenas travadas ao regenerar o roteiro (F3-T03):** `pipeline/script.py` recria todas as cenas, sem preservar as travadas. O rebase do editor já trata cena `locked` (conflito `scene_locked_changed`), mas a regra de não reescrever a cena travada na geração do roteiro ainda falta.
+- **Máscara da URL do Pixabay nos logs:** o download já não cita a URL em erros e a mensagem de erro é sanitizada, mas `docs/conformidade/politicas-plataformas.md` ainda registra que não há máscara da URL (a chave vai na query) nos logs estruturados. Confirmar e fechar o texto.
+- **Cache de buscas de stock sem `project_id`:** a tabela `stock_search_cache` guarda respostas públicas dos bancos de mídia, compartilhadas entre projetos para não gastar cota duas vezes (justificado em `docs/MODELO-DADOS.md`, no molde de `rate_buckets`). Isso foge da regra "toda tabela de domínio tem `project_id`"; decidir se mantém ou separa por projeto.
+- **Crossfade no render direto do roteiro:** só entra em jogo se o roteiro (`Scene` e o schema do LLM) ganhar transições; hoje o vídeo direto sai com cortes secos e o mestre seco bate com ele.
+- **Teste intermitente:** `test_range_e2e::test_range_across_a_transition_matches_the_final_frame_by_frame` falhou uma vez em uma rodada de agente (`assert render is not None`) e não reproduziu (6 de 6 isolado e na suíte completa). Se voltar, investigar a remontagem do áudio em `pipeline/timeline.py` (`_audio_follows`).
+
+*Concluído nesta revisão e removido daqui:* download de Pexels/Pixabay com erros tratados; anti-duplicata do YouTube paginada (a confirmação com a API real segue acima); `allow_remote` do ComfyUI com resolução de DNS; cache de stock persistente; `GET /timeline` sem escrita; autosave por inatividade; mensagem ao mover clipe com transição; cena `locked` no rebase; hash da junção sem legenda; ficha F3-T13 do xfade; `scene_id` no contrato das cenas; restaurar versão do editor e `Button` no Histórico; "Nova sugestão" e filtro de plataforma nos Comentários; prévia vazia do Pixabay no `CandidatePicker`.
+
+*Decisões suas:*
+
+- **Curva do crossfade de áudio:** hoje triangular (`CROSSFADE_CURVE = "tri"`), que pode deixar um vale de volume entre vozes sem relação; potência constante evita isso. Trocar é uma linha e a receita no hash invalida o cache.
+- **Cor dos segmentos:** as primárias são só marcadas, sem conversão de gamute (o `out_primaries` do `scale` passa por `rgba64le`, caro para hardware modesto), e HDR/BT.2020 de origem não é convertido. Decidir se vale o custo. Proxies e mezzanine não foram normalizados (não são segmentos concatenados); o cabeçalho ASS não tem `YCbCr Matrix`.
+- **Prioridade `preferred` do `AutoRules`** (regra automática de vídeo por IA): não foi exposta, pelo risco de mudar a semântica de provedores permitidos.
+- **CI da `main` sem confirmação:** o #99 foi mesclado em 25/11/2026 com o CI do GitHub Actions fora do ar em todo o repositório (jobs morrem em 2 a 4 s, sem passos nem logs, até na `main`). O conteúdo foi validado só localmente (backend 2188 testes, frontend 682, Playwright 12). Quando o Actions voltar (Settings → Billing, githubstatus.com), reexecutar o CI da `main` e conferir que os 4 jobs ficam verdes. A suíte completa do backend não foi repetida depois do último merge da `main` no #99.
 
 ## 6. Estratégia de testes
 
@@ -424,7 +529,7 @@ As estimativas somam dias de trabalho focado. As datas dependem da sua dedicaç�
 
 ## 10. Próximos passos imediatos
 
-A F0 está concluída no código (T01 a T21 e T25 a T27). As tarefas que dependem de contas externas (F0-T22 a F0-T24) foram para a **Etapa final**, junto com as demais de ação externa (F1-T30, F2-T16, F4-T09, F5-T03 e F5-T08). O primeiro uso é local. Em ordem:
+A F0 está concluída no código (T01 a T21 e T25 a T27). As tarefas que dependem de contas externas (F0-T22 a F0-T24) foram para a **Etapa final**, junto com as demais de ação externa (F1-T30, F2-T16, F4-T09, F5-T03, F5-T08, F5-T23 e F5-T26). O primeiro uso é local. Em ordem:
 
 1. Comece a F1 pelas fichas em `docs/plano/F1-*.md`, conferindo os nomes reais da F0 (ver o aviso no topo de F1-1).
 2. Ao fechar cada fase, rode `/detail-phase <próxima fase> revisar` antes de começá-la.

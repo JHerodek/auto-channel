@@ -74,7 +74,7 @@ export function ProductionCard({ production, slug, job, busy, onAction }: Props)
       </p>
       {job ? <JobProgress value={job.progress} message={job.progress_message} /> : null}
       {production.status === 'FAILED' && production.failed_step ? (
-        <p className="text-sm text-danger">
+        <p className="text-sm text-danger-fg">
           {t('pipeline.card.failedAt')}: {production.failed_step}
         </p>
       ) : null}

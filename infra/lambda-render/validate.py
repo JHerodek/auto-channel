@@ -1,5 +1,8 @@
-"""Re-exporta a validação de argumentos. A regra vive em `argcheck.py` (o backend a usa também)."""
+"""Re-export fino de `argcheck` (F6-T03a). A imagem copia o `argcheck.py` do pacote ao lado.
 
-from argcheck import ArgumentRefusedError, fill_placeholders, validate_ffmpeg_args
+Não há regra duplicada aqui: a mesma validação roda no agente e no Lambda.
+"""
 
-__all__ = ["ArgumentRefusedError", "fill_placeholders", "validate_ffmpeg_args"]
+from argcheck import ArgCheckError, escape_filter_path, fill_placeholders, validate_ffmpeg_args
+
+__all__ = ["ArgCheckError", "escape_filter_path", "fill_placeholders", "validate_ffmpeg_args"]

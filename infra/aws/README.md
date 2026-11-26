@@ -1,127 +1,87 @@
-# Infraestrutura AWS (F6, opcional)
+# Infraestrutura AWS (F6, opcional): OpenTofu
 
-IaC em OpenTofu para o perfil `hybrid` do Auto-Channel: painel num EC2 `t3.micro` em modo `standard`,
-SQLite no EBS com backup contínuo no S3 (Litestream), área de troca no S3 (`render/`), Lambda de render
-fora de VPC e ECR para a imagem do Lambda. Arquitetura: `docs/ARQUITETURA.md` §2.4 e §8.3.
+Esta pasta cria a nuvem do Auto-Channel: uma instância EC2 `t3.micro` (modo de CPU `standard`), o disco EBS criptografado, um bucket S3 de transferência com lifecycle, o IAM mínimo, o repositório ECR da imagem de render e a função Lambda de render, **fora de VPC**. O SQLite é copiado continuamente para o S3 pelo Litestream. Não há banco gerenciado, NAT Gateway nem chave KMS do cliente.
 
-> **Aviso de custo.** Criar estes recursos **gera cobrança real** na sua conta AWS. Só o Lambda e o
-> CloudFront são "sempre gratuitos". Antes de aplicar, leia `docs/guias/implantacao-aws.md`
-> (o que cobra, quanto e como desligar tudo).
+> **Aviso de custo.** Os recursos criados aqui são **reais e cobráveis** depois do período gratuito. Antes de rodar qualquer comando de `apply`, leia [`docs/guias/implantacao-aws.md`](../../docs/guias/implantacao-aws.md). Ele explica quanto custa e como desligar tudo sem deixar nada cobrando.
 
-> **Regra do executor.** Este diretório é só código. O desenvolvedor do projeto valida com
-> `tofu fmt -check` e `tofu validate`. **Nada aqui roda `tofu plan`, `tofu apply`, `tofu destroy`,
-> `aws ...` ou `docker push`** sem você decidir e rodar com as **suas** credenciais.
+## Pré-requisitos
 
-## Pré-requisitos (ação do usuário)
+- Uma **conta AWS própria** sua, com a cobrança configurada.
+- OpenTofu 1.8 ou mais recente (testado com 1.10.6) instalado no seu computador.
+- **Credenciais locais**, no seu computador, com permissão para criar os recursos acima (por exemplo, um perfil do AWS CLI configurado com `aws configure --profile autochannel`). Use credenciais temporárias de um usuário ou papel seu. **Nunca** coloque chaves de acesso em arquivos deste repositório.
 
-1. Conta AWS **sua**, com cobrança configurada.
-2. OpenTofu 1.8 ou superior instalado (`tofu version`).
-3. Credenciais AWS **locais** no seu perfil (`aws configure sso` ou perfil com acesso programático).
-   Nunca coloque chaves neste diretório nem em variáveis de arquivo versionado.
-4. Um domínio seu, ou use `<IP>.sslip.io` (sem custo) depois que o IP existir.
+## Estado (`terraform.tfstate`)
 
-## Arquivos
-
-| Arquivo | Conteúdo |
-|---|---|
-| `versions.tf` | Versões do OpenTofu e do provedor `hashicorp/aws` (major 6), provedor e backend local |
-| `variables.tf` | Região, nome do projeto, `admin_cidr`, `ac_domain`, versões e SHA-256 do Caddy e do Litestream |
-| `s3.tf` | Bucket com bloqueio público, SSE-S3 (AES256), lifecycle de 3 regras e política sem TLS |
-| `iam.tf` | Papel da EC2 com permissões em `render/*` e `backup/*`, leitura de `/auto-channel/*` no SSM e SSM Core |
-| `ec2.tf` | VPC padrão, grupo de segurança (80/443 públicos; 22 só de `admin_cidr`), EC2 `t3.micro` `standard`, EBS gp3 30 GB cifrado, IMDSv2, EIP |
-| `ecr.tf` | Repositório ECR da imagem do render (imutável, varredura no push, mantém 3 imagens) |
-| `lambda_iam.tf` | Papel do Lambda (só logs e o segredo do callback) e grupo de logs com retenção de 7 dias |
-| `lambda.tf` | Função Lambda de render (3 GB, 300 s, `reserved_concurrent_executions`), criada só com `lambda_image_uri` |
-| `ssm.tf` | Segredo do callback HMAC (`SecureString`, criado só com valor informado) |
-| `budget.tf` | Alarme de orçamento mensal com alertas em 50%, 80%, 100% real e 100% previsto |
-| `outputs.tf` | `bucket_name`, `public_ip`, `instance_id`, `instance_role_arn`, `ecr_repository_url` |
-| `files/bootstrap.sh` | Script de boot da EC2 (swap, binários com SHA-256, SSM, unidades, restore do banco) |
-| `files/litestream.yml` / `files/litestream.service` | Configuração e unidade do backup contínuo |
-| `../hybrid/Caddyfile`, `../hybrid/autochannel.service`, `../hybrid/autochannel.env.example` | Caddy, serviço do app e exemplo do arquivo de ambiente (sem segredos) |
-
-Os testes de regras fixas estão em `backend/tests/unit/infra/test_iac_rules.py`. Eles falham se
-alguém acrescentar RDS, NAT Gateway, KMS com chave do cliente, `vpc_config`, EIP sem `domain = "vpc"`,
-modo de CPU `unlimited`, `0.0.0.0/0` fora das portas 80 e 443, ações ou recursos `"*"` fora de
-`ssm:*`/`logs:CreateLogGroup`, chave de acesso IAM ou `force_destroy` ligado.
-
-## Antes do primeiro `apply` (ação do usuário)
-
-**1. Variáveis.** Use um arquivo `terraform.tfvars` **local** (ele já está no `.gitignore`) ou `-var`:
-
-```hcl
-# infra/aws/terraform.tfvars  (NÃO versionar)
-ac_domain    = "painel.exemplo.com"   # ou "<IP>.sslip.io" depois do primeiro apply
-admin_cidr   = "203.0.113.10/32"       # exemplo: seu IP. Vazio = só Session Manager
-alert_email  = "voce@exemplo.com"
-caddy_sha256     = "<hash do release oficial>"
-litestream_sha256 = "<hash do release oficial>"
-```
-
-**2. Segredo do callback do Lambda.** Gere o valor **no seu terminal** e passe por variável de ambiente.
-Nunca grave o valor em arquivo:
-
-```bash
-export TF_VAR_lambda_callback_secret="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
-```
-
-**3. Parâmetros do SSM criados à mão** (o bootstrap lê estes nomes; o Terraform não os cria para não
-guardar a KEK no estado). Use o console ou `aws ssm put-parameter` com `--type SecureString`:
-
-- `/auto-channel/app-master-key`: a KEK do app (`APP_MASTER_KEY`), gerada conforme `.env.example`.
-- `/auto-channel/setup-token`: token de uso único para o primeiro acesso ao painel (`AUTOCHANNEL_SETUP_TOKEN`).
-
-Não cole esses valores no chat nem em arquivos do repositório.
-
-**4. Hashes dos binários.** `caddy_sha256` e `litestream_sha256` vêm vazios. **Sem eles o bootstrap
-recusa instalar os binários e a EC2 não sobe o painel.** Copie o SHA-256 do `tar.gz` linux amd64 da
-página oficial de release de cada projeto (Caddy: `github.com/caddyserver/caddy/releases`; Litestream:
-`github.com/benbjohnson/litestream/releases`) e confirme a versão em `variables.tf`. Anote a data da
-verificação no commit. Também confirme o nome do asset do Litestream (`litestream-v<versão>-linux-amd64.tar.gz`).
+O estado fica **local**, nesta pasta (`infra/aws/terraform.tfstate`), e está **fora do git** (`.gitignore`). Ele é necessário para alterar ou destruir a infraestrutura. Depois de cada `apply`, **copie o arquivo para um lugar seguro fora da AWS e fora do repositório**.
 
 ## Ordem de uso
 
-Todos os comandos abaixo são **ação do usuário**. Eles criam recursos reais e cobráveis.
+Os comandos abaixo são **Ação do usuário**: rodam na sua máquina, com as suas credenciais.
 
 ```bash
 cd infra/aws
-tofu init
-tofu plan -out=plano.tfplan      # revise: ~15 a 20 recursos, nenhum NAT, RDS ou KMS
-tofu apply plano.tfplan          # cria recursos reais e COBRÁVEIS
+export AWS_PROFILE=autochannel        # Ação do usuário: seu perfil local
+tofu init                             # Ação do usuário: baixa o provedor hashicorp/aws ~> 6.0
+tofu plan -out=plano.tfplan           # Ação do usuário: revise a lista do que será criado
+tofu apply plano.tfplan               # Ação do usuário: cria recursos reais e COBRÁVEIS
+tofu output                           # Ação do usuário: mostra bucket_name, public_ip, instance_id
 ```
 
-Revise a saída do `plan` antes do `apply`. Se aparecer `aws_nat_gateway`, `aws_db_instance` ou
-`aws_kms_key`, pare: é regressão do IaC.
+Revise a saída do `plan` antes do `apply`. Deve listar algo na ordem de 15 a 20 recursos (S3 com suas configurações, IAM, grupo de segurança, EC2 e Elastic IP) e **nenhum** `aws_nat_gateway`, `aws_db_instance` ou `aws_kms_key`.
 
-### Fase 2: imagem e Lambda
+Se o `plan` reclamar de cota (contas novas têm limites baixos), reduza `lambda_max_concurrency` (a concorrência reservada da função Lambda).
 
-Depois do primeiro `apply`, pegue a URL do ECR (`tofu output ecr_repository_url`). Então envie a imagem
-do render (contrato em `docs/plano/F6-1-agente-storage-lambda.md`, F6-T03a):
+## Variáveis
 
-```bash
-ECR_URL="$(tofu output -raw ecr_repository_url)"
-REGION="us-east-1"
-aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "${ECR_URL%%/*}"
-docker build -f ../lambda-render/Dockerfile -t "$ECR_URL:v1" ../..
-docker push "$ECR_URL:v1"
-# Use o digest impresso no push (sha256:...) para pinar a imagem:
-tofu apply -var "lambda_image_uri=$ECR_URL@sha256:<digest>"
-```
+| Variável | Padrão | Uso |
+|---|---|---|
+| `region` | `us-east-1` | Região da infraestrutura |
+| `project_name` | `auto-channel` | Prefixo dos nomes de recursos |
+| `admin_cidr` | vazio | IP seu em CIDR para SSH (porta 22). Vazio = só Session Manager |
+| `lambda_max_concurrency` | `5` | Teto de execuções simultâneas do render (F6-T04b) |
+| `lambda_image_uri` | vazio | Digest da imagem no ECR (`...@sha256:...`). Vazio = fase 1; preenchido = cria a função Lambda (fase 2) |
 
-Ajuste `lambda_max_concurrency` se a cota da conta recusar o teto de 5. Contas novas costumam ter cota baixa.
-Depois do primeiro teste real (um segmento de 1 s), confira o consumo de GB-s no painel da AWS.
+Passe valores sensíveis só por variável de ambiente `TF_VAR_*` ou pelo Parameter Store (SSM), nunca em arquivo versionado.
 
-### Fase 3: domínio e primeiro acesso
+## Acesso à instância
 
-1. Aponte o domínio (ou `<IP>.sslip.io`) para `public_ip` (saída do Terraform).
-2. Pelo Session Manager (sem porta 22), confira o boot: `sudo cat /var/log/autochannel-bootstrap.log`.
-3. Acesse o painel por HTTPS e faça o primeiro `setup` com o token de `/auto-channel/setup-token` e uma senha de
-   no mínimo 12 caracteres. Depois disso o token deixa de funcionar.
+Use o **Session Manager** (`aws ssm start-session --target <instance_id>`), que não exige a porta 22 aberta. A porta 22 só abre se você definir `admin_cidr` com o seu IP.
 
-## Restaurar o banco
+## Regras fixas
 
-O Litestream envia o SQLite para `s3://<bucket>/backup/autochannel.db`. O bootstrap já restaura no primeiro
-boot (`-if-db-not-exists -if-replica-exists`). Para restaurar manualmente (ação do usuário, **na instância**,
-via Session Manager):
+Um teste automático (`backend/tests/unit/infra/test_iac_rules.py`) falha se alguém acrescentar RDS, NAT Gateway, KMS com chave do cliente, `vpc_config`, EC2 em modo `unlimited`, porta aberta ao mundo que não seja 80 ou 443, ou permissão IAM com `*` fora das exceções previstas.
+
+## Estado sensível
+
+O segredo do callback fica **dentro do `terraform.tfstate`**: o `data "aws_ssm_parameter"` com `with_decryption = true` grava o valor em texto puro no estado. Trate o arquivo de estado como segredo (ele já está fora do git) e não o copie para lugar algum sem criptografia.
+
+## Lambda de render (F6-T04b): duas fases
+
+A função precisa de uma imagem já enviada ao ECR, então a criação é em duas fases. Todos os comandos são **Ação do usuário**: rodam na sua máquina, com as suas credenciais, e criam recursos reais e cobráveis.
+
+**Fase 1 (sem função):** cria o ECR, o papel da função, o grupo de logs (7 dias) e a permissão de disparo na EC2.
+
+1. Crie o segredo do callback como parâmetro SSM `SecureString` (chave gerenciada pela AWS, sem CMK). Ele é o mesmo valor que o servidor usa para assinar o callback:
+   ```bash
+   aws ssm put-parameter --name /auto-channel/lambda-callback-secret --type SecureString \
+     --value "$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')"
+   ```
+2. `tofu plan -out=plano.tfplan` e `tofu apply plano.tfplan`. Saída esperada: `ecr_repository_url`.
+
+**Fase 2 (com a função):** envia a imagem do render e cria a função.
+
+3. Gere a imagem a partir da raiz do repositório (`docker build -f infra/lambda-render/Dockerfile -t autochannel-lambda-render .`), faça login no ECR (`aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin <ecr_repository_url>`), marque e envie: `docker tag autochannel-lambda-render <ecr_repository_url>:<versao>` e `docker push <ecr_repository_url>:<versao>`.
+4. Pegue o **digest** da imagem enviada (`aws ecr describe-images --repository-name auto-channel-render --query 'imageDetails[0].imageDigest'`) e aplique: `tofu apply -var lambda_image_uri=<ecr_repository_url>@sha256:<digest>`.
+
+Regras da função: 3 GB de RAM, timeout de 900 s, **sem `vpc_config`** (fora de VPC, sem NAT), sem URL pública, sem nova tentativa automática e papel que só escreve logs (não acessa S3, SSM nem banco: as URLs são pré-assinadas pela EC2).
+
+## Backup contínuo do SQLite (Litestream)
+
+O arquivo `infra/litestream/litestream.yml` é o modelo de réplica para `s3://<bucket>/backup/autochannel.db`. Ele não tem credencial: o acesso vem do papel IAM da EC2, e o bucket e a região vêm do arquivo de ambiente da instância (`LITESTREAM_BUCKET`, `AWS_REGION`). O prefixo `backup/` **não tem expiração** (`s3.tf`). A unidade `systemd` e o arquivo de ambiente entram no bootstrap da F6-T05.
+
+### Restaurar o banco
+
+Comandos para **você** rodar na instância (não são executados pelo projeto):
 
 ```bash
 sudo systemctl stop autochannel litestream
@@ -130,27 +90,21 @@ litestream restore -o /var/lib/autochannel/data/autochannel.db -integrity-check 
 sudo systemctl start litestream autochannel
 ```
 
-Troque `BUCKET` pelo valor de `tofu output -raw bucket_name`. O `-if-replica-exists` serve para o primeiro
-boot, quando ainda não há backup.
+No primeiro *boot*, quando ainda não há backup, use `litestream restore -if-replica-exists ...` para não falhar.
 
-**Teste de recuperação (trimestral).** Restaure para um arquivo de teste, nunca sobre o banco de produção,
-e confira a integridade:
+**Teste de recuperação (trimestral):** restaure para um arquivo de teste (`litestream restore -o /tmp/teste.db s3://BUCKET/backup/autochannel.db`) e confira com `sqlite3 /tmp/teste.db "PRAGMA integrity_check;"`, que precisa responder `ok`.
 
-```bash
-litestream restore -o /var/lib/autochannel/teste-restauracao.db s3://BUCKET/backup/autochannel.db
-sqlite3 /var/lib/autochannel/teste-restauracao.db "PRAGMA integrity_check;"   # esperado: ok
-rm /var/lib/autochannel/teste-restauracao.db
-```
+## Primeiro boot do painel (perfil hybrid, F6-T05)
 
-## Destruir
+> **Ação do usuário.** Tudo abaixo cria ou altera recursos reais e cobráveis, ou usa segredos. O executor não roda `apply`, `aws` nem acessa o servidor.
 
-Não rode `tofu destroy` sem antes ler `docs/guias/implantacao-aws.md`, seção "Desligar a F6". O bucket
-não é removido se tiver objetos (`force_destroy` está desligado de propósito), as imagens do ECR não são
-apagadas (`force_delete = false`), e o Elastic IP, os volumes e os logs precisam de conferência manual.
+1. **Parâmetros do SSM** (SecureString, chave gerenciada pela AWS), criados à mão antes do `apply`:
+   - `/auto-channel/app-master-key`: a chave mestre (KEK) do cofre de credenciais. Gere com `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
+   - `/auto-channel/setup-token`: token de configuração de uso único, para a primeira senha do painel. Gere do mesmo jeito.
+   Não grave nenhum dos dois em arquivo versionado.
+2. **Binários do Caddy e do Litestream**: abra a página oficial da release de cada um, copie a URL do binário Linux amd64 e o SHA-256 publicado nela, e informe por `TF_VAR_caddy_url`, `TF_VAR_caddy_sha256`, `TF_VAR_litestream_url` e `TF_VAR_litestream_sha256`. Sem esses valores o bootstrap para antes de instalar qualquer coisa (fail closed).
+3. **Domínio**: informe `TF_VAR_public_domain` (só o nome, ex.: `painel.exemplo.com`, ou `<IP>.sslip.io`). Aponte o domínio para o IP elástico (`public_ip`).
+4. **Aplicação**: copie o pacote do backend para `/opt/autochannel/venv` na instância (o bootstrap não instala a aplicação). Depois rode `systemctl enable --now autochannel litestream`.
+5. **Primeira senha**: `POST /api/v1/auth/setup` com `setup_token` e `password` (mínimo de 12 caracteres). A resposta traz o código de recuperação, mostrado uma vez.
 
-## Pendências conhecidas
-
-- **Entrega do app** à EC2 (`/opt/autochannel/venv`) não está definida no bootstrap. Hoje o serviço
-  `autochannel` só sobe quando o binário já existir lá. `TODO(F6-T05)`.
-- **Hashes do Caddy e do Litestream** pendentes (ver "Antes do primeiro apply", item 4).
-- **Lock do provedor:** `.terraform.lock.hcl` cobre `linux_amd64`, `windows_amd64` e `darwin_arm64`.
+O bootstrap grava `/etc/autochannel.env` (0600) a partir do SSM. Mudanças de configuração depois do primeiro boot devem ser feitas nesse arquivo, com reinício do serviço: rodar o bootstrap de novo sobrescreve o arquivo.

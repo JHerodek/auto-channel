@@ -69,8 +69,9 @@ _FIXED: dict[str, tuple[frozenset[ProductionStatus], ProductionStatus, tuple[Job
         S.PRODUCING,
         (
             JobSpec("voice.synthesize"),
-            # Chamada ao Pexels: precisa de rate_key (igual a STOCK_RATE_KEY em providers/stock).
-            JobSpec("assets.resolve", rate_key="pexels:default"),
+            # Busca de mídia: precisa de rate_key (igual a STOCK_RATE_KEY em providers/stock).
+            # Cada banco passa ainda pelo limitador da própria cota (stock/throttle.py).
+            JobSpec("assets.resolve", rate_key="stock:default"),
         ),
     ),
     "approve_storyboard": (
@@ -80,6 +81,12 @@ _FIXED: dict[str, tuple[frozenset[ProductionStatus], ProductionStatus, tuple[Job
     ),
     "schedule": (frozenset({S.REVIEW}), S.SCHEDULED, (JobSpec("publish.schedule"),)),
     "start_publish": (frozenset({S.SCHEDULED}), S.PUBLISHING, (JobSpec("publish.upload"),)),
+    # F5-T19: a matriz de distribuição enfileira os envios por conta própria; o evento só move o
+    # estado (sem jobs), e vários agendamentos seguidos não repetem a transição.
+    "start_distribution": (frozenset({S.REVIEW, S.SCHEDULED}), S.PUBLISHING, ()),
+    # F5-T31: tentar de novo uma publicação depois de a produção fechar a reabre, e o fim do envio
+    # a fecha de novo.
+    "reopen_distribution": (frozenset({S.PUBLISHED}), S.PUBLISHING, ()),
     "published": (frozenset({S.PUBLISHING}), S.PUBLISHED, ()),
     "export": (frozenset({S.REVIEW}), S.EXPORTED, (JobSpec("export.package"),)),
 }

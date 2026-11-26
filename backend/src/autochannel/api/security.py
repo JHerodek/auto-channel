@@ -2,6 +2,7 @@
 
 import hmac
 import os
+import re
 import secrets
 from dataclasses import dataclass
 from typing import Final
@@ -17,25 +18,34 @@ COOKIE_NAME: Final = "ac_token"
 # O retorno do OAuth do YouTube chega ao navegador do sistema, sem o token da instância.
 # A segurança dessa rota é o `state` de uso único e o PKCE (ver api/oauth/youtube.py).
 OAUTH_CALLBACK_PATH: Final = "/api/v1/oauth/youtube/callback"
-# Callback do Lambda (F6-T03b): protegido só por HMAC com o segredo do Lambda, sem sessão.
-LAMBDA_CALLBACK_PATH: Final = "/api/v1/render/callback"
 TOKEN_EXEMPT_PATHS: Final = frozenset(
     {
         "/healthz",
         "/api/v1/session/bootstrap",
         OAUTH_CALLBACK_PATH,
-        LAMBDA_CALLBACK_PATH,
-        "/api/v1/auth/setup",
+        # Callback do Lambda (F6-T03b): autentica só pelo HMAC com o segredo global.
+        "/api/v1/render/callback",
     }
 )
-# Rotas de máquina dos agentes (F6-T01a): autenticação própria (token de agente), sem token de
-# instância nem sessão. Lease é a rota inteira (não é prefixo); jobs/ é prefixo.
-AGENT_MACHINE_PATHS: Final = frozenset({"/api/v1/agents/lease"})
-AGENT_MACHINE_PREFIXES: Final = ("/api/v1/agents/jobs/",)
+# Callback genérico das redes sem o YouTube (ADR-013, F5-T03): a mesma regra de isenção e de log.
+RELAY_CALLBACK_RE: Final = re.compile(r"^/api/v1/oauth/(?:tiktok|instagram|facebook|x)/callback\Z")
+
+
+# Rotas de máquina dos agentes de render (F6-T01a/T01b): autenticam pelo token do agente, não pelo
+# da instância nem pela sessão. Comparação exata do caminho (sem prefixo solto: `leasex` não entra).
+# `complete` e `fail` também: autenticam pelo token do agente e pela assinatura HMAC dentro da rota.
+AGENT_MACHINE_RE: Final = re.compile(
+    r"^/api/v1/agents/(?:lease|jobs/[^/]+/(?:heartbeat|complete|fail))\Z"
+)
 
 
 def is_agent_machine_path(path: str) -> bool:
-    return path in AGENT_MACHINE_PATHS or path.startswith(AGENT_MACHINE_PREFIXES)
+    return AGENT_MACHINE_RE.match(path) is not None
+
+
+def is_oauth_callback(path: str) -> bool:
+    """Rotas de retorno do OAuth (YouTube e relay), que chegam sem o token da instância."""
+    return path == OAUTH_CALLBACK_PATH or RELAY_CALLBACK_RE.match(path) is not None
 
 
 SECURITY_HEADERS: Final = (
@@ -48,14 +58,17 @@ SECURITY_HEADERS: Final = (
 
 @dataclass(frozen=True)
 class SecuritySettings:
-    """Configuração de segurança de uma instância (token novo a cada início)."""
+    """Configuração de segurança de uma instância (token novo a cada início).
+
+    `require_token` é falso só no perfil `hybrid` (F6-T05): o navegador do painel não recebe o
+    token da instância, então a barreira é o login. Host e Origin continuam valendo.
+    """
 
     token: str
     port: int
     allowed_hosts: tuple[str, ...]
     allowed_origins: tuple[str, ...]
-    # No hybrid o navegador não recebe o token da instância: a barreira é o login (F6-T05).
-    require_instance_token: bool = True
+    require_token: bool = True
 
 
 def _split_csv(value: str) -> list[str]:
@@ -64,6 +77,21 @@ def _split_csv(value: str) -> list[str]:
 
 INSTANCE_TOKEN_ENV: Final = "AUTOCHANNEL_INSTANCE_TOKEN"  # noqa: S105 (nome da variável, não segredo)
 MIN_DESKTOP_TOKEN_LENGTH: Final = 32
+# Rótulo DNS (letras minúsculas, dígitos e hífen, sem começar/terminar em hífen), com pontos.
+PUBLIC_HOST_RE: Final = re.compile(
+    r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$"
+)
+
+
+def _public_host(raw: str) -> str:
+    """`AUTOCHANNEL_PUBLIC_HOST` é só o nome do host: sem esquema, porta, caminho nem maiúsculas."""
+    host = raw.strip()
+    if not PUBLIC_HOST_RE.match(host) or len(host) > 253:
+        raise SystemExit(
+            "AUTOCHANNEL_PUBLIC_HOST precisa ser só o nome do host, por exemplo "
+            "painel.exemplo.com ou 203-0-113-7.sslip.io (sem https://, porta ou caminho)."
+        )
+    return host
 
 
 def build_security_settings(
@@ -72,11 +100,16 @@ def build_security_settings(
     dev_origins: str = "",
     deploy_profile: str = "dev",
     instance_token: str | None = None,
+    public_host: str = "",
 ) -> SecuritySettings:
     """Define o token da instância e as allowlists de Host e Origin.
 
     O token vem de `AUTOCHANNEL_INSTANCE_TOKEN` (o Electron o gera e entrega) ou é gerado
     agora. Fora do perfil dev, um token entregue por variável precisa ter ao menos 32 caracteres.
+
+    No perfil `hybrid` (F6-T05) a instância atende só o domínio público, por HTTPS, e não exige o
+    token: as listas de Host e Origin vêm de `public_host`, e as extras de desenvolvimento são
+    ignoradas.
     """
     supplied = os.environ.get(INSTANCE_TOKEN_ENV, "") if instance_token is None else instance_token
     if supplied:
@@ -88,20 +121,22 @@ def build_security_settings(
         token = supplied
     else:
         token = secrets.token_urlsafe(32)
+    if deploy_profile == "hybrid":
+        host = _public_host(public_host)
+        return SecuritySettings(
+            token=token,
+            port=port,
+            allowed_hosts=(host,),
+            allowed_origins=(f"https://{host}",),
+            require_token=False,
+        )
     hosts = (f"127.0.0.1:{port}", f"localhost:{port}", *_split_csv(extra_hosts))
     origins = (
         f"http://127.0.0.1:{port}",
         f"http://localhost:{port}",
         *_split_csv(dev_origins),
     )
-    hybrid = deploy_profile == "hybrid"
-    if hybrid:
-        public_host = os.environ.get("AUTOCHANNEL_PUBLIC_HOST", "").strip().lower()
-        if public_host:
-            hosts = (*hosts, public_host)
-            origins = (*origins, f"https://{public_host}")
     return SecuritySettings(
-        require_instance_token=not hybrid,
         token=token,
         port=port,
         allowed_hosts=hosts,
@@ -177,10 +212,11 @@ class LocalSecurityMiddleware:
         if headers.get("sec-fetch-site") == "cross-site" and not _is_oauth_return(scope):
             return problem_json(path, 403, "Origem não permitida", "security.invalid_origin")
 
-        # 3) Token da instância, exceto nas rotas isentas.
+        # 3) Token da instância, exceto nas rotas isentas (e no perfil hybrid, ver `require_token`).
         if (
-            self.cfg.require_instance_token
+            self.cfg.require_token
             and path not in TOKEN_EXEMPT_PATHS
+            and not is_oauth_callback(path)
             and not is_agent_machine_path(path)
         ):
             presented = _presented_tokens(scope)
@@ -193,8 +229,8 @@ class LocalSecurityMiddleware:
 
 
 def _is_oauth_return(scope: Scope) -> bool:
-    """Retorno do OAuth do YouTube: GET de navegação, sem Origin (ver oauth/youtube.py)."""
-    if scope["path"] != OAUTH_CALLBACK_PATH or scope["method"] != "GET":
+    """Retorno do OAuth (YouTube e relay): GET de navegação, sem Origin (ver oauth/)."""
+    if not is_oauth_callback(scope["path"]) or scope["method"] != "GET":
         return False
     headers = Headers(scope=scope)
     return headers.get("sec-fetch-mode") == "navigate" and headers.get("origin") is None

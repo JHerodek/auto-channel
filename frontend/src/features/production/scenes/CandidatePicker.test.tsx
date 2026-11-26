@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { urlOf } from '@/lib/text';
 
-import { CandidatePicker } from './CandidatePicker';
+import { CandidatePicker, previewKind } from './CandidatePicker';
 
 const BASE = '/api/v1/projects/p1/productions/pr1/scenes/s1/actions';
 
@@ -40,11 +40,11 @@ describe('CandidatePicker', () => {
     vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => undefined);
     vi.stubGlobal(
       'fetch',
-      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
-        const method = (init?.method ?? 'GET').toUpperCase();
-        const key = `${method} ${new URL(urlOf(input), 'http://localhost').pathname}`;
-        if (method !== 'GET')
-          bodies[key] = JSON.parse(typeof init?.body === 'string' ? init.body : '{}');
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request = input instanceof Request ? input : null;
+        const method = (request?.method ?? init?.method ?? 'GET').toUpperCase();
+        const key = `${method} ${new URL(request?.url ?? urlOf(input), 'http://localhost').pathname}`;
+        if (method !== 'GET') bodies[key] = JSON.parse(request ? await request.text() : '{}');
         if (key === `POST ${BASE}/search`) return json({ job_id: 'j1' }, 202);
         if (key === 'GET /api/v1/jobs/j1') {
           return json({ id: 'j1', status: 'succeeded', result: { candidates: [CANDIDATE] } });
@@ -69,5 +69,15 @@ describe('CandidatePicker', () => {
     await waitFor(() => {
       expect(bodies[`POST ${BASE}/pick`]).toEqual({ query: 'calm sea', external_id: '123' });
     });
+  });
+});
+
+describe('previewKind', () => {
+  it('distingue vídeo (Pexels), imagem de capa (Pixabay) e ausência de prévia', () => {
+    expect(previewKind('https://cdn.example.test/p.mp4')).toBe('video');
+    expect(previewKind('https://cdn.pixabay.com/video/2015/125_small.jpg')).toBe('image');
+    expect(previewKind('https://cdn.example.test/capa.WEBP?size=small')).toBe('image');
+    expect(previewKind('')).toBe('none');
+    expect(previewKind('   ')).toBe('none');
   });
 });

@@ -5,10 +5,10 @@ Toda rota confere que a cena pertence ao roteiro atual da produção.
 """
 
 import asyncio
-import hashlib
 import shutil
 import tempfile
 import uuid
+from decimal import Decimal
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -22,18 +22,25 @@ from autochannel.api.ideas.schemas import JobAccepted
 from autochannel.api.productions.common import get_production_or_404
 from autochannel.db.base import utcnow
 from autochannel.db.models.asset import Asset
+from autochannel.db.models.project import Project
 from autochannel.db.models.scene import Scene
 from autochannel.domain.errors import DomainError
 from autochannel.jobs.queue import enqueue
-from autochannel.jobs.types import Capability
-from autochannel.pipeline.script import scene_hash
+from autochannel.jobs.registry import today_in
+from autochannel.pipeline.script import scene_content_hash
+from autochannel.pipeline.video_gen import MAX_CLIP_SECONDS, enqueue_video_job
+from autochannel.settings.schemas import VideoGenSettings
+from autochannel.settings.service import SettingsService
 from autochannel.storage.assets import ingest, probe_media
 from autochannel.storage.local import LocalStorage
+from autochannel.usage.budget import check_budget, effective_cap_usd
+from autochannel.usage.service import spent_usd
 
 router = APIRouter(
     prefix="/projects/{project_id}/productions/{production_id}/scenes", tags=["scenes"]
 )
 
+COST_TOLERANCE = Decimal("0.0001")  # arredondamento do valor mostrado na tela
 MAX_UPLOAD_BYTES = 500 * 1024 * 1024
 # tipo aceito -> (kind do asset, extensões permitidas)
 UPLOAD_TYPES: dict[str, tuple[str, frozenset[str]]] = {
@@ -51,6 +58,11 @@ class SceneOut(BaseModel):
     locked: bool
     asset_override_id: uuid.UUID | None
     content_hash: str
+    # origem do visual (F3-T25): stock, ai_image ou ai_video
+    visual_source: str = "stock"
+    video_prompt: str = ""
+    video_gen_provider: str | None = None
+    target_duration_s: float = 0.0
 
 
 class SceneIn(BaseModel):
@@ -63,7 +75,20 @@ class SceneIn(BaseModel):
 
 
 class GenerateVideoIn(BaseModel):
-    confirm: bool = False  # Veo é pago: sem confirmação explícita nada é enfileirado
+    confirm: bool = False  # sem confirmação explícita nada é enfileirado
+    # Provedor pago (Veo): o custo exibido ao usuário. Menor que a estimativa atual (o preço pode
+    # ter mudado entre o diálogo e o clique) é recusado.
+    confirmed_cost_usd: float | None = Field(default=None, ge=0)
+
+
+class VideoEstimateOut(BaseModel):
+    provider: str | None
+    cost_usd: float
+    seconds: float
+    month_spent_usd: float
+    month_cap_usd: float | None
+    would_exceed: bool
+    needs_confirmation: bool
 
 
 def _out(scene: Scene) -> SceneOut:
@@ -75,6 +100,10 @@ def _out(scene: Scene) -> SceneOut:
         locked=scene.locked,
         asset_override_id=scene.asset_override_id,
         content_hash=scene.content_hash,
+        visual_source=scene.visual_source,
+        video_prompt=scene.video_prompt or "",
+        video_gen_provider=scene.video_gen_provider,
+        target_duration_s=scene.target_duration_s,
     )
 
 
@@ -90,16 +119,7 @@ async def _scene_of_current_script(
 
 def _refresh_hash(scene: Scene, asset_sha: str | None = None) -> None:
     """Recalcula o hash da cena; com clipe próprio, o SHA do arquivo entra no hash."""
-    base = scene_hash(
-        scene.section,
-        scene.narration_text,
-        scene.caption_text,
-        scene.visual_query_en,
-        scene.target_duration_s,
-    )
-    scene.content_hash = (
-        hashlib.sha256(f"{base}|{asset_sha}".encode()).hexdigest() if asset_sha else base
-    )
+    scene.content_hash = scene_content_hash(scene, asset_sha)
 
 
 @router.get("", response_model=list[SceneOut])
@@ -139,6 +159,9 @@ async def patch_scene(
     if body.locked is not None:
         scene.locked = body.locked
     if body.visual_source is not None:
+        if body.visual_source != scene.visual_source:
+            # o clipe atual era da origem anterior: sem limpar, a cena seguiria com o visual velho
+            scene.resolved_asset_id = None
         scene.visual_source = body.visual_source
     if body.video_prompt is not None:
         scene.video_prompt = body.video_prompt
@@ -230,6 +253,48 @@ async def upload_scene_clip(
     return _out(scene)
 
 
+async def _video_estimate(
+    session: SessionDep, project_id: uuid.UUID, scene: Scene
+) -> VideoEstimateOut:
+    """Custo estimado do vídeo da cena (sem chamar o provedor) e a situação do teto do mês."""
+    project = await session.get(Project, project_id)
+    timezone = project.timezone if project is not None else "UTC"
+    cfg = VideoGenSettings.model_validate(
+        (await SettingsService(session).resolve_for("video_gen", project_id)).values
+    )
+    provider = scene.video_gen_provider or next(iter(cfg.preferred), None)
+    duration = min(float(scene.target_duration_s), MAX_CLIP_SECONDS)
+    seconds = float(min(round(duration), cfg.veo.clip_seconds)) if provider == "veo" else duration
+    cost = round(seconds * cfg.veo.price_per_second_usd, 4) if provider == "veo" else 0.0
+    today = today_in(timezone)
+    spent = await spent_usd(session, project_id, "veo", today)
+    cap = await effective_cap_usd(session, project_id, "veo")
+    decision = await check_budget(
+        session, project_id, provider or "", Decimal(str(cost)), today=today
+    )
+    return VideoEstimateOut(
+        provider=provider,
+        cost_usd=cost,
+        seconds=seconds,
+        month_spent_usd=float(spent),
+        month_cap_usd=float(cap) if cap is not None else None,
+        would_exceed=not decision.allowed,
+        needs_confirmation=cost > 0,
+    )
+
+
+@router.post("/{scene_id}/actions/estimate-video", response_model=VideoEstimateOut)
+async def estimate_scene_video(
+    production_id: uuid.UUID,
+    scene_id: uuid.UUID,
+    session: SessionDep,
+    context: ProjectContextDep,
+) -> VideoEstimateOut:
+    """Estimativa para o diálogo de confirmação. Não chama o provedor nem gasta nada."""
+    scene = await _scene_of_current_script(session, context.project_id, production_id, scene_id)
+    return await _video_estimate(session, context.project_id, scene)
+
+
 @router.post("/{scene_id}/actions/generate-video", status_code=202, response_model=JobAccepted)
 async def generate_scene_video(
     production_id: uuid.UUID,
@@ -238,31 +303,40 @@ async def generate_scene_video(
     session: SessionDep,
     context: ProjectContextDep,
 ) -> JSONResponse:
-    """Gera o vídeo por IA da cena. Exige `confirm: true` (custo estimado mostrado antes na UI)."""
+    """Gera o vídeo por IA da cena. Exige `confirm: true`; provedor pago exige também
+    `confirmed_cost_usd` igual ou maior que a estimativa atual (409 se menor ou ausente)."""
     scene = await _scene_of_current_script(session, context.project_id, production_id, scene_id)
-    if not body.confirm:
-        raise DomainError(
-            code="video_gen.confirmation_required",
-            title="Confirme a geração com IA",
-            status=422,
-            detail="A geração pode ter custo. Confirme o valor estimado antes.",
-        )
     if scene.visual_source != "ai_video":
         raise DomainError(
             code="scene.not_ai_video",
             title="A cena não está com origem vídeo por IA",
             status=409,
         )
-    job = await enqueue(
+    estimate = await _video_estimate(session, context.project_id, scene)
+    if estimate.needs_confirmation:
+        shown = body.confirmed_cost_usd
+        if shown is None or Decimal(str(shown)) + COST_TOLERANCE < Decimal(str(estimate.cost_usd)):
+            raise DomainError(
+                code="video_gen.confirmation_required",
+                title="Confirme o custo da geração com IA",
+                status=409,
+                detail=f"O custo estimado agora é US$ {estimate.cost_usd:.2f}; confirme.",
+            )
+        if estimate.would_exceed:
+            raise DomainError(code="budget.exceeded", title="Teto de gasto estourado", status=409)
+    elif not body.confirm:
+        raise DomainError(
+            code="video_gen.confirmation_required",
+            title="Confirme a geração com IA",
+            status=422,
+            detail="A geração pode ter custo. Confirme o valor estimado antes.",
+        )
+    job = await enqueue_video_job(
         session,
-        "assets.generate_video",
-        {"production_id": str(production_id), "scene_id": str(scene_id)},
-        now=utcnow(),
         project_id=context.project_id,
-        required_capability=Capability.GPU
-        if scene.video_gen_provider == "comfyui"
-        else Capability.IO,
-        idempotency_key=f"assets.generate_video:{scene_id}:{scene.content_hash}",
+        production_id=production_id,
+        scene=scene,
+        provider_name=estimate.provider or "",
     )
     await session.commit()
     return JSONResponse(status_code=202, content={"job_id": str(job.id)})

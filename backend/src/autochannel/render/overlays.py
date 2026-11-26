@@ -16,6 +16,10 @@ class OverlayCue:
     end_s: float
     text: str
     preset: str
+    # o pedaço contém o início/fim real do texto: só ali entra o fade (texto cortado na emenda
+    # entre clipes não some e volta no meio)
+    fade_in: bool = True
+    fade_out: bool = True
 
 
 def localize(
@@ -25,8 +29,9 @@ def localize(
     scene_end = scene_start_frame + scene_frame_count
     cues: list[OverlayCue] = []
     for text in texts:
+        text_end = text.start_frame + text.frame_count
         start = max(text.start_frame, scene_start_frame)
-        end = min(text.start_frame + text.frame_count, scene_end)
+        end = min(text_end, scene_end)
         if end <= start:
             continue
         cues.append(
@@ -35,6 +40,8 @@ def localize(
                 end_s=(end - scene_start_frame) / fps,
                 text=text.text,
                 preset=text.preset,
+                fade_in=start == text.start_frame,
+                fade_out=end == text_end,
             )
         )
     return cues

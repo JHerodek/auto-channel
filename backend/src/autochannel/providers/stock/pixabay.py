@@ -4,7 +4,6 @@ Licença "Pixabay Content License": não exige atribuição. Variantes em
 `hits[].videos.{large,medium,small,tiny}`; escolhe a de menor largura ≥ o perfil, ou a maior.
 """
 
-import asyncio
 from pathlib import Path
 from typing import Any
 
@@ -12,14 +11,33 @@ import httpx
 
 from autochannel.providers.llm.errors import (
     ProviderAuthError,
+    ProviderRequestError,
     ProviderUnavailableError,
     RateLimitedError,
 )
+from autochannel.providers.stock.download import download_to_file
 from autochannel.providers.stock.port import StockCandidate
 
 BASE_URL = "https://pixabay.com"
 LICENSE = "Pixabay Content License"
 VARIANT_ORDER = ("large", "medium", "small", "tiny")
+MAX_QUERY_CHARS = 100  # limite da API: acima disso ela responde 400
+
+
+PREVIEW_ORDER = ("small", "tiny", "medium", "large")  # a prévia não precisa da maior
+
+
+def thumbnail_url(hit: dict[str, Any]) -> str:
+    """Miniatura: o campo `thumbnail` das variantes de `videos` (documentado pelo Pixabay).
+
+    Sem esse campo devolve vazio: `picture_id` não consta na resposta de vídeos da API.
+    """
+    videos = hit.get("videos") or {}
+    for name in PREVIEW_ORDER:
+        value = videos.get(name)
+        if isinstance(value, dict) and value.get("thumbnail"):
+            return str(value["thumbnail"])
+    return ""
 
 
 def pick_variant(videos: dict[str, Any], min_width: int) -> dict[str, Any] | None:
@@ -59,7 +77,11 @@ class PixabayProvider:
             try:
                 response = await client.get(
                     "/api/videos/",
-                    params={"key": self.api_key, "q": query, "per_page": per_page},
+                    params={
+                        "key": self.api_key,
+                        "q": query[:MAX_QUERY_CHARS],
+                        "per_page": per_page,
+                    },
                 )
             except httpx.TransportError as error:
                 raise ProviderUnavailableError("falha de rede no Pixabay") from error
@@ -69,7 +91,8 @@ class PixabayProvider:
             raise ProviderAuthError(str(response.status_code))
         if response.status_code >= 500:
             raise ProviderUnavailableError(str(response.status_code))
-        response.raise_for_status()
+        if response.status_code >= 400:
+            raise ProviderRequestError(f"Pixabay respondeu {response.status_code}")
         candidates: list[StockCandidate] = []
         for hit in response.json().get("hits", []):
             variant = pick_variant(hit.get("videos") or {}, min_width)
@@ -78,7 +101,7 @@ class PixabayProvider:
             candidates.append(
                 StockCandidate(
                     external_id=str(hit["id"]),
-                    preview_url=str(hit.get("picture_id", "")),
+                    preview_url=thumbnail_url(hit),
                     download_url=str(variant["url"]),
                     width=int(variant["width"]),
                     height=int(variant["height"]),
@@ -93,17 +116,6 @@ class PixabayProvider:
         return candidates
 
     async def download(self, candidate: StockCandidate, dest: Path) -> Path:
-        async with httpx.AsyncClient(timeout=120.0, transport=self.transport) as client:
-            handle = await asyncio.to_thread(dest.open, "wb")
-            try:
-                async with client.stream("GET", candidate.download_url) as response:
-                    response.raise_for_status()
-                    async for chunk in response.aiter_bytes():
-                        await asyncio.to_thread(handle.write, chunk)
-            except httpx.TransportError as error:
-                await asyncio.to_thread(handle.close)
-                await asyncio.to_thread(dest.unlink, True)
-                raise ProviderUnavailableError("falha de rede no download do Pixabay") from error
-            finally:
-                await asyncio.to_thread(handle.close)
-        return dest
+        return await download_to_file(
+            candidate.download_url, dest, provider=self.name, transport=self.transport
+        )
