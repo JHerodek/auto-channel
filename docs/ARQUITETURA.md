@@ -84,7 +84,7 @@ O perfil é escolhido por variável de ambiente: `DEPLOY_PROFILE=desktop|dev|hyb
 
 ### 2.4 Orçamento da AWS (somente F6, opcional)
 
-> ⚠️ **O que é gratuito e por quanto tempo.** Desde **15/07/2025**, contas AWS novas entram no **Free Plan baseado em créditos** (até US$ 200, por 6 meses ou até os créditos acabarem). Contas mais antigas mantêm o Free Tier clássico de **12 meses** (EC2, EBS, S3, ECR). **Só o Lambda (400.000 GB-s + 1 M req/mês) e o CloudFront são *always free*.** Passado o período, EC2 + EBS + S3 + IPv4 custam alguns dólares por mês. Isso é uma **exceção explícita** ao orçamento zero, aceita só se você ativar a F6. Confirme os valores em <https://aws.amazon.com/free/>.
+> ⚠️ **O que é gratuito e por quanto tempo.** Desde **15/07/2025**, contas AWS novas entram no **Free Plan baseado em créditos** (até US$ 200, por 6 meses ou até os créditos acabarem). Contas mais antigas mantêm o Free Tier clássico de **12 meses** (EC2, EBS, S3, ECR). **Só o Lambda (400.000 GB-s + 1 M req/mês) e o CloudFront são *always free*.** Passado o período, EC2 + EBS + S3 + IPv4 custam cerca de **US$ 14/mês** na estimativa do [guia de implantação](../docs/guias/implantacao-aws.md) (preços não confirmados online; revisar antes de ativar). Isso é uma **exceção explícita** ao orçamento zero, aceita só se você ativar a F6. Confirme os valores em <https://aws.amazon.com/free/>.
 
 | Recurso | Uso | Gratuidade | Cuidados |
 |---|---|---|---|
@@ -100,6 +100,8 @@ O perfil é escolhido por variável de ambiente: `DEPLOY_PROFILE=desktop|dev|hyb
 Orçamento de RAM do EC2 (1 GiB + 2 GB de swap): Caddy ~30 MB · processo Auto-Channel ~250 MB · Litestream ~20 MB · SO ~250 MB.
 
 **Regras fixas do IaC:** nenhum recurso em subnet privada que exija NAT, Lambda sem `vpc_config`, nenhuma função acessa o banco e nenhum KMS CMK.
+
+**Decisões do disparo ao Lambda (F6-T03b):** o segredo do callback (HMAC) é global, vem do ambiente do servidor (`LAMBDA_CALLBACK_SECRET`, preenchido pelo OpenTofu a partir do SSM SecureString) e nunca vai ao banco, à resposta da API nem ao log; o cliente da função não usa `boto3`. A cota mensal `render.lambda_monthly_gb_s` tem padrão 300.000 GB-s, com folga sob o *always free* citado acima, e o preço não foi confirmado online em 25/11/2026 (página da AWS fora da rede permitida). Teto de concorrência `render.lambda_max_concurrency`, padrão 5.
 
 ---
 

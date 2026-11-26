@@ -17,7 +17,6 @@ from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from autochannel.api.main import create_app
-from autochannel.api.security import build_security_settings
 from autochannel.config import Settings
 from autochannel.db.engine import create_engine
 from autochannel.db.models.asset import Asset
@@ -39,11 +38,17 @@ from autochannel.render.timeline import (
 )
 from autochannel.secrets.kek import StaticKekProvider
 from autochannel.storage.s3 import S3Storage
-from tests.conftest import LOCAL_BASE_URL, migrated_db_url
+from tests.conftest import (
+    HYBRID_BASE_URL,
+    HYBRID_SETUP_TOKEN,
+    complete_hybrid_setup,
+    hybrid_security,
+    migrated_db_url,
+)
 
 AGENT_BUCKET = "autochannel-test"
 TEST_KEK = StaticKekProvider(b"k" * 32)
-SECURITY = build_security_settings(8000, deploy_profile="hybrid")
+SECURITY = hybrid_security()
 NOW = datetime(2026, 11, 18, 12, 0, tzinfo=UTC)
 FRAMES = 47  # quadros da cena de teste (o agente tem de entregar exatamente isto)
 
@@ -54,6 +59,7 @@ def hybrid_client(tmp_path: Path, s3: Any) -> Iterator[TestClient]:
     url = migrated_db_url(tmp_path)
     settings = Settings(
         deploy_profile="hybrid",
+        AUTOCHANNEL_SETUP_TOKEN=HYBRID_SETUP_TOKEN,  # type: ignore[call-arg]
         database_url=url,
         run_worker=False,
         s3_bucket=AGENT_BUCKET,
@@ -67,10 +73,11 @@ def hybrid_client(tmp_path: Path, s3: Any) -> Iterator[TestClient]:
         settings=settings,
     )
     app.state.transfer_store = S3Storage(AGENT_BUCKET, client=s3)
-    client = TestClient(app, base_url=LOCAL_BASE_URL)
+    client = TestClient(app, base_url=HYBRID_BASE_URL)
     client.cookies.set("ac_token", SECURITY.token)
     with client:
         app_state(client).lease_timeout_s = 0.3
+        complete_hybrid_setup(client)
         yield client
 
 

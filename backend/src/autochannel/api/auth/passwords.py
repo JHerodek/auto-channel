@@ -8,16 +8,17 @@ from argon2.exceptions import VerificationError, VerifyMismatchError
 from autochannel.domain.errors import DomainError
 
 MIN_PASSWORD_LENGTH = 8
+MIN_HYBRID_PASSWORD_LENGTH = 12  # painel online (F6-T05): senha exposta à internet
 RECOVERY_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"  # base32, sem 0/1/8/9 (fácil de ditar)
 
 _hasher = PasswordHasher()  # argon2id por padrão
 
 
-def validate_password(password: str) -> None:
-    if len(password) < MIN_PASSWORD_LENGTH:
+def validate_password(password: str, min_length: int = MIN_PASSWORD_LENGTH) -> None:
+    if len(password) < min_length:
         raise DomainError(
             code="auth.weak_password",
-            title=f"A senha precisa de pelo menos {MIN_PASSWORD_LENGTH} caracteres",
+            title=f"A senha precisa de pelo menos {min_length} caracteres",
             status=422,
         )
 

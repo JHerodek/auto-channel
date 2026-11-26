@@ -25,6 +25,7 @@ from autochannel.api.productions import bulk, history, media, storyboard
 from autochannel.api.productions import compliance as compliance
 from autochannel.api.productions import router as productions
 from autochannel.api.projects import router as projects
+from autochannel.api.render.callback import router as render_callback
 from autochannel.api.revenue import dashboard as revenue_dashboard
 from autochannel.api.revenue import imports as revenue_imports
 from autochannel.api.revenue import router as revenue_entries
@@ -58,6 +59,7 @@ api_v1.include_router(system.router)
 api_v1.include_router(backup.router)
 api_v1.include_router(voices.router)
 api_v1.include_router(render.router)
+api_v1.include_router(render_callback)
 api_v1.include_router(projects.router)
 api_v1.include_router(productions.router)
 api_v1.include_router(ideas.router)

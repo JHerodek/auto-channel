@@ -14,6 +14,8 @@ const CHANNEL_REPAIR = "backend:repair";
 const CHANNEL_LEGAL_TEXT = "legal:read";
 const CHANNEL_CREATE_SHORTCUT = "components:create-shortcut";
 const CHANNEL_COMPONENTS_STATE = "components:state";
+const CHANNEL_AGENT_STATUS = "agent:status";
+const CHANNEL_AGENT_CONFIGURE = "agent:configure";
 
 const api: AutochannelApi = {
   quit: () => ipcRenderer.invoke(CHANNEL_QUIT),
@@ -26,6 +28,8 @@ const api: AutochannelApi = {
   legalText: (name) => ipcRenderer.invoke(CHANNEL_LEGAL_TEXT, name),
   createShortcut: () => ipcRenderer.invoke(CHANNEL_CREATE_SHORTCUT),
   componentsState: () => ipcRenderer.invoke(CHANNEL_COMPONENTS_STATE),
+  agentStatus: () => ipcRenderer.invoke(CHANNEL_AGENT_STATUS),
+  agentConfigure: (input) => ipcRenderer.invoke(CHANNEL_AGENT_CONFIGURE, input),
 };
 
 contextBridge.exposeInMainWorld("autochannel", api);

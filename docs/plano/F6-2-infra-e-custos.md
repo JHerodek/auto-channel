@@ -271,5 +271,6 @@ Atualizar `docs/README.md` (`implantacao-aws.md` de 📝 para ✅) · `python sc
 | 5 | Nenhuma tarefa levava os dados do desktop para o painel, e a KEK não vai no backup (`kek_included` sempre falso): as credenciais chegam ilegíveis | T05 passo 6 novo: backup no desktop → `autochannel restore` no EC2 → reconectar credenciais (`credentials_need_reconnect`, F2-T14) |
 | 6 | O t3.micro continua fazendo alinhamento, áudio mestre, assemble, thumbnails e o Short; só o `render.segment` sai | T05 passo 6 documenta a carga e fixa o padrão `RENDER_BACKENDS` do `hybrid` com teste |
 | 7 | Arquivos reais do desktop: `vault.ts` (safeStorage), `sidecar/exec.ts` e `sidecar/supervisor.ts`, `tray.ts`/`tray-menu.ts`; tela em `frontend/src/features/settings/system/` | T05 passo 5 cita os caminhos reais |
+| 8 | "Modo agente" no desktop: a ficha pedia ligado por padrão só no hybrid, mas o app desktop roda sempre no perfil `desktop`. Decisão do dono do plano: **desligado por padrão**, ativação explícita em Configurações › Sistema, porque um agente ligado sem aviso consome a máquina do usuário | Padrão `agentMode: false` em `desktop-config.ts`; T05 passo 5 |
 
 **Estimativa:** T05 passa de 1d para ~1,2d (passo 6). A fase toda vai de ~9d para **~10,5d**.

@@ -165,6 +165,10 @@ class RenderSettings(BaseModel):
     # Encoder pedido; se não existir no FFmpeg fixado, cai para libx264 (F1-T12).
     encoder: Literal["libx264", "h264_nvenc", "h264_qsv", "h264_amf"] = "libx264"
     crf: int = Field(default=23, ge=0, le=51)
+    # Teto mensal de GB-s do Lambda (F6-T03b). Folga sob o always free (ARQUITETURA §2.4).
+    lambda_monthly_gb_s: float = Field(default=300_000.0, ge=0)
+    # Segmentos simultâneos no Lambda (ARQUITETURA §2.4: padrão 5).
+    lambda_max_concurrency: int = Field(default=5, ge=1, le=50)
 
 
 class StorageSettings(BaseModel):

@@ -10,6 +10,10 @@ export const DesktopConfigSchema = z.object({
   autoStart: z.boolean().default(false),
   /** Notificações nativas (produção pronta, falhas, cota, armazenamento). */
   notifications: z.boolean().default(true),
+  /** Modo agente (F6-T05): o PC renderiza segmentos para o painel online. Desligado por padrão. */
+  agentMode: z.boolean().default(false),
+  /** URL do painel online para o agente (HTTPS). Não é segredo. */
+  agentUrl: z.string().max(300).default(""),
 });
 
 export type DesktopConfig = z.infer<typeof DesktopConfigSchema>;

@@ -4,6 +4,7 @@ import type { RouteObject } from 'react-router-dom';
 import { Layout } from '@/app/Layout';
 import { AuthGuard } from '@/features/auth/AuthGuard';
 import LoginPage from '@/features/auth/LoginPage';
+import SetupPage from '@/features/auth/SetupPage';
 import SecurityPage from '@/features/auth/SecurityPage';
 import { OnboardingGate } from '@/features/onboarding/OnboardingGate';
 import OnboardingPage from '@/features/onboarding/OnboardingPage';
@@ -54,6 +55,7 @@ const PROJECT_SECTIONS = [
 // Rotas do sitemap (UI-UX §2). Telas ainda não construídas seguem como placeholder.
 export const routes: RouteObject[] = [
   { path: '/login', element: <LoginPage /> },
+  { path: '/setup', element: <SetupPage /> },
   {
     // Portão: login (quando ligado) e onboarding (quando pendente).
     element: (

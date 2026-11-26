@@ -25,6 +25,15 @@ export function AuthGuard({ children }: { children: ReactNode }) {
   }, [refetch]);
 
   if (status.isPending) return <p className="p-4 text-sm text-muted">{t('app.loading')}</p>;
+  // Painel online sem senha (perfil hybrid, F6-T05): o status vem com login desligado e sem sessão.
+  // No desktop a sessão é sempre "autenticada" quando o login está desligado, então isto não muda nada.
+  if (
+    status.data?.login_enabled === false &&
+    !status.data.authenticated &&
+    location.pathname !== '/setup'
+  ) {
+    return <Navigate to="/setup" replace />;
+  }
   if (status.data?.login_enabled && !status.data.authenticated && location.pathname !== '/login') {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   }

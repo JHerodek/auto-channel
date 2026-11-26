@@ -66,3 +66,10 @@ __pycache__/
 
 # Worktrees temporários dos agentes do Claude Code
 .claude/worktrees/
+
+# OpenTofu (F6-T04a): estado, plugins locais e planos nunca vão para o git
+infra/aws/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+crash.log

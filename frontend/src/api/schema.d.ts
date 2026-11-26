@@ -369,6 +369,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/render/callback': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Lambda Callback */
+    post: operations['render_lambda_callback'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/projects': {
     parameters: {
       query?: never;
@@ -1020,7 +1037,11 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Get Timeline */
+    /**
+     * Get Timeline
+     * @description Documento do editor. Só lê: o rebase pendente e o rascunho novo são gravados na primeira
+     *     escrita (`POST`), nunca aqui.
+     */
     get: operations['timeline_get_timeline'];
     put?: never;
     post?: never;
@@ -1733,6 +1754,29 @@ export interface paths {
      * @description Aprova a resposta e enfileira o envio. Comentário sinalizado pede texto humano.
      */
     post: operations['engagement_approve_reply'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/projects/{project_id}/comments/{comment_id}/actions/regenerate-draft': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Regenerate Draft
+     * @description Pede outra sugestão de resposta. Só enfileira o rascunho; nada é enviado aqui.
+     *
+     *     Comentário sinalizado nunca vai ao LLM (o job também confere). A chave de idempotência é
+     *     nova a cada tentativa: o rascunho anterior só é descartado quando o novo chega.
+     */
+    post: operations['engagement_regenerate_draft'];
     delete?: never;
     options?: never;
     head?: never;
@@ -2842,6 +2886,29 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/auth/setup': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Setup
+     * @description Primeira senha do painel online (F6-T05). Só existe no `hybrid`, uso único.
+     *
+     *     Devolve o código de recuperação e abre a sessão de quem configurou. O código aparece só
+     *     nesta resposta (ADR-012): quem configura precisa guardá-lo.
+     */
+    post: operations['auth_setup'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/auth/enable': {
     parameters: {
       query?: never;
@@ -2925,7 +2992,11 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Recover */
+    /**
+     * Recover
+     * @description Desktop: desliga o login com o código (204). Painel online: troca a senha e devolve um
+     *     código novo (200), sem desligar o login (F6-T05).
+     */
     post: operations['auth_recover'];
     delete?: never;
     options?: never;
@@ -4497,7 +4568,7 @@ export interface components {
       /** Pending Approvals */
       pending_approvals: number;
       /** Spent Month Usd */
-      spent_month_usd: number;
+      spent_month_usd: string;
       /** Budget Pct */
       budget_pct: number | null;
       /** Views 28D */
@@ -4666,6 +4737,8 @@ export interface components {
       production_id: string;
       /** External Id */
       external_id: string;
+      /** Title */
+      title: string;
       /**
        * Published On
        * Format: date
@@ -4769,6 +4842,8 @@ export interface components {
     RecoverIn: {
       /** Code */
       code: string;
+      /** New Password */
+      new_password?: string | null;
     };
     /** RecoveryCodeOut */
     RecoveryCodeOut: {
@@ -5079,6 +5154,11 @@ export interface components {
     };
     /** SceneRowOut */
     SceneRowOut: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
       /** Position */
       position: number;
       /**
@@ -5314,6 +5394,13 @@ export interface components {
       date: string;
       /** Value */
       value: number;
+    };
+    /** SetupIn */
+    SetupIn: {
+      /** Setup Token */
+      setup_token: string;
+      /** Password */
+      password: string;
     };
     /** ShortRenderOut */
     ShortRenderOut: {
@@ -6216,6 +6303,26 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['TransitionsOut'];
+        };
+      };
+    };
+  };
+  render_lambda_callback: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
         };
       };
     };
@@ -9122,6 +9229,7 @@ export interface operations {
     parameters: {
       query?: {
         status?: string | null;
+        platform?: string | null;
         limit?: number;
       };
       header?: never;
@@ -9167,6 +9275,38 @@ export interface operations {
         'application/json': components['schemas']['ApproveIn'];
       };
     };
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  engagement_regenerate_draft: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        comment_id: string;
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
     responses: {
       /** @description Successful Response */
       202: {
@@ -11586,6 +11726,39 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+    };
+  };
+  auth_setup: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SetupIn'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RecoveryCodeOut'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
       };
     };
   };

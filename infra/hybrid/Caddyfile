@@ -1,0 +1,31 @@
+# Caddy na EC2 do painel online (F6-T05). É o único ponto de entrada da internet: HTTPS automático
+# (Let's Encrypt) para o domínio em AC_DOMAIN e encaminhamento para a aplicação em 127.0.0.1:8000.
+# O bootstrap (infra/aws/files/bootstrap.sh) grava /etc/caddy/Caddyfile e AC_DOMAIN em /etc/caddy.env.
+{
+	# Sem a API de administração do Caddy (porta 2019): só as portas 80 e 443 ficam abertas.
+	admin off
+}
+
+{$AC_DOMAIN} {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+
+	# API e SSE: sem compressão e sem buffer (flush_interval -1 mantém /api/v1/events em tempo real).
+	handle /api/* {
+		reverse_proxy 127.0.0.1:8000 {
+			flush_interval -1
+		}
+	}
+
+	# SPA estática (build do frontend em /srv/autochannel/frontend).
+	handle {
+		encode zstd gzip
+		root * /srv/autochannel/frontend
+		try_files {path} /index.html
+		file_server
+	}
+}

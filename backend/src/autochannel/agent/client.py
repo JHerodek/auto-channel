@@ -12,7 +12,8 @@ import httpx
 
 from autochannel.agent.signing import SIGNATURE_HEADER, TIMESTAMP_HEADER, sign
 
-# TODO(F6-T05): modo desktop: o agente do desktop usa este mesmo cliente, com o token da instância.
+# No modo agente do desktop (F6-T05) é este mesmo cliente, com o token e a chave do agente criado
+# na tela Agentes (nunca o token da instância nem segredo de nuvem).
 
 
 class AgentHttpError(Exception):

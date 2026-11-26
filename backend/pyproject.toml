@@ -88,9 +88,10 @@ module = ["apscheduler.*", "faster_whisper.*", "boto3", "boto3.*", "botocore.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
-module = ["argcheck", "contract", "handler", "validate"]
+module = ["argcheck", "contract", "handler", "signing", "validate"]
 # Módulos da Lambda de render (infra/lambda-render): os testes os importam por `sys.path`, fora do
-# pacote `autochannel`, então o mypy não os encontra (F6-T03a).
+# pacote `autochannel`, então o mypy não os encontra (F6-T03a). `signing` é a cópia de
+# `autochannel/agent/signing.py` que a imagem leva (F6-T03b); o original é tipado e testado.
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

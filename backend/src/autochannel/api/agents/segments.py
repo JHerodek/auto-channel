@@ -1,18 +1,13 @@
 """Segmento entregue ao agente: preparo no lease, conferência no `complete` (F6-T01b, passos 3 e 4).
 
-O servidor prepara o segmento (`prepare_segment`), põe os insumos na área de troca `render/` e
-entrega URLs pré-assinadas. O agente nunca recebe credencial AWS. Na volta, o servidor baixa a
-saída, confere o hash e os quadros e só então grava o segmento localmente (`finalize_segment`).
+A montagem da área de troca e a conferência da volta vivem em `render/backends/remote_io.py`,
+compartilhadas com o Lambda (F6-T03b). Aqui fica só o que depende de `Request`.
 """
 
-import re
 import uuid
-from dataclasses import dataclass
 from typing import Any, Final
 
-import structlog
 from fastapi import Request
-from sqlalchemy import update
 
 from autochannel.agent.presence import ONLINE_HEARTBEAT_EVERY_S
 from autochannel.api.events import EventBus
@@ -23,39 +18,27 @@ from autochannel.jobs.queue import complete, fail_job
 from autochannel.jobs.registry import JobContext
 from autochannel.jobs.types import JobStatus
 from autochannel.pipeline.productions import fail_for_job, publish_updated
-from autochannel.pipeline.render_segments import (
-    CachedSegment,
-    SegmentPlan,
-    prepare_segment,
-    remote_args,
+from autochannel.pipeline.render_segments import CachedSegment, prepare_segment
+from autochannel.render.backends.remote_io import (
+    EXPECT_KEY,
+    SEGMENT_TYPE,
+    SegmentExpect,
+    build_remote_io,
+    delete_objects,
+    expected_of,
+    remember_expect,
 )
-from autochannel.storage.transfer import TransferStore, transfer_key
+from autochannel.storage.transfer import TransferStore
 
-SEGMENT_TYPE: Final = "render.segment"
-URL_EXPIRES_S: Final = 900  # validade das URLs entregues ao agente (ficha F6-T01b)
-OUTPUT_NAME: Final = "output.mp4"
-EXPECT_KEY: Final = "expect"  # onde o lease guarda o esperado em `job.result` até o complete
 WORKER_PREFIX: Final = "agent:"
-EXTENSION_RE: Final = re.compile(r"^\.[a-z0-9]{1,8}$")
-log = structlog.get_logger()
 
-
-@dataclass(frozen=True)
-class SegmentExpect:
-    """O que o servidor espera de volta: decidido no lease, conferido no complete."""
-
-    segment_hash: str
-    frame_count: int
-    output_key: str
-    keys: tuple[str, ...]  # todos os objetos do job, para apagar ao fim
-
-    def to_json(self) -> dict[str, Any]:
-        return {
-            "segment_hash": self.segment_hash,
-            "frame_count": self.frame_count,
-            "output_key": self.output_key,
-            "keys": list(self.keys),
-        }
+__all__ = [
+    "EXPECT_KEY",
+    "SEGMENT_TYPE",
+    "SegmentExpect",
+    "delete_objects",
+    "expected_of",
+]
 
 
 def worker_id_for(agent_name: str) -> str:
@@ -86,22 +69,6 @@ def segment_context(request: Request, job: Job, worker_id: str) -> JobContext:
         kek=request.app.state.kek,
         allow_fake=False,
         storage_root=request.app.state.storage_root,
-    )
-
-
-def expected_of(job: Job) -> SegmentExpect:
-    raw = (job.result or {}).get(EXPECT_KEY)
-    if not isinstance(raw, dict):
-        raise DomainError(
-            code="agent.not_prepared",
-            title="O job não foi preparado para o agente",
-            status=409,
-        )
-    return SegmentExpect(
-        segment_hash=str(raw["segment_hash"]),
-        frame_count=int(raw["frame_count"]),
-        output_key=str(raw["output_key"]),
-        keys=tuple(str(key) for key in raw["keys"]),
     )
 
 
@@ -154,80 +121,20 @@ async def fail_leased(request: Request, job_id: uuid.UUID, worker_id: str, exc: 
     return failed
 
 
-async def delete_objects(transfer: TransferStore, keys: tuple[str, ...]) -> None:
-    """Limpeza da área de troca. Falha aqui não desfaz nada: o lifecycle é a rede de segurança."""
-    for key in keys:
-        try:
-            await transfer.delete(key)
-        except Exception:
-            log.warning("agent_transfer_cleanup_failed", key=key, exc_info=True)
-
-
-async def _remember_expect(
-    request: Request, job_id: uuid.UUID, worker_id: str, expect: SegmentExpect
-) -> None:
-    factory = request.app.state.session_factory
-    async with factory() as session:
-        await session.execute(
-            update(Job)
-            .where(Job.id == job_id, Job.lease_owner == worker_id)
-            .values(result={EXPECT_KEY: expect.to_json()})
-            .execution_options(synchronize_session=False)
-        )
-        await session.commit()
-
-
-def _clip_extension(plan: SegmentPlan) -> str:
-    suffix = plan.clip_path.suffix.lower()
-    return suffix if EXTENSION_RE.match(suffix) else ".bin"
-
-
 async def stage_segment(
-    request: Request, job: Job, plan: SegmentPlan, worker_id: str, transfer: TransferStore
+    request: Request, job: Job, plan: Any, worker_id: str, transfer: TransferStore
 ) -> dict[str, Any]:
     """Põe os insumos na área de troca e devolve o lease completo (args, URLs e esperado)."""
-    project_id = plan.project_id
-    job_id = job.id
-    input0 = transfer_key(project_id, job_id, f"input0{_clip_extension(plan)}")
-    await transfer.upload(plan.clip_path, input0)
-    inputs: list[dict[str, str]] = [
-        {"name": "input0", "url": await transfer.presign_get(input0, expires_s=URL_EXPIRES_S)}
-    ]
-    keys = [input0]
-    if plan.ass_text is not None:
-        input1 = transfer_key(project_id, job_id, "input1.ass")
-        staging = request.app.state.storage_root / "agent-staging"
-        staging.mkdir(parents=True, exist_ok=True)
-        ass_file = staging / f"{job_id}-input1.ass"
-        ass_file.write_text(plan.ass_text, encoding="utf-8")
-        try:
-            await transfer.upload(ass_file, input1)
-        finally:
-            ass_file.unlink(missing_ok=True)
-        inputs.append(
-            {"name": "input1", "url": await transfer.presign_get(input1, expires_s=URL_EXPIRES_S)}
-        )
-        keys.append(input1)
-    output_key = transfer_key(project_id, job_id, OUTPUT_NAME)
-    keys.append(output_key)
-    expect = SegmentExpect(
-        segment_hash=plan.digest,
-        frame_count=plan.spec.frame_count,
-        output_key=output_key,
-        keys=tuple(keys),
-    )
-    await _remember_expect(request, job_id, worker_id, expect)
+    io = await build_remote_io(transfer, request.app.state.storage_root, plan, job.id)
+    await remember_expect(request.app.state.session_factory, job.id, worker_id, io.expect)
     return {
-        "job_id": str(job_id),
+        "job_id": str(job.id),
         "type": SEGMENT_TYPE,
         "heartbeat_every_s": ONLINE_HEARTBEAT_EVERY_S,
-        "args": remote_args(plan),
-        "inputs": inputs,
-        "output": {
-            "url": await transfer.presign_put(output_key, expires_s=URL_EXPIRES_S),
-            "key": output_key,
-        },
-        "expect": {"frame_count": expect.frame_count, "segment_hash": expect.segment_hash},
+        "args": io.args,
+        "inputs": io.inputs,
+        "output": {"url": io.output_url, "key": io.output_key},
+        "expect": {"frame_count": io.expect.frame_count, "segment_hash": io.expect.segment_hash},
     }
 
 

@@ -5,13 +5,9 @@ objeto de saída (chave e tamanho) → download e conferência do sha256 e dos q
 segmento e `finalize_segment` → `complete` do job → limpeza da área de troca.
 """
 
-import asyncio
-import hashlib
 import json
 import time
 import uuid
-import weakref
-from pathlib import Path
 from typing import Any
 
 import structlog
@@ -23,11 +19,7 @@ from autochannel.agent.signing import SIGNATURE_HEADER, TIMESTAMP_HEADER, verify
 from autochannel.api.agents.deps import AgentDep
 from autochannel.api.agents.router import require_hybrid
 from autochannel.api.agents.segments import (
-    SEGMENT_TYPE,
-    SegmentExpect,
     complete_leased,
-    delete_objects,
-    expected_of,
     fail_leased,
     segment_context,
     transfer_of,
@@ -38,16 +30,20 @@ from autochannel.db.models.render_agent import RenderAgent
 from autochannel.domain.errors import DomainError
 from autochannel.jobs.errors import PermanentError, RetryableError
 from autochannel.jobs.types import JobStatus
-from autochannel.pipeline.render_segments import CachedSegment, finalize_segment, prepare_segment
-from autochannel.render.ffmpeg.segment import count_frames
+from autochannel.render.backends.remote_io import (
+    SEGMENT_TYPE,
+    SegmentExpect,
+    check_expected,
+    complete_lock,
+    delete_objects,
+    expected_of,
+    ingest_output,
+)
 
 router = APIRouter(prefix="/agents", tags=["agents"], dependencies=[Depends(require_hybrid)])
 log = structlog.get_logger()
 UPLOAD_DIR = "agent-upload"
 CODE_RE = r"^[a-z0-9_.]{1,64}$"
-_COMPLETE_LOCKS: weakref.WeakValueDictionary[uuid.UUID, asyncio.Lock] = (
-    weakref.WeakValueDictionary()
-)
 
 
 class CompleteIn(BaseModel):
@@ -113,36 +109,6 @@ def _owned(job: Job, worker_id: str, statuses: tuple[str, ...]) -> None:
         raise lost
 
 
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
-def _output_mismatch(detail: str) -> DomainError:
-    return DomainError(
-        code="agent.output_mismatch",
-        title="A saída do agente não confere",
-        status=422,
-        detail=detail,
-    )
-
-
-def _complete_lock(job_id: uuid.UUID) -> asyncio.Lock:
-    """Uma trava por job: dois `complete` concorrentes não ingerem o segmento duas vezes.
-
-    A trava vale dentro do processo único do produto (API, worker e agentes). Quem decide é o
-    recheck do estado no banco sob a trava: o primeiro conclui o job, o segundo vê `succeeded`.
-    """
-    lock = _COMPLETE_LOCKS.get(job_id)
-    if lock is None:
-        lock = asyncio.Lock()
-        _COMPLETE_LOCKS[job_id] = lock
-    return lock
-
-
 def _replayed(job: Job, body: CompleteIn) -> dict[str, str]:
     """Job já concluído: o mesmo segmento devolve 200 sem efeito; outro conteúdo, 409."""
     if (job.result or {}).get("segment_hash") == body.segment_hash:
@@ -153,55 +119,30 @@ def _replayed(job: Job, body: CompleteIn) -> dict[str, str]:
 def _check_expected(job: Job, body: CompleteIn) -> SegmentExpect:
     """Compara o corpo com o que o lease entregou (hash, quadros e chave de saída)."""
     expect = expected_of(job)
-    if body.segment_hash != expect.segment_hash or body.frame_count != expect.frame_count:
-        raise DomainError(
-            code="agent.segment_mismatch",
-            title="O segmento não é o que foi entregue",
-            status=422,
-        )
-    if body.output_key != expect.output_key:
-        raise _output_mismatch("chave de saída de outro job")
+    check_expected(
+        expect,
+        segment_hash=body.segment_hash,
+        frame_count=body.frame_count,
+        output_key=body.output_key,
+    )
     return expect
 
 
 async def _ingest(
     request: Request, job: Job, worker_id: str, expect: SegmentExpect, body: CompleteIn
 ) -> None:
-    """Baixa a saída, confere sha256 e quadros e grava o segmento. Chamado sob a trava do job."""
-    transfer = transfer_of(request)
-    info = await transfer.head(expect.output_key)
-    if info is None or info.size_bytes != body.size_bytes:
-        raise _output_mismatch("arquivo ausente ou com tamanho diferente")
-
-    storage_root: Path = request.app.state.storage_root
-    upload_dir = storage_root / UPLOAD_DIR
-    upload_dir.mkdir(parents=True, exist_ok=True)
-    local = upload_dir / f"{job.id}-{uuid.uuid4().hex}.mp4"
-    try:
-        await transfer.download(expect.output_key, local)
-        if _sha256(local) != body.sha256:
-            raise _output_mismatch("sha256 diferente do enviado")
-        if await count_frames(local) != expect.frame_count:
-            raise _output_mismatch("quadros diferentes do esperado")
-        ctx = segment_context(request, job, worker_id)
-        plan = await prepare_segment(ctx, dict(job.payload or {}))
-        if isinstance(plan, CachedSegment):
-            if plan.digest != expect.segment_hash:
-                raise DomainError(code="agent.segment_mismatch", title="Segmento mudou", status=422)
-            await complete_leased(
-                request, job, worker_id, {"cached": True, "segment_hash": plan.digest}
-            )
-        else:
-            if plan.digest != expect.segment_hash:
-                raise DomainError(
-                    code="agent.segment_mismatch",
-                    title="Os ajustes do render mudaram depois do lease",
-                    status=422,
-                )
-            result = await finalize_segment(ctx, plan, local)
-            await complete_leased(request, job, worker_id, result)
-    finally:
-        local.unlink(missing_ok=True)
+    """Confere e grava a saída do agente. Chamado sob a trava do job (remote_io.ingest_output)."""
+    ctx = segment_context(request, job, worker_id)
+    result = await ingest_output(
+        ctx,
+        transfer_of(request),
+        expect,
+        dict(job.payload or {}),
+        sha256=body.sha256,
+        size_bytes=body.size_bytes,
+        frame_count=body.frame_count,
+    )
+    await complete_leased(request, job, worker_id, result)
 
 
 @router.post("/jobs/{job_id}/complete")
@@ -212,7 +153,7 @@ async def complete_segment(job_id: uuid.UUID, request: Request, agent: AgentDep)
     _owned(job, worker_id, (JobStatus.LEASED.value, JobStatus.SUCCEEDED.value))
     _verify_signature(request, agent, job_id, raw)
     body = _parse(CompleteIn, raw)
-    async with _complete_lock(job_id):
+    async with complete_lock(job_id):
         # Estado lido de novo sob a trava: um `complete` concorrente pode ter concluído o job.
         current = await _load_job(request, job_id)
         if current.status == JobStatus.SUCCEEDED.value:

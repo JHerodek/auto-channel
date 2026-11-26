@@ -383,5 +383,8 @@ Conferido contra o código no fim da F2 e com a F3 em andamento (F3-T02 concluí
 | 7 | `GET /api/v1/system/status` (`StatusOut`) só tem `credentials_need_reconnect` | T01b passo 6 acrescenta `deploy_profile` e regenera `frontend/openapi.json` |
 | 8 | O despacho ao Lambda pelo próprio worker inline brigaria pelo lease (o worker já é o dono) | T03b passo 3 usa um laço `lambda_dispatcher` no *lifespan* que reserva como `lambda:main` |
 | 9 | `moto` recomenda também `AWS_SECURITY_TOKEN`/`AWS_SESSION_TOKEN` falsos e `mock_aws` ativo antes de criar o cliente | Regra 1 do topo e T02 passo 1 |
+| 10 | (F6-T03b) O `.dockerignore` da raiz serve ao `docker compose` de desenvolvimento (`backend.Dockerfile` e `frontend.Dockerfile` usam o contexto `.`); uma allowlist ali quebraria o dev | Allowlist só da imagem Lambda em `infra/lambda-render/Dockerfile.dockerignore` (BuildKit lê o `<Dockerfile>.dockerignore`); conferida por simulação das regras, sem `docker build` nesta sessão |
+| 11 | (F6-T03b) O handler copia `signing.py` (HMAC) junto com `argcheck.py`, para o callback usar o mesmo código do servidor | `signing.py` entra na imagem; `maximum_retry_attempts = 0` vira requisito da F6-T04b, porque o erro é relançado e o Lambda não pode repetir a invocação |
+| 12 | (F6-T03b) Com agente online, a rota é o agente (T01a), antes da ordem de `RENDER_BACKENDS` | `routing.current_route`; sem agente, vale a ordem com vagas e a cota do momento |
 
 **Estimativa:** T01a passa de 1d para ~1d (+40 min), T01b de 1d para ~1,5d (passo 3a). As demais não mudam.

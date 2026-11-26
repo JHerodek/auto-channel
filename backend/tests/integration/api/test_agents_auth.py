@@ -10,11 +10,18 @@ from autochannel.api.security import build_security_settings, is_agent_machine_p
 from autochannel.config import Settings
 from autochannel.db.engine import create_engine
 from autochannel.secrets.kek import StaticKekProvider
-from tests.conftest import LOCAL_BASE_URL, migrated_db_url
+from tests.conftest import (
+    HYBRID_BASE_URL,
+    HYBRID_SETUP_TOKEN,
+    LOCAL_BASE_URL,
+    complete_hybrid_setup,
+    hybrid_security,
+    migrated_db_url,
+)
 
 TEST_KEK = StaticKekProvider(b"k" * 32)
 
-SECURITY = build_security_settings(8000, deploy_profile="hybrid")
+SECURITY = hybrid_security()
 USER_TOKEN = SECURITY.token
 
 
@@ -22,7 +29,11 @@ USER_TOKEN = SECURITY.token
 def hybrid_client(tmp_path: Path) -> TestClient:
     url = migrated_db_url(tmp_path)
     settings = Settings(
-        deploy_profile="hybrid", database_url=url, run_worker=False, s3_bucket="autochannel-test"
+        deploy_profile="hybrid",
+        AUTOCHANNEL_SETUP_TOKEN=HYBRID_SETUP_TOKEN,  # type: ignore[call-arg]
+        database_url=url,
+        run_worker=False,
+        s3_bucket="autochannel-test",
     )
     app = create_app(
         SECURITY,
@@ -31,8 +42,9 @@ def hybrid_client(tmp_path: Path) -> TestClient:
         run_worker=False,
         settings=settings,
     )
-    client = TestClient(app, base_url=LOCAL_BASE_URL)
+    client = TestClient(app, base_url=HYBRID_BASE_URL)
     client.cookies.set("ac_token", USER_TOKEN)
+    complete_hybrid_setup(client)
     return client
 
 
@@ -60,11 +72,12 @@ def test_create_returns_token_once_and_list_does_not(hybrid_client: TestClient) 
     assert created["token"] not in body
 
 
-def test_user_route_without_instance_token_is_refused(hybrid_client: TestClient) -> None:
+def test_user_route_without_session_is_refused(hybrid_client: TestClient) -> None:
+    # No hybrid o token da instância não é exigido: a barreira das rotas de usuário é o login.
     hybrid_client.cookies.clear()
     response = hybrid_client.post("/api/v1/agents", json={"name": "pc-x"})
     assert response.status_code == 401
-    assert response.json()["code"] == "security.missing_token"
+    assert response.json()["code"] == "auth.session_required"
 
 
 def test_agent_token_does_not_open_user_routes(hybrid_client: TestClient) -> None:
@@ -97,3 +110,11 @@ def test_agents_disabled_outside_hybrid(tmp_path: Path) -> None:
     response = client.get("/api/v1/agents")
     assert response.status_code == 404
     assert response.json()["code"] == "agents.disabled"
+
+
+def test_agent_complete_and_fail_are_machine_routes_outside_the_session_guard() -> None:
+    """O agente devolve o segmento sem sessão de usuário: a autenticação é o token + HMAC."""
+    assert is_agent_machine_path("/api/v1/agents/jobs/abc/complete")
+    assert is_agent_machine_path("/api/v1/agents/jobs/abc/fail")
+    assert not is_agent_machine_path("/api/v1/agents/jobs/abc/cancel")
+    assert not is_agent_machine_path("/api/v1/agents/jobs/abc/complete/extra")
