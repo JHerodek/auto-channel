@@ -339,7 +339,7 @@ Fichas passo a passo: [agente, storage e Lambda](plano/F6-1-agente-storage-lambd
 - [ ] **F6-T04a** · OpenTofu: EC2 micro (`standard`) + EBS + S3 + IAM mínimo; **sem RDS, sem NAT, sem KMS CMK** · P2 · 1d · F6-T02 · `infra/aws/`
 - [ ] **F6-T04b** · OpenTofu: Lambda **sem `vpc_config`** + ECR + Litestream para backup do SQLite no S3 · P2 · 1d · F6-T04a, F6-T03a · `infra/aws/`
 - [ ] **F6-T05** · Perfil `hybrid`: Caddy/HTTPS, **login com senha** (argon2id) no painel online, app desktop como agente · P2 · 1d · F6-T04a, F6-T01b · `infra/`, `autochannel/api/auth/`
-- [ ] **F6-T06** · Documentar custos após o Free Tier e o desligamento seguro da F6 · P2 · 0,5d · F6-T04b · `docs/guias/implantacao-aws.md`
+- [x] **F6-T06** · Documentar custos após o Free Tier e o desligamento seguro da F6 · P2 · 0,5d · F6-T04b · `docs/guias/implantacao-aws.md`
 
 ### Etapa final: trilha externa (contas reais)
 

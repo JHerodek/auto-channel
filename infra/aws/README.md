@@ -2,7 +2,7 @@
 
 Esta pasta cria a nuvem do Auto-Channel: uma instância EC2 `t3.micro` (modo de CPU `standard`), o disco EBS criptografado, um bucket S3 de transferência com lifecycle, o IAM mínimo, o repositório ECR da imagem de render e a função Lambda de render, **fora de VPC**. O SQLite é copiado continuamente para o S3 pelo Litestream. Não há banco gerenciado, NAT Gateway nem chave KMS do cliente.
 
-> **Aviso de custo.** Os recursos criados aqui são **reais e cobráveis** depois do período gratuito. Antes de rodar qualquer comando de `apply`, leia [`docs/guias/implantacao-aws.md`](../../docs/guias/implantacao-aws.md) (ainda será criado na F6-T06; o link já está registrado aqui). Ele explica quanto custa e como desligar tudo sem deixar nada cobrando.
+> **Aviso de custo.** Os recursos criados aqui são **reais e cobráveis** depois do período gratuito. Antes de rodar qualquer comando de `apply`, leia [`docs/guias/implantacao-aws.md`](../../docs/guias/implantacao-aws.md). Ele explica quanto custa e como desligar tudo sem deixar nada cobrando.
 
 ## Pré-requisitos
 
