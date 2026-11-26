@@ -32,6 +32,7 @@ class _FakeSettings:
 
     def __init__(self, database_url: str) -> None:
         self.database_url = database_url
+        self.deploy_profile = "desktop"
 
 
 def test_reset_login_turns_login_off_and_clears_sessions(
