@@ -315,6 +315,6 @@ Tudo abaixo cria ou altera recursos reais, ou usa segredos. O projeto não execu
 ## 8. Pendências conhecidas
 
 - **Preços não confirmados online em 26/11/2026.** A seção 3 usa premissas de referência, marcadas como tais. Refaça as contas com os valores oficiais do dia em que for decidir.
-- **Alarme de orçamento no IaC ainda não existe.** A ficha da F6-T06 (passo 3) prevê `infra/aws/budget.tf`, com `aws_budgets_budget` e notificações em 50%, 80% e 100%. Ele não foi criado nesta entrega, que é só de documentação. Até lá, crie o alarme pelo console de Budgets.
+- **Alarme de orçamento** em `infra/aws/budget.tf` (`aws_budgets_budget`): 50%, 80% e 100% do real e 100% do previsto, para o e-mail de `alert_email` (sem padrão; informe com `TF_VAR_alert_email`). Ele só vale depois do `tofu apply`, que é ação sua.
 - **Armazenamento efêmero do Lambda** em 2048 MB, cobrado acima de 512 MB (seção 3.5).
 - **Caminho do storage na restauração.** O `autochannel restore` grava o storage em `<data-dir>/storage`, enquanto o bootstrap grava `STORAGE_ROOT=/var/lib/autochannel/storage` em `/etc/autochannel.env`. Confirme que coincidem antes de restaurar na instância.

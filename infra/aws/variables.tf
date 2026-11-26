@@ -88,3 +88,19 @@ variable "litestream_sha256" {
     error_message = "litestream_sha256 deve ter 64 caracteres hexadecimais minúsculos."
   }
 }
+
+variable "monthly_budget_usd" {
+  type        = number
+  description = "Orçamento mensal em US$ para o alarme de custo (budget.tf)."
+  default     = 10
+}
+
+variable "alert_email" {
+  type        = string
+  description = "E-mail que recebe os alertas de orçamento. Sem padrão: informe-o com TF_VAR_alert_email."
+
+  validation {
+    condition     = can(regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", var.alert_email))
+    error_message = "alert_email deve ser um endereço de e-mail válido."
+  }
+}

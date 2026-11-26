@@ -31,7 +31,11 @@ if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
 fi
 
 # Os servidores de teste escutam só no IP da rede bridge do Docker (não em 0.0.0.0).
+# No Docker Desktop (Windows/macOS) esse IP não existe no host: defina BIND_IP=127.0.0.1 e
+# URL_HOST=host.docker.internal (o contêiner alcança o host por esse nome).
 HOST_IP="$(docker network inspect bridge -f '{{(index .IPAM.Config 0).Gateway}}')"
+BIND_IP="${BIND_IP:-$HOST_IP}"
+URL_HOST="${URL_HOST:-$HOST_IP}"
 mkdir -p "$WORK/in" "$WORK/out"
 
 "$FFMPEG_BIN" -y -hide_banner -loglevel error \
@@ -57,9 +61,9 @@ class Receiver(http.server.BaseHTTPRequestHandler):
 http.server.ThreadingHTTPServer((sys.argv[1], int(sys.argv[3])), Receiver).serve_forever()
 PY
 
-python3 -m http.server 8801 --bind "$HOST_IP" --directory "$WORK/in" >/dev/null 2>&1 &
+python3 -m http.server 8801 --bind "$BIND_IP" --directory "$WORK/in" >/dev/null 2>&1 &
 PIDS+=($!)
-python3 "$WORK/put_receiver.py" "$HOST_IP" "$WORK/out" 8802 &
+python3 "$WORK/put_receiver.py" "$BIND_IP" "$WORK/out" 8802 &
 PIDS+=($!)
 
 # Nenhuma variável de ambiente AWS é passada ao contêiner.
@@ -75,8 +79,8 @@ done
 cat > "$WORK/evento.json" <<JSON
 {"job_id": "local-test",
  "args": ["-i", "{input0}", "-frames:v", "$FRAMES", "-c:v", "libx264", "-pix_fmt", "yuv420p", "{output}"],
- "inputs": [{"name": "input0", "url": "http://$HOST_IP:8801/clip.mp4"}],
- "output": {"url": "http://$HOST_IP:8802/output.mp4", "key": "render/local/local-test/output.mp4"},
+ "inputs": [{"name": "input0", "url": "http://$URL_HOST:8801/clip.mp4"}],
+ "output": {"url": "http://$URL_HOST:8802/output.mp4", "key": "render/local/local-test/output.mp4"},
  "expect": {"frame_count": $FRAMES, "segment_hash": null}}
 JSON
 
