@@ -65,7 +65,9 @@ WantedBy=multi-user.target
 
 Depois: `sudo systemctl enable --now autochannel-agent`.
 
-**Windows**: use uma **Tarefa Agendada** que roda `autochannel agent run ...` ao entrar no Windows (ação "Iniciar um programa", com os mesmos argumentos), ou um serviço de terceiros de sua escolha. O modo agente pelo próprio app desktop ainda não está disponível na tela (ver "Limitações").
+**Windows, pelo próprio app (recomendado)**: em **Configurações › Sistema › Modo agente**, marque **Ligar o modo agente**, informe o endereço do painel, cole o token e a chave e clique em **Salvar**. O token e a chave ficam cifrados pelo sistema (DPAPI do seu usuário) e não voltam a aparecer na tela. O agente sobe junto com o app e o menu da bandeja mostra o estado ("Agente: ativo", "Agente: parado" ou "Agente: falhou").
+
+**Windows, como serviço próprio**: use uma **Tarefa Agendada** que roda `autochannel agent run ...` ao entrar no Windows (ação "Iniciar um programa", com os mesmos argumentos). Não rode os dois ao mesmo tempo para o mesmo agente.
 
 ## 4. Revogar
 
@@ -73,13 +75,12 @@ Para desligar um agente (perdeu o PC, trocou de máquina, suspeita de vazamento)
 
 1. Na aba de agentes da Fila, clique em **Revogar** no agente.
 2. Pare o processo no PC (`systemctl stop` ou encerre a tarefa agendada).
-3. Apague os arquivos `agent.token` e `agent.key`.
+3. Apague os arquivos `agent.token` e `agent.key` (ou, no app, cole um token novo e salve: o antigo é substituído).
 
 Um agente revogado para de receber trabalho na hora, e o token dele deixa de funcionar mesmo que alguém tenha a cópia.
 
 ## Limitações (estado atual)
 
-- O **modo agente pelo app desktop** (Configurações › Sistema) ainda não está na tela: o módulo do desktop existe, mas o interruptor e o armazenamento seguro do token ainda não foram ligados.
 - O agente não usa GPU.
 - Enquanto o agente estiver offline, os segmentos de render ficam na fila e o servidor pode renderizá-los no próprio painel (`RENDER_BACKENDS`).
 - Produzir um vídeo inteiro com o PC desligado é lento: só o render dos segmentos sai do servidor, e o alinhamento, o áudio mestre e a montagem continuam nele.

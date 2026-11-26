@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { buildTrayMenu, shouldHideOnClose, TRAY_LABELS } from "./tray-menu";
+import { agentTrayLabel, buildTrayMenu, shouldHideOnClose, TRAY_LABELS } from "./tray-menu";
 
 describe("buildTrayMenu", () => {
   it("tem abrir, fila, separador e sair, nesta ordem", () => {
@@ -48,5 +48,32 @@ describe("shouldHideOnClose", () => {
 
   it("ao sair, nunca só esconde, mesmo com closeToTray ligado", () => {
     expect(shouldHideOnClose({ closeToTray: true }, true)).toBe(false);
+  });
+});
+
+describe("estado do agente na bandeja (F6-T05)", () => {
+  const handlers = { open: () => undefined, queue: () => undefined, quit: () => undefined };
+
+  it("o texto do estado cobre desligado, ativo, parado e falho", () => {
+    expect(agentTrayLabel({ enabled: false, state: "stopped" })).toBe("Modo agente desligado");
+    expect(agentTrayLabel({ enabled: true, state: "running" })).toBe("Agente: ativo");
+    expect(agentTrayLabel({ enabled: true, state: "stopped" })).toBe("Agente: parado");
+    expect(agentTrayLabel({ enabled: true, state: "failed" })).toBe("Agente: falhou");
+  });
+
+  it("sem rótulo do agente, o menu é o de sempre", () => {
+    expect(buildTrayMenu(handlers).map((item) => ("label" in item ? item.label : "-"))).toEqual([
+      TRAY_LABELS.open,
+      TRAY_LABELS.queue,
+      "-",
+      TRAY_LABELS.quit,
+    ]);
+  });
+
+  it("com rótulo, o estado aparece como item desabilitado entre os separadores", () => {
+    const items = buildTrayMenu(handlers, "Agente: ativo");
+    const agentItem = items.find((item) => "label" in item && item.label === "Agente: ativo");
+    expect(agentItem).toMatchObject({ enabled: false });
+    expect(items.filter((item) => "type" in item)).toHaveLength(2);
   });
 });

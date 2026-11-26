@@ -83,13 +83,14 @@ describe("AgentProcess", () => {
     await agent.start("https://painel.exemplo.com", { token: TOKEN, signingKey: KEY });
     expect(agent.state).toBe("running");
     expect(spawned[0]?.args.join(" ")).not.toContain(TOKEN);
-    expect(await fs.readdir(secretsDir)).toHaveLength(2);
+    const [runDir] = await fs.readdir(secretsDir);
+    expect(await fs.readdir(path.join(secretsDir, runDir ?? ""))).toHaveLength(2);
 
     child.emit("exit", 3);
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(agent.state).toBe("failed");
     expect(states).toEqual(["running", "failed"]);
-    await expect(fs.access(secretsDir)).rejects.toThrow();
+    expect(await fs.readdir(secretsDir)).toHaveLength(0);
     await fs.rm(dir, { recursive: true, force: true });
   });
 
@@ -103,9 +104,36 @@ describe("AgentProcess", () => {
       spawnFn: () => child as never,
     });
     await agent.start("https://painel.exemplo.com", { token: TOKEN, signingKey: KEY });
-    agent.stop();
+    void agent.stop();
     expect(child.killed).toBe(true);
     expect(agent.state).toBe("stopped");
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  it("reiniciar com outros segredos: a saída do processo antigo não apaga os novos", async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "ac-agent-"));
+    const secretsDir = path.join(dir, "secrets");
+    const children: FakeChild[] = [];
+    const agent = new AgentProcess({
+      exe: "autochannel-server",
+      secretsDir,
+      workDir: dir,
+      spawnFn: () => {
+        const child = new FakeChild();
+        children.push(child);
+        return child as never;
+      },
+    });
+    await agent.start("https://painel.exemplo.com", { token: TOKEN, signingKey: KEY });
+    const stopping = agent.stop();
+    children[0]?.emit("exit", 0);
+    await stopping;
+    expect(agent.state).toBe("stopped");
+
+    await agent.start("https://painel.exemplo.com", { token: `${TOKEN}x`, signingKey: KEY });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(agent.state).toBe("running");
+    expect(await fs.readdir(secretsDir)).toHaveLength(1);
     await fs.rm(dir, { recursive: true, force: true });
   });
 });

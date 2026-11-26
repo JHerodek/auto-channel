@@ -5,6 +5,7 @@
  * PC fica aberta. Não usa segredo de nuvem: só o token e a chave do agente criado na tela Agentes.
  */
 import { spawn, type ChildProcess, type SpawnOptions } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 
@@ -83,6 +84,9 @@ export interface AgentProcessOptions {
 export class AgentProcess {
   private child: ChildProcess | null = null;
   private current: AgentState = "stopped";
+  private runDir: string | null = null;
+  private exited: Promise<void> = Promise.resolve();
+  private markExited: () => void = () => undefined;
 
   constructor(private readonly options: AgentProcessOptions) {}
 
@@ -92,7 +96,9 @@ export class AgentProcess {
 
   async start(url: string, secrets: AgentSecrets): Promise<void> {
     if (this.child !== null) return;
-    const files = await writeAgentSecrets(this.options.secretsDir, secrets);
+    // Cada execução tem a própria pasta: o fim de uma não apaga os segredos de outra.
+    const runDir = path.join(this.options.secretsDir, randomUUID());
+    const files = await writeAgentSecrets(runDir, secrets);
     const spawnFn = this.options.spawnFn ?? spawn;
     const child = spawnFn(
       this.options.exe,
@@ -105,27 +111,35 @@ export class AgentProcess {
       },
     );
     this.child = child;
+    this.runDir = runDir;
+    this.exited = new Promise<void>((resolve) => {
+      this.markExited = resolve;
+    });
     this.setState("running", "Agente de render ativo");
-    child.on("exit", (code) => {
+    const finish = (state: AgentState, detail: string): void => {
       this.child = null;
-      void this.wipeSecrets();
+      void this.wipeSecrets(runDir);
+      this.setState(state, detail);
+      this.markExited();
+    };
+    child.on("exit", (code) => {
       if (code === 0 || this.current === "stopped") {
-        this.setState("stopped", "Agente parado");
+        finish("stopped", "Agente parado");
       } else {
-        this.setState("failed", `Agente parou (código ${code ?? "desconhecido"})`);
+        finish("failed", `Agente parou (código ${String(code ?? "desconhecido")})`);
       }
     });
     child.on("error", () => {
-      this.child = null;
-      void this.wipeSecrets();
-      this.setState("failed", "Não foi possível iniciar o agente");
+      finish("failed", "Não foi possível iniciar o agente");
     });
   }
 
-  stop(): void {
-    if (this.child === null) return;
+  /** Para o processo e resolve quando ele já saiu (para poder iniciar de novo com outros segredos). */
+  stop(): Promise<void> {
+    if (this.child === null) return Promise.resolve();
     this.setState("stopped", "Agente parado");
     this.child.kill();
+    return this.exited;
   }
 
   private setState(state: AgentState, detail: string): void {
@@ -133,7 +147,7 @@ export class AgentProcess {
     this.options.onState?.(state, detail);
   }
 
-  private async wipeSecrets(): Promise<void> {
-    await fs.rm(this.options.secretsDir, { recursive: true, force: true });
+  private async wipeSecrets(runDir: string): Promise<void> {
+    await fs.rm(runDir, { recursive: true, force: true });
   }
 }
