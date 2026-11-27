@@ -215,10 +215,11 @@ async def change_password(
 
 @router.post("/recovery-code", response_model=RecoveryCodeOut)
 async def regenerate_recovery_code(
-    body: PasswordIn, session: SessionDep, request: Request
+    body: PasswordIn, session: SessionDep, request: Request, response: Response
 ) -> RecoveryCodeOut:
     async with _committing_failures(session):
         code = await service.regenerate_recovery_code(session, body.password, utcnow())
+    _no_store(response)
     await _audit(session, request, "auth.recovery_code_regenerated")
     return RecoveryCodeOut(recovery_code=code)
 

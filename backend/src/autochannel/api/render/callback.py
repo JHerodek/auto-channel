@@ -206,11 +206,26 @@ async def _fail(request: Request, job: Job, body: CallbackIn) -> dict[str, str]:
     return {"status": status}
 
 
+async def _read_capped(request: Request, limit: int) -> bytes:
+    """Lê o corpo em pedaços e para ao passar do limite: nada grande vai inteiro para a memória."""
+    declared = request.headers.get("content-length", "")
+    if declared.isdigit() and int(declared) > limit:
+        raise DomainError(code="render.callback_too_large", title="Corpo grande demais", status=413)
+    chunks: list[bytes] = []
+    total = 0
+    async for chunk in request.stream():
+        total += len(chunk)
+        if total > limit:
+            raise DomainError(
+                code="render.callback_too_large", title="Corpo grande demais", status=413
+            )
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
 @router.post("/callback", response_model=None)
 async def lambda_callback(request: Request) -> dict[str, str]:
-    raw = await request.body()
-    if len(raw) > MAX_BODY_BYTES:
-        raise DomainError(code="render.callback_too_large", title="Corpo grande demais", status=413)
+    raw = await _read_capped(request, MAX_BODY_BYTES)
     job_id = _peek_job_id(raw)
     _verify(request, job_id, raw)
     body = _parse(raw)

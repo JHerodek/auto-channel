@@ -31,6 +31,9 @@ OUTPUT_NAME: Final = "output.mp4"
 CAPABILITIES: Final = ["ffmpeg"]  # o agente nunca anuncia `io` (ARQUITETURA §4.5)
 
 
+MAX_INPUT_BYTES = 200 * 1024 * 1024  # teto de insumo: 200 MB (igual ao limite do Lambda)
+
+
 class AgentJobError(Exception):
     """Falha do job do agente, já com a decisão de retry."""
 
@@ -120,10 +123,17 @@ class AgentRunner:
         )
 
     async def _download(self, url: str, target: Path) -> None:
+        """Baixa um insumo com teto de tamanho. Só HTTPS, exceto loopback de teste."""
+        if not url.startswith(("https://", "http://127.0.0.1", "http://localhost")):
+            raise ArgCheckError("insumo com esquema não permitido")
+        total = 0
         async with self._client.http.stream("GET", url) as response:
             response.raise_for_status()
             with target.open("wb") as handle:
                 async for chunk in response.aiter_bytes():
+                    total += len(chunk)
+                    if total > MAX_INPUT_BYTES:
+                        raise ArgCheckError("insumo acima do limite de tamanho")
                     handle.write(chunk)
 
     async def _run_ffmpeg(self, job_id: str, every_s: int, argv: list[str]) -> None:
