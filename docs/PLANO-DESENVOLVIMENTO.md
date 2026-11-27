@@ -336,9 +336,9 @@ Fichas passo a passo: [agente, storage e Lambda](plano/F6-1-agente-storage-lambd
 - [x] **F6-T02** · `S3Storage` (área de troca `render/`, porta `TransferStore`) com lifecycle · P1 · 1d · F1-T11 · `storage/s3.py`
 - [x] **F6-T03a** · Imagem Lambda (FFmpeg do `ffmpeg.lock`) com handler por segmento, **sem acesso ao banco** · P1 · 1d · F6-T02, F1-T17b · `infra/lambda-render/`
 - [x] **F6-T03b** · Disparo assíncrono, callback HMAC, teto mensal de GB-s · P1 · 1d · F6-T03a, F6-T01b · `render/backends/lambda.py`
-- [x] **F6-T04a** · OpenTofu: EC2 micro (`standard`) + EBS + S3 + IAM mínimo; **sem RDS, sem NAT, sem KMS CMK** · P2 · 1d · F6-T02 · `infra/aws/` (pendente, Etapa final: `tofu validate` e revisão do security-auditor/devops; testes de regras fixas verdes)
-- [x] **F6-T04b** · OpenTofu: Lambda **sem `vpc_config`** + ECR + Litestream para backup do SQLite no S3 · P2 · 1d · F6-T04a, F6-T03a · `infra/aws/` (pendente, Etapa final: `tofu validate` e revisão do security-auditor/devops)
-- [x] **F6-T05** · Perfil `hybrid`: Caddy/HTTPS, **login com senha** (argon2id) no painel online, app desktop como agente · P2 · 1d · F6-T04a, F6-T01b · `infra/`, `autochannel/api/auth/` (pendente, Etapa final: `caddy validate`, `shellcheck` sem erros de severidade warning/error, revisão do security-auditor/devops; gates backend, desktop, frontend e docs verdes)
+- [x] **F6-T04a** · OpenTofu: EC2 micro (`standard`) + EBS + S3 + IAM mínimo; **sem RDS, sem NAT, sem KMS CMK** · P2 · 1d · F6-T02 · `infra/aws/` (`tofu validate` verde; pendente só a revisão do security-auditor/devops)
+- [x] **F6-T04b** · OpenTofu: Lambda **sem `vpc_config`** + ECR + Litestream para backup do SQLite no S3 · P2 · 1d · F6-T04a, F6-T03a · `infra/aws/` (`tofu validate` verde; pendente só a revisão do security-auditor/devops)
+- [x] **F6-T05** · Perfil `hybrid`: Caddy/HTTPS, **login com senha** (argon2id) no painel online, app desktop como agente · P2 · 1d · F6-T04a, F6-T01b · `infra/`, `autochannel/api/auth/` (`caddy validate` verde na imagem caddy:2; `shellcheck -S warning` sem erros; pendente só a revisão do security-auditor/devops)
 - [x] **F6-T06** · Documentar custos após o Free Tier e o desligamento seguro da F6 · P2 · 0,5d · F6-T04b · `docs/guias/implantacao-aws.md`
 
 ### Etapa final: trilha externa (contas reais)
