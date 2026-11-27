@@ -3,7 +3,7 @@
 # Sem banco, sem boto3 no handler, sem credenciais AWS dentro da imagem.
 
 FROM public.ecr.aws/lambda/python:3.12 AS fetch
-RUN dnf install -y xz tar gzip && dnf clean all
+# Sem dnf: o fetch-ffmpeg extrai .tar.xz com tarfile (lzma do próprio Python).
 COPY ffmpeg.lock /tmp/ffmpeg.lock
 COPY scripts/fetch-ffmpeg /tmp/fetch-ffmpeg
 RUN python /tmp/fetch-ffmpeg --lock /tmp/ffmpeg.lock --dest /tmp/ff --platform linux-x64 \

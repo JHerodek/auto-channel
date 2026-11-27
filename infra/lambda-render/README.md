@@ -45,12 +45,14 @@ esperada: `status: ok` e `frame_count: 90`. Nenhuma variável AWS é passada ao 
 
 ## Estado da verificação
 
-Ver o relatório da tarefa F6-T03a no histórico do repositório. A imagem só pode ser construída
-com acesso a `public.ecr.aws`; sem esse acesso, o teste com o emulador não roda.
+Verificado em 26/11/2026 (sessão de build com acesso a `public.ecr.aws` e ao CDN de blobs):
 
-Sem contêiner, o `handler` foi exercitado com `http_get`/`http_put` reais, contra um servidor
-HTTP em loopback, e com o FFmpeg 8.1.3 de `scripts/fetch-ffmpeg`. Essa verificação não cobre a
-imagem nem o emulador.
+- `docker build` concluiu; FFmpeg e ffprobe 8.1.3 (`ffmpeg.lock`) dentro da imagem; ~315 MB comprimidos.
+- `bash scripts/lambda-local-test.sh` → `status: ok`, `frame_count: 90`.
+- `uv run pytest tests/unit/lambda_render` → 46 passaram (inclui o render com o FFmpeg real).
+
+Sem acesso ao CDN de blobs do ECR Public, o build falha na camada base; o passo de `dnf` foi removido
+do estágio de fetch porque o `fetch-ffmpeg` extrai `.tar.xz` com `tarfile`.
 
 ## Callback assinado (F6-T03b)
 
