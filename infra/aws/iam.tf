@@ -81,6 +81,26 @@ resource "aws_iam_role_policy_attachment" "ec2_ssm_core" {
   policy_arn = "arn:${data.aws_partition.current.partition}:iam::aws:policy/AmazonSSMManagedInstanceCore"
 }
 
+# A política gerenciada acima pode ler parâmetros SSM com Resource "*"; esta negação limita a leitura
+# de parâmetros ao prefixo do projeto (Deny prevalece sobre qualquer Allow).
+data "aws_iam_policy_document" "ec2_ssm_deny_other_params" {
+  statement {
+    sid       = "DenyParamsOutsideProject"
+    effect    = "Deny"
+    actions   = ["ssm:GetParameter", "ssm:GetParameters", "ssm:GetParametersByPath"]
+    resources = ["*"]
+    not_resources = [
+      "arn:${data.aws_partition.current.partition}:ssm:${var.region}:${data.aws_caller_identity.current.account_id}:parameter/auto-channel/*",
+    ]
+  }
+}
+
+resource "aws_iam_role_policy" "ec2_ssm_deny_other_params" {
+  name   = "deny-ssm-parameters-outside-project"
+  role   = aws_iam_role.ec2.name
+  policy = data.aws_iam_policy_document.ec2_ssm_deny_other_params.json
+}
+
 resource "aws_iam_instance_profile" "ec2" {
   name = "${var.project_name}-ec2"
   role = aws_iam_role.ec2.name
