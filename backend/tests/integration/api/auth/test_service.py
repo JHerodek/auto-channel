@@ -217,3 +217,28 @@ async def test_status_check_does_not_renew_idle_timer(
     async with factory() as session:
         row = (await session.execute(select(AuthSession))).scalar_one()
     assert row.last_seen_at.replace(tzinfo=UTC) == T0
+
+
+async def test_unlock_clears_the_lockout_and_keeps_login_on(
+    factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """Saída local do bloqueio por tentativas: zera o contador sem desligar o login."""
+    async with factory() as session:
+        await service.enable_login(session, PASSWORD)
+        await session.commit()
+    for _ in range(4):
+        async with factory() as session:
+            with pytest.raises(DomainError):
+                await service.login(session, "errada-aaaa", T0)
+            await session.commit()
+
+    async with factory() as session:
+        await service.unlock_password_lock(session)
+        await session.commit()
+    user = await _user(factory)
+    assert user.failed_attempts == 0
+    assert user.locked_until is None
+    assert user.login_enabled is True
+    async with factory() as session:
+        await service.login(session, PASSWORD, T0)
+        await session.commit()

@@ -16,7 +16,7 @@ from autochannel.agent.client import AgentClient
 from autochannel.agent.config import AgentConfig, AgentConfigError, load_agent_config
 from autochannel.agent.runner import AgentRunner
 from autochannel.agent.service import AgentFatalError, run_loop
-from autochannel.api.auth.service import reset_login
+from autochannel.api.auth.service import reset_login, unlock_password_lock
 from autochannel.audit.service import record
 from autochannel.backup.create import create_backup_sync
 from autochannel.backup.manifest import AssetRef, Scope
@@ -57,6 +57,33 @@ async def _reset_login_async(database_url: str) -> None:
 def reset_login_command(database_url: str) -> int:
     asyncio.run(_reset_login_async(database_url))
     print("Login desligado.")
+    return 0
+
+
+async def _unlock_login_async(database_url: str) -> None:
+    engine = create_engine(database_url)
+    try:
+        factory = async_sessionmaker(engine, expire_on_commit=False)
+        async with factory() as session:
+            await unlock_password_lock(session)
+            await record(
+                session,
+                actor_type="system",
+                actor_id="cli",
+                project_id=None,
+                action="auth.unlock_password",
+                entity="user",
+                entity_id="local",
+                now=datetime.now(UTC),
+            )
+            await session.commit()
+    finally:
+        await engine.dispose()
+
+
+def unlock_login_command(database_url: str) -> int:
+    asyncio.run(_unlock_login_async(database_url))
+    print("Bloqueio por tentativas removido. O login continua ligado.")
     return 0
 
 
@@ -198,6 +225,9 @@ def main(argv: list[str] | None = None) -> int:
     # SUPPRESS: sem --data-dir aqui, vale o valor do nível superior (ou o padrão).
     repair_parser.add_argument("--data-dir", type=Path, default=argparse.SUPPRESS)
     subparsers.add_parser("reset-login", help="desliga o login local (sem senha)")
+    subparsers.add_parser(
+        "unlock-login", help="remove o bloqueio por tentativas sem desligar o login"
+    )
     agent_parser = subparsers.add_parser("agent", help="agente de render (F6-T05)")
     agent_commands = agent_parser.add_subparsers(dest="agent_command", required=True)
     agent_run = agent_commands.add_parser("run", help="roda o agente em laço (só saída HTTPS)")
@@ -220,6 +250,8 @@ def main(argv: list[str] | None = None) -> int:
         return backup_command(args.data_dir, args.out, args.scope)
     if args.command == "checkpoint":
         return checkpoint_command(getattr(args, "data_dir", None))
+    if args.command == "unlock-login":
+        return unlock_login_command(get_settings().database_url)
     if args.command == "reset-login":
         settings = get_settings()
         if settings.deploy_profile == "hybrid":

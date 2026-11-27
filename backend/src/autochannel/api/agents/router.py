@@ -3,7 +3,7 @@
 import uuid
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
@@ -15,6 +15,7 @@ from autochannel.agent.auth import (
 )
 from autochannel.agent.presence import agent_status
 from autochannel.api.deps import SessionDep
+from autochannel.audit.service import audit_request
 from autochannel.db.base import utcnow
 from autochannel.db.models.render_agent import RenderAgent
 from autochannel.domain.errors import DomainError
@@ -59,7 +60,9 @@ class AgentCreated(BaseModel):
 
 
 @router.post("", status_code=201, response_model=AgentCreated)
-async def create_agent(body: AgentCreate, request: Request, session: SessionDep) -> AgentCreated:
+async def create_agent(
+    body: AgentCreate, request: Request, session: SessionDep, response: Response
+) -> AgentCreated:
     unknown = set(body.capabilities) - AGENT_CAPABILITIES
     if unknown:
         raise DomainError(
@@ -84,6 +87,16 @@ async def create_agent(body: AgentCreate, request: Request, session: SessionDep)
     )
     session.add(agent)
     await session.flush()
+    # Token e chave aparecem uma única vez: a resposta não pode ir para cache.
+    response.headers["Cache-Control"] = "no-store"
+    await audit_request(
+        session,
+        request,
+        action="agent.create",
+        entity="render_agent",
+        entity_id=str(agent.id),
+        after={"name": agent.name, "capabilities": agent.capabilities, "slots": agent.slots},
+    )
     return AgentCreated(
         id=agent.id,
         name=agent.name,
@@ -105,11 +118,18 @@ async def list_agents(session: SessionDep) -> list[AgentOut]:
 
 
 @router.post("/{agent_id}/actions/revoke", response_model=AgentOut)
-async def revoke_agent(agent_id: uuid.UUID, session: SessionDep) -> RenderAgent:
+async def revoke_agent(agent_id: uuid.UUID, request: Request, session: SessionDep) -> RenderAgent:
     agent = await session.get(RenderAgent, agent_id)
     if agent is None:
         raise DomainError(code="agent.not_found", title="Agente não encontrado", status=404)
     agent.status = "revoked"
     agent.updated_at = utcnow()
     await session.flush()
+    await audit_request(
+        session,
+        request,
+        action="agent.revoke",
+        entity="render_agent",
+        entity_id=str(agent.id),
+    )
     return agent

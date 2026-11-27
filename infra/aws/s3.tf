@@ -15,6 +15,15 @@ resource "aws_s3_bucket" "transfer" {
   force_destroy = false
 }
 
+# Versionamento: uma réplica do Litestream sobrescrita ou apagada (ex.: instância comprometida)
+# fica recuperável por um tempo. As versões antigas de backup/ expiram (abaixo) para não crescer.
+resource "aws_s3_bucket_versioning" "transfer" {
+  bucket = aws_s3_bucket.transfer.id
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+
 resource "aws_s3_bucket_public_access_block" "transfer" {
   bucket = aws_s3_bucket.transfer.id
 
@@ -75,6 +84,20 @@ resource "aws_s3_bucket_lifecycle_configuration" "transfer" {
 
     expiration {
       days = 1
+    }
+  }
+
+  # Regra 2b: versões antigas de backup/ expiram em 7 dias (a versão atual nunca expira).
+  rule {
+    id     = "backup-noncurrent-7d"
+    status = "Enabled"
+
+    filter {
+      prefix = "backup/"
+    }
+
+    noncurrent_version_expiration {
+      noncurrent_days = 7
     }
   }
 

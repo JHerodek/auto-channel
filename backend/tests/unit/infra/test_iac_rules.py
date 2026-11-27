@@ -251,7 +251,8 @@ def test_s3_lifecycle_matches_lifecycle_rules() -> None:
     lifecycle_block = extract_blocks(_s3_text(), LIFECYCLE_HEADER)
     assert len(lifecycle_block) == 1
     tf_rules = extract_blocks(lifecycle_block[0], r"\brule\s*\{")
-    assert len(tf_rules) == len(lifecycle_rules()) == 3
+    # 3 regras de lifecycle_rules() + 1 regra só do IaC (versões antigas de backup/, Litestream).
+    assert len(tf_rules) == len(lifecycle_rules()) + 1 == 4
 
     expected_expiry = sorted(
         r["Expiration"]["Days"] for r in lifecycle_rules() if "Expiration" in r
@@ -276,10 +277,20 @@ def test_s3_lifecycle_matches_lifecycle_rules() -> None:
     assert tf_abort == expected_abort == [1]
 
 
-def test_s3_lifecycle_never_expires_backup_prefix() -> None:
+def test_s3_lifecycle_never_expires_current_backup_objects() -> None:
+    """A versão atual de backup/ nunca expira; só as versões antigas somem em 7 dias."""
     lifecycle_block = extract_blocks(_s3_text(), LIFECYCLE_HEADER)
     assert lifecycle_block
-    assert "backup/" not in lifecycle_block[0]
+    backup_rules = [r for r in re.split(r"\n\s*rule\s*\{", lifecycle_block[0]) if "backup/" in r]
+    assert len(backup_rules) == 1
+    assert "noncurrent_version_expiration" in backup_rules[0]
+    assert not re.search(r"(?<![_\w])expiration\s*\{", backup_rules[0])
+
+
+def test_s3_bucket_has_versioning_enabled() -> None:
+    assert re.search(
+        r'resource "aws_s3_bucket_versioning".*?status\s*=\s*"Enabled"', _s3_text(), re.S
+    )
 
 
 def test_s3_has_public_block_sse_and_tls_policy() -> None:

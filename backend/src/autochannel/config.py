@@ -49,7 +49,7 @@ class Settings(BaseSettings):
         default=SecretStr(""), validation_alias="LAMBDA_CALLBACK_SECRET"
     )
     lambda_callback_secret_param: str = Field(
-        default="/autochannel/lambda-callback-secret",
+        default="/auto-channel/lambda-callback-secret",
         validation_alias="LAMBDA_CALLBACK_SECRET_PARAM",
     )
 

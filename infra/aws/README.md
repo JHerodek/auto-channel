@@ -121,6 +121,19 @@ aws ssm put-parameter --name /auto-channel/lambda-callback-secret --type SecureS
 Gere o valor com `python -c "import secrets; print(secrets.token_urlsafe(48))"` e guarde-o
 no seu gerenciador de senhas. O `lambda.tf` lê o parâmetro por `data "aws_ssm_parameter"`.
 
+## Bloqueio de login no painel (perfil hybrid)
+
+Depois de 3 senhas erradas, o login espera (5 s, 10 s, … até 15 min). Quem tem acesso ao painel
+pode ficar bloqueado por um atacante que mantém as tentativas erradas. A saída é local, pelo
+Session Manager (sem porta 22), e não desliga o login:
+
+```bash
+sudo bash -c 'set -a; . /etc/autochannel.env; set +a; exec runuser -u autochannel -- /opt/autochannel/venv/bin/autochannel unlock-login'
+```
+
+Esse comando zera só o contador e a espera. O código de recuperação continua sujeito à mesma espera.
+Reduzir a exposição: mantenha `admin_cidr` vazio e a senha longa.
+
 ## Alarme de orçamento (F6-T06)
 
 `budget.tf` cria o alarme mensal (padrão US$ 10) com avisos em 50%, 80% e 100% e 100% previsto.

@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from autochannel.api.auth import service
-from autochannel.api.auth.guard import SESSION_COOKIE
+from autochannel.api.auth.guard import session_cookie_name
 from autochannel.api.auth.passwords import MIN_HYBRID_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH
 from autochannel.api.deps import SessionDep
 from autochannel.audit.service import audit_request
@@ -80,10 +80,10 @@ def _is_hybrid(request: Request) -> bool:
     return hybrid
 
 
-def _set_session_cookie(response: Response, token: str, *, secure: bool) -> None:
+def _set_session_cookie(response: Response, token: str, *, name: str, secure: bool) -> None:
     # No painel online o cookie só viaja por HTTPS (o Caddy termina o TLS, ADR-012/F6-T05).
     response.set_cookie(
-        key=SESSION_COOKIE,
+        key=name,
         value=token,
         httponly=True,
         samesite="strict",
@@ -106,7 +106,7 @@ async def auth_status(request: Request, session: SessionDep) -> AuthStatusOut:
         return AuthStatusOut(login_enabled=False, authenticated=not _is_hybrid(request))
     authenticated = await service.is_authenticated(
         session,
-        request.cookies.get(SESSION_COOKIE),
+        request.cookies.get(session_cookie_name(request)),
         utcnow(),
         user.auto_lock_minutes,
         touch=False,
@@ -120,15 +120,17 @@ async def login(
 ) -> None:
     async with _committing_failures(session):
         token = await service.login(session, body.password, utcnow())
-    _set_session_cookie(response, token, secure=_is_hybrid(request))
+    _set_session_cookie(
+        response, token, name=session_cookie_name(request), secure=_is_hybrid(request)
+    )
 
 
 @router.post("/logout", status_code=204)
 async def logout(request: Request, session: SessionDep, response: Response) -> None:
-    token = request.cookies.get(SESSION_COOKIE)
+    token = request.cookies.get(session_cookie_name(request))
     if token:
         await service.logout(session, token, utcnow())
-    response.delete_cookie(SESSION_COOKIE, path="/", secure=_is_hybrid(request))
+    response.delete_cookie(session_cookie_name(request), path="/", secure=_is_hybrid(request))
 
 
 @router.post("/setup", response_model=RecoveryCodeOut)
@@ -155,7 +157,7 @@ async def setup(
             now=utcnow(),
         )
     token = await service.login(session, body.password, utcnow())
-    _set_session_cookie(response, token, secure=True)
+    _set_session_cookie(response, token, name=session_cookie_name(request), secure=True)
     _no_store(response)
     await _audit(session, request, "auth.setup")
     return RecoveryCodeOut(recovery_code=code)
@@ -175,7 +177,7 @@ async def enable(
         )
     code = await service.enable_login(session, body.password)
     token = await service.login(session, body.password, utcnow())
-    _set_session_cookie(response, token, secure=False)
+    _set_session_cookie(response, token, name=session_cookie_name(request), secure=False)
     await _audit(session, request, "auth.enable")
     return RecoveryCodeOut(recovery_code=code)
 
@@ -193,7 +195,7 @@ async def disable(
     async with _committing_failures(session):
         await service.disable_login(session, body.password, utcnow())
     await _audit(session, request, "auth.disable")
-    response.delete_cookie(SESSION_COOKIE, path="/")
+    response.delete_cookie(session_cookie_name(request), path="/", secure=_is_hybrid(request))
 
 
 @router.post("/change-password", status_code=204)
@@ -209,7 +211,7 @@ async def change_password(
             session, body.old_password, body.new_password, now, min_length=min_length
         )
     token = await service.login(session, body.new_password, now)
-    _set_session_cookie(response, token, secure=hybrid)
+    _set_session_cookie(response, token, name=session_cookie_name(request), secure=hybrid)
     await _audit(session, request, "auth.change_password")
 
 
