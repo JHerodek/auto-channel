@@ -126,7 +126,7 @@ async def test_trimmed_range_is_visually_the_same_as_the_final_render(tmp_path: 
             "-i",
             str(trim_raw),
             "-lavfi",
-            f"psnr=stats_file={stats}",
+            f"psnr=stats_file='{stats.as_posix().replace(':', r'\:')}'",
             "-f",
             "null",
             "-",

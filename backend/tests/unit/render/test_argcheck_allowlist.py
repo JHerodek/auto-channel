@@ -2,6 +2,7 @@
 
 import itertools
 from pathlib import Path
+from typing import Literal
 
 import pytest
 
@@ -35,8 +36,9 @@ def test_bypass_attempts_are_refused(args: list[str]) -> None:
 
 def test_every_argument_set_the_segment_builder_emits_is_accepted() -> None:
     """O conjunto permitido cobre o que o render remoto gera (fit, Ken Burns, vertical, legenda)."""
+    motions: list[Literal["fit", "ken_burns"]] = ["fit", "ken_burns"]
     for motion, vertical, ass, fonts, (width, height), clip_len in itertools.product(
-        ["fit", "ken_burns"],
+        motions,
         [None, "crop_center", "blur_bg"],
         [None, "{input1}"],
         [None, "{fonts}"],

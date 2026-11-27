@@ -51,7 +51,8 @@ async def _psnr_between(
             str(preview),
             "-filter_complex",
             f"[0:v]trim=start_frame={start}:end_frame={start + frames},setpts=PTS-STARTPTS[a];"
-            f"[1:v]setpts=PTS-STARTPTS[b];[a][b]psnr=stats_file={log}",
+            f"[1:v]setpts=PTS-STARTPTS[b];[a][b]psnr=stats_file='"
+            f"{log.as_posix().replace(':', r'\:')}'",
             "-f",
             "null",
             "-",

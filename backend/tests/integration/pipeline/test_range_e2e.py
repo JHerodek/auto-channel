@@ -293,7 +293,8 @@ async def test_range_render_matches_the_final_render_frame_by_frame(
             str(range_file),
             "-filter_complex",
             f"[0:v]trim=start_frame=30:end_frame=60,setpts=PTS-STARTPTS[a];"
-            f"[1:v]setpts=PTS-STARTPTS[b];[a][b]psnr=stats_file={stats}",
+            f"[1:v]setpts=PTS-STARTPTS[b];[a][b]psnr=stats_file='"
+            f"{stats.as_posix().replace(':', r'\:')}'",
             "-f",
             "null",
             "-",
@@ -382,7 +383,8 @@ async def test_range_across_a_transition_matches_the_final_frame_by_frame(
             str(range_file),
             "-filter_complex",
             f"[0:v]trim=start_frame={start}:end_frame={end},setpts=PTS-STARTPTS[a];"
-            f"[1:v]setpts=PTS-STARTPTS[b];[a][b]psnr=stats_file={stats}",
+            f"[1:v]setpts=PTS-STARTPTS[b];[a][b]psnr=stats_file='"
+            f"{stats.as_posix().replace(':', r'\:')}'",
             "-f",
             "null",
             "-",
