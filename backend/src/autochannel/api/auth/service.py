@@ -199,6 +199,18 @@ async def setup_hybrid(
     return await enable_login(session, password, min_length=MIN_HYBRID_PASSWORD_LENGTH)
 
 
+async def unlock_password_lock(session: AsyncSession) -> None:
+    """Zera só o bloqueio por tentativas (uso local, pelo CLI). Não mexe em login nem sessões.
+
+    É a saída de quem ficou bloqueado por um atacante no painel online: o código de recuperação
+    continua sujeito à mesma espera, então a saída real é o acesso local (SSM) à instância.
+    """
+    user = await _user(session)
+    user.failed_attempts = 0
+    user.locked_until = None
+    await session.flush()
+
+
 async def recover_hybrid(session: AsyncSession, code: str, new_password: str, now: datetime) -> str:
     """No painel online o código troca a senha e não desliga o login (F6-T05).
 

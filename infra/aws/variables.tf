@@ -19,7 +19,9 @@ variable "admin_cidr" {
   default     = ""
 
   validation {
-    condition     = var.admin_cidr == "" || can(cidrhost(var.admin_cidr, 0))
+    condition = var.admin_cidr == "" || (
+      can(cidrhost(var.admin_cidr, 0)) && var.admin_cidr != "0.0.0.0/0"
+    )
     error_message = "admin_cidr deve ser vazio ou um CIDR válido, por exemplo 203.0.113.7/32."
   }
 }

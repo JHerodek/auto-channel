@@ -83,6 +83,8 @@ install -m 0755 "$work/litestream/litestream" /usr/local/bin/litestream
 # 4) Segredos do SSM. Vão para o arquivo de ambiente da aplicação, nunca para log.
 KEK="$(ssm_value "$SSM_KEK")" || fail "parâmetro $SSM_KEK ausente no SSM."
 SETUP="$(ssm_value "$SSM_SETUP")" || fail "parâmetro $SSM_SETUP ausente no SSM."
+# Segredo do callback do Lambda (F6-T04b). Ausente = Lambda não configurado; não bloqueia o boot.
+LAMBDA_SECRET="$(ssm_value /auto-channel/lambda-callback-secret)" || LAMBDA_SECRET=""
 install -m 0600 -o root -g root /dev/null "$ENV_FILE"
 # printf (e não heredoc) para o valor do segredo sair byte a byte, sem escape de barras.
 printf '%s\n' \
@@ -91,12 +93,13 @@ printf '%s\n' \
   "AC_DOMAIN=$PUBLIC_DOMAIN" \
   "APP_MASTER_KEY=$KEK" \
   "AUTOCHANNEL_SETUP_TOKEN=$SETUP" \
+  "LAMBDA_CALLBACK_SECRET=$LAMBDA_SECRET" \
   'DATABASE_URL=sqlite+aiosqlite:////var/lib/autochannel/data/autochannel.db' \
   'STORAGE_ROOT=/var/lib/autochannel/storage' \
   'STORAGE_BACKEND=local' \
   "S3_BUCKET=$BUCKET" \
   'RENDER_BACKENDS=agent,inline' > "$ENV_FILE"
-unset KEK SETUP
+unset KEK SETUP LAMBDA_SECRET
 
 # Caddy e Litestream não recebem os segredos: cada um tem só o que usa (menor privilégio).
 install -m 0644 -o root -g root /dev/null /etc/caddy.env
@@ -174,6 +177,9 @@ chown -R "$APP_USER:$APP_USER" "$DATA_DIR"
 # 7) Serviços. O app só sobe quando estiver instalado em /opt/autochannel (ação do usuário).
 systemctl daemon-reload
 systemctl enable caddy.service litestream.service
+# Litestream precisa estar rodando desde o primeiro boot: sem ele não há backup contínuo.
+systemctl restart litestream.service
+systemctl is-active --quiet litestream.service || fail "litestream não está ativo após o boot."
 systemctl restart caddy.service
 if [ -x /opt/autochannel/venv/bin/autochannel ]; then
   systemctl enable autochannel.service

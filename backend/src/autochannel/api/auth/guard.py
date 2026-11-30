@@ -16,6 +16,18 @@ from autochannel.db.models.user import User
 from autochannel.domain.errors import DomainError
 
 SESSION_COOKIE: Final = "ac_session"
+# No painel online o nome leva o prefixo __Host-: exige Secure, Path=/ e sem Domain, o que impede
+# outro subdomínio de gravar o cookie (cookie tossing). Ver F6-T05.
+SESSION_COOKIE_HYBRID: Final = "__Host-ac_session"
+
+
+def session_cookie_name(request: Request) -> str:
+    """Nome do cookie de sessão conforme o perfil da instância."""
+    if request.app.state.deploy_profile == "hybrid":
+        return SESSION_COOKIE_HYBRID
+    return SESSION_COOKIE
+
+
 EXEMPT_PATHS: Final = frozenset(
     {
         "/api/v1/session/bootstrap",
@@ -53,7 +65,7 @@ async def require_session(request: Request) -> None:
                     status=401,
                 )
             return  # desktop/dev: sem linha de usuário (banco sem migração) ou login desligado
-        token = request.cookies.get(SESSION_COOKIE)
+        token = request.cookies.get(session_cookie_name(request))
         authenticated = await is_authenticated(session, token, utcnow(), user.auto_lock_minutes)
         await session.commit()  # fecha a transação antes da rota (inclusive SSE)
     if not authenticated:

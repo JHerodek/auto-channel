@@ -78,6 +78,12 @@ resource "aws_instance" "app" {
   vpc_security_group_ids = [aws_security_group.app.id]
   iam_instance_profile   = aws_iam_instance_profile.ec2.name
 
+  # Dados (SQLite e storage) ficam no volume raiz: trocar a AMI recriaria a instância e apagaria
+  # esses dados. Atualizações de AMI são decisão do usuário (ver README), não do plano.
+  lifecycle {
+    ignore_changes = [ami]
+  }
+
   # Modo standard: sem créditos ilimitados (cobrança extra de CPU).
   credit_specification {
     cpu_credits = "standard"

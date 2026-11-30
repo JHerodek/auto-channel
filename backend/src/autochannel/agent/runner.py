@@ -12,6 +12,7 @@ import tempfile
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, Final
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -32,6 +33,19 @@ CAPABILITIES: Final = ["ffmpeg"]  # o agente nunca anuncia `io` (ARQUITETURA §4
 
 
 MAX_INPUT_BYTES = 200 * 1024 * 1024  # teto de insumo: 200 MB (igual ao limite do Lambda)
+
+
+_LOOPBACK_HOSTS: Final = frozenset({"127.0.0.1", "localhost"})
+
+
+def _require_safe_url(url: str, what: str) -> None:
+    """Aceita só HTTPS, ou HTTP para loopback exato (testes). Compara o host, não o prefixo."""
+    parts = urlsplit(url)
+    if parts.scheme == "https" and parts.hostname:
+        return
+    if parts.scheme == "http" and parts.hostname in _LOOPBACK_HOSTS:
+        return
+    raise ArgCheckError(f"{what} com esquema ou host não permitido")
 
 
 class AgentJobError(Exception):
@@ -104,6 +118,7 @@ class AgentRunner:
                 retryable=False,
             )
         data = out.read_bytes()
+        _require_safe_url(str(output["url"]), "saída")
         response = await self._client.http.put(output["url"], content=data)
         if not response.is_success:
             raise AgentJobError(
@@ -124,8 +139,7 @@ class AgentRunner:
 
     async def _download(self, url: str, target: Path) -> None:
         """Baixa um insumo com teto de tamanho. Só HTTPS, exceto loopback de teste."""
-        if not url.startswith(("https://", "http://127.0.0.1", "http://localhost")):
-            raise ArgCheckError("insumo com esquema não permitido")
+        _require_safe_url(url, "insumo")
         total = 0
         async with self._client.http.stream("GET", url) as response:
             response.raise_for_status()
