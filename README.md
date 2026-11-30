@@ -190,6 +190,8 @@ Automação não dispensa responsabilidade editorial. O Auto-Channel:
 
 O operador de cada canal deve cumprir os termos e políticas de cada plataforma (ex.: políticas de monetização do YouTube sobre conteúdo inautêntico ou repetitivo) e as leis aplicáveis.
 
+**Site do projeto:** [página inicial](https://jherodek.github.io/auto-channel/) · [política de privacidade](https://jherodek.github.io/auto-channel/privacy.html) · [termos de uso](https://jherodek.github.io/auto-channel/terms.html)
+
 ## Segurança
 
 Não abra issues públicas para vulnerabilidades. Envie um relato para **jmarcuss@gmail.com**. Segredos nunca devem ser commitados. Use o `.env` (fora do git) e as Configurações da interface.
