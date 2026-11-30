@@ -1,6 +1,7 @@
 import { createBrowserRouter, createMemoryRouter, Navigate, Outlet } from 'react-router-dom';
 import type { RouteObject } from 'react-router-dom';
 
+import { DevTokenPage } from '@/app/DevTokenGate';
 import { Layout } from '@/app/Layout';
 import { AuthGuard } from '@/features/auth/AuthGuard';
 import LoginPage from '@/features/auth/LoginPage';
@@ -56,6 +57,7 @@ const PROJECT_SECTIONS = [
 export const routes: RouteObject[] = [
   { path: '/login', element: <LoginPage /> },
   { path: '/setup', element: <SetupPage /> },
+  { path: '/dev-token', element: <DevTokenPage /> },
   {
     // Portão: login (quando ligado) e onboarding (quando pendente).
     element: (
