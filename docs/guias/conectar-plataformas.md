@@ -11,11 +11,11 @@ Quem executa: o usuário, na própria conta Google. O executor não acessa conta
 1. Crie um projeto no Google Cloud (nome sugerido: `auto-channel`). Console: <https://console.cloud.google.com/>
 2. Ative a **YouTube Data API v3** e a **YouTube Analytics API** (em APIs e serviços › Biblioteca).
 3. Configure a **tela de consentimento OAuth**: tipo externo, nome do app, e-mail de suporte, o link da política de privacidade e o dos termos (site do projeto, F0-T23), e o domínio autorizado.
-4. Escopos: `youtube.upload`, `youtube.force-ssl`, `yt-analytics.readonly` e `yt-analytics-monetary.readonly`.
+4. Escopos (decisão de 30/11/2026, autorização incremental): na **1ª conexão**, só `youtube.upload`. `youtube.force-ssl` e `yt-analytics.readonly` só quando o usuário ativar comentários, coleta ou análises. `yt-analytics-monetary.readonly` só quando o usuário ativar a receita. Confira no formulário de verificação do app o que ele exige para cada escopo sensível ou restrito.
 5. **Publique o app ("Em produção")**. Em modo Teste, o refresh token expira em 7 dias.
 6. Crie a credencial **ID do cliente OAuth** do tipo **Aplicativo para computador (Desktop app)** e baixe o JSON. **Não versione esse arquivo.** O app guarda `client_id` e `client_secret` cifrados (F1-T23).
 
-Links das políticas (preencher após publicar o site, F0-T23): política de privacidade [PREENCHER] · termos [PREENCHER].
+Links das políticas (site do projeto, F0-T23; troque `<usuario>` pelo usuário do GitHub depois de publicar): política de privacidade `https://<usuario>.github.io/Auto-Channel/privacy.html` (inglês: `.../en/privacy.html`) · termos `https://<usuario>.github.io/Auto-Channel/terms.html` (inglês: `.../en/terms.html`).
 
 ## Auditoria da YouTube API
 
@@ -25,19 +25,34 @@ Respostas prontas para o formulário, em português e em inglês (o formulário 
 
 **Finalidade do app (en).** Auto-Channel is a production and publishing tool for videos on the user's own channels, with human review before each upload.
 
-**Escopos e necessidade.**
-- `youtube.upload`: enviar e agendar os vídeos aprovados pelo usuário.
-- `youtube.force-ssl`: publicar e atualizar metadados (título, descrição, thumbnail).
-- `yt-analytics.readonly`: ler métricas do canal para o painel de análises.
-- `yt-analytics-monetary.readonly`: ler dados de receita para o painel de receita, sem alterá-los.
+**Escopos e necessidade.** (pt) Escopos pedidos de forma incremental, só quando a função correspondente é ativada:
+- `youtube.upload`: enviar e agendar os vídeos aprovados pelo usuário. Pedido na primeira conexão.
+- `youtube.force-ssl`: publicar e atualizar metadados (título, descrição, thumbnail) e ler comentários para responder. Pedido ao ativar comentários.
+- `yt-analytics.readonly`: ler métricas do canal para o painel de análises. Pedido ao ativar análises.
+- `yt-analytics-monetary.readonly`: ler dados de receita para o painel de receita, sem alterá-los. Pedido ao ativar receita.
+
+**Scopes and necessity (en).** Scopes are requested incrementally, only when the matching feature is turned on:
+- `youtube.upload`: upload and schedule videos the user has approved. Requested at first connection.
+- `youtube.force-ssl`: update video metadata (title, description, thumbnail) and read comments to reply to them. Requested when comments are enabled.
+- `yt-analytics.readonly`: read channel metrics for the analytics panel. Requested when analytics are enabled.
+- `yt-analytics-monetary.readonly`: read revenue data for the revenue panel, without changing it. Requested when revenue is enabled.
 
 **Armazenamento.** Os dados ficam no computador do usuário. Os tokens são cifrados localmente (AES-256-GCM). Nenhum servidor do projeto recebe esses dados.
+**Storage (en).** Data stays on the user's computer. Tokens are encrypted locally (AES-256-GCM). No server operated by the project receives this data.
+
+**Retenção.** Os dados da API são atualizados ou apagados conforme a política de dados do usuário dos Serviços de API do Google. Ao desconectar ou revogar o acesso, os dados da API são apagados. (Job de expiração: [PREENCHER quando a tarefa for feita].)
+**Retention (en).** API data is refreshed or deleted in line with the Google API Services User Data Policy. When the user disconnects or revokes access, the API data is deleted. (Expiry job: [to be filled when the task is done].)
 
 **Revogação.** O usuário revoga o acesso em <https://security.google.com/settings/security/permissions>.
+**Revocation (en).** The user revokes access at <https://security.google.com/settings/security/permissions>.
 
 **Sem engajamento artificial.** O aplicativo não cria visualizações, curtidas, comentários nem inscrições falsas.
+**No artificial engagement (en).** The application does not create fake views, likes, comments, or subscriptions.
 
-**Dados de contato e do projeto.** E-mail: [PREENCHER] · ID do projeto no Google Cloud: [PREENCHER].
+**Divulgação de afiliado.** Quando um vídeo tem link de afiliado, o app exige o aviso na descrição, e o usuário também fala ou mostra o aviso na tela. Segue as regras da FTC e do CONAR.
+**Affiliate disclosure (en).** When a video has an affiliate link, the app requires the disclosure in the description, and the user also states or shows it on screen, following FTC and CONAR rules.
+
+**Dados de contato e do projeto.** E-mail usado no formulário (não é publicado no site): [PREENCHER] · ID do projeto no Google Cloud: [PREENCHER].
 
 **Anexos a preparar.**
 - URL do site, política de privacidade e termos (F0-T23): [PREENCHER]
