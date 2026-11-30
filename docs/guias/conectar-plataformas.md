@@ -15,7 +15,7 @@ Quem executa: o usuário, na própria conta Google. O executor não acessa conta
 5. **Publique o app ("Em produção")**. Em modo Teste, o refresh token expira em 7 dias.
 6. Crie a credencial **ID do cliente OAuth** do tipo **Aplicativo para computador (Desktop app)** e baixe o JSON. **Não versione esse arquivo.** O app guarda `client_id` e `client_secret` cifrados (F1-T23).
 
-Links das políticas (preencher após publicar o site, F0-T23): política de privacidade [PREENCHER] · termos [PREENCHER].
+Links das políticas (site do projeto, no ar desde 30/11/2026, verificado com HTTP 200): página inicial `https://jherodek.github.io/auto-channel/` · política de privacidade `https://jherodek.github.io/auto-channel/privacy.html` (inglês: `.../en/privacy.html`) · termos `https://jherodek.github.io/auto-channel/terms.html` (inglês: `.../en/terms.html`).
 
 ## Auditoria da YouTube API
 
