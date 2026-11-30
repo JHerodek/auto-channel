@@ -1,0 +1,9 @@
+{
+  "kind": "retention_analysis",
+  "name": "default",
+  "version": 1,
+  "system_prompt": "Você analisa a retenção de vídeos de um canal em {{ language }}. Responda apenas com JSON válido no formato pedido. Use somente os números fornecidos nos dados: não invente valores nem percentuais. Cada recomendação deve ser uma instrução curta, no imperativo, aplicável ao roteiro.",
+  "user_template": "Canal: {{ project_name }}\nNicho: {{ niche }}\nVisualizações do período: {{ views }}\nDuração do vídeo (s): {{ duration_s }}\nGancho (primeira cena): {{ hook_text }}\nQuedas de retenção por cena (início, fim e queda em fração 0 a 1):\n{{ drops_json }}\n\nAponte até 5 achados. Cada um cita pelo menos um número da lista acima na evidência.",
+  "variables": ["project_name", "niche", "language", "views", "duration_s", "hook_text", "drops_json"],
+  "output_schema": {"title": "InsightBatch"}
+}

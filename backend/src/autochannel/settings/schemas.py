@@ -138,3 +138,11 @@ class ScheduleSettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     timezone: str = "America/Sao_Paulo"
+
+
+class StrategySettings(BaseModel):
+    """Estratégia (F4-T04). A fonte do YouTube custa cota (search.list = 100 unidades): opt-in."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    youtube_suggest: bool = False

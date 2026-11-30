@@ -10,6 +10,7 @@ from autochannel.api.brand_kit import router as brand_kit
 from autochannel.api.credentials import router as credentials
 from autochannel.api.engagement import router as engagement
 from autochannel.api.ideas import router as ideas
+from autochannel.api.insights import router as insights
 from autochannel.api.oauth import youtube as oauth_youtube
 from autochannel.api.productions import bulk, history, media, storyboard
 from autochannel.api.productions import compliance as compliance
@@ -76,4 +77,5 @@ api_v1.include_router(audit.router)
 api_v1.include_router(auth.router)
 api_v1.include_router(usage.router)
 api_v1.include_router(analytics.router)
+api_v1.include_router(insights.router)
 api_v1.include_router(jobs.router)

@@ -14,8 +14,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from autochannel.db.models.analytics_snapshot import AnalyticsSnapshot
+from autochannel.db.models.audio_master import AudioMaster
 from autochannel.db.models.publication import Publication
+from autochannel.db.models.scene import Scene
+from autochannel.pipeline import retention as curve_math
 from autochannel.pipeline.analytics_schedule import as_utc
+from autochannel.pipeline.retention import SceneDrop
 
 SeriesMetric = Literal["views", "watch_time_min", "subs_gained"]
 SortKey = Literal["views", "avg_view_pct", "ctr"]
@@ -122,3 +126,36 @@ async def latest_snapshots(
         for snapshot, publication in result.all()
     ]
     return latest_per_publication(rows)
+
+
+async def retention_drops(
+    session: AsyncSession, production_id: uuid.UUID, curve: list[float]
+) -> tuple[float, list[SceneDrop], dict[str, str]]:
+    """Quedas por cena da curva, com a duração e a narração de cada cena (do áudio mestre).
+
+    Sem áudio mestre (ou sem cenas medidas), devolve listas vazias.
+    """
+    audio = await session.scalar(
+        select(AudioMaster)
+        .where(AudioMaster.production_id == production_id)
+        .order_by(AudioMaster.created_at.desc())
+        .limit(1)
+    )
+    if audio is None or not audio.scene_boundaries or not curve:
+        return 0.0, [], {}
+    markers = curve_math.scene_markers(audio.scene_boundaries, audio.duration_s)
+    drops = curve_math.drop_per_scene(curve, markers)
+    ids = [uuid.UUID(m.scene_id) for m in markers if _is_uuid(m.scene_id)]
+    narration: dict[str, str] = {}
+    if ids:
+        for scene in await session.scalars(select(Scene).where(Scene.id.in_(ids))):
+            narration[str(scene.id)] = scene.narration_text
+    return float(audio.duration_s), drops, narration
+
+
+def _is_uuid(value: str) -> bool:
+    try:
+        uuid.UUID(value)
+    except ValueError:
+        return False
+    return True

@@ -10,6 +10,7 @@ import { StatCard } from '@/components/StatCard';
 import { useEventStream } from '@/hooks/useEventStream';
 import type { InvalidationRule } from '@/hooks/useEventStream';
 
+import { InsightsPanel } from './InsightsPanel';
 import { RetentionChart } from './RetentionChart';
 import { ViewsChart } from './ViewsChart';
 
@@ -92,6 +93,13 @@ export default function AnalyticsPage() {
     `${BASE}/productions/{production_id}/retention`,
     { params: { path: { project_id: projectId, production_id: topProductionId ?? '' } } },
     { enabled: enabled && topProductionId !== undefined },
+  );
+
+  const insights = api.useQuery(
+    'get',
+    '/api/v1/projects/{project_id}/insights',
+    { params: { path: { project_id: projectId } } },
+    { enabled },
   );
 
   if (projects.isError) {
@@ -215,6 +223,8 @@ export default function AnalyticsPage() {
           />
         </section>
       ) : null}
+
+      {enabled ? <InsightsPanel projectId={projectId} reports={insights.data ?? []} /> : null}
 
       <DataTable
         label="Vídeos no período"
