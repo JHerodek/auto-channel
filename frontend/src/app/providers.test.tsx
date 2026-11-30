@@ -29,4 +29,29 @@ describe('Providers', () => {
     });
     window.removeEventListener(TOKEN_REQUIRED_EVENT, listener);
   });
+
+  it('avisa também quando o cookie de sessão foi recusado (token inválido)', async () => {
+    const listener = vi.fn();
+    window.addEventListener(TOKEN_REQUIRED_EVENT, listener);
+
+    render(
+      <Providers>
+        <FailingInvalid />
+      </Providers>,
+    );
+
+    await waitFor(() => {
+      expect(listener).toHaveBeenCalled();
+    });
+    window.removeEventListener(TOKEN_REQUIRED_EVENT, listener);
+  });
 });
+
+function FailingInvalid() {
+  useQuery({
+    queryKey: ['token-invalido'],
+    queryFn: () =>
+      Promise.reject(Object.assign(new Error('x'), { code: 'security.invalid_token' })),
+  });
+  return null;
+}
