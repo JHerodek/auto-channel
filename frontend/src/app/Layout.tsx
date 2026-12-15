@@ -1,6 +1,5 @@
 import { Outlet, useMatch, useNavigate } from 'react-router-dom';
 
-import { DevTokenGate } from '@/app/DevTokenGate';
 import { Sidebar } from '@/app/Sidebar';
 import { ReconnectBanner } from '@/app/ReconnectBanner';
 import { Topbar } from '@/app/Topbar';
@@ -35,7 +34,6 @@ export function Layout() {
         </main>
       </div>
       <HelpPanel />
-      <DevTokenGate />
     </div>
   );
 }
